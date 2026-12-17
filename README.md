@@ -45,7 +45,7 @@ Port ändern: `PORT=9000 npm start`
 
 ## Dev-Befehle (`npm run dev`)
 
-`/level N` · `/xp N` · `/gold N` · `/item id [anzahl] [seltenheit]` · `/heal` · `/dungeon wurzelhoehle|gruft` · `/tp x z`
+`/level N` · `/xp N` · `/gold N` · `/item id [anzahl] [seltenheit]` · `/heal` · `/dungeon wurzelhoehle|gruft` · `/tp x z` · `/toeten` (aktuelles Ziel)
 
 ## Technik
 

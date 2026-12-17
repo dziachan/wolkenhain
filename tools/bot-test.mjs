@@ -23,7 +23,7 @@ class Bot {
       this.ws.on('error', rej);
       this.ws.on('message', (d) => {
         const m = JSON.parse(d);
-        this.events.push(m);
+        if (m.t !== 's') { this.events.push(m); if (this.events.length > 4000) this.events.splice(0, 1000); }
         if (m.t === 'needchar') this.send({ t: 'create', look: { hs: 2, hc: '#ff8fb1', ec: '#3a7aff', sk: '#ffe6d2', g: 'f' } });
         if (m.t === 'autherr') rej(new Error(m.msg));
         if (m.t === 'welcome') { this.map = m.map; this.x = m.x; this.z = m.z; this.ents.clear(); res(); }
@@ -198,12 +198,22 @@ const boss = a.nearestMob((e) => e.mob === 'pilzkoenig');
 log('   Boss gefunden:', !!boss);
 if (boss) {
   const t0 = Date.now();
-  while (Date.now() - t0 < 300000) {
+  while (Date.now() - t0 < 240000) {
     const e = a.ents.get(boss.id);
     if (!e || e.dead || (e.st & 2)) break;
-    await Promise.race([a.fight(boss, 20000), b.fight(boss, 20000)]);
-    for (const bot of [a, b]) { bot.chat('/heal'); }
+    await Promise.all([a.fight(boss, 20000), b.fight(boss, 20000)]);
   }
+}
+// Falls zwei Bots den Boss nicht schaffen (für 5er-Gruppen ausgelegt): Dev-Abschluss, um Truhe & Abschluss zu prüfen
+a.chat('/heal');
+if (boss && !a.ents.get(boss.id) && !a.events.some((e) => e.t === 'dclear')) for (let k = 0; k < 4 && !a.ents.get(boss.id); k++) await a.walkTo(33, 22, 1);
+const bossLeft = boss && a.ents.get(boss.id);
+if (bossLeft && !bossLeft.dead && !(bossLeft.st & 2)) {
+  log('   Boss nach 4 Min. bei', bossLeft.hp, 'LP — Dev-Abschluss per /toeten');
+  a.send({ t: 'atk', id: boss.id });
+  await sleep(200);
+  a.chat('/toeten');
+  await sleep(800);
 }
 log('   Kills im Dungeon:', kills, 'Tode:', a.deaths || 0, b.deaths || 0, 'Ausweichen:', a.dodges || 0, b.dodges || 0);
 const clear = a.events.find((e) => e.t === 'dclear');

@@ -2,7 +2,7 @@
 import { G, sysMsg, notice, sendAll } from './game.js';
 import { Instance } from './instance.js';
 import { Drop } from './entities.js';
-import { useSkill, cancelCast, revivePlayer, giveXp, healPlayer } from './combat.js';
+import { useSkill, cancelCast, revivePlayer, giveXp, healPlayer, damageMob } from './combat.js';
 import { addItem, removeItem, freeSlots, makeItem, sellPrice, isEquip } from './inventory.js';
 import * as party from './party.js';
 import { ITEMS, canUseItem } from '../shared/data/items.js';
@@ -293,7 +293,7 @@ function chat(p, raw) {
     case 'wer': case 'who': return sysMsg(p, `Online (${G.players.size}): ` + [...G.players.values()].map((o) => `${o.name} (${o.c.level})`).join(', '));
     case 'hilfe': case 'help':
       sysMsg(p, 'Befehle: /g Text (Gruppe) · /r Text (Welt) · /w Name Text (Flüstern) · /einladen Name · /verlassen · /wer · /sitzen');
-      if (G.dev) sysMsg(p, 'Dev: /level N · /gold N · /item id [anzahl] · /heal · /xp N · /dungeon id · /tp x z');
+      if (G.dev) sysMsg(p, 'Dev: /level N · /gold N · /item id [anzahl] · /heal · /xp N · /dungeon id · /tp x z · /toeten (Ziel)');
       return;
   }
   if (!G.dev) return sysMsg(p, 'Unbekannter Befehl. /hilfe');
@@ -308,6 +308,7 @@ function chat(p, raw) {
     case 'xp': giveXp(p, parseInt(rest[0]) || 100); return;
     case 'gold': p.c.gold += parseInt(rest[0]) || 1000; p.dirtyMe = true; return;
     case 'heal': p.hp = p.s.maxHp; p.mp = p.s.maxMp; return;
+    case 'toeten': case 'kill': { const m = p.inst.mobs.get(p.target); if (m && !m.dead) damageMob(p, m, m.hp + 1, {}); else sysMsg(p, 'Erst ein Monster angreifen'); return; }
     case 'dungeon': if (DUNGEONS[rest[0]]) enterDungeon(p, rest[0]); else sysMsg(p, 'Dungeons: ' + Object.keys(DUNGEONS).join(', ')); return;
     case 'tp': {
       const x = parseFloat(rest[0]), z = parseFloat(rest[1]);

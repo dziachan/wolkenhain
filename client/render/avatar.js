@@ -11,7 +11,8 @@ const OUTLINE = 0x2a1810;
 
 const CLIPS = {
   idle: 'Short_Breathe_and_Look_Around',
-  run: 'Running',
+  run: 'Run_02',
+  sprint: 'RunFast',   // für spätere Tempo-Zauber
   walk: 'Walking',
   melee: 'Right_Hand_Sword_Slash',
   bow: 'Archery_Shot_3',
@@ -527,7 +528,7 @@ export class Avatar {
     if (this.shot) return;
     this._applyBase(0.2, speed);
   }
-  baseSpeed(key, speed) { return key === 'run' ? 1.08 * speed : key === 'sit' ? 0 : 1; }
+  baseSpeed(key, speed) { return key === 'run' || key === 'sprint' ? speed : key === 'sit' ? 0 : 1; }
   _applyBase(fade, speed = 1) {
     const key = this.baseKey;
     const a = this.action(key === 'sit' ? 'pickup' : key);
@@ -566,7 +567,7 @@ export class Avatar {
       this._applyBase(0.2);
     }
     this.mixer.update(dt);
-    if (this.cape) this.cape.rotation.x = -(this.baseKey === 'run' ? 0.28 : 0.04);
+    if (this.cape) this.cape.rotation.x = -(this.baseKey === 'run' || this.baseKey === 'sprint' ? 0.28 : 0.04);
   }
 
   // Angriff passend zur Waffe

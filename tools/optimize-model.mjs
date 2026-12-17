@@ -7,7 +7,7 @@ import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { prune, dedup, resample, textureCompress } from '@gltf-transform/functions';
 import sharp from 'sharp';
 const [inp, out] = process.argv.slice(2);
-const KEEP = new Set(['Running', 'Archery_Shot_3', 'BeHit_FlyUp_inplace', 'Cheer_with_Both_Hands_Up', 'Collect_Object', 'Hit_Reaction_1', 'Right_Hand_Sword_Slash', 'Short_Breathe_and_Look_Around', 'mage_soell_cast', 'Walking']);
+const KEEP = new Set(['Run_02', 'RunFast', 'Archery_Shot_3', 'BeHit_FlyUp_inplace', 'Cheer_with_Both_Hands_Up', 'Collect_Object', 'Hit_Reaction_1', 'Right_Hand_Sword_Slash', 'Short_Breathe_and_Look_Around', 'mage_soell_cast', 'Walking']);
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ sharp });
 const doc = await io.read(inp);
 const root = doc.getRoot();

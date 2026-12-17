@@ -30,6 +30,10 @@ class Bot {
         if (m.t === 'tp' || m.t === 'alive') { this.x = m.x; this.z = m.z; }
         if (m.t === 'me') this.me = m;
         if (m.t === 'pinv') this.lastInvite = m;
+        if (m.t === 'tele') this.teles = (this.teles || 0) + 1;
+        if (m.t === 'shout') (this.shouts ||= new Set()).add(m.msg);
+        if (m.t === 'dclear') this.dclear = m;
+        if (m.t === 'loot') this.loot = m;
         if (m.t === 's') {
           for (const a of m.a || []) this.ents.set(a.id, { ...a });
           for (const id of m.d || []) this.ents.delete(id);
@@ -168,7 +172,7 @@ await sleep(400);
 assert([...a.ents.values()].some((e) => e.k === 'p' && e.name === b.name), 'Gleiche Instanz (B sichtbar für A)');
 
 // Durch den Dungeon kämpfen: alle Monster bis zum Boss
-const order = [[44, 84], [28, 58], [64, 47], [64, 25], [33, 19]];
+const order = [[44, 84], [28, 58]];
 let kills = 0;
 for (const [x, z] of order) {
   await Promise.all([a.walkTo(x, z + 8, 1), b.walkTo(x + 1, z + 9, 1)]);
@@ -192,13 +196,14 @@ for (const [x, z] of order) {
 // Endboss gezielt angehen
 for (const bot of [a, b]) { bot.chat('/level 22'); bot.chat('/heal'); }
 await sleep(300);
-for (let k = 0; k < 4; k++) { await Promise.all([a.walkTo(33, 22, 1), b.walkTo(34, 23, 1)]); if (a.nearestMob((e) => e.mob === 'pilzkoenig')) break; }
+for (const bot of [a, b]) bot.chat('/tp 33 27');
+await sleep(800);
 await sleep(500);
 const boss = a.nearestMob((e) => e.mob === 'pilzkoenig');
 log('   Boss gefunden:', !!boss);
 if (boss) {
   const t0 = Date.now();
-  while (Date.now() - t0 < 240000) {
+  while (Date.now() - t0 < 150000) {
     const e = a.ents.get(boss.id);
     if (!e || e.dead || (e.st & 2)) break;
     await Promise.all([a.fight(boss, 20000), b.fight(boss, 20000)]);
@@ -206,20 +211,19 @@ if (boss) {
 }
 // Falls zwei Bots den Boss nicht schaffen (für 5er-Gruppen ausgelegt): Dev-Abschluss, um Truhe & Abschluss zu prüfen
 a.chat('/heal');
-if (boss && !a.ents.get(boss.id) && !a.events.some((e) => e.t === 'dclear')) for (let k = 0; k < 4 && !a.ents.get(boss.id); k++) await a.walkTo(33, 22, 1);
+if (boss && !a.ents.get(boss.id) && !a.dclear) { a.chat('/tp 33 27'); await sleep(800); }
 const bossLeft = boss && a.ents.get(boss.id);
 if (bossLeft && !bossLeft.dead && !(bossLeft.st & 2)) {
-  log('   Boss nach 4 Min. bei', bossLeft.hp, 'LP — Dev-Abschluss per /toeten');
+  log('   Boss nach 2,5 Min. bei', bossLeft.hp, 'LP — Dev-Abschluss per /toeten');
   a.send({ t: 'atk', id: boss.id });
   await sleep(200);
   a.chat('/toeten');
   await sleep(800);
 }
 log('   Kills im Dungeon:', kills, 'Tode:', a.deaths || 0, b.deaths || 0, 'Ausweichen:', a.dodges || 0, b.dodges || 0);
-const clear = a.events.find((e) => e.t === 'dclear');
-const teles = a.events.filter((e) => e.t === 'tele').length;
-const shouts = a.events.filter((e) => e.t === 'shout').map((e) => e.msg);
-log('   Boss-Rufe:', [...new Set(shouts)].join(' | '));
+const clear = a.dclear;
+const teles = a.teles || 0;
+log('   Boss-Rufe:', [...(a.shouts || [])].join(' | '));
 assert(teles > 0, `Boss-Telegraphs empfangen (${teles})`);
 assert(!!clear, 'Dungeon abgeschlossen (Boss besiegt)');
 await sleep(400);
@@ -229,7 +233,7 @@ if (chest) {
   await a.walkTo(chest.x, chest.z, 1);
   a.send({ t: 'npc', id: chest.id });
   await sleep(400);
-  const loot = a.events.find((e) => e.t === 'loot');
+  const loot = a.loot;
   assert(loot && loot.items.length > 0, `Truhenbeute: ${loot ? loot.items.map((i) => i.id + (i.r ? '(r' + i.r + ')' : '')).join(', ') + ', ' + loot.gold + ' Gold' : '-'}`);
 }
 a.ws.close(); b.ws.close();

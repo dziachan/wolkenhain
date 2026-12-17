@@ -231,6 +231,9 @@ function buildOverworld() {
     ['knochenwicht', 100, 38, 10, 7],
     ['schattenwolf', 130, 26, 10, 7], ['schattenwolf', 160, 18, 9, 5],
     ['steingolem', 180, 38, 10, 6],
+    // seltene Monster (je eines)
+    ['flauschbart', 106, 178, 5, 1], ['altborke', 50, 86, 5, 1], ['graufang', 30, 100, 5, 1],
+    ['kieselfuerst', 170, 128, 5, 1], ['irrlichtmutter', 56, 30, 5, 1], ['golemherz', 176, 30, 5, 1],
   ];
   for (const [mob, x, z, r, n] of spawnDefs) { m.spawns.push({ mob, x, z, r, n }); SP.push([x, z, r]); }
 

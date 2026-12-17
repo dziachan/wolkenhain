@@ -21,6 +21,10 @@ Browser-MMORPG im Chibi-Anime-Look (Mischung aus **NosTale** und **Ragnarok Onli
 - **Veredeln** (`shared/data/refine.js`): +1 bis +10 beim Schmied Bruno mit Funkelsteinen und Gold. Ab +4 fällt ein Fehlschlag eine Stufe zurück (Schutzrolle verhindert das). Leuchten an Waffe und Rüstung je Stufe (`avatar.js`).
 - **Reittiere** (`shared/data/mounts.js`, `client/render/mount.js`): ab Stufe 10 bei Stallmeisterin Hanni, Taste R. Angreifen lässt absteigen.
 - **Sets** (`shared/data/sets.js`): Boni ab 2 Teilen (Krit, Angriffstempo, Angriff/Magie …). Set-Teile gibt es **nur als Beute**, nie in einem Laden.
+- **Builds** (`shared/data/effects.js`): Effekte auf Ausrüstung (Lebensraub, Krit-Explosion, Tempo-Rausch, Dornen, Manaraub, Henker, Kettenblitz), Talente ab Stufe 8/16/24 (Umlernen bei Elara), legendäre Unikate (`uniq`, Seltenheit 4) nur von seltenen Monstern, Champions und Bossen.
+- **Beute:** Läden verkaufen nur Grundausrüstung bis Stufe 10; alles Bessere fällt als Beute (`worldItem` in `server/combat.js`).
+- **Abwechslung:** Champions (5 % der Oberwelt-Monster, `CHAMPS`), seltene Monster je Zone (`rare`), Invasionen alle 10–18 Minuten (`invasionTick`), Sprung- und Fernangriffe.
+- **Erfolge und Titel** (`shared/data/achievements.js`), Sammlungsfenster (Taste O). Dev: `/champ [typ]`, `/invasion`.
 - **Aufträge** (`shared/data/npcs.js`): Typen kill, bring, gather (Sammelstellen in der Welt), explore, deliver. Jeder NPC kann Auftraggeber sein (`giver`), Ketten über `after`.
 
 ## Aufbau

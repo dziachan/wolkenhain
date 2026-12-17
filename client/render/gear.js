@@ -490,10 +490,48 @@ export function buildArmor(B, out, cls) {
       break;
     }
   }
+  if (B.deco) setDeco(B.deco, out, c, c2);
   if (B.cape) {
     const m = cape(B.cape, c2, B.s === 'plate' ? 1.05 : 0.95, B.s === 'plate' ? 0.38 : 0.34);
     S2.push(m);
     out.cape = m;
+  }
+}
+
+// Set-Verzierungen: jedes Set erkennt man an eigenen Teilen
+function setDeco(d, out, c, c2) {
+  const S1 = out.Spine1, S2 = out.Spine2, LA = out.LeftArm, RA = out.RightArm;
+  const both = (fn) => { LA.push(fn(1)); RA.push(fn(-1)); };
+  switch (d) {
+    case 'puschel':   // Flauschbommel an Schultern und Kragen
+      both((s) => { const g = new THREE.Group(); for (let k = 0; k < 5; k++) g.add(sphere('#fff6dc', V(s * (0.17 + (k % 2) * 0.05), 1.39 + (k % 3) * 0.02, -0.06 + k * 0.025), 0.045)); return g; });
+      for (let k = 0; k < 7; k++) { const a = (k / 7) * Math.PI * 2; S2.push(sphere(k % 2 ? '#ffe38a' : '#fff6dc', V(Math.sin(a) * 0.12, 1.43, -0.02 + Math.cos(a) * 0.1), 0.04)); }
+      break;
+    case 'wolf':      // Pelzkragen aus Strähnen, Reißzahn-Kette
+      for (let k = 0; k < 12; k++) { const a = (k / 12) * Math.PI * 2; const root = V(Math.sin(a) * 0.15, 1.44, -0.02 + Math.cos(a) * 0.12); S2.push(lock(k % 2 ? '#c9d0dc' : '#8e9bb0', root, V(Math.sin(a) * 0.8, -0.6, Math.cos(a) * 0.8), V(0, 1, 0), 0.12, 0.05, 0.02, 0.4, 0)); }
+      for (let k = -2; k <= 2; k++) S1.push(spike('#f6f0d8', V(k * 0.04, 1.3 - Math.abs(k) * 0.015, 0.17), V(0, -1, 0.15), 0.06, 0.014));
+      break;
+    case 'sporen':    // Pilzhüte auf den Schultern, schwebende Sporen
+      both((s) => { const g = new THREE.Group(); const cap = part(geo('dcap', () => new THREE.SphereGeometry(0.09, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2)), c, { ow: 0.005 }); cap.position.set(s * 0.21, 1.42, -0.03); g.add(cap); for (const [x, z] of [[0.03, 0.03], [-0.03, -0.02], [0, -0.05]]) g.add(sphere(c2, V(s * 0.21 + x, 1.47, -0.03 + z), 0.014, 1, 0.5, 1, { outline: false })); return g; });
+      for (let k = 0; k < 4; k++) S2.push(sphere('#e0c8ff', V(Math.sin(k * 1.7) * 0.3, 1.2 + k * 0.08, Math.cos(k * 1.7) * 0.25), 0.02, 1, 1, 1, { emissive: '#c08cff', outline: false }));
+      break;
+    case 'kiesel':    // Steinplatten und glühender Kristall
+      both((s) => { const g = new THREE.Group(); const r = part(geo('dstone', () => new THREE.DodecahedronGeometry(0.075, 0)), '#8a8278', { ow: 0.005 }); r.position.set(s * 0.21, 1.4, -0.03); r.scale.set(1.2, 0.8, 1.1); g.add(r); g.add(spike('#ff8a4a', V(s * 0.23, 1.44, -0.03), V(s * 0.4, 1, 0), 0.1, 0.025, { emissive: '#ff6a2a' })); return g; });
+      S1.push(sphere('#ff8a4a', V(0, 1.27, 0.175), 0.03, 1, 1.3, 0.5, { emissive: '#ff6a2a' }));
+      break;
+    case 'irrlicht':  // schwebende Irrlichter um die Schultern
+      both((s) => { const g = new THREE.Group(); for (let k = 0; k < 3; k++) g.add(sphere('#9fffe8', V(s * (0.28 + k * 0.03), 1.45 + k * 0.06, -0.08 + k * 0.06), 0.025, 1, 1, 1, { emissive: '#9fffe8', outline: false })); return g; });
+      S2.push(trim('#9fffe8', 1.46, 0.13, 0.008));
+      break;
+    case 'sturm':     // Blitzkristalle auf dem Rücken
+      for (const [x, ang, len] of [[0.08, 0.35, 0.3], [-0.08, -0.35, 0.3], [0, 0, 0.38], [0.15, 0.7, 0.22], [-0.15, -0.7, 0.22]]) S2.push(spike(c2, V(x, 1.3, -0.15), V(Math.sin(ang), 1, -0.5), len, 0.035, { emissive: c2 }));
+      both((s) => spike(c2, V(s * 0.24, 1.42, -0.03), V(s * 0.6, 0.8, -0.2), 0.14, 0.03, { emissive: c2 }));
+      break;
+    case 'nachtfels': // Knochendornen und Totenkopf-Schnalle
+      both((s) => { const g = new THREE.Group(); for (let k = 0; k < 3; k++) g.add(spike('#ece6d4', V(s * (0.19 + k * 0.035), 1.41, -0.08 + k * 0.05), V(s * 0.7, 1, -0.2), 0.13, 0.025)); return g; });
+      S1.push(sphere('#ece6d4', V(0, 1.0, 0.19), 0.04, 1, 0.9, 0.6));
+      for (const sx of [-1, 1]) S1.push(sphere('#b06aff', V(sx * 0.014, 1.005, 0.215), 0.008, 1, 1, 1, { emissive: '#b06aff', outline: false }));
+      break;
   }
 }
 

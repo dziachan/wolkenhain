@@ -1,11 +1,19 @@
 // Instanzen: die Oberwelt (dauerhaft) und Dungeon-Instanzen (pro Gruppe).
 import { G, sendAll } from './game.js';
 import { Mob, Npc, Chest, nextId } from './entities.js';
-import { getMap, DUNGEONS } from '../shared/maps.js';
+import { getMap, DUNGEONS, ZONES, zoneAt } from '../shared/maps.js';
+import { MOBS, CHAMPS, CHAMP_CHANCE } from '../shared/data/mobs.js';
 import { findPath, moveWithCollision } from '../shared/path.js';
 import { VIEW_RADIUS, ST_COMBAT } from '../shared/constants.js';
 import { addThreat, damageMob, damagePlayer, mobAttack, playerAutoAttack, finishCast } from './combat.js';
 import { bossTick } from './boss.js';
+
+// Zufällig einen Champion daraus machen (nur normale Oberwelt-Monster)
+function rollChamp(m) {
+  if (m.def.boss || m.def.rare || m.def.elite || Math.random() >= CHAMP_CHANCE) { m.setChamp(null); return; }
+  const types = Object.keys(CHAMPS);
+  m.setChamp(types[Math.floor(Math.random() * types.length)]);
+}
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const r1 = (v) => Math.round(v * 10) / 10;
@@ -43,10 +51,11 @@ export class Instance {
     } else {
       // mehr Monster pro Gebiet: ständig etwas zu tun
       for (const sp of this.map.spawns)
-        for (let k = 0; k < Math.round(sp.n * 1.5); k++) {
+        for (let k = 0; k < (MOBS[sp.mob].rare ? sp.n : Math.round(sp.n * 1.5)); k++) {
           const [x, z] = this.randomIn(sp);
           const m = new Mob(sp.mob, x, z, this);
           m.area = sp;
+          rollChamp(m);
           this.addMob(m);
         }
     }
@@ -164,6 +173,43 @@ export class Instance {
     for (const p of this.players.values()) this.updatePlayer(p, now, dt);
     for (const m of this.mobs.values()) this.updateMob(m, now, dt);
     for (const d of this.drops.values()) if (now > d.expire) this.drops.delete(d.id);
+    if (!this.dungeon) this.invasionTick(now);
+  }
+
+  // ------------------------------------------------------------ Invasion: Monsterwelle mit Champion-Anführer
+  invasionTick(now) {
+    if (!this.invasionAt) this.invasionAt = now + 6 * 60000;
+    const inv = this.invasion;
+    if (inv && now > inv.until) {
+      for (const m of inv.mobs) if (!m.dead) { m.dead = true; m.removeAt = now; this.near(m, { t: 'die', id: m.id }); }
+      this.all({ t: 'event', kind: 'end', name: inv.name });
+      this.invasion = null;
+      this.invasionAt = now + (10 + Math.random() * 8) * 60000;
+    }
+    if (this.invasion || now < this.invasionAt || !this.players.size) return;
+    // Gebiet passend zur Stufe der Spieler
+    const lv = [...this.players.values()].map((p) => p.c.level).sort((a, b) => a - b);
+    const L = lv[Math.floor(lv.length / 2)];
+    const spawns = this.map.spawns.filter((sp) => !MOBS[sp.mob].rare);
+    spawns.sort((a, b) => Math.abs(MOBS[a.mob].lvl - L) - Math.abs(MOBS[b.mob].lvl - L));
+    const sp = spawns[Math.floor(Math.random() * Math.min(3, spawns.length))];
+    const def = MOBS[sp.mob];
+    const mobs = [];
+    for (let k = 0; k < 14; k++) {
+      const [x, z] = this.randomIn({ x: sp.x, z: sp.z, r: sp.r + 3 });
+      const m = new Mob(sp.mob, x, z, this);
+      m.respawnAt = 0;
+      m.invasion = true;
+      if (k === 0) m.setChamp(['wuetend', 'riesig'][Math.floor(Math.random() * 2)]);
+      else if (Math.random() < 0.15) m.setChamp('golden');
+      m.def = { ...def, respawn: 0 };
+      this.addMob(m);
+      mobs.push(m);
+    }
+    const zone = ZONES[zoneAt(sp.x, sp.z)]?.name || 'der Wildnis';
+    this.invasion = { mobs, until: now + 4 * 60000, name: `${def.name}-Invasion`, x: sp.x, z: sp.z };
+    this.all({ t: 'event', kind: 'start', name: this.invasion.name, zone, x: sp.x, z: sp.z, ms: 4 * 60000 });
+    sendAll({ t: 'chat', ch: 'world', from: '⚠', msg: `${def.name}-Invasion in ${zone}! Besiegt den Anführer für fette Beute!` });
   }
 
   updatePlayer(p, now) {
@@ -189,7 +235,8 @@ export class Instance {
       const m = this.mobs.get(p.target);
       if (!m || m.dead) p.target = null;
       else if (now >= p.nextAttack && dist(p, m) <= p.s.range + 1.0 + m.radius) {
-        p.nextAttack = now + p.s.interval * 1000;
+        const rush = p.rush.until > now ? p.rush.n * (p.s.fx.rush || 0) / 100 : 0;   // Tempo-Rausch
+        p.nextAttack = now + p.s.interval * (1 - Math.min(0.5, rush)) * 1000;
         p.sit = false;
         playerAutoAttack(p, m);
       }
@@ -224,10 +271,12 @@ export class Instance {
       else if (m.respawnAt && now >= m.respawnAt) {
         const [x, z] = m.area ? this.randomIn(m.area) : [m.home.x, m.home.z];
         m.x = x; m.z = z; m.home = { x, z };
-        m.hp = m.maxHp;
         m.respawnAt = 0;
+        if (!this.dungeon) rollChamp(m);
+        m.hp = m.maxHp;
         m.reset();
         m.version++;
+        if (m.def.rare) sendAll({ t: 'chat', ch: 'world', from: '❗', msg: `${m.def.name} ist in ${ZONES[zoneAt(m.x, m.z)]?.name || 'der Wildnis'} erschienen!` });
       }
       return;
     }
@@ -279,6 +328,21 @@ export class Instance {
       }
       const d = dist(m, t);
       const reach = m.def.range + m.radius + 0.35;
+      // Sprungangriff: aus mittlerer Distanz auf das Ziel springen
+      if (m.def.leap && d > 3.5 && d < 9 && now > (m.leapAt || 0)) {
+        m.leapAt = now + 7000 + Math.random() * 3000;
+        const k = Math.max(0, (d - 1.4) / d);
+        const tx = m.x + (t.x - m.x) * k, tz = m.z + (t.z - m.z) * k;
+        this.near(m, { t: 'fx', fx: 'leap', id: m.id, x: tx, z: tz });
+        m.channelUntil = now + 450;
+        this.later(420, () => {
+          if (m.dead) return;
+          [m.x, m.z] = moveWithCollision(this.map, m.x, m.z, tx - m.x, tz - m.z);
+          m.version++;
+          if (!t.dead && t.inst === this && dist(m, t) < 2.6) damagePlayer(m, t, m.atk * 1.4);
+        });
+        return;
+      }
       m.f = Math.atan2(t.x - m.x, t.z - m.z);
       if (d > reach) this.moveToward(m, t.x, t.z, speed, dt, now);
       else {

@@ -6,8 +6,8 @@ export const NPCS = {
     look: { hs: 0, hc: '#5a3a24', ec: '#5a3a24', sk: '#f2c9a0', g: 'm',
       body: { s: 'vest', c: '#6b4a30', c2: '#d9c3a0' }, head: { h: 'cap', c: '#4a3424', c2: '#c9a46a' }, feet: { c: '#3a2a1a' },
       weapon: { w: 'sword', c: '#dfe6ee', c2: '#6b4a30', size: 0.9 } },
-    shop: ['holzknueppel', 'kurzschwert', 'eisenschwert', 'ritterschwert', 'lehrlingsstab', 'jagdbogen', 'gebetszepter',
-      'leinenhemd', 'lederweste', 'wanderjacke', 'kettenhemd', 'lehrlingsrobe', 'jaegerweste', 'novizenornat', 'funkelstein'],
+    // Nur Grundausrüstung bis Stufe 10 – alles Bessere gibt es nur als Beute
+    shop: ['holzknueppel', 'kurzschwert', 'eisenschwert', 'leinenhemd', 'lederweste', 'wanderjacke', 'funkelstein'],
     refine: true,
     greet: 'Ha! Ein neues Gesicht. Gute Klingen, feste Rüstungen — alles hier geschmiedet!',
   },
@@ -15,8 +15,7 @@ export const NPCS = {
     name: 'Schneiderin Mira', title: 'Hüte, Schuhe & Ringe', kind: 'chibi',
     look: { hs: 3, hc: '#ff8fb1', ec: '#3fa7ff', sk: '#ffe0c8', g: 'f',
       body: { s: 'robe', c: '#ffd3e2', c2: '#ffffff' }, head: { h: 'flower', c: '#ff6a9a', c2: '#ffe066' }, feet: { c: '#b06a8a' } },
-    shop: ['puschelmuetze', 'strohhut', 'lederkappe', 'eisenhelm', 'zaubererhut', 'federhut', 'heiligenreif',
-      'sandalen', 'lederstiefel', 'wanderstiefel', 'kupferring'],
+    shop: ['puschelmuetze', 'strohhut', 'lederkappe', 'sandalen', 'lederstiefel', 'kupferring'],
     greet: 'Hallöchen! Ein neuer Hut macht jeden Abenteurer gleich viel stärker. Wirklich!',
   },
   lotte: {

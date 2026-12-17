@@ -3,6 +3,7 @@
 // Alle Maße unten sind in Modell-Metern in der Ruhepose (Figur 1,9 m, schaut nach +Z).
 import * as THREE from 'three';
 import { refineColor } from '../../shared/data/refine.js';
+import { SET_AURA } from '../../shared/data/sets.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { GRAD, toon, outlineMat, geo, part, shadeHex } from './toon.js';
@@ -171,6 +172,38 @@ function bodyAura(u) {
 function freeGlow(o) {
   o.traverse((x) => { if ((x.isSprite || x.isMesh) && x.material && !x.material.__keep) x.material.dispose(); });
 }
+// Aura bei vollständigem Set: drehender Runenkreis am Boden und aufsteigende Funken
+let runeTexture = null;
+function runeTex() {
+  if (runeTexture) return runeTexture;
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const x = c.getContext('2d'); x.translate(128, 128); x.strokeStyle = '#fff'; x.lineWidth = 5;
+  x.beginPath(); x.arc(0, 0, 118, 0, Math.PI * 2); x.stroke();
+  x.lineWidth = 3; x.beginPath(); x.arc(0, 0, 96, 0, Math.PI * 2); x.stroke();
+  for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; x.beginPath(); x.moveTo(Math.cos(a) * 96, Math.sin(a) * 96); x.lineTo(Math.cos(a + 2.09) * 96, Math.sin(a + 2.09) * 96); x.stroke(); }
+  x.fillStyle = '#fff'; for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; x.fillRect(Math.cos(a) * 107 - 4, Math.sin(a) * 107 - 4, 8, 8); }
+  runeTexture = new THREE.CanvasTexture(c);
+  return runeTexture;
+}
+function setAura(setId) {
+  const col = SET_AURA[setId] || '#ffffff';
+  const g = new THREE.Group();
+  const ring = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.5), new THREE.MeshBasicMaterial({ map: runeTex(), color: col, transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false }));
+  ring.rotation.x = -Math.PI / 2; ring.position.y = 0.02;
+  g.add(ring);
+  const sparks = [];
+  for (let i = 0; i < 10; i++) { const sp = glowSpr(col, 0.07, 0.9); sp.userData.ph = i / 10; g.add(sp); sparks.push(sp); }
+  return { group: g, ring, sparks, set: true };
+}
+function animateSetAura(fx, t) {
+  fx.ring.rotation.z = t * 0.6;
+  fx.ring.material.opacity = 0.55 + Math.sin(t * 2.2) * 0.2;
+  for (const sp of fx.sparks) {
+    const k = (t * 0.45 + sp.userData.ph) % 1, a = sp.userData.ph * Math.PI * 2 + t * 0.5;
+    sp.position.set(Math.cos(a) * 0.55, k * 1.9, Math.sin(a) * 0.55);
+    sp.material.opacity = Math.sin(k * Math.PI);
+  }
+}
 function animateGlow(fx, t, body) {
   const hue = fx.u >= 10 ? new THREE.Color().setHSL((0.02 + 0.07 * (0.5 + 0.5 * Math.sin(t * 2))), 1, 0.6) : null;
   if (!body) {
@@ -314,7 +347,7 @@ export class Avatar {
   }
 
   setLook(L) {
-    const key = JSON.stringify([L.hs, L.hc, L.ec, L.sk, L.head, L.body, L.feet, L.weapon, L.cls, L.wu | 0, L.bu | 0]);
+    const key = JSON.stringify([L.hs, L.hc, L.ec, L.sk, L.head, L.body, L.feet, L.weapon, L.cls, L.wu | 0, L.bu | 0, L.set || '']);
     if (key === this.lookKey) return;
     this.lookKey = key;
     for (const o of this.attached) { o.removeFromParent(); freeGlow(o); }
@@ -348,6 +381,12 @@ export class Avatar {
       const bone = this.bones[B_(left ? 'LeftHand' : 'RightHand')];
       bone.add(W); this.attached.push(W);
       if (L.wu > 0) this.wGlow = weaponGlow(W, Math.min(10, L.wu));
+    }
+    this.sAura = null;
+    if (L.set) {
+      this.sAura = setAura(L.set);
+      this.model.add(this.sAura.group);
+      this.attached.push(this.sAura.group);
     }
     if (L.bu > 0) {
       this.bGlow = bodyAura(Math.min(10, L.bu));
@@ -439,6 +478,7 @@ export class Avatar {
     this.glowT = (this.glowT || 0) + dt;
     if (this.wGlow) animateGlow(this.wGlow, this.glowT, false);
     if (this.bGlow) animateGlow(this.bGlow, this.glowT, true);
+    if (this.sAura) animateSetAura(this.sAura, this.glowT);
     if (this.cape) this.cape.rotation.x = -(this.baseKey === 'run' || this.baseKey === 'sprint' ? 0.28 : 0.04);
   }
 

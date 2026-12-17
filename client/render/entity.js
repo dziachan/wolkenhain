@@ -8,7 +8,7 @@ import { renderMob } from './monsters.js';
 import { itemIcon } from './icons.js';
 import { blobTexture } from './textures.js';
 import { glowSprite } from './world.js';
-import { MOBS } from '../../shared/data/mobs.js';
+import { MOBS, CHAMPS } from '../../shared/data/mobs.js';
 import { NPCS } from '../../shared/data/npcs.js';
 import { SET_OF, SET_COLOR } from '../../shared/data/sets.js';
 import { ITEMS, RARITY_COLORS } from './itemmeta.js';
@@ -266,6 +266,7 @@ export class PlayerEnt extends SpriteEnt {
     if (d.cls) this.cls = d.cls;
     if (d.pt !== undefined) this.pt = d.pt;
     if (d.name) this.name = d.name;
+    if (d.title !== undefined) this.title = d.title;
     if (this.look) this.useAvatar(this.look);
     // Waffen-Glanz bei seltenen Waffen
     if (this.look && this.look.r >= 2 && !this.wglow && !this.avatar) {
@@ -438,6 +439,33 @@ export class MobEnt extends SpriteEnt {
       this.sprite.visible = false;
       this.yaw3 = this.f;
     }
+    if (this.def.rare) {
+      this.rareAura = glowSprite('#ffd23a', 3.2 * this.scale, 0.35);
+      this.rareAura.position.y = 1.0 * this.scale;
+      this.group.add(this.rareAura);
+    }
+    this.setChamp(d.ch || null);
+  }
+  apply(d) {
+    super.apply(d);
+    if (d.mob && this.def) this.setChamp(d.ch || null);
+  }
+  // Champion: Vorsilbe im Namen, größer, farbige Aura
+  setChamp(type) {
+    if (type === (this.champ || null) && this.champDone) return;
+    this.champDone = true;
+    this.champ = type;
+    const C = type ? CHAMPS[type] : null;
+    this.name = C ? `${C.name} ${this.def.name}` : this.def.name;
+    this.scale = (this.def.scale || 1) * (C?.scale || 1);
+    this.shadow.scale.setScalar(this.scale);
+    if (this.m3) this.m3.root.scale.setScalar(this.scale * MOB_VIS);
+    if (this.champAura) { this.group.remove(this.champAura); this.champAura.material.dispose(); this.champAura = null; }
+    if (C) {
+      this.champAura = glowSprite(C.color, 3.0 * this.scale, 0.5);
+      this.champAura.position.y = 0.8 * this.scale;
+      this.group.add(this.champAura);
+    }
   }
   // Treffer: Aufblitzen, Rückstoß weg vom Angreifer, bei Krit stärker
   hitFrom(src, crit, mine) {
@@ -466,6 +494,7 @@ export class MobEnt extends SpriteEnt {
         if (this.glow) this.glow.visible = false;
       } else { this.deadT = 0; this.shadow.material.opacity = 0.55; if (this.aura) this.aura.visible = true; if (this.glow) this.glow.visible = true; }
       if (this.aura) this.aura.material.opacity = 0.22 + Math.sin(now / 300) * 0.08;
+      for (const a of [this.champAura, this.rareAura]) if (a) { a.visible = !this.dead; a.material.opacity = 0.35 + Math.sin(now / 220) * 0.15; }
       return;
     }
     super.update(dt, now);
@@ -506,7 +535,7 @@ export class DropEnt extends Ent {
     const isSet = !!SET_OF[d.item];
     const col = isSet ? SET_COLOR : RARITY_COLORS[this.r] || '#ffffff';
     if (isSet || this.r > 0 || ITEMS[d.item]?.slot === 'weapon') {
-      this.glow = glowSprite(col, 1.6, 0.6);
+      this.glow = glowSprite(col, this.r === 4 ? 3.2 : 1.6, this.r === 4 ? 0.85 : 0.6);
       this.glow.position.y = 0.4;
       this.group.add(this.glow);
     }

@@ -8,6 +8,20 @@ import { PARTY_SHARE_RANGE, MAX_LEVEL, GCD, CLASS_LEVEL } from '../shared/consta
 import { makeItem } from './inventory.js';
 import { ITEMS } from '../shared/data/items.js';
 import { SET_OF } from '../shared/data/sets.js';
+import { CHAMPS } from '../shared/data/mobs.js';
+import { ACHIEVEMENTS } from '../shared/data/achievements.js';
+
+// Erfolge prüfen und freischalten (Titel)
+export function checkAch(p) {
+  const c = p.c;
+  for (const a of ACHIEVEMENTS) {
+    if (c.ach[a.id] || a.stat(c) < a.goal) continue;
+    c.ach[a.id] = 1;
+    notice(p, `🏆 Erfolg: ${a.name}! Neuer Titel: „${a.title}“`, 'level');
+    sendAll({ t: 'chat', ch: 'world', from: '🏆', msg: `${p.name} hat den Erfolg „${a.name}“ errungen!` });
+    p.dirtyMe = true;
+  }
+}
 
 const rnd = Math.random;
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -50,12 +64,35 @@ export function damageMob(p, mob, amount, o = {}) {
     addThreat(mob, p, 1);
     return;
   }
+  const fx = p.s.fx || {};
+  if (fx.exec && mob.hp < mob.maxHp * 0.3) amount *= 1 + fx.exec / 100;   // Henker
   const v = Math.max(1, Math.round(amount));
   mob.hp -= v;
   if (!mob.tag) mob.tag = p.tagKey();
   addThreat(mob, p, v * p.s.threatMul * (o.threat || 1));
   inst.near(mob, { t: 'h', s: p.id, d: mob.id, v, c: o.crit ? 1 : 0, k: o.skill, dot: o.dot ? 1 : 0, hp: Math.max(0, mob.hp), mhp: mob.maxHp });
+  if (!o.proc && !o.dot) procs(p, mob, v, o, fx);
   if (mob.hp <= 0) killMob(mob, p);
+}
+
+// Effekte bei eigenen Treffern
+function procs(p, mob, v, o, fx) {
+  const inst = mob.inst;
+  if (fx.ls) p.hp = Math.min(p.s.maxHp, p.hp + v * fx.ls / 100);
+  if (fx.mana) p.mp = Math.min(p.s.maxMp, p.mp + fx.mana);
+  if (fx.boom && o.crit) {
+    inst.near(mob, { t: 'fx', fx: 'proc', k: 'boom', x: mob.x, z: mob.z });
+    for (const m of inst.mobs.values()) if (m !== mob && !m.dead && dist(m, mob) < 3.4) damageMob(p, m, v * fx.boom / 100, { proc: 1, skill: 'boom' });
+  }
+  if (fx.chain && rnd() * 100 < fx.chain) {
+    const near = [...inst.mobs.values()].filter((m) => m !== mob && !m.dead && dist(m, mob) < 7).sort((a, b) => dist(a, mob) - dist(b, mob)).slice(0, 2);
+    let from = mob;
+    for (const m of near) {
+      inst.near(mob, { t: 'fx', fx: 'chain', a: from.id, b: m.id });
+      damageMob(p, m, v * 0.6, { proc: 1, skill: 'chain' });
+      from = m;
+    }
+  }
 }
 
 export function damagePlayer(src, p, amount, o = {}) {
@@ -80,6 +117,7 @@ export function damagePlayer(src, p, amount, o = {}) {
     }
   }
   p.hp -= d;
+  if (p.s.fx?.thorns && src.kind === 'm' && !src.dead && d > 0) damageMob(p, src, d * p.s.fx.thorns / 100, { proc: 1, skill: 'thorns' });
   if (p.sit) { p.sit = false; }
   p.combatUntil = now + 6000;
   if (p.casting && o.interrupt) cancelCast(p);
@@ -167,10 +205,16 @@ export function killMob(mob, killer) {
       const xp = Math.max(1, Math.round(mob.xp * XP_RATE * share * levelDiffXp(p.c.level, mob.level)));
       giveXp(p, xp);
       questProgress(p, mob.def.id);
+      const K = p.c.kills;
+      K[mob.def.id] = (K[mob.def.id] || 0) + 1;
+      K._total = (K._total || 0) + 1;
+      if (mob.champ) K._champ = (K._champ || 0) + 1;
+      checkAch(p);
     }
+    if (mob.def.rare) sendAll({ t: 'chat', ch: 'world', from: '⚔', msg: `${list.map((p) => p.name).join(', ')} ${n > 1 ? 'haben' : 'hat'} ${mob.def.name} besiegt!` });
     // Gold aufteilen
     const [gmin, gmax] = mob.def.gold;
-    const gold = Math.round(gmin + rnd() * (gmax - gmin));
+    const gold = Math.round((gmin + rnd() * (gmax - gmin)) * (mob.champ ? CHAMPS[mob.champ].gold || 3 : 1));
     if (gold > 0) {
       const each = Math.max(1, Math.floor(gold / n));
       for (const p of list) {
@@ -180,12 +224,33 @@ export function killMob(mob, killer) {
       }
     }
   }
+  // Tempo-Rausch für den, der den letzten Treffer gesetzt hat
+  if (killer && killer.s?.fx?.rush) {
+    killer.rush.n = killer.rush.until > now ? Math.min(3, killer.rush.n + 1) : 1;
+    killer.rush.until = now + 5000;
+    killer.send({ t: 'fx', fx: 'rush', id: killer.id, n: killer.rush.n });
+  }
+  const drop = (it, spread = 1.2) => {
+    const a = rnd() * Math.PI * 2, r = 0.4 + rnd() * spread;
+    let x = mob.x + Math.cos(a) * r, z = mob.z + Math.sin(a) * r;
+    if (!inst.map.walkable(x, z)) { x = mob.x; z = mob.z; }
+    inst.addDrop(new Drop(it, x, z, key));
+  };
+  // Allgemeine Beute: Ausrüstung passend zur Stufe (nur so gibt es bessere Ausrüstung als im Laden)
+  const special = mob.champ || mob.def.rare;
+  if (special || (!mob.def.boss && rnd() < 0.07)) {
+    const it = worldItem(mob.level, special ? 0.8 : 0.1, special ? 1 : 0);
+    if (it) drop(it);
+    if (mob.def.rare) { const it2 = worldItem(mob.level, 1, 2); if (it2) drop(it2); }
+  }
+  if (mob.champ && rnd() < 0.03) { const u = uniqueFor(mob.level); if (u) drop({ id: u, r: 4, b: {} }); }
+  if (special) drop({ id: 'funkelstein', n: 1 + Math.floor(rnd() * 2) });
   // Beute auf den Boden
   const luck = mob.def.boss ? 0.6 : mob.def.elite ? 0.25 : 0;
   for (const [id, ch] of mob.def.drops) {
     // normale Ausrüstung fällt doppelt so oft (Set-Teile bleiben selten)
     const d = ITEMS[id];
-    const mul = d && d.slot && ['weapon', 'head', 'body', 'feet', 'ring'].includes(d.slot) && !SET_OF[id] ? 2 : 1;
+    const mul = d && d.slot && ['weapon', 'head', 'body', 'feet', 'ring'].includes(d.slot) && !SET_OF[id] && !d.uniq ? 2 : 1;
     if (rnd() < ch * mul) {
       const it = makeItem(id, luck, mob.def.boss ? 1 : 0);
       if (!it) continue;
@@ -206,6 +271,19 @@ export function killMob(mob, killer) {
   if (mob.def.respawn > 0) mob.respawnAt = now + mob.def.respawn * 1000 * (0.8 + rnd() * 0.5);
   else mob.removeAt = now + 5000;
   if (inst.onMobKilled) inst.onMobKilled(mob, killer);
+}
+
+// Zufällige Ausrüstung um die Stufe des Monsters (keine Sets, keine Unikate)
+const EQUIP = Object.values(ITEMS).filter((d) => ['weapon', 'head', 'body', 'feet', 'ring'].includes(d.slot) && !d.uniq && !SET_OF[d.id]);
+function worldItem(lvl, luck, minR) {
+  const pool = EQUIP.filter((d) => d.lvl >= lvl - 6 && d.lvl <= lvl + 1);
+  if (!pool.length) return null;
+  return makeItem(pool[Math.floor(rnd() * pool.length)].id, luck, minR);
+}
+const UNIQS = Object.values(ITEMS).filter((d) => d.uniq);
+function uniqueFor(lvl) {
+  const pool = UNIQS.filter((d) => d.lvl <= lvl + 4);
+  return pool.length ? pool[Math.floor(rnd() * pool.length)].id : null;
 }
 
 export function giveXp(p, xp) {
@@ -230,6 +308,8 @@ export function giveXp(p, xp) {
       sysMsg(p, '★ Stufe 15! Meisterin Elara in Wolkenhain wartet auf dich, um deine Klasse zu wählen.');
     }
     if (p.c.level % 5 === 0) sendAll({ t: 'chat', ch: 'world', from: '★', msg: `${p.name} hat Stufe ${p.c.level} erreicht!` });
+    if ([8, 16, 24].includes(p.c.level)) notice(p, 'Neues Talent wählbar! Öffne die Fertigkeiten (K).', 'class');
+    checkAch(p);
     if (p.party) p.party.dirty = true;
   }
   p.dirtyMe = true;

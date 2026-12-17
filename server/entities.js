@@ -1,8 +1,9 @@
 // Server-Entitäten: Spieler, Monster, Bodenbeute, NPCs.
 import { computeStats, mobStats } from '../shared/formulas.js';
 import { ITEMS } from '../shared/data/items.js';
-import { MOBS } from '../shared/data/mobs.js';
-import { ST_SIT, ST_DEAD, ST_CAST, ST_COMBAT, PLAYER_SPEED } from '../shared/constants.js';
+import { MOBS, CHAMPS } from '../shared/data/mobs.js';
+import { ST_SIT, ST_DEAD, ST_CAST, ST_COMBAT, PLAYER_SPEED, INVENTORY_SIZE } from '../shared/constants.js';
+import { completeSet } from '../shared/data/sets.js';
 import { MOUNTS, MOUNT_SPEED } from '../shared/data/mounts.js';
 
 let NEXT_ID = 1;
@@ -39,6 +40,13 @@ export class Player {
     this.dirtyMe = true;
     this.lastVitals = '';
     this.chestsOpened = new Set();
+    // ältere Spielstände ergänzen
+    while (this.c.inv.length < INVENTORY_SIZE) this.c.inv.push(null);
+    this.c.talents ||= {};
+    this.c.kills ||= {};
+    this.c.ach ||= {};
+    this.c.found ||= {};
+    this.rush = { n: 0, until: 0 };
     this.recalc();
     this.hp = Math.min(this.c.hp ?? this.s.maxHp, this.s.maxHp) || this.s.maxHp;
     this.mp = Math.min(this.c.mp ?? this.s.maxMp, this.s.maxMp);
@@ -59,7 +67,7 @@ export class Player {
   look() {
     const e = this.c.equip;
     const lk = (slot) => (e[slot] ? ITEMS[e[slot].id]?.look || null : null);
-    return { ...this.c.look, body: lk('body'), head: lk('head'), weapon: lk('weapon'), feet: lk('feet'), cls: this.c.cls, r: e.weapon?.r || 0, wu: e.weapon?.u | 0, bu: e.body?.u | 0, mount: this.c.riding ? this.c.mount : null };
+    return { ...this.c.look, body: lk('body'), head: lk('head'), weapon: lk('weapon'), feet: lk('feet'), cls: this.c.cls, r: e.weapon?.r || 0, wu: e.weapon?.u | 0, bu: e.body?.u | 0, mount: this.c.riding ? this.c.mount : null, set: completeSet(e) };
   }
   state() {
     let st = 0;
@@ -71,7 +79,7 @@ export class Player {
   }
   full() {
     return {
-      id: this.id, k: 'p', name: this.name, cls: this.c.cls, lvl: this.c.level, look: this.look(),
+      id: this.id, k: 'p', name: this.name, cls: this.c.cls, lvl: this.c.level, look: this.look(), title: this.c.title || '',
       x: this.x, z: this.z, f: this.f, hp: this.hp, mhp: this.s.maxHp, st: this.state(),
       pt: this.party ? this.party.id : 0, v: this.version,
     };
@@ -103,15 +111,24 @@ export class Mob {
     const st = mobStats(this.def);
     // Dungeons sind auf 5 Spieler ausgelegt; kleinere Gruppen bekommen schwächere Monster.
     const sc = DUNGEON_SCALE[(inst?.dungeon?.size || 5) - 1];
-    this.maxHp = Math.round(st.maxHp * sc.hp);
-    this.hp = this.maxHp;
-    this.atk = Math.round(st.atk * sc.atk);
+    this.base = { hp: Math.round(st.maxHp * sc.hp), atk: Math.round(st.atk * sc.atk), xp: st.xp };
     this.defv = st.def;
-    this.xp = st.xp;
     this.level = this.def.lvl;
-    this.radius = 0.45 * (this.def.scale || 1);
     this.version = 1;
+    this.setChamp(null);
     this.reset();
+  }
+  // Champion-Variante (oder wieder normal)
+  setChamp(type) {
+    const C = type ? CHAMPS[type] : null;
+    this.champ = C ? type : null;
+    this.maxHp = Math.round(this.base.hp * (C?.hp || 1));
+    this.hp = this.maxHp;
+    this.atk = Math.round(this.base.atk * (C?.atk || 1));
+    this.xp = Math.round(this.base.xp * (C ? 5 : 1));
+    this.interval = C?.interval ? this.def.interval * C.interval : 0;
+    this.speedMul = C?.speed || 1;
+    this.radius = 0.45 * (this.def.scale || 1) * (C?.scale || 1);
   }
   reset() {
     this.dead = false;
@@ -147,7 +164,7 @@ export class Mob {
   full() {
     return {
       id: this.id, k: 'm', mob: this.def.id, lvl: this.level, x: this.x, z: this.z, f: this.f,
-      hp: this.hp, mhp: this.maxHp, st: this.state_bits(), v: this.version,
+      hp: this.hp, mhp: this.maxHp, st: this.state_bits(), v: this.version, ch: this.champ || undefined,
     };
   }
 }

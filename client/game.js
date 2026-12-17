@@ -12,7 +12,7 @@ import { findPath, moveWithCollision } from '../shared/path.js';
 import { SKILLS } from '../shared/data/skills.js';
 import { refineColor } from '../shared/data/refine.js';
 import { ITEMS } from '../shared/data/items.js';
-import { MOBS } from '../shared/data/mobs.js';
+import { MOBS, CHAMPS } from '../shared/data/mobs.js';
 import { NPCS } from '../shared/data/npcs.js';
 import { PLAYER_SPEED, PICKUP_RANGE, ST_SIT, ST_DEAD } from '../shared/constants.js';
 
@@ -186,6 +186,7 @@ export class Game {
     on('classdone', (m) => { this.hud.classDone(m.cls); });
     on('loot', (m) => { this.hud.loot(m); this.sound.play('chest'); });
     on('refined', (m) => this.hud.refineResult(m));
+    on('event', (m) => this.hud.event(m));
     on('dclear', (m) => { this.hud.dclear(m); this.sound.play('victory'); });
     on('pong', (m) => { this.ping = performance.now() - m.ts; });
     setInterval(() => this.send({ t: 'ping', ts: performance.now() }), 5000);
@@ -293,6 +294,9 @@ export class Game {
       case 'mount': { const e = this.ents.get(m.id); if (e) { this.fx.burst(e.rx, (e.ry || 0) + 0.8, e.rz, '#ffffff', 16, 2.5, 0.9, 0.6, 0.6); this.fx.ring(e.rx, e.rz, '#ffffff', 0.5, 2.2, 0.4); } if (m.id === this.myId) this.sound.play(m.on ? 'equip' : 'click'); break; }
       case 'gather': { const n = this.ents.get(m.n); if (n) { this.fx.sparkleUp(n.rx, n.ry || 0, n.rz, '#9dff7a', 16, 0.7); n.picked = performance.now(); } if (m.id === this.myId) this.sound.play('pickup'); break; }
       case 'quest': { const e = this.ents.get(m.id); if (e) { this.fx.sparkleUp(e.rx, e.ry || 0, e.rz, '#ffe066', 22, 1); this.fx.ring(e.rx, e.rz, '#ffe066', 0.5, 2.6, 0.6); } if (m.id === this.myId) this.sound.play('quest'); break; }
+      case 'proc': { if (m.k === 'boom') { this.fx.ring(m.x, m.z, '#ffb03a', 0.4, 3.4, 0.35, 0.15); this.fx.burst(m.x, this.heightAt(m.x, m.z) + 0.8, m.z, '#ffcf5a', 16, 5, 0.6, 0.4); } break; }
+      case 'leap': { const e = this.ents.get(m.id); if (e) { this.fx.ring(m.x, m.z, '#ff5a3a', 1.2, 0.3, 0.45, 0.12); this.fx.burst(e.rx, (e.ry || 0) + 0.3, e.rz, '#d8c8a8', 10, 3, 0.5, 0.4); } break; }
+      case 'rush': { const e = this.ents.get(m.id); if (e) { this.fx.text(e, `Rausch ×${m.n}`, 'shoutn rush', { static: true, life: 0.9, rise: 25 }); this.fx.ring(e.rx, e.rz, '#ff7a3a', 0.4, 1.8, 0.3); } break; }
       case 'potion': case 'heal': { const e = this.ents.get(m.id); if (e) this.fx.sparkleUp(e.rx, e.ry || 0, e.rz, '#ff8fa0', 12); break; }
       default: if (m.x !== undefined) this.fx.groundFx(m.fx, m.x, m.z, m.r, m.w);
     }
@@ -675,15 +679,17 @@ export class Game {
       let html = '';
       if (e.k === 'm') {
         const col = mobColor(myLvl, e.lvl);
-        const show = sel || hov || e.hp < e.mhp || e.def.boss || e.def.elite;
+        const special = e.champ || e.def.rare;
+        const show = sel || hov || e.hp < e.mhp || e.def.boss || e.def.elite || special;
         const hpPct = Math.max(0, Math.min(100, (e.hp / e.mhp) * 100));
-        html = `<b style="color:${col}">${e.def.boss ? '★ ' : e.def.elite ? '◆ ' : ''}${e.name}</b> <small>Lv${e.lvl}</small>` + (show ? `<i class="hp"><i style="width:${hpPct.toFixed(1)}%"></i></i>` : '');
+        const ncol = e.def.rare ? '#ffd23a' : e.champ ? CHAMPS[e.champ].color : col;
+        html = `<b style="color:${ncol}">${e.def.boss ? '★ ' : e.def.rare ? '👑 ' : e.champ ? '⚡ ' : e.def.elite ? '◆ ' : ''}${e.name}</b> <small>Lv${e.lvl}</small>` + (show ? `<i class="hp"><i style="width:${hpPct.toFixed(1)}%"></i></i>` : '');
         e.label.el.className = 'wl name mob' + (sel ? ' sel' : '') + (show ? '' : ' faint');
       } else if (e.k === 'p') {
         const party = this.party && this.party.m.some((m) => m.id === e.id);
         const hpPct = Math.max(0, Math.min(100, (e.hp / e.mhp) * 100));
         const cls = e.cls && e.cls !== 'vagabund' ? CLS_ICON[e.cls] || '' : '';
-        html = `<b>${cls}${e.name}</b> <small>Lv${e.lvl}</small>` + (e !== this.me && (party || sel) ? `<i class="hp ally"><i style="width:${hpPct.toFixed(1)}%"></i></i>` : '');
+        html = (e.title ? `<small class="ttl ptitle">&lt;${e.title}&gt;</small>` : '') + `<b>${cls}${e.name}</b> <small>Lv${e.lvl}</small>` + (e !== this.me && (party || sel) ? `<i class="hp ally"><i style="width:${hpPct.toFixed(1)}%"></i></i>` : '');
         e.label.el.className = 'wl name pl' + (e === this.me ? ' me' : '') + (party ? ' party' : '') + (sel ? ' sel' : '');
       } else if (e.k === 'n') {
         if (e.def.kind === 'gather') {

@@ -9,7 +9,7 @@ export const CLASS_LEVEL = 15;      // ab hier Klassenwahl
 export const PARTY_MAX = 5;
 export const PICKUP_RANGE = 2.4;
 export const PARTY_SHARE_RANGE = 40;
-export const INVENTORY_SIZE = 30;
+export const INVENTORY_SIZE = 40;
 export const HOTBAR_SIZE = 10;
 export const GCD = 0.5;             // globale Abklingzeit (s)
 
@@ -23,6 +23,7 @@ export const RARITY = [
   { name: 'Magisch', color: '#5fb4ff', mul: 1.12, bonus: 1 },
   { name: 'Selten', color: '#c78bff', mul: 1.25, bonus: 2 },
   { name: 'Episch', color: '#ffa53a', mul: 1.42, bonus: 3 },
+  { name: 'Legendär', color: '#ffd23a', mul: 1.0, bonus: 0 },
 ];
 
 export const STAT_NAMES = {

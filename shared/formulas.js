@@ -4,6 +4,7 @@ import { CLASSES } from './data/classes.js';
 import { RARITY, EQUIP_SLOTS, MAX_LEVEL } from './constants.js';
 import { REFINE_BONUS } from './data/refine.js';
 import { setBonusTotal } from './data/sets.js';
+import { EFFECTS, TALENTS } from './data/effects.js';
 
 export const XP_RATE = 1.0;
 
@@ -54,16 +55,32 @@ export function computeStats(c, buffs = []) {
     const s = itemStats(inst);
     for (const k in s) g[k] = (g[k] || 0) + s[k];
   }
+  // Effekte (Lebensraub, Krit-Explosion …) von Ausrüstung, Sets und Talenten
+  const fx = {};
+  const addFx = (o) => { for (const k in o || {}) fx[k] = (fx[k] || 0) + o[k]; };
+  for (const slot of EQUIP_SLOTS) { const inst = c.equip?.[slot]; if (inst) { addFx(ITEMS[inst.id]?.fx); addFx(inst.e); } }
   // Set-Boni (dmgPct wirkt wie ein Angriffs-/Magie-Buff)
   const setB = setBonusTotal(c.equip);
-  for (const k in setB) if (k !== 'dmgPct') g[k] = (g[k] || 0) + setB[k];
+  for (const k in setB) {
+    if (EFFECTS[k]) fx[k] = (fx[k] || 0) + setB[k];
+    else if (k !== 'dmgPct') g[k] = (g[k] || 0) + setB[k];
+  }
+  // Talente
+  let tDmg = 0, tHp = 0, tDef = 0;
+  for (const id of Object.values(c.talents || {})) {
+    const T = TALENTS[id];
+    if (!T) continue;
+    g.crit += T.crit || 0; g.critdmg += T.critdmg || 0;
+    tDmg += T.dmgPct || 0; tHp += T.hpPct || 0; tDef += T.defPct || 0;
+    addFx(T.fx);
+  }
   const STR = c.stats.str + g.str, VIT = c.stats.vit + g.vit, DEX = c.stats.dex + g.dex, INT = c.stats.int + g.int;
   const L = c.level;
   const wdef = c.equip?.weapon ? ITEMS[c.equip.weapon.id] : null;
   const wtype = wdef ? wdef.wtype : 'fist';
   const W = WEAPON_TYPES[wtype];
 
-  let atkPct = (setB.dmgPct || 0) / 100, defPct = 0, dmgTaken = 0, critB = 0;
+  let atkPct = ((setB.dmgPct || 0) + tDmg) / 100, defPct = tDef / 100, dmgTaken = 0, critB = 0;
   for (const b of buffs) {
     atkPct += b.atkPct || 0;
     defPct += b.defPct || 0;
@@ -74,7 +91,7 @@ export function computeStats(c, buffs = []) {
   const physMain = W.ranged && !W.magic ? DEX * 2 + STR * 0.5 : STR * 2 + DEX * 0.3;
   const out = {
     str: STR, vit: VIT, dex: DEX, int: INT,
-    maxHp: Math.round((60 + L * 18 + VIT * 10) * cls.hpMul + g.hp),
+    maxHp: Math.round(((60 + L * 18 + VIT * 10) * cls.hpMul + g.hp) * (1 + tHp / 100)),
     maxMp: Math.round((30 + L * 6 + INT * 6) * cls.mpMul + g.mp),
     atk: Math.round((g.atk + L + physMain) * (1 + atkPct)),
     matk: Math.round((g.matk + L + INT * 2.5) * (1 + atkPct)),
@@ -82,6 +99,7 @@ export function computeStats(c, buffs = []) {
     crit: Math.min(60, 3 + DEX * 0.3 + g.crit + critB),
     heal: g.heal,
     critDmg: 1.8 + (g.critdmg || 0) / 100,
+    fx,
     interval: W.interval * (1 - Math.min(0.45, DEX * 0.008 + g.aspd / 100)),
     range: W.range,
     wtype,
@@ -126,4 +144,11 @@ export function nameColorFor(playerLvl, mobLvl) {
   if (d >= -2) return '#ffe066';
   if (d >= -6) return '#7dff7a';
   return '#b8b8b8';
+}
+
+// Geschätzter Schaden pro Sekunde des normalen Angriffs (für Anzeige und Vergleich)
+export function estimateDps(s) {
+  const base = s.magic ? s.matk : s.atk;
+  const crit = Math.min(60, s.crit) / 100;
+  return (base * (1 + crit * (s.critDmg - 1)) * (1 + (s.fx?.boom || 0) / 100 * crit * 0.6)) / s.interval;
 }

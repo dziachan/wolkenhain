@@ -2,7 +2,10 @@
 import { G, sysMsg, notice, sendAll } from './game.js';
 import { Instance } from './instance.js';
 import { Drop } from './entities.js';
-import { useSkill, cancelCast, revivePlayer, giveXp, healPlayer, damageMob } from './combat.js';
+import { useSkill, cancelCast, revivePlayer, giveXp, healPlayer, damageMob, checkAch } from './combat.js';
+import { TALENT_TIERS, TALENTS, talentRespecCost } from '../shared/data/effects.js';
+import { ACH } from '../shared/data/achievements.js';
+import { completeSet, SET_OF } from '../shared/data/sets.js';
 import { addItem, removeItem, freeSlots, makeItem, sellPrice, isEquip, countItem } from './inventory.js';
 import * as party from './party.js';
 import { ITEMS, canUseItem } from '../shared/data/items.js';
@@ -25,6 +28,7 @@ export function meData(p) {
     t: 'me', name: c.name, cls: c.cls, lvl: c.level, xp: c.xp, xpn: xpToNext(c.level), gold: c.gold,
     stats: c.stats, d: p.s, fsp: freeStatPoints(c), fkp: freeSkillPoints(c), skills: c.skills,
     inv: c.inv, equip: c.equip, hotbar: c.hotbar, quests: c.quests, look: c.look,
+    talents: c.talents, kills: c.kills, ach: c.ach, found: c.found, title: c.title || '', rush: p.rush.until > now ? p.rush.n : 0,
     buffs: p.buffs.map((b) => ({ k: b.id, ms: Math.max(0, b.until - now) })),
     party: p.party ? p.party.id : 0,
   };
@@ -195,6 +199,7 @@ function npcMain(p, n, def, D) {
     } else {
       D.text = `${def.greet} Du bist Stufe ${p.c.level} — noch ${CLASS_LEVEL - p.c.level} Stufen.`;
     }
+    if (Object.keys(p.c.talents).length) D.opts.push({ a: 'talentreset', label: `Talente neu wählen (${talentRespecCost(p.c.level)} Gold)` });
     D.opts.push({ a: 'close', label: 'Tschüss' });
   } else if (def.stable) {
     const own = p.c.mounts || [];
@@ -306,6 +311,16 @@ function npcAction(p, msg) {
       else npcDialog(p, n);
       break;
     }
+    case 'talentreset': {
+      if (!def.classMaster || !Object.keys(p.c.talents).length) return;
+      const cost = talentRespecCost(p.c.level);
+      if (p.c.gold < cost) return p.send({ t: 'err', msg: 'Nicht genug Gold' });
+      p.c.gold -= cost;
+      p.c.talents = {};
+      p.recalc();
+      notice(p, 'Deine Talente sind zurückgesetzt. Wähle neu im Fertigkeiten-Fenster (K).', 'class');
+      break;
+    }
     case 'shop': if (def.shop) p.send({ t: 'shop', id: n.id, npc: n.npc, name: def.name, items: def.shop, text: def.greet }); break;
     case 'main': npcMain(p, n, def, { t: 'dlg', id: n.id, npc: n.npc, name: def.name, title: def.title, text: def.greet || '', opts: [] }); break;
     case 'back': npcDialog(p, n); break;
@@ -356,6 +371,7 @@ function equip(p, slot) {
   p.c.equip[def.slot] = it;
   p.c.inv[slot] = old || null;
   p.recalc();
+  if (completeSet(p.c.equip)) { p.c.kills._set = 1; checkAch(p); }
   p.version++;
   p.inst.near(p, { t: 'fx', fx: 'equip', id: p.id });
 }
@@ -404,6 +420,8 @@ function refine(p, m) {
     else nu = u - 1;
   }
   if (nu) it.u = nu; else delete it.u;
+  p.c.kills._maxu = Math.max(p.c.kills._maxu || 0, nu);
+  checkAch(p);
   if (where === 'equip') { p.recalc(); p.version++; }
   p.send({ t: 'refined', ok, u: nu, from: u, id: it.id, prot: !ok && prot });
   if (ok && nu >= 7) sendAll({ t: 'chat', ch: 'world', from: '★', msg: `${p.name} hat ${def.name} auf +${nu} veredelt!` });
@@ -444,7 +462,7 @@ function chat(p, raw) {
     case 'wer': case 'who': return sysMsg(p, `Online (${G.players.size}): ` + [...G.players.values()].map((o) => `${o.name} (${o.c.level})`).join(', '));
     case 'hilfe': case 'help':
       sysMsg(p, 'Befehle: /g Text (Gruppe) · /r Text (Welt) · /w Name Text (Flüstern) · /einladen Name · /verlassen · /wer · /sitzen');
-      if (G.dev) sysMsg(p, 'Dev: /level N · /gold N · /item id [anzahl] · /heal · /xp N · /dungeon id · /tp x z · /toeten (Ziel)');
+      if (G.dev) sysMsg(p, 'Dev: /level N · /gold N · /item id [anzahl] · /heal · /xp N · /dungeon id · /tp x z · /toeten (Ziel) · /champ · /invasion');
       return;
   }
   if (!G.dev) return sysMsg(p, 'Unbekannter Befehl. /hilfe');
@@ -467,6 +485,13 @@ function chat(p, raw) {
       p.x = x; p.z = z; p.target = null;
       p.send({ t: 'tp', x, z, fx: 1 });
       exploreCheck(p);
+      return;
+    }
+    case 'invasion': if (!p.inst.dungeon) { p.inst.invasion = null; p.inst.invasionAt = 1; } return;
+    case 'champ': { // nächstes Monster zum Champion machen
+      let best = null, bd = 30;
+      for (const m of p.inst.mobs.values()) { const d = dist(p, m); if (!m.dead && !m.def.boss && !m.def.rare && d < bd) { bd = d; best = m; } }
+      if (best) { best.setChamp(rest[0] && ['wuetend', 'riesig', 'golden', 'flink'].includes(rest[0]) ? rest[0] : 'riesig'); best.version++; }
       return;
     }
     case 'item': {
@@ -552,6 +577,8 @@ export function handle(p, m) {
       if (!addItem(p.c, d.item)) return p.send({ t: 'err', msg: 'Inventar ist voll' });
       inst.drops.delete(d.id);
       p.send({ t: 'got', item: d.item.id, r: d.item.r || 0, n: d.item.n || 1 });
+      if (d.item.r === 4) sendAll({ t: 'chat', ch: 'world', from: '✦', msg: `${p.name} hat das Unikat „${ITEMS[d.item.id].name}“ gefunden!` });
+      checkAch(p);
       p.dirtyMe = true;
       return;
     }
@@ -592,6 +619,40 @@ export function handle(p, m) {
       return;
     }
     case 'refine': return refine(p, m);
+    case 'talent': {
+      const tier = m.tier | 0, T = TALENT_TIERS[tier], opt = TALENTS[m.id];
+      if (!T || !opt || opt.tier !== tier || p.c.level < T.lvl || p.c.talents[tier]) return;
+      p.c.talents[tier] = m.id;
+      p.recalc();
+      notice(p, `Talent gelernt: ${opt.name}`, 'level');
+      return;
+    }
+    case 'title': {
+      const t = String(m.v || '');
+      if (t && !Object.keys(p.c.ach).some((id) => ACH[id]?.title === t)) return;
+      p.c.title = t; p.version++; p.dirtyMe = true;
+      return;
+    }
+    case 'selljunk': {
+      if (!nearShop(p)) return p.send({ t: 'err', msg: 'Kein Händler in der Nähe' });
+      // Plunder und gewöhnliche Ausrüstung verkaufen (nichts, was ein Auftrag braucht)
+      const keep = new Set(['funkelstein', 'schutzrolle']);
+      for (const qid of Object.keys(p.c.quests.active)) if (QUESTS[qid]?.item) keep.add(QUESTS[qid].item);
+      let gold = 0, n = 0;
+      p.c.inv.forEach((it, i) => {
+        if (!it || keep.has(it.id)) return;
+        const d = ITEMS[it.id];
+        const junk = d.slot === 'etc' || (isEquip(d) && !(it.r > 0) && !it.u && !d.uniq && !SET_OF[it.id]);
+        if (!junk) return;
+        gold += sellPrice(it) * (it.n || 1); n++;
+        p.c.inv[i] = null;
+      });
+      if (!n) return p.send({ t: 'err', msg: 'Kein Plunder im Inventar' });
+      p.c.gold += gold;
+      p.send({ t: 'gold', v: gold, sold: `${n}× Plunder` });
+      p.dirtyMe = true;
+      return;
+    }
     case 'stat': {
       if (!['str', 'vit', 'dex', 'int'].includes(m.k) || freeStatPoints(p.c) < 1) return;
       p.c.stats[m.k]++;

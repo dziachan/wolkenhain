@@ -5,12 +5,14 @@ import { CLASSES, CLASS_ORDER } from '../../shared/data/classes.js';
 import { QUESTS, NPCS, GATHER, questType, questGiver, questCount, questNeed, questAvailable } from '../../shared/data/npcs.js';
 import { MOBS } from '../../shared/data/mobs.js';
 import { RARITY, STAT_NAMES, SLOT_NAMES, EQUIP_SLOTS, HOTBAR_SIZE, INVENTORY_SIZE, CLASS_LEVEL } from '../../shared/constants.js';
-import { itemStats } from '../../shared/formulas.js';
+import { itemStats, computeStats, estimateDps } from '../../shared/formulas.js';
 import { zoneAt, TOWN } from '../../shared/maps.js';
 import { itemIcon, skillIcon } from '../render/icons.js';
 import { renderChibi, renderPortrait } from '../render/chibi.js';
 import { avatarsReady, renderAvatarImage } from '../render/avatar.js';
 import { SETS, SET_OF, SET_COLOR, setCounts, bonusText } from '../../shared/data/sets.js';
+import { effectText, TALENT_TIERS } from '../../shared/data/effects.js';
+import { ACHIEVEMENTS } from '../../shared/data/achievements.js';
 import { REFINE_MAX, REFINE_CHANCE, REFINE_STONES, REFINE_SAFE, refineGold, refineColor } from '../../shared/data/refine.js';
 import { Label } from '../render/entity.js';
 
@@ -112,7 +114,7 @@ export class HUD {
     R.appendChild(this.xpbar);
     // Menüknöpfe
     this.menu = h('div', 'menu-buttons panel');
-    const btns = [['inv', '🎒', 'I', 'Inventar'], ['char', '🧍', 'C', 'Charakter'], ['skills', '✨', 'K', 'Fertigkeiten'], ['quests', '📜', 'L', 'Aufträge'], ['party', '👥', 'P', 'Gruppe'], ['mount', '🐴', 'R', 'Reittier auf-/absteigen'], ['help', '❔', 'H', 'Hilfe']];
+    const btns = [['inv', '🎒', 'I', 'Inventar'], ['char', '🧍', 'C', 'Charakter'], ['skills', '✨', 'K', 'Fertigkeiten'], ['quests', '📜', 'L', 'Aufträge'], ['party', '👥', 'P', 'Gruppe'], ['mount', '🐴', 'R', 'Reittier auf-/absteigen'], ['coll', '🏆', 'O', 'Sammlung & Erfolge'], ['help', '❔', 'H', 'Hilfe']];
     this.menuBtn = {};
     for (const [id, ic, key, tip] of btns) {
       const b = h('button', '', `${ic}<small>${key}</small>`);
@@ -221,6 +223,7 @@ export class HUD {
       case 'quests': return this.renderQuests(true);
       case 'party': return this.renderParty(true);
       case 'help': return this.renderHelp();
+      case 'coll': return this.renderColl(true);
     }
   }
   closeTop() {
@@ -231,7 +234,7 @@ export class HUD {
     return false;
   }
   hotkey(k) {
-    const map = { i: 'inv', b: 'inv', c: 'char', k: 'skills', l: 'quests', p: 'party', h: 'help' };
+    const map = { i: 'inv', b: 'inv', c: 'char', k: 'skills', l: 'quests', p: 'party', h: 'help', o: 'coll' };
     if (map[k]) { this.toggle(map[k]); return true; }
     return false;
   }
@@ -254,6 +257,7 @@ export class HUD {
     if (this.wins.quests) this.renderQuests();
     if (this.wins.shop && this.shopMsg) this.shop(this.shopMsg, true);
     if (this.wins.refine) this.renderRefine();
+    if (this.wins.coll) this.renderColl();
     this.questTrack();
     // Hinweis-Abzeichen
     this.badge('char', m.fsp);
@@ -540,7 +544,7 @@ export class HUD {
     const r = RARITY[it.r || 0];
     const me = this.me;
     const setId = SET_OF[it.id];
-    let s = `<div class="tt-name" style="color:${setId ? SET_COLOR : def.slot === 'etc' || def.slot === 'use' ? '#fff' : r.color}">${it.u ? `<span style="color:${refineColor(it.u)}">+${it.u}</span> ` : ''}${esc(def.name)}${it.n > 1 ? ' ×' + it.n : ''}</div>`;
+    let s = `<div class="tt-name" style="color:${def.uniq ? '#ffd23a' : setId ? SET_COLOR : def.slot === 'etc' || def.slot === 'use' ? '#fff' : r.color}">${it.u ? `<span style="color:${refineColor(it.u)}">+${it.u}</span> ` : ''}${esc(def.name)}${it.n > 1 ? ' ×' + it.n : ''}</div>`;
     const sub = def.slot === 'use' ? 'Verbrauchsgut' : def.slot === 'etc' ? 'Beute' : `${SLOT_NAMES[def.slot]}${def.wtype ? ' · ' + ({ club: 'Knüppel', sword: 'Schwert', staff: 'Stab', bow: 'Bogen', scepter: 'Zepter' })[def.wtype] : ''}${it.r ? ' · ' + r.name : ''}`;
     s += `<div class="tt-sub">${sub}</div>`;
     if (def.stats) {
@@ -563,12 +567,33 @@ export class HUD {
     }
     if (def.lvl > 1) s += `<div class="${me && me.lvl < def.lvl ? 'tt-bad' : ''}">Benötigt Stufe ${def.lvl}</div>`;
     if (def.cls) s += `<div class="${me && !def.cls.includes(me.cls) ? 'tt-bad' : ''}">Nur: ${def.cls.map((c) => CLASSES[c].name).join(', ')}</div>`;
+    const fxs = { ...(def.fx || {}) };
+    for (const [k, v] of Object.entries(it.e || {})) fxs[k] = (fxs[k] || 0) + v;
+    for (const [k, v] of Object.entries(fxs)) s += `<div class="tt-fx">◆ ${effectText(k, v)}</div>`;
+    if (def.uniq) s += '<div class="tt-sub" style="color:#ffd23a">Legendäres Unikat</div>';
+    if (def.lore) s += `<div class="tt-lore">„${esc(def.lore)}“</div>`;
+    if (me && EQUIP_SLOTS.includes(def.slot) && !opts.equipped) {
+      const d = this.dpsWith(def.slot, it);
+      if (d) s += `<div class="tt-desc">Schaden/Sek: ${Math.round(d[0])} → <b class="${d[1] >= d[0] ? 'tt-good' : 'tt-bad'}">${Math.round(d[1])}</b></div>`;
+    }
     if (setId) s += this.setTip(setId);
     if (def.desc) s += `<div class="tt-desc">${esc(def.desc)}</div>`;
     if (opts.price) s += `<div class="tt-price">Preis: ${fmt(opts.price)} Gold</div>`;
     else if (def.price) s += `<div class="tt-price">Verkaufswert: ${fmt(sellValue(it))} Gold</div>`;
     if (opts.hint) s += `<div class="tt-sub" style="margin-top:4px">${opts.hint}</div>`;
     return s;
+  }
+  // geschätzter Schaden/Sek jetzt und mit einem anderen Teil im Slot
+  charOf(equip) {
+    const me = this.me;
+    return { level: me.lvl, cls: me.cls, stats: me.stats, equip, talents: me.talents || {} };
+  }
+  dpsWith(slot, it) {
+    const me = this.me;
+    if (!me?.equip || !me.stats) return null;
+    const a = estimateDps(computeStats(this.charOf(me.equip)));
+    const b = estimateDps(computeStats(this.charOf({ ...me.equip, [slot]: it })));
+    return [a, b];
   }
   // Set-Teile und Boni im Tooltip (angelegte Teile und aktive Boni hervorgehoben)
   setTip(setId) {
@@ -689,9 +714,11 @@ export class HUD {
     let t = `<div class="sep"></div><div style="display:flex;justify-content:space-between"><span>Statuspunkte</span><b style="color:${me.fsp ? '#e07a10' : 'inherit'}">${me.fsp} frei</b></div><table>`;
     for (const k of STAT_KEYS) t += `<tr title="${STAT_HELP[k]}"><td>${STAT_NAMES[k]}</td><td>${me.stats[k]}${d[k] !== me.stats[k] ? ` <small style="color:#3a8ee6">(${d[k]})</small>` : ''}</td><td style="width:26px">${me.fsp > 0 ? `<button class="btn small plus" data-k="${k}">+</button>` : ''}</td></tr>`;
     t += '</table><div class="sep"></div><table class="derived">';
-    const rows = [['Leben', d.maxHp], ['Mana', d.maxMp], ['Angriff', d.atk], ['Magie', d.matk], ['Verteidigung', d.def], ['Kritisch', d.crit.toFixed(1) + ' %'], ['Krit-Schaden', Math.round((d.critDmg || 1.8) * 100) + ' %'], ['Angriffstempo', (1 / d.interval).toFixed(2) + ' /s'], ['Reichweite', d.range + ' m']];
+    const fxAll = Object.entries(d.fx || {}).map(([k, v]) => `<div class="tt-fx">◆ ${effectText(k, v)}</div>`).join('');
+    const rows = [['Schaden/Sek', Math.round(estimateDps(d))], ['Leben', d.maxHp], ['Mana', d.maxMp], ['Angriff', d.atk], ['Magie', d.matk], ['Verteidigung', d.def], ['Kritisch', d.crit.toFixed(1) + ' %'], ['Krit-Schaden', Math.round((d.critDmg || 1.8) * 100) + ' %'], ['Angriffstempo', (1 / d.interval).toFixed(2) + ' /s'], ['Reichweite', d.range + ' m']];
     for (const [a, v] of rows) t += `<tr><td>${a}</td><td>${typeof v === 'number' ? fmt(v) : v}</td></tr>`;
     t += '</table>';
+    if (fxAll) t += `<div class="sep"></div><div class="char-fx">${fxAll}</div>`;
     const sc = setCounts(me.equip);
     const sets = Object.entries(sc).filter(([, k]) => k >= 2);
     if (sets.length) {
@@ -717,6 +744,20 @@ export class HUD {
     const scroll = b.querySelector('.skill-list')?.scrollTop || 0;
     b.innerHTML = `<div style="display:flex;justify-content:space-between;font-size:14px;margin-bottom:6px"><span>${CLASSES[me.cls].name}</span><b style="color:${me.fkp ? '#e07a10' : 'inherit'}">${me.fkp} Punkte frei</b></div>`;
     const list = h('div', 'skill-list');
+    // Talente: je Stufe eine Wahl aus drei
+    list.appendChild(h('div', 'skill-head', 'Talente <small>(umlernen bei Meisterin Elara)</small>'));
+    TALENT_TIERS.forEach((T, tier) => {
+      const chosen = me.talents?.[tier];
+      const row = h('div', 'talent-row' + (me.lvl < T.lvl ? ' locked' : ''));
+      row.appendChild(h('div', 'tlv', `Stufe ${T.lvl}`));
+      for (const o of T.opts) {
+        const b2 = h('button', 'talent' + (chosen === o.id ? ' on' : chosen ? ' off' : ''), `<b>${o.name}</b><small>${o.desc}</small>`);
+        b2.disabled = me.lvl < T.lvl || !!chosen;
+        b2.addEventListener('click', () => { if (confirm(`Talent „${o.name}“ wählen?`)) this.g.send({ t: 'talent', tier, id: o.id }); });
+        row.appendChild(b2);
+      }
+      list.appendChild(row);
+    });
     const groups = me.cls === 'vagabund' ? ['vagabund'] : ['vagabund', me.cls];
     for (const cls of groups) {
       list.appendChild(h('div', 'skill-head', cls === 'vagabund' ? 'Vagabund' : CLASSES[cls].name));
@@ -883,7 +924,12 @@ export class HUD {
     }
     b.appendChild(list);
     list.scrollTop = scroll;
-    b.appendChild(h('div', 'gold', `<span>💰 <b>${fmt(gold)}</b> Gold</span><small>Verkaufen: Rechtsklick im Inventar</small>`));
+    const foot = h('div', 'gold', `<span>💰 <b>${fmt(gold)}</b> Gold</span><small>Verkaufen: Rechtsklick im Inventar</small>`);
+    const junk = h('button', 'btn small', '🧹 Plunder verkaufen');
+    junk.title = 'Verkauft alle Beute-Materialien und gewöhnliche Ausrüstung (nichts, was ein Auftrag braucht)';
+    junk.addEventListener('click', () => this.g.send({ t: 'selljunk' }));
+    foot.appendChild(junk);
+    b.appendChild(foot);
     if (!refresh) {
       if (!this.wins.inv) this.renderInv(true);
       else this.renderInv();
@@ -977,6 +1023,74 @@ export class HUD {
     clearTimeout(this.refineT);
     this.refineT = setTimeout(() => { this.refineFx = null; }, 700);
     if (this.wins.refine) this.renderRefine();
+  }
+
+  // ================================================================ Sammlung & Erfolge
+  renderColl(open) {
+    const me = this.me;
+    if (!me) return;
+    const w = this.window('coll', '🏆 Sammlung & Erfolge', innerWidth / 2 - 260, 80);
+    const b = w.querySelector('.wbody');
+    const tab = this.collTab || 'ach';
+    b.innerHTML = '';
+    const tabs = h('div', 'coll-tabs');
+    for (const [id, name] of [['ach', 'Erfolge'], ['sets', 'Sets'], ['uniq', 'Legendär']]) {
+      const t = h('button', 'btn small' + (tab === id ? ' blue' : ''), name);
+      t.addEventListener('click', () => { this.collTab = id; this.renderColl(); });
+      tabs.appendChild(t);
+    }
+    b.appendChild(tabs);
+    const box = h('div', 'coll-list');
+    const c = { level: me.lvl, kills: me.kills || {}, found: me.found || {} };
+    if (tab === 'ach') {
+      const tsel = h('div', 'coll-title', `Titel: <b>${esc(me.title || '—')}</b> `);
+      const none = h('button', 'btn small', 'ohne Titel');
+      none.addEventListener('click', () => this.g.send({ t: 'title', v: '' }));
+      tsel.appendChild(none);
+      box.appendChild(tsel);
+      for (const a of ACHIEVEMENTS) {
+        const done = me.ach?.[a.id];
+        const v = Math.min(a.goal, a.stat(c));
+        const row = h('div', 'ach-row' + (done ? ' done' : ''), `<div><b>${done ? '🏆' : '🔒'} ${a.name}</b><small>${a.desc} · Titel „${a.title}“</small></div><div class="ach-p"><i style="width:${(v / a.goal) * 100}%"></i><span>${v} / ${a.goal}</span></div>`);
+        if (done) { const tb = h('button', 'btn small green', me.title === a.title ? '✓' : 'Titel'); tb.addEventListener('click', () => this.g.send({ t: 'title', v: a.title })); row.appendChild(tb); }
+        box.appendChild(row);
+      }
+    } else if (tab === 'sets') {
+      for (const S of Object.values(SETS)) {
+        const got = S.items.filter((id) => c.found[id]).length;
+        let html = `<div class="set-card"><b style="color:${SET_COLOR}">✦ ${esc(S.name)}</b> <small>ab Stufe ${S.lvl} · ${got}/${S.items.length} gefunden</small><div class="set-items">`;
+        for (const id of S.items) html += `<span class="${c.found[id] ? 'on' : 'off'}">${c.found[id] ? '✔ ' + esc(ITEMS[id].name) : '? ???'}</span>`;
+        html += '</div>';
+        for (const [tier, bb] of Object.entries(S.bonus)) html += `<div class="bon">(${tier}) ${bonusText(bb)}</div>`;
+        box.appendChild(h('div', '', html + '</div>'));
+      }
+    } else {
+      for (const d of Object.values(ITEMS).filter((x) => x.uniq)) {
+        const f = c.found[d.id];
+        const row = h('div', 'uniq-row' + (f ? '' : ' off'));
+        row.appendChild(this.slotEl(f ? { id: d.id, r: 4 } : null));
+        row.appendChild(h('div', '', `<b style="color:${f ? '#ffd23a' : 'inherit'}">${f ? esc(d.name) : '???'}</b><small>Stufe ${d.lvl} · ${SLOT_NAMES[d.slot]}</small>`));
+        if (f) this.tipOn(row, () => this.itemTip({ id: d.id, r: 4 }));
+        box.appendChild(row);
+      }
+    }
+    b.appendChild(box);
+  }
+  // Ereignis-Banner (Invasion)
+  event(m) {
+    if (!this.evBox) { this.evBox = h('div', 'event-banner hidden'); this.root.appendChild(this.evBox); }
+    clearTimeout(this.evT);
+    if (m.kind === 'start') {
+      this.evBox.innerHTML = `⚠ <b>${esc(m.name)}</b> in ${esc(m.zone)}! <small>Besiegt den Anführer!</small>`;
+      this.evBox.classList.remove('hidden');
+      this.eventTarget = { x: m.x, z: m.z };
+      this.g.sound.play('warn');
+      this.evT = setTimeout(() => { this.evBox.classList.add('hidden'); this.eventTarget = null; }, m.ms);
+    } else {
+      this.evBox.innerHTML = `${esc(m.name)} ist vorbei.`;
+      this.eventTarget = null;
+      this.evT = setTimeout(() => this.evBox.classList.add('hidden'), 4000);
+    }
   }
 
   // Fortschritt eines Auftrags als Text
@@ -1141,7 +1255,7 @@ export class HUD {
       else if (e.k === 'c') dot(e.rx, e.rz, '#ffd45a', 4);
     }
     // Erkundungsziele (am Rand, wenn außerhalb)
-    for (const t of this.exploreTargets || []) {
+    for (const t of [...(this.exploreTargets || []), ...(this.eventTarget ? [this.eventTarget] : [])]) {
       let dx = (t.x - g.px) * sc, dz = (t.z - g.pz) * sc;
       const L = Math.hypot(dx, dz), max = S / 2 - 8;
       if (L > max) { dx *= max / L; dz *= max / L; }

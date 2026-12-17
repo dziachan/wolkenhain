@@ -1,5 +1,6 @@
 // Inventar-Hilfen und Gegenstands-Erzeugung (Seltenheit, Zusatzwerte).
 import { ITEMS, BONUS_POOL } from '../shared/data/items.js';
+import { EFFECTS, EFFECT_KEYS } from '../shared/data/effects.js';
 import { INVENTORY_SIZE } from '../shared/constants.js';
 
 export function isEquip(def) {
@@ -30,7 +31,8 @@ export function addItem(c, item) {
   }
   const i = c.inv.indexOf(null);
   if (i < 0) return false;
-  c.inv[i] = { id: item.id, r: item.r || 0, ...(item.u ? { u: item.u } : {}), ...(item.b && Object.keys(item.b).length ? { b: item.b } : {}) };
+  c.inv[i] = { id: item.id, r: item.r || 0, ...(item.u ? { u: item.u } : {}), ...(item.b && Object.keys(item.b).length ? { b: item.b } : {}), ...(item.e ? { e: item.e } : {}) };
+  if (c.found) c.found[item.id] = 1;   // für Sammlung und Erfolge
   return true;
 }
 
@@ -89,8 +91,16 @@ export function makeItem(id, luck = 0, minRarity = 0) {
   const def = ITEMS[id];
   if (!def) return null;
   if (isEquip(def)) {
+    if (def.uniq) return { id, r: 4, b: {} };
     const r = Math.max(minRarity, rollRarity(luck));
-    return { id, r, b: rollBonus(def, r) };
+    const it = { id, r, b: rollBonus(def, r) };
+    // Seltene und epische Ausrüstung kann einen besonderen Effekt tragen
+    if (r === 3 || (r === 2 && Math.random() < 0.4)) {
+      const k = EFFECT_KEYS[Math.floor(Math.random() * EFFECT_KEYS.length)];
+      const [a, b] = EFFECTS[k].roll;
+      it.e = { [k]: Math.round(a + Math.random() * (b - a)) };
+    }
+    return it;
   }
   return { id, n: 1 };
 }

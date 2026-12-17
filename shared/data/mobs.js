@@ -23,14 +23,14 @@ mob('blattling', 'Blattling', 4, 'sprout', '#7cc95a', '#f6e7b0', {
   drops: [['blattwerk', 0.5], ['lederweste', 0.025], ['mana_klein', 0.06], ['trank_klein', 0.06], ['flauschweste', 0.008], ['puschelpantoffeln', 0.008]],
 });
 mob('hornhase', 'Hornhase', 5, 'bunny', '#f3ede3', '#c58b5a', {
-  speed: 4.2, drops: [['hasenfell', 0.5], ['kurzschwert', 0.02], ['hasenohren', 0.012], ['strohhut', 0.02], ['wolfsstiefel', 0.006], ['wolfszahnring', 0.004]],
+  speed: 4.2, leap: true, drops: [['hasenfell', 0.5], ['kurzschwert', 0.02], ['hasenohren', 0.012], ['strohhut', 0.02], ['wolfsstiefel', 0.006], ['wolfszahnring', 0.004]],
 });
 mob('wurzelwicht', 'Wurzelwicht', 7, 'stump', '#8a5a32', '#6aa84f', {
   hpMul: 1.15, speed: 3,
   drops: [['wurzelholz', 0.5], ['lederstiefel', 0.03], ['kupferring', 0.015], ['trank_klein', 0.08], ['wolfsmaske', 0.006], ['wolfsmantel', 0.005]],
 });
 mob('waldwolf', 'Waldwolf', 9, 'wolf', '#8e9bb0', '#f1efe8', {
-  aggro: true, speed: 4.6, interval: 1.6,
+  aggro: true, speed: 4.6, interval: 1.6, leap: true,
   drops: [['wolfspelz', 0.5], ['wanderjacke', 0.02], ['trank', 0.05], ['wolfsmaske', 0.012], ['wolfsmantel', 0.01], ['wolfsstiefel', 0.012], ['wolfszahnring', 0.008]],
 });
 mob('steinkrabbe', 'Steinkrabbe', 10, 'crab', '#e07a4f', '#a39a8e', {
@@ -38,7 +38,7 @@ mob('steinkrabbe', 'Steinkrabbe', 10, 'crab', '#e07a4f', '#a39a8e', {
   drops: [['krabbenschale', 0.5], ['eisenschwert', 0.015], ['trank', 0.07]],
 });
 mob('kobold', 'Kobold', 12, 'goblin', '#79b04a', '#8b5a2b', {
-  aggro: true, speed: 4.4, interval: 1.5,
+  aggro: true, speed: 4.4, interval: 1.5, range: 6, ranged: 'rock',
   drops: [['koboldzahn', 0.5], ['lederkappe', 0.03], ['katzenohren', 0.01], ['silberring', 0.012]],
 });
 mob('funkenkaefer', 'Funkenkäfer', 14, 'beetle', '#2f4f6f', '#ffd54a', {
@@ -54,7 +54,7 @@ mob('knochenwicht', 'Knochenwicht', 18, 'skeleton', '#efe9da', '#5a4a6a', {
   drops: [['knochensplitter', 0.5], ['trank', 0.1], ['eisenhelm', 0.01], ['zaubererhut', 0.01], ['federhut', 0.01], ['heiligenreif', 0.01], ['irrlichthaube', 0.006], ['irrlichtsohlen', 0.006]],
 });
 mob('schattenwolf', 'Schattenwolf', 20, 'wolf', '#4a3d6b', '#c9a0ff', {
-  aggro: true, speed: 4.8, interval: 1.5, glow: '#d8b0ff',
+  aggro: true, speed: 4.8, interval: 1.5, glow: '#d8b0ff', leap: true,
   drops: [['schattenfell', 0.5], ['goldring', 0.01], ['eisenstiefel', 0.02], ['trank_gross', 0.06], ['nebelgewand', 0.006], ['irrlichtring', 0.005]],
 });
 mob('steingolem', 'Steingolem', 23, 'golem', '#8d8a80', '#6fd3ff', {
@@ -115,5 +115,32 @@ mob('knochenkoenig', 'Knochenkönig Varkh', 23, 'boneking', '#ece6d4', '#7d3fc0'
   xpMul: 20, gold: [600, 900], glow: '#c08cff',
   drops: [],
 });
+
+// ---------- Seltene Monster: alle paar Minuten, mit Unikat-Chance ----------
+const RARE = { rare: true, aggro: true, respawn: 360, xpMul: 12, atkMul: 1.5 };
+mob('flauschbart', 'König Flauschbart', 4, 'puff', '#fff0a0', '#ffb84b', { ...RARE, scale: 2.0, hpMul: 9, gold: [40, 90], glow: '#ffe066',
+  drops: [['koenigsflaum', 0.35], ['puschelkapuze', 0.1], ['flauschweste', 0.1], ['puschelpantoffeln', 0.1]] });
+mob('altborke', 'Alte Borke', 8, 'stump', '#5c3a1e', '#7cc95a', { ...RARE, scale: 1.9, hpMul: 10, speed: 2.8, gold: [80, 150],
+  drops: [['borkenherz', 0.35], ['wolfsmantel', 0.08], ['wolfsmaske', 0.08]] });
+mob('graufang', 'Graufang', 11, 'wolf', '#6a7488', '#e8ecf4', { ...RARE, scale: 1.8, hpMul: 9, speed: 5, leap: true, gold: [120, 220], glow: '#bfe0ff',
+  drops: [['graufang', 0.35], ['wolfszahnring', 0.12], ['wolfsstiefel', 0.12]] });
+mob('kieselfuerst', 'Kieselfürst', 13, 'crab', '#ff7a4a', '#7a7268', { ...RARE, scale: 2.0, hpMul: 11, defMul: 1.8, gold: [150, 260],
+  drops: [['fuerstenring', 0.35], ['kieselhaube', 0.1], ['kieselweste', 0.1], ['kieselstiefel', 0.1], ['kieselreif', 0.1]] });
+mob('irrlichtmutter', 'Irrlichtmutter', 19, 'wisp', '#9fffe8', '#ffffff', { ...RARE, scale: 2.0, hpMul: 10, range: 7, ranged: 'spirit', interval: 1.6, gold: [250, 400], glow: '#9fffe8',
+  drops: [['irrlichtstab', 0.25], ['wolkenreisser', 0.12], ['nebelgewand', 0.1], ['irrlichthaube', 0.1]] });
+mob('golemherz', 'Uralter Golem', 25, 'golem', '#6a675e', '#ff7a3a', { ...RARE, scale: 2.2, hpMul: 12, speed: 2.6, gold: [400, 700], glow: '#ff7a3a',
+  drops: [['golemfaust', 0.3], ['morgenroete', 0.15], ['sturmharnisch', 0.1], ['sturmhelm', 0.1]] });
+// Boss-Unikate
+M.pilzkoenig.drops.push(['morchelhut', 0.15]);
+M.knochenkoenig.drops.push(['varkhklinge', 0.12]);
+
+// Champions: zufällig verstärkte Monster in der Oberwelt (Vorsilbe, Aura, bessere Beute)
+export const CHAMPS = {
+  wuetend: { name: 'Wütender', hp: 3, atk: 1.6, interval: 0.7, color: '#ff4a3a' },
+  riesig: { name: 'Riesiger', hp: 5, atk: 1.35, scale: 1.6, color: '#ffa53a' },
+  golden: { name: 'Goldener', hp: 3, atk: 1.2, gold: 12, color: '#ffd23a' },
+  flink: { name: 'Flinker', hp: 2.5, atk: 1.3, speed: 1.6, color: '#7fd4ff' },
+};
+export const CHAMP_CHANCE = 0.05;
 
 export const MOBS = M;

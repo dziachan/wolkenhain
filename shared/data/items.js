@@ -47,7 +47,7 @@ for (const [id, st] of Object.entries(WEAPON_STYLE)) I[id].look.st = st;
 A('leinenhemd', 'body', 'Leinenhemd', 1, { def: 3 }, { s: 'shirt', c: '#efe2c4', c2: '#8a6a45' }, 20);
 A('lederweste', 'body', 'Lederweste', 5, { def: 8, hp: 15 }, { s: 'vest', c: '#b07a48', c2: '#f2e6c8' }, 160);
 A('wanderjacke', 'body', 'Wanderjacke', 10, { def: 15, hp: 30 }, { s: 'jacket', c: '#4f8fd6', c2: '#f6e9cc' }, 600);
-A('sporenmantel', 'body', 'Sporenmantel', 12, { def: 20, hp: 50, vit: 2 }, { s: 'jacket', c: '#8a5fc0', c2: '#efe0ff', cape: '#5a3a80' }, 900);
+A('sporenmantel', 'body', 'Sporenmantel', 12, { def: 20, hp: 50, vit: 2 }, { s: 'jacket', c: '#8a5fc0', c2: '#efe0ff', cape: '#5a3a80', deco: 'sporen' }, 900);
 A('kettenhemd', 'body', 'Kettenhemd', 15, { def: 28, hp: 60 }, { s: 'plate', c: '#b8c2cc', c2: '#c0392b' }, 1400, { cls: KRIEGER });
 A('ritterruestung', 'body', 'Ritterrüstung', 20, { def: 42, hp: 110 }, { s: 'plate', c: '#dde4ec', c2: '#2e5fa8', cape: '#2e5fa8' }, 3200, { cls: KRIEGER });
 A('lehrlingsrobe', 'body', 'Lehrlingsrobe', 15, { def: 15, mp: 40, int: 2 }, { s: 'robe', c: '#5566e0', c2: '#f5d76e' }, 1400, { cls: MAGIER });
@@ -56,7 +56,7 @@ A('jaegerweste', 'body', 'Jägerweste', 15, { def: 22, dex: 2 }, { s: 'leather',
 A('waldmantel', 'body', 'Waldmantel', 20, { def: 32, dex: 4 }, { s: 'leather', c: '#2f6b3f', c2: '#e0c07f', cape: '#3d7b32' }, 3200, { cls: WALD });
 A('novizenornat', 'body', 'Novizenornat', 15, { def: 18, mp: 40, heal: 5 }, { s: 'vestment', c: '#ffffff', c2: '#d9a52a' }, 1400, { cls: PRIEST });
 A('lichtornat', 'body', 'Lichtornat', 20, { def: 28, mp: 80, heal: 12 }, { s: 'vestment', c: '#fff8e8', c2: '#e6b422', cape: '#f4f0ff' }, 3200, { cls: PRIEST });
-A('schattenmantel', 'body', 'Schattenmantel', 22, { def: 46, hp: 160, vit: 3 }, { s: 'jacket', c: '#352a52', c2: '#c08cff', cape: '#2a1a48' }, 5500);
+A('schattenmantel', 'body', 'Schattenmantel', 22, { def: 46, hp: 160, vit: 3 }, { s: 'jacket', c: '#352a52', c2: '#c08cff', cape: '#2a1a48', deco: 'nachtfels' }, 5500);
 
 // ---------- Kopf ----------
 A('puschelmuetze', 'head', 'Puschelmütze', 1, { def: 1 }, { h: 'beanie', c: '#ee6a86', c2: '#ffffff' }, 30);
@@ -90,16 +90,42 @@ A('seelenring', 'ring', 'Seelenring', 22, { str: 4, vit: 4, dex: 4, int: 4 }, { 
 // ---------- Set-Teile (nur als Beute) ----------
 const SETD = 'Set-Teil. Nur als Beute zu finden.';
 A('puschelkapuze', 'head', 'Puschelkapuze', 3, { def: 2, hp: 10 }, { h: 'beanie', c: '#ffd84a', c2: '#ffffff' }, 90, { desc: SETD });
-A('flauschweste', 'body', 'Flauschweste', 3, { def: 5, hp: 15 }, { s: 'vest', c: '#ffe38a', c2: '#fff6dc' }, 120, { desc: SETD });
+A('flauschweste', 'body', 'Flauschweste', 3, { def: 5, hp: 15 }, { s: 'vest', c: '#ffe38a', c2: '#fff6dc', deco: 'puschel' }, 120, { desc: SETD });
 A('puschelpantoffeln', 'feet', 'Puschelpantoffeln', 3, { def: 2, dex: 1 }, { c: '#ffd84a' }, 80, { desc: SETD });
 A('wolfsmaske', 'head', 'Wolfsmaske', 8, { def: 5, dex: 1 }, { h: 'cat', c: '#8e9bb0', c2: '#f1efe8' }, 380, { desc: SETD });
-A('wolfsmantel', 'body', 'Wolfsmantel', 8, { def: 12, hp: 30 }, { s: 'leather', c: '#8e9bb0', c2: '#f1efe8', cape: '#5a6578' }, 480, { desc: SETD });
+A('wolfsmantel', 'body', 'Wolfsmantel', 8, { def: 12, hp: 30 }, { s: 'leather', c: '#8e9bb0', c2: '#f1efe8', cape: '#5a6578', deco: 'wolf' }, 480, { desc: SETD });
 A('wolfsstiefel', 'feet', 'Wolfsstiefel', 8, { def: 4, dex: 1 }, { c: '#6a7488' }, 320, { desc: SETD });
 A('wolfszahnring', 'ring', 'Wolfszahnring', 8, { str: 1, dex: 2 }, { c: '#f1efe8' }, 400, { desc: SETD });
 A('irrlichthaube', 'head', 'Irrlichthaube', 16, { def: 11, int: 2, dex: 2 }, { h: 'circlet', c: '#7fe0d0', c2: '#e6fffb' }, 1600, { desc: SETD });
-A('nebelgewand', 'body', 'Nebelgewand', 16, { def: 26, hp: 70, mp: 40 }, { s: 'robe', c: '#3f8a86', c2: '#b8fff4', cape: '#2a5a5a' }, 2000, { desc: SETD });
+A('nebelgewand', 'body', 'Nebelgewand', 16, { def: 26, hp: 70, mp: 40 }, { s: 'robe', c: '#3f8a86', c2: '#b8fff4', cape: '#2a5a5a', deco: 'irrlicht' }, 2000, { desc: SETD });
 A('irrlichtsohlen', 'feet', 'Irrlichtsohlen', 16, { def: 9, dex: 2 }, { c: '#5ab0a8' }, 1400, { desc: SETD });
 A('irrlichtring', 'ring', 'Irrlichtring', 16, { str: 2, int: 3, crit: 1 }, { c: '#7fe0d0' }, 1700, { desc: SETD });
+
+// Kieselräuber (Kieselhügel) und Sturmläufer (Nebelmoor)
+A('kieselhaube', 'head', 'Kieselhaube', 12, { def: 9, hp: 30 }, { h: 'cap', c: '#a39a8e', c2: '#e07a4f' }, 900, { desc: SETD });
+A('kieselweste', 'body', 'Kieselweste', 12, { def: 20, hp: 45 }, { s: 'leather', c: '#8a8278', c2: '#e07a4f', deco: 'kiesel' }, 1000, { desc: SETD });
+A('kieselstiefel', 'feet', 'Kieselstiefel', 12, { def: 8, dex: 2 }, { c: '#7a7268', c2: '#e07a4f' }, 800, { desc: SETD });
+A('kieselreif', 'ring', 'Kieselreif', 12, { str: 2, vit: 2, crit: 1 }, { c: '#e07a4f' }, 900, { desc: SETD });
+A('sturmhelm', 'head', 'Sturmhelm', 19, { def: 15, hp: 60, dex: 2 }, { h: 'helm', c: '#2e3a5a', c2: '#7fd4ff' }, 2200, { desc: SETD });
+A('sturmharnisch', 'body', 'Sturmharnisch', 19, { def: 34, hp: 100 }, { s: 'jacket', c: '#2e3a5a', c2: '#7fd4ff', cape: '#1c2440', deco: 'sturm' }, 2600, { desc: SETD });
+A('sturmstiefel', 'feet', 'Sturmstiefel', 19, { def: 12, dex: 3 }, { c: '#2e3a5a', c2: '#7fd4ff' }, 1900, { desc: SETD });
+A('sturmring', 'ring', 'Sturmring', 19, { dex: 3, int: 3, crit: 2 }, { c: '#7fd4ff' }, 2100, { desc: SETD });
+
+// ---------- Legendäre Unikate (nur von seltenen Monstern, Champions und Bossen) ----------
+function L(id, slot, name, lvl, stats, look, fx, extra = {}) {
+  I[id] = { id, name, slot, lvl, stats, look: slot === 'weapon' ? { ...look } : look, fx, uniq: true, price: lvl * 300, ...extra };
+  if (slot === 'weapon') I[id].wtype = look.w;
+}
+L('koenigsflaum', 'head', 'Krone des Flauschkönigs', 4, { def: 4, hp: 50, crit: 3 }, { h: 'crown', c: '#ffe38a', c2: '#ff8fb1' }, { ls: 3 }, { lore: 'Weich wie eine Wolke, eitel wie ein König.' });
+L('borkenherz', 'body', 'Borkenherz', 8, { def: 18, hp: 70, vit: 3 }, { s: 'leather', c: '#6b4a2a', c2: '#7cc95a', cape: '#3d6b2a', deco: 'sporen' }, { thorns: 25 }, { lore: 'Die Rinde der Alten Borke. Wer zuschlägt, splittert.' });
+L('graufang', 'weapon', 'Graufangs Biss', 11, { atk: 34, crit: 4 }, { w: 'sword', st: 'thorn', c: '#cfd6e0', c2: '#4a4a5a', glow: '#bfe0ff', size: 1.1 }, { rush: 8, exec: 20 }, { lore: 'Ein Reißzahn, so lang wie ein Unterarm.' });
+L('fuerstenring', 'ring', 'Ring des Kieselfürsten', 13, { str: 3, dex: 3, critdmg: 25 }, { c: '#ff7a4a' }, { boom: 30 }, { lore: 'Funkt, wenn man ihn gegen Stein schlägt. Und gegen Köpfe.' });
+L('morchelhut', 'head', 'Morchels Kronhut', 14, { def: 14, hp: 90, str: 3, int: 3 }, { h: 'mushroom', c: '#d94848', c2: '#ffe066' }, { ls: 4, rush: 6 }, { lore: 'Riecht nach Waldboden und Macht.' });
+L('irrlichtstab', 'weapon', 'Irrlichtstab', 19, { matk: 72, mp: 80 }, { w: 'staff', st: 'moon', c: '#7fe0d0', c2: '#e9fffb', glow: '#9fffe8' }, { mana: 3, chain: 15 }, { cls: ['magier'], lore: 'Die Irrlichtmutter lebt darin weiter.' });
+L('wolkenreisser', 'weapon', 'Wolkenreißer', 20, { atk: 70, dex: 6 }, { w: 'bow', st: 'storm', c: '#e8f4ff', c2: '#5ab4ff', glow: '#bfe8ff' }, { chain: 20, rush: 6 }, { cls: ['waldlaeufer'], lore: 'Jeder Schuss zerreißt den Himmel.' });
+L('morgenroete', 'weapon', 'Morgenröte', 20, { matk: 66, heal: 40 }, { w: 'scepter', st: 'sun', c: '#ffb36b', c2: '#ff5a7a', glow: '#ffd0a0' }, { ls: 3, mana: 3 }, { cls: ['priester'], lore: 'Leuchtet auch in der tiefsten Gruft.' });
+L('varkhklinge', 'weapon', 'Varkhs Seelenklinge', 23, { atk: 80, crit: 8 }, { w: 'sword', st: 'rune', c: '#c08cff', c2: '#3a1f5a', glow: '#d39bff', size: 1.3 }, { ls: 6, boom: 35 }, { lore: 'Der Knochenkönig wollte sie nie hergeben.' });
+L('golemfaust', 'weapon', 'Golemfaust', 24, { atk: 85, hp: 120 }, { w: 'club', c: '#8d8a80', c2: '#6fd3ff', glow: '#6fd3ff' }, { boom: 50, exec: 25 }, { lore: 'Herausgebrochen aus dem Uralten Golem. Schwer. Sehr schwer.' });
 
 // ---------- Verbrauchsgüter ----------
 U('trank_klein', 'Kleiner Heiltrank', 1, { hp: 90 }, { k: 'potion', c: '#ff4d5e' }, 15, 'Stellt 90 Leben wieder her.');

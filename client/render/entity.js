@@ -1,0 +1,405 @@
+// Figuren in der Welt: Chibi-Sprites (Spieler/NPCs), Monster, Drops, Truhen, Kristall & Portale.
+import * as THREE from 'three';
+import { renderChibi, FW, FH } from './chibi.js';
+import { renderMob } from './monsters.js';
+import { itemIcon } from './icons.js';
+import { blobTexture } from './textures.js';
+import { glowSprite } from './world.js';
+import { MOBS } from '/shared/data/mobs.js';
+import { NPCS } from '/shared/data/npcs.js';
+import { ITEMS, RARITY_COLORS } from './itemmeta.js';
+import { ST_SIT, ST_DEAD, ST_CAST } from '/shared/constants.js';
+
+export const U = 0.024;               // Welt-Einheiten pro logischem Sprite-Pixel
+const FEET = 1 - 120 / 128;           // Fußpunkt im Rahmen (von unten)
+
+const texCache = new WeakMap();
+function texFor(canvas) {
+  let t = texCache.get(canvas);
+  if (!t) {
+    t = new THREE.CanvasTexture(canvas);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.minFilter = THREE.LinearFilter;
+    t.generateMipmaps = false;
+    texCache.set(canvas, t);
+  }
+  return t;
+}
+
+let blobTex = null;
+function shadowMesh(r) {
+  if (!blobTex) { blobTex = new THREE.CanvasTexture(blobTexture()); }
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(r * 2, r * 2), new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false, opacity: 0.55 }));
+  m.rotation.x = -Math.PI / 2;
+  m.renderOrder = 1;
+  return m;
+}
+
+function angDiff(a, b) {
+  let d = a - b;
+  while (d > Math.PI) d -= Math.PI * 2;
+  while (d < -Math.PI) d += Math.PI * 2;
+  return d;
+}
+
+// ------------------------------------------------------------------ HTML-Beschriftungen
+export class Label {
+  constructor(layer, cls) {
+    this.el = document.createElement('div');
+    this.el.className = 'wl ' + (cls || '');
+    layer.appendChild(this.el);
+    this.visible = true;
+  }
+  setHTML(h) { if (h !== this._h) { this._h = h; this.el.innerHTML = h; } }
+  show(v) { if (v !== this.visible) { this.visible = v; this.el.style.display = v ? '' : 'none'; } }
+  place(x, y) { this.el.style.transform = `translate(${x | 0}px, ${y | 0}px) translate(-50%, -100%)`; }
+  remove() { this.el.remove(); }
+}
+
+const v3 = new THREE.Vector3();
+export function toScreen(camera, x, y, z) {
+  v3.set(x, y, z).project(camera);
+  if (v3.z > 1) return null;
+  return [(v3.x * 0.5 + 0.5) * window.innerWidth, (-v3.y * 0.5 + 0.5) * window.innerHeight];
+}
+
+// ------------------------------------------------------------------ Basis-Entität
+export class Ent {
+  constructor(game, d) {
+    this.game = game;
+    this.id = d.id;
+    this.k = d.k;
+    this.x = d.x; this.z = d.z;
+    this.rx = d.x; this.rz = d.z; this.ry = 0;
+    this.f = d.f || 0;
+    this.st = d.st || 0;
+    this.hp = d.hp; this.mhp = d.mhp;
+    this.moving = false;
+    this.buf = [];
+    this.group = new THREE.Group();
+    game.s3d.scene.add(this.group);
+    this.animT = 0;
+    this.action = null;   // {anim, until}
+    this.hurtUntil = 0;
+    this.alpha = 1;
+    this.fadeIn = 0;
+  }
+  get dead() { return (this.st & ST_DEAD) !== 0; }
+  apply(d) {
+    if (d.hp !== undefined) this.hp = d.hp;
+    if (d.mhp !== undefined) this.mhp = d.mhp;
+    if (d.st !== undefined) this.st = d.st;
+  }
+  pushPos(x, z, f, st, hp, moving, t) {
+    this.buf.push({ t, x, z });
+    if (this.buf.length > 6) this.buf.shift();
+    this.f = f; this.st = st; this.hp = hp; this.moving = !!moving;
+    this.x = x; this.z = z;
+  }
+  interp(rt) {
+    const b = this.buf;
+    if (!b.length) return;
+    if (rt <= b[0].t) { this.rx = b[0].x; this.rz = b[0].z; return; }
+    for (let i = b.length - 1; i >= 0; i--) {
+      if (b[i].t <= rt) {
+        const a = b[i], n = b[i + 1];
+        if (!n) { this.rx = a.x; this.rz = a.z; return; }
+        const k = (rt - a.t) / Math.max(1, n.t - a.t);
+        this.rx = a.x + (n.x - a.x) * k;
+        this.rz = a.z + (n.z - a.z) * k;
+        return;
+      }
+    }
+  }
+  play(anim, dur) { this.action = { anim, until: performance.now() + dur }; this.animT = 0; }
+  hurt() { this.hurtUntil = performance.now() + 160; }
+  headY() { return 2.2; }
+  update() {}
+  dispose() {
+    this.game.s3d.scene.remove(this.group);
+    this.group.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material && !o.material.__keep) o.material.dispose(); });
+    if (this.label) this.label.remove();
+    if (this.bubble) this.bubble.remove();
+  }
+}
+
+// ------------------------------------------------------------------ Sprite-Figur (Spieler, NPC, Monster)
+export class SpriteEnt extends Ent {
+  constructor(game, d) {
+    super(game, d);
+    this.mat = new THREE.SpriteMaterial({ transparent: true, alphaTest: 0.08, depthWrite: false });
+    this.sprite = new THREE.Sprite(this.mat);
+    this.sprite.center.set(0.5, FEET);
+    this.group.add(this.sprite);
+    this.scale = 1;
+    this.shadow = shadowMesh(0.6);
+    this.group.add(this.shadow);
+    this.label = new Label(game.labelLayer, 'name');
+  }
+  frameCanvas(view, anim, frame) { return null; }
+  animInfo() {
+    const now = performance.now();
+    if (this.dead) return ['dead', 0];
+    if (this.action && now < this.action.until) {
+      const a = this.action.anim;
+      const n = a === 'attack' ? 6 : 4;
+      return [a, Math.min(n - 1, Math.floor(this.animT * (a === 'attack' ? 16 : 8)))];
+    }
+    if (now < this.hurtUntil) return ['hurt', 0];
+    if (this.st & ST_CAST) return ['cast', Math.floor(this.animT * 8)];
+    if (this.st & ST_SIT) return ['sit', 0];
+    if (this.moving) return ['walk', Math.floor(this.animT * 11)];
+    return ['idle', Math.floor(this.animT * 5)];
+  }
+  update(dt, now) {
+    this.animT += dt;
+    const g = this.game;
+    const yaw = g.s3d.yaw;
+    const rel = angDiff(this.f, yaw);
+    const view = Math.abs(rel) < Math.PI / 2 ? 'front' : 'back';
+    const right = Math.sin(this.f - yaw) > 0;
+    const [anim, fr] = this.animInfo();
+    const cv = this.frameCanvas(view, anim, fr);
+    if (cv) {
+      const t = texFor(cv);
+      if (this.mat.map !== t) { this.mat.map = t; this.mat.needsUpdate = true; }
+    }
+    const s = this.scale;
+    const w = FW * U * s, h = FH * U * s;
+    this.sprite.scale.set(right ? -w : w, h, 1);
+    this.ry = g.heightAt(this.rx, this.rz);
+    this.group.position.set(this.rx, this.ry, this.rz);
+    this.shadow.position.y = 0.04;
+    this.shadow.scale.setScalar(s);
+    if (this.fadeIn < 1) { this.fadeIn = Math.min(1, this.fadeIn + dt * 3); }
+    this.mat.opacity = this.alpha * this.fadeIn;
+  }
+}
+
+// ------------------------------------------------------------------ Spieler
+export class PlayerEnt extends SpriteEnt {
+  constructor(game, d) {
+    super(game, d);
+    this.name = d.name;
+    this.apply(d);
+  }
+  apply(d) {
+    super.apply(d);
+    if (d.look) this.look = d.look;
+    if (d.lvl !== undefined) this.lvl = d.lvl;
+    if (d.cls) this.cls = d.cls;
+    if (d.pt !== undefined) this.pt = d.pt;
+    if (d.name) this.name = d.name;
+    // Waffen-Glanz bei seltenen Waffen
+    if (this.look && this.look.r >= 2 && !this.wglow) {
+      this.wglow = glowSprite(this.look.r === 3 ? '#ffa53a' : '#c78bff', 1.3, 0.5);
+      this.wglow.position.set(0.5, 1.1, 0);
+      this.group.add(this.wglow);
+    }
+  }
+  frameCanvas(view, anim, fr) { return renderChibi(this.look, view, anim, fr); }
+  headY() { return 2.2; }
+}
+
+// ------------------------------------------------------------------ NPC
+export class NpcEnt extends SpriteEnt {
+  constructor(game, d) {
+    super(game, d);
+    this.npc = d.npc;
+    this.def = NPCS[d.npc];
+    this.name = this.def.name;
+    this.title = this.def.title;
+    if (this.def.kind !== 'chibi') {
+      this.sprite.visible = false;
+      this.special = this.def.kind;
+      this.buildSpecial();
+    }
+  }
+  buildSpecial() {
+    if (this.special === 'crystal') {
+      const mat = new THREE.MeshLambertMaterial({ color: '#8fe8ff', emissive: '#3ab8ff', emissiveIntensity: 0.8, transparent: true, opacity: 0.92 });
+      this.crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.9, 0), mat);
+      this.crystal.scale.set(1, 1.7, 1);
+      this.crystal.position.y = 2.6;
+      this.group.add(this.crystal);
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.7, 0.5, 8), new THREE.MeshLambertMaterial({ color: '#cfc4e0' }));
+      base.position.y = 0.25;
+      base.castShadow = true;
+      this.group.add(base);
+      const g = glowSprite('#7fd8ff', 5, 0.6); g.position.y = 2.6; this.group.add(g);
+      this.glow = g;
+      this.ring = new THREE.Mesh(new THREE.TorusGeometry(1.4, 0.06, 6, 32), new THREE.MeshBasicMaterial({ color: '#bff0ff' }));
+      this.ring.position.y = 2.6;
+      this.ring.rotation.x = Math.PI / 2;
+      this.group.add(this.ring);
+      this.shadow.scale.setScalar(2);
+    } else if (this.special === 'portal') {
+      const col = this.def.exit ? '#8fffb0' : this.def.dungeon === 'gruft' ? '#c08cff' : '#7fd8ff';
+      const c = document.createElement('canvas');
+      c.width = c.height = 128;
+      const x = c.getContext('2d');
+      for (let k = 0; k < 5; k++) {
+        x.strokeStyle = k % 2 ? '#ffffff' : col;
+        x.lineWidth = 6 - k;
+        x.beginPath();
+        for (let a = 0; a < 10; a += 0.1) { const r = a * 5.5; x.lineTo(64 + Math.cos(a + k * 1.25) * r, 64 + Math.sin(a + k * 1.25) * r); }
+        x.stroke();
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      this.swirl = new THREE.Mesh(new THREE.CircleGeometry(1.5, 32), new THREE.MeshBasicMaterial({ map: tex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+      this.swirl.position.y = 1.7;
+      this.group.add(this.swirl);
+      const disk = new THREE.Mesh(new THREE.CircleGeometry(2.2, 32), new THREE.MeshBasicMaterial({ map: tex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.6 }));
+      disk.rotation.x = -Math.PI / 2;
+      disk.position.y = 0.06;
+      this.disk = disk;
+      this.group.add(disk);
+      const g = glowSprite(col, 5, 0.55); g.position.y = 1.7; this.group.add(g);
+      this.shadow.visible = false;
+    }
+  }
+  frameCanvas(view, anim, fr) { return this.def.kind === 'chibi' ? renderChibi(this.def.look, view, anim, fr) : null; }
+  update(dt, now) {
+    this.moving = false;
+    super.update(dt, now);
+    const t = now / 1000;
+    if (this.crystal) {
+      this.crystal.rotation.y += dt * 0.9;
+      this.crystal.position.y = 2.6 + Math.sin(t * 2) * 0.18;
+      this.ring.rotation.z += dt * 0.6;
+      this.ring.position.y = 2.6 + Math.sin(t * 2 + 1) * 0.3;
+    }
+    if (this.swirl) {
+      this.swirl.lookAt(this.game.s3d.camera.position.x, this.swirl.getWorldPosition(v3).y, this.game.s3d.camera.position.z);
+      this.swirl.rotateZ(t * 2.2);
+      this.disk.rotation.z = -t * 1.3;
+    }
+  }
+  headY() { return this.special === 'crystal' ? 4.6 : this.special === 'portal' ? 3.6 : 2.2; }
+}
+
+// ------------------------------------------------------------------ Monster
+export class MobEnt extends SpriteEnt {
+  constructor(game, d) {
+    super(game, d);
+    this.mob = d.mob;
+    this.def = MOBS[d.mob];
+    this.lvl = d.lvl;
+    this.name = this.def.name;
+    this.scale = this.def.scale || 1;
+    this.shadow.scale.setScalar(this.scale);
+    this.apply(d);
+    if (this.def.boss || this.def.elite) {
+      const col = this.def.boss === 'final' ? '#ff4d6a' : this.def.boss ? '#ffb35a' : '#c08cff';
+      this.aura = glowSprite(col, 2.4 * this.scale, 0.28);
+      this.aura.position.y = 0.9 * this.scale;
+      this.group.add(this.aura);
+    }
+    if (this.def.kind === 'wisp') { this.glow = glowSprite('#9fe8ff', 2.2, 0.45); this.glow.position.y = 1.1; this.group.add(this.glow); }
+  }
+  frameCanvas(view, anim, fr) {
+    if (anim === 'sit') anim = 'idle';
+    return renderMob(this.def, view, anim, fr);
+  }
+  update(dt, now) {
+    super.update(dt, now);
+    if (this.dead) {
+      this.deadT = (this.deadT || 0) + dt;
+      this.alpha = Math.max(0, 1 - Math.max(0, this.deadT - 1.2) / 1.0);
+      this.shadow.material.opacity = 0.55 * this.alpha;
+      if (this.aura) this.aura.visible = false;
+    } else { this.deadT = 0; this.alpha = 1; this.shadow.material.opacity = 0.55; if (this.aura) this.aura.visible = true; }
+    if (this.aura) this.aura.material.opacity = 0.22 + Math.sin(now / 300) * 0.08;
+    if (this.enrage && this.enrage > now) this.mat.color.setRGB(1, 0.6 + Math.sin(now / 80) * 0.2, 0.6);
+    else this.mat.color.setRGB(1, 1, 1);
+  }
+  headY() { return (this.def.boss ? 1.75 : 1.5) * this.scale + 0.25; }
+}
+
+// ------------------------------------------------------------------ Bodenbeute
+export class DropEnt extends Ent {
+  constructor(game, d) {
+    super(game, d);
+    this.item = d.item;
+    this.r = d.r || 0;
+    this.n = d.n || 1;
+    const cv = itemIcon(d.item);
+    const mat = new THREE.SpriteMaterial({ map: texFor(cv), transparent: true, depthWrite: false });
+    this.sprite = new THREE.Sprite(mat);
+    this.sprite.scale.set(0.85, 0.85, 1);
+    this.sprite.center.set(0.5, 0.1);
+    this.group.add(this.sprite);
+    this.shadow = shadowMesh(0.4);
+    this.shadow.position.y = 0.03;
+    this.group.add(this.shadow);
+    const col = RARITY_COLORS[this.r] || '#ffffff';
+    if (this.r > 0 || ITEMS[d.item]?.slot === 'weapon') {
+      this.glow = glowSprite(col, 1.6, 0.6);
+      this.glow.position.y = 0.4;
+      this.group.add(this.glow);
+    }
+    this.label = new Label(game.labelLayer, 'drop r' + this.r);
+    this.label.setHTML(ITEMS[d.item]?.name + (this.n > 1 ? ` ×${this.n}` : ''));
+    this.born = performance.now();
+    this.rx = d.x; this.rz = d.z;
+  }
+  update(dt, now) {
+    const age = (now - this.born) / 1000;
+    const hop = age < 0.5 ? Math.sin((age / 0.5) * Math.PI) * 1.2 : Math.sin(now / 400 + this.id) * 0.06;
+    this.ry = this.game.heightAt(this.rx, this.rz);
+    this.group.position.set(this.rx, this.ry, this.rz);
+    this.sprite.position.y = hop + 0.05;
+  }
+  headY() { return 1.1; }
+}
+
+// ------------------------------------------------------------------ Truhe
+export class ChestEnt extends Ent {
+  constructor(game, d) {
+    super(game, d);
+    const wood = new THREE.MeshLambertMaterial({ color: '#b0763a' });
+    const gold = new THREE.MeshLambertMaterial({ color: '#ffd45a', emissive: '#6a4a00', emissiveIntensity: 0.4 });
+    const base = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.9, 1.1), wood);
+    base.position.y = 0.45;
+    base.castShadow = true;
+    this.group.add(base);
+    this.lid = new THREE.Group();
+    const lidM = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 1.6, 12, 1, false, 0, Math.PI), wood);
+    lidM.rotation.z = Math.PI / 2;
+    lidM.position.set(0, 0, 0.55);
+    this.lid.add(lidM);
+    this.lid.position.set(0, 0.9, -0.55);
+    this.group.add(this.lid);
+    for (const x of [-0.7, 0.7]) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.45, 1.14), gold); b.position.set(x, 0.75, 0); this.group.add(b); }
+    const lock = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.35, 0.1), gold);
+    lock.position.set(0, 0.85, 0.58);
+    this.group.add(lock);
+    this.glow = glowSprite('#ffd45a', 4, 0.6);
+    this.glow.position.y = 1;
+    this.group.add(this.glow);
+    this.label = new Label(game.labelLayer, 'name chest');
+    this.label.setHTML('<b>Schatztruhe</b><small>Klicken zum Öffnen</small>');
+    this.rx = d.x; this.rz = d.z;
+    this.opened = false;
+  }
+  update(dt, now) {
+    this.ry = this.game.heightAt(this.rx, this.rz);
+    this.group.position.set(this.rx, this.ry, this.rz);
+    this.glow.material.opacity = this.opened ? 0.15 : 0.45 + Math.sin(now / 250) * 0.15;
+    const target = this.opened ? -1.9 : 0;
+    this.lid.rotation.x += (target - this.lid.rotation.x) * Math.min(1, dt * 6);
+  }
+  headY() { return 2.0; }
+}
+
+export function makeEnt(game, d) {
+  switch (d.k) {
+    case 'p': return new PlayerEnt(game, d);
+    case 'm': return new MobEnt(game, d);
+    case 'n': return new NpcEnt(game, d);
+    case 'd': return new DropEnt(game, d);
+    case 'c': return new ChestEnt(game, d);
+  }
+  return null;
+}

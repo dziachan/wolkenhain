@@ -1,0 +1,55 @@
+# ☁ Wolkenhain Online
+
+Ein kleines Browser-MMORPG im Chibi-Anime-Stil (inspiriert von NosTale und Ragnarok Online).
+Alle starten als **Vagabund**, leveln durch Monsterjagd und wählen ab **Stufe 15** eine Klasse:
+Krieger, Magier, Waldläufer oder Priester. Der Kern sind die **Gruppen-Dungeons** mit Endbossen.
+
+## Starten
+
+```bash
+npm install
+npm start          # normaler Server
+npm run dev        # mit Dev-Befehlen (/level, /item, /dungeon …)
+```
+
+Dann im Browser `http://localhost:8080` öffnen. Freunde im selben WLAN nutzen die
+Netzwerk-Adresse, die der Server beim Start anzeigt (z. B. `http://192.168.x.x:8080`).
+Ein neuer Name legt automatisch einen Account an.
+
+Port ändern: `PORT=9000 npm start`
+
+## Steuerung
+
+| Taste | Aktion |
+|---|---|
+| Linksklick | laufen, angreifen, NPC ansprechen, Beute aufheben |
+| WASD | laufen |
+| Rechts ziehen, Q/E | Kamera drehen |
+| Mausrad | Zoom |
+| 1–0 | Hotbar |
+| Tab / F | nächstes Ziel / Ziel angreifen |
+| Leertaste | Beute aufheben |
+| X | hinsetzen (schnellere Erholung) |
+| I C K L P H | Inventar, Charakter, Fertigkeiten, Aufträge, Gruppe, Hilfe |
+| Enter | Chat (`/g` Gruppe, `/r` Welt, `/w Name` flüstern, `/einladen Name`) |
+
+## Inhalte
+
+- **Oberwelt** „Wolkenhain-Tal“: Stadt, Sonnenwiesen (1–5), Flüsterwald (5–10), Kieselhügel (10–15), Nebelmoor (15–24)
+- **Dungeons** (eigene Instanz pro Gruppe):
+  - Wurzelhöhle (ab Stufe 8, empfohlen 10–14), Endboss: Pilzkönig Morchel
+  - Gruft von Nachtfels (ab Stufe 17, empfohlen 18–24), Endboss: Knochenkönig Varkh
+- Bosse mit Mechaniken: rote Bodenmarkierungen (raus da!), Beschwörungen, Phasen, Raserei
+- Schatztruhe nach dem Endboss mit persönlicher Beute
+- Ausrüstung ist am Charakter sichtbar, Seltenheiten: Gewöhnlich, Magisch, Selten, Episch
+
+## Dev-Befehle (`npm run dev`)
+
+`/level N` · `/xp N` · `/gold N` · `/item id [anzahl] [seltenheit]` · `/heal` · `/dungeon wurzelhoehle|gruft` · `/tp x z`
+
+## Technik
+
+- Server: Node.js + `ws`, autoritativ (20 Ticks/s), Spielstände in `data/accounts/` (nicht im Repo)
+- Client: Three.js; Figuren, Monster und Symbole werden prozedural auf Canvas gezeichnet
+- `shared/` enthält Daten und Kartengenerator für Server und Client
+- Tests: `node tools/bot-test.mjs <port>` (zwei Bots spielen bis zum Endboss), `node tools/shot.mjs <port> <ordner>` (Screenshots)

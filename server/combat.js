@@ -1,0 +1,477 @@
+// Kampf: Schaden, Heilung, Tod, Erfahrung, Beute, Fertigkeiten.
+import { G, notice, sysMsg, sendAll } from './game.js';
+import { Drop } from './entities.js';
+import { mitigate, missChance, levelDiffXp, xpToNext, XP_RATE } from '../shared/formulas.js';
+import { SKILLS, skillValues } from '../shared/data/skills.js';
+import { QUESTS } from '../shared/data/npcs.js';
+import { PARTY_SHARE_RANGE, MAX_LEVEL, GCD, CLASS_LEVEL } from '../shared/constants.js';
+import { makeItem } from './inventory.js';
+
+const rnd = Math.random;
+const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+
+// ---------------------------------------------------------------- Schaden
+export function physDamage(p, mob, mult) {
+  const miss = rnd() < missChance(p.level, p.s.hitBonus, mob.level);
+  const crit = !miss && rnd() * 100 < p.s.crit;
+  let d = p.s.atk * mult * (0.9 + rnd() * 0.2);
+  if (crit) d *= 1.6;
+  return { d: mitigate(d, mob.defv), crit, miss };
+}
+
+export function magicDamage(p, mob, mult) {
+  const crit = rnd() * 100 < p.s.crit * 0.6;
+  let d = p.s.matk * mult * (0.92 + rnd() * 0.16);
+  if (crit) d *= 1.5;
+  return { d: mitigate(d, mob.defv * 0.5), crit, miss: false };
+}
+
+export function addThreat(mob, p, v) {
+  if (mob.dead || p.dead) return;
+  const had = mob.threat.size > 0;
+  mob.threat.set(p.id, (mob.threat.get(p.id) || 0) + v);
+  if (!had) onAggro(mob, p);
+}
+
+function onAggro(mob, p) {
+  if (mob.pack) for (const o of mob.pack) if (o !== mob && !o.dead && o.threat.size === 0) o.threat.set(p.id, 1);
+  if (mob.def.boss && mob.inst.onBossPull) mob.inst.onBossPull(mob, p);
+}
+
+export function damageMob(p, mob, amount, o = {}) {
+  if (mob.dead) return;
+  const inst = mob.inst;
+  const now = G.now;
+  p.combatUntil = now + 6000;
+  if (o.miss) {
+    inst.near(mob, { t: 'h', s: p.id, d: mob.id, m: 1, k: o.skill });
+    addThreat(mob, p, 1);
+    return;
+  }
+  const v = Math.max(1, Math.round(amount));
+  mob.hp -= v;
+  if (!mob.tag) mob.tag = p.tagKey();
+  addThreat(mob, p, v * p.s.threatMul * (o.threat || 1));
+  inst.near(mob, { t: 'h', s: p.id, d: mob.id, v, c: o.crit ? 1 : 0, k: o.skill, dot: o.dot ? 1 : 0, hp: Math.max(0, mob.hp), mhp: mob.maxHp });
+  if (mob.hp <= 0) killMob(mob, p);
+}
+
+export function damagePlayer(src, p, amount, o = {}) {
+  if (p.dead || !p.inst) return;
+  const inst = p.inst;
+  const now = G.now;
+  if (!o.unavoidable && rnd() < Math.min(0.25, 0.03 + p.s.dex * 0.002)) {
+    inst.near(p, { t: 'h', s: src.id, d: p.id, m: 1 });
+    return;
+  }
+  let d = mitigate(amount * (0.9 + rnd() * 0.2), p.s.def) * (1 - p.s.dmgTaken);
+  d = Math.max(1, Math.round(d));
+  let ab = 0;
+  if (p.shield > 0) {
+    ab = Math.min(p.shield, d);
+    p.shield -= ab;
+    d -= ab;
+    if (p.shield <= 0) {
+      p.shield = 0;
+      p.buffs = p.buffs.filter((b) => !b.shield);
+      p.dirtyMe = true;
+    }
+  }
+  p.hp -= d;
+  if (p.sit) { p.sit = false; }
+  p.combatUntil = now + 6000;
+  if (p.casting && o.interrupt) cancelCast(p);
+  inst.near(p, { t: 'h', s: src.id, d: p.id, v: d, ab, hp: Math.max(0, p.hp), mhp: p.s.maxHp });
+  if (p.hp <= 0) killPlayer(p, src);
+}
+
+export function healPlayer(src, dst, amount, skill) {
+  if (dst.dead) return;
+  const v = Math.max(1, Math.round(Math.min(amount, dst.s.maxHp - dst.hp)));
+  dst.hp = Math.min(dst.s.maxHp, dst.hp + amount);
+  dst.inst.near(dst, { t: 'heal', s: src.id, d: dst.id, v: Math.round(amount), hp: Math.round(dst.hp), k: skill });
+  // Heilung erzeugt Bedrohung bei Monstern, die gerade gegen das Ziel kämpfen
+  if (src.kind === 'p') {
+    for (const m of dst.inst.mobs.values()) {
+      if (m.dead || !m.threat.size) continue;
+      if (m.threat.has(dst.id) || m.threat.has(src.id)) addThreat(m, src, v * 0.45);
+    }
+  }
+}
+
+export function killPlayer(p, by) {
+  p.dead = true;
+  p.hp = 0;
+  p.casting = null;
+  p.target = null;
+  p.sit = false;
+  p.shield = 0;
+  p.buffs = [];
+  p.recalc();
+  for (const m of p.inst.mobs.values()) {
+    m.threat.delete(p.id);
+    if (m.tauntBy === p.id) m.tauntUntil = 0;
+  }
+  p.inst.near(p, { t: 'die', id: p.id }, 60);
+  let lost = 0;
+  if (!p.inst.map.isDungeon && p.c.level >= 10) {
+    lost = Math.floor(xpToNext(p.c.level) * 0.03);
+    p.c.xp = Math.max(0, p.c.xp - lost);
+  }
+  p.send({ t: 'dead', lost, by: by?.def?.name || by?.name || '' });
+  p.dirtyMe = true;
+}
+
+export function revivePlayer(p, pct, x, z) {
+  p.dead = false;
+  p.hp = Math.max(1, Math.round(p.s.maxHp * pct));
+  p.mp = Math.max(p.mp, Math.round(p.s.maxMp * pct));
+  if (x !== undefined) { p.x = x; p.z = z; }
+  p.version++;
+  p.inst.near(p, { t: 'rev', id: p.id, hp: p.hp, x: p.x, z: p.z }, 60);
+  p.send({ t: 'alive', x: p.x, z: p.z });
+  p.dirtyMe = true;
+}
+
+// ---------------------------------------------------------------- Tod eines Monsters
+function creditGroup(mob, killer) {
+  const inst = mob.inst;
+  const key = mob.tag || killer.tagKey();
+  let list = [];
+  if (key[0] === 'g') {
+    const party = G.parties.get(+key.slice(1));
+    if (party) list = party.members.filter((m) => m.inst === inst && !m.dead && dist(m, mob) <= PARTY_SHARE_RANGE);
+  } else {
+    const p = G.players.get(+key.slice(1));
+    if (p && p.inst === inst) list = [p];
+  }
+  if (!list.length && killer && killer.inst === inst) list = [killer];
+  return { list, key };
+}
+
+export function killMob(mob, killer) {
+  const inst = mob.inst;
+  const now = G.now;
+  mob.dead = true;
+  mob.hp = 0;
+  mob.diedAt = now;
+  inst.near(mob, { t: 'die', id: mob.id }, 60);
+  const { list, key } = creditGroup(mob, killer);
+  const n = list.length;
+  if (n) {
+    const share = n > 1 ? (1 + 0.2 * (n - 1)) / n : 1;
+    for (const p of list) {
+      const xp = Math.max(1, Math.round(mob.xp * XP_RATE * share * levelDiffXp(p.c.level, mob.level)));
+      giveXp(p, xp);
+      questProgress(p, mob.def.id);
+    }
+    // Gold aufteilen
+    const [gmin, gmax] = mob.def.gold;
+    const gold = Math.round(gmin + rnd() * (gmax - gmin));
+    if (gold > 0) {
+      const each = Math.max(1, Math.floor(gold / n));
+      for (const p of list) {
+        p.c.gold += each;
+        p.send({ t: 'gold', v: each });
+        p.dirtyMe = true;
+      }
+    }
+  }
+  // Beute auf den Boden
+  const luck = mob.def.boss ? 0.6 : mob.def.elite ? 0.25 : 0;
+  for (const [id, ch] of mob.def.drops) {
+    if (rnd() < ch) {
+      const it = makeItem(id, luck, mob.def.boss ? 1 : 0);
+      if (!it) continue;
+      const a = rnd() * Math.PI * 2, r = 0.4 + rnd() * 1.2;
+      let x = mob.x + Math.cos(a) * r, z = mob.z + Math.sin(a) * r;
+      if (!inst.map.walkable(x, z)) { x = mob.x; z = mob.z; }
+      inst.addDrop(new Drop(it, x, z, key));
+    }
+  }
+  if (mob.def.respawn > 0) mob.respawnAt = now + mob.def.respawn * 1000 * (0.8 + rnd() * 0.5);
+  else mob.removeAt = now + 5000;
+  if (inst.onMobKilled) inst.onMobKilled(mob, killer);
+}
+
+export function giveXp(p, xp) {
+  if (p.c.level >= MAX_LEVEL) return;
+  p.c.xp += xp;
+  p.send({ t: 'xp', v: xp });
+  let up = false;
+  while (p.c.level < MAX_LEVEL && p.c.xp >= xpToNext(p.c.level)) {
+    p.c.xp -= xpToNext(p.c.level);
+    p.c.level++;
+    up = true;
+  }
+  if (up) {
+    p.recalc();
+    p.hp = p.s.maxHp;
+    p.mp = p.s.maxMp;
+    p.version++;
+    p.inst.near(p, { t: 'lvl', id: p.id, lvl: p.c.level }, 60);
+    notice(p, `Stufe ${p.c.level} erreicht! +2 Statuspunkte, +1 Fertigkeitspunkt`, 'level');
+    if (p.c.level === CLASS_LEVEL && p.c.cls === 'vagabund') {
+      notice(p, 'Du kannst jetzt deine Klasse wählen! Besuche Meisterin Elara in Wolkenhain.', 'class');
+      sysMsg(p, '★ Stufe 15! Meisterin Elara in Wolkenhain wartet auf dich, um deine Klasse zu wählen.');
+    }
+    if (p.c.level % 5 === 0) sendAll({ t: 'chat', ch: 'world', from: '★', msg: `${p.name} hat Stufe ${p.c.level} erreicht!` });
+    if (p.party) p.party.dirty = true;
+  }
+  p.dirtyMe = true;
+}
+
+function questProgress(p, mobId) {
+  const act = p.c.quests.active;
+  for (const qid of Object.keys(act)) {
+    const q = QUESTS[qid];
+    if (!q || q.kill !== mobId || act[qid] >= q.n) continue;
+    act[qid]++;
+    if (act[qid] >= q.n) notice(p, `Auftrag erfüllt: ${q.name} — zurück zu Tobi!`, 'quest');
+    else p.send({ t: 'qp', q: qid, n: act[qid], of: q.n });
+    p.dirtyMe = true;
+  }
+}
+
+// ---------------------------------------------------------------- Angriffe
+export function playerAutoAttack(p, mob) {
+  const inst = p.inst;
+  const s = p.s;
+  p.combatUntil = G.now + 6000;
+  if (s.ranged) {
+    const tt = Math.round((dist(p, mob) / (s.proj === 'arrow' ? 24 : 17)) * 1000);
+    inst.near(p, { t: 'atk', s: p.id, d: mob.id, p: s.proj, tt });
+    inst.later(tt + 120, () => {
+      if (mob.dead || mob.inst !== inst || p.inst !== inst) return;
+      const r = s.magic ? magicDamage(p, mob, 1) : physDamage(p, mob, 1);
+      damageMob(p, mob, r.d, r);
+    });
+  } else {
+    inst.near(p, { t: 'atk', s: p.id, d: mob.id });
+    inst.later(180, () => {
+      if (mob.dead || mob.inst !== inst || p.inst !== inst) return;
+      const r = physDamage(p, mob, 1);
+      damageMob(p, mob, r.d, r);
+    });
+  }
+}
+
+export function mobAttack(mob, p) {
+  const inst = mob.inst;
+  if (mob.def.ranged) {
+    const tt = Math.round((dist(mob, p) / 13) * 1000);
+    inst.near(mob, { t: 'atk', s: mob.id, d: p.id, p: mob.def.ranged, tt });
+    inst.later(tt + 100, () => {
+      if (p.dead || p.inst !== inst || mob.dead) return;
+      damagePlayer(mob, p, mob.atk);
+    });
+  } else {
+    inst.near(mob, { t: 'atk', s: mob.id, d: p.id });
+    inst.later(220, () => {
+      if (p.dead || p.inst !== inst || mob.dead) return;
+      if (dist(mob, p) > mob.def.range + mob.radius + 2.2) return; // ausgewichen
+      damagePlayer(mob, p, mob.atk);
+    });
+  }
+}
+
+// ---------------------------------------------------------------- Fertigkeiten
+function fail(p, msg) {
+  if (msg) p.send({ t: 'err', msg });
+  return false;
+}
+
+export function partyNear(p, radius) {
+  const list = p.party ? p.party.members.filter((m) => m.inst === p.inst && dist(m, p) <= radius) : [p];
+  return list;
+}
+
+export function useSkill(p, id, tid, x, z) {
+  const def = SKILLS[id];
+  if (!def) return fail(p, 'Unbekannte Fertigkeit');
+  const lv = p.c.skills[id] | 0;
+  if (lv < 1) return fail(p, 'Fertigkeit noch nicht gelernt');
+  if (def.cls !== 'vagabund' && def.cls !== p.c.cls) return fail(p, 'Falsche Klasse');
+  if (p.dead) return false;
+  const now = G.now;
+  if ((p.cd[id] || 0) > now) return fail(p, 'Noch nicht bereit');
+  if (p.gcdUntil > now || p.casting) return false;
+  const vals = skillValues(def, lv);
+  if (p.mp < vals.mp) return fail(p, 'Nicht genug Mana');
+  const inst = p.inst;
+  let target = null;
+  if (def.type === 'melee' || def.type === 'target') {
+    target = inst.mobs.get(tid);
+    if (!target || target.dead) return fail(p, 'Kein gültiges Ziel');
+    const range = def.type === 'melee' ? p.s.range + 1.0 + target.radius : def.range + 1 + target.radius;
+    if (dist(p, target) > range) return fail(p, 'Zu weit entfernt');
+  } else if (def.type === 'ally') {
+    target = (tid && inst.players.get(tid)) || p;
+    if (def.dead) {
+      if (!target.dead) return fail(p, 'Ziel ist nicht gefallen');
+    } else if (target.dead) target = p;
+    if (dist(p, target) > def.range + 1) return fail(p, 'Zu weit entfernt');
+  } else if (def.type === 'ground') {
+    if (typeof x !== 'number' || typeof z !== 'number') {
+      const t = inst.mobs.get(tid);
+      if (t && !t.dead) { x = t.x; z = t.z; } else { x = p.x; z = p.z; }
+    }
+    if (Math.hypot(x - p.x, z - p.z) > def.range + 1) return fail(p, 'Zu weit entfernt');
+  }
+  if (p.sit) p.sit = false;
+  if (def.cast > 0) {
+    p.casting = { id, lv, tid: target?.id, x, z, until: now + def.cast * 1000, sx: p.x, sz: p.z };
+    inst.near(p, { t: 'cast', s: p.id, k: id, dur: def.cast * 1000, d: target?.id, x, z });
+    return true;
+  }
+  execSkill(p, def, lv, target, x, z);
+  return true;
+}
+
+export function cancelCast(p) {
+  if (!p.casting) return;
+  p.casting = null;
+  p.inst.near(p, { t: 'castx', s: p.id });
+}
+
+export function finishCast(p) {
+  const c = p.casting;
+  p.casting = null;
+  const def = SKILLS[c.id];
+  const inst = p.inst;
+  let target = null;
+  if (def.type === 'target' || def.type === 'melee') {
+    target = inst.mobs.get(c.tid);
+    if (!target || target.dead || dist(p, target) > def.range + 3 + target.radius) {
+      inst.near(p, { t: 'castx', s: p.id });
+      return;
+    }
+  } else if (def.type === 'ally') {
+    target = inst.players.get(c.tid) || p;
+    if (def.dead ? !target.dead : target.dead) { inst.near(p, { t: 'castx', s: p.id }); return; }
+  }
+  const vals = skillValues(def, c.lv);
+  if (p.mp < vals.mp) { inst.near(p, { t: 'castx', s: p.id }); return; }
+  execSkill(p, def, c.lv, target, c.x, c.z);
+}
+
+function addBuff(p, id, mods, dur, shield = false) {
+  p.buffs = p.buffs.filter((b) => b.id !== id);
+  p.buffs.push({ id, until: G.now + dur * 1000, mods, shield });
+  p.recalc();
+  p.send({ t: 'buff', k: id, ms: dur * 1000 });
+}
+
+export function execSkill(p, def, lv, target, x, z) {
+  const inst = p.inst;
+  const now = G.now;
+  const vals = skillValues(def, lv);
+  p.mp -= vals.mp;
+  p.cd[def.id] = now + def.cd * 1000;
+  p.gcdUntil = now + GCD * 1000;
+  p.combatUntil = def.type === 'ally' || def.type === 'party' || def.type === 'self' ? p.combatUntil : now + 6000;
+  p.send({ t: 'cd', k: def.id, ms: def.cd * 1000 });
+  inst.near(p, { t: 'sk', s: p.id, k: def.id, d: target?.id, x, z });
+
+  const hitMob = (m, mult, extra = {}) => {
+    const r = def.magic ? magicDamage(p, m, mult) : physDamage(p, m, mult);
+    damageMob(p, m, r.d, { crit: r.crit, miss: r.miss, skill: def.id, threat: def.threat || 1, ...extra });
+    if (!r.miss && def.slow && !m.dead) { m.slowUntil = now + (def.slowDur || 3) * 1000; m.slowF = 1 - def.slow; }
+    return r;
+  };
+
+  switch (def.type) {
+    case 'melee': {
+      inst.later(150, () => {
+        if (target.dead || target.inst !== inst) return;
+        const r = hitMob(target, vals.dmg);
+        if (!r.miss && def.stun && !target.def.boss) target.stunUntil = G.now + def.stun * 1000;
+      });
+      break;
+    }
+    case 'target': {
+      if (vals.taunt) {
+        let top = 0;
+        for (const v of target.threat.values()) top = Math.max(top, v);
+        target.tauntBy = p.id;
+        target.tauntUntil = now + vals.taunt * 1000;
+        addThreat(target, p, Math.max(50, top * 1.25 - (target.threat.get(p.id) || 0)));
+        p.combatUntil = now + 6000;
+        break;
+      }
+      const tt = Math.round((dist(p, target) / 20) * 1000);
+      inst.later(tt + 100, () => {
+        if (target.dead || target.inst !== inst || p.inst !== inst) return;
+        const r = hitMob(target, vals.dmg);
+        if (def.dot && !r.miss) {
+          target.dots = target.dots.filter((d) => d.src !== p || d.k !== def.id);
+          target.dots.push({ src: p, k: def.id, dmg: Math.max(1, Math.round(mitigate(p.s.atk * vals.dot, target.defv))), next: G.now + 1000, until: G.now + def.dotDur * 1000 });
+        }
+        if (def.chain) {
+          let from = target;
+          const hit = new Set([target.id]);
+          for (let k = 0; k < def.chain; k++) {
+            let best = null, bd = 7;
+            for (const m of inst.mobs.values()) {
+              if (m.dead || hit.has(m.id)) continue;
+              const d = dist(m, from);
+              if (d < bd) { bd = d; best = m; }
+            }
+            if (!best) break;
+            hit.add(best.id);
+            inst.near(p, { t: 'fx', fx: 'chain', a: from.id, b: best.id });
+            hitMob(best, vals.dmg * 0.7);
+            from = best;
+          }
+        }
+      });
+      break;
+    }
+    case 'aoeSelf': {
+      inst.later(120, () => {
+        for (const m of inst.mobsNear(p.x, p.z, def.radius)) hitMob(m, vals.dmg);
+      });
+      break;
+    }
+    case 'ground': {
+      const waves = def.waves || 1;
+      const delay = (def.delay || 0.35) * 1000;
+      for (let w = 0; w < waves; w++)
+        inst.later(delay + w * 650, () => {
+          if (p.inst !== inst) return;
+          inst.near({ x, z }, { t: 'fx', fx: def.fx, x, z, r: def.radius, w });
+          for (const m of inst.mobsNear(x, z, def.radius)) hitMob(m, vals.dmg);
+        });
+      break;
+    }
+    case 'self': {
+      if (vals.healPct) healPlayer(p, p, p.s.maxHp * vals.healPct, def.id);
+      if (def.leap) p.leapUntil = now + 900;
+      if (vals.buff) {
+        if (vals.buff.shieldPct) {
+          p.shield = Math.round(p.s.maxHp * vals.buff.shieldPct);
+          addBuff(p, def.id, {}, vals.buff.dur, true);
+        } else addBuff(p, def.id, vals.buff, vals.buff.dur);
+      }
+      break;
+    }
+    case 'ally': {
+      if (vals.revive && target.dead) {
+        revivePlayer(target, vals.revive);
+        sysMsg(target, `${p.name} hat dich wiederbelebt!`);
+      } else if (vals.heal) {
+        healPlayer(p, target, p.s.matk * vals.heal + p.s.heal * 3, def.id);
+      }
+      break;
+    }
+    case 'party': {
+      for (const m of partyNear(p, def.radius)) {
+        if (m.dead) continue;
+        if (vals.heal) healPlayer(p, m, p.s.matk * vals.heal + p.s.heal * 2, def.id);
+        if (vals.buff) addBuff(m, def.id, vals.buff, vals.buff.dur);
+      }
+      break;
+    }
+  }
+  p.dirtyMe = true;
+}

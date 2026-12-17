@@ -1,0 +1,383 @@
+// Instanzen: die Oberwelt (dauerhaft) und Dungeon-Instanzen (pro Gruppe).
+import { G, sendAll } from './game.js';
+import { Mob, Npc, Chest, nextId } from './entities.js';
+import { getMap, DUNGEONS } from '../shared/maps.js';
+import { findPath, moveWithCollision } from '../shared/path.js';
+import { VIEW_RADIUS, ST_COMBAT } from '../shared/constants.js';
+import { addThreat, damageMob, damagePlayer, mobAttack, playerAutoAttack, finishCast } from './combat.js';
+import { bossTick } from './boss.js';
+
+const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+const r1 = (v) => Math.round(v * 10) / 10;
+let NEXT_INST = 1;
+
+export class Instance {
+  constructor(mapId, opts = {}) {
+    this.id = NEXT_INST++;
+    this.mapId = mapId;
+    this.map = getMap(mapId);
+    this.players = new Map();
+    this.mobs = new Map();
+    this.drops = new Map();
+    this.npcs = new Map();
+    this.chests = new Map();
+    this.timers = [];
+    this.telegraphs = [];
+    this.dungeon = this.map.isDungeon
+      ? { id: mapId, def: DUNGEONS[mapId], cleared: false, partyId: opts.partyId || 0, owner: opts.owner || 0, emptySince: Date.now(), started: Date.now() }
+      : null;
+    for (const n of this.map.npcs) {
+      const e = new Npc(n.npc, n.x, n.z, n.f);
+      this.npcs.set(e.id, e);
+    }
+    if (this.dungeon) {
+      for (const pack of this.map.packs) {
+        const group = [];
+        for (const [mob, x, z] of pack) {
+          const m = new Mob(mob, x, z, this);
+          m.pack = group;
+          group.push(m);
+          this.addMob(m);
+        }
+      }
+    } else {
+      for (const sp of this.map.spawns)
+        for (let k = 0; k < sp.n; k++) {
+          const [x, z] = this.randomIn(sp);
+          const m = new Mob(sp.mob, x, z, this);
+          m.area = sp;
+          this.addMob(m);
+        }
+    }
+    G.instances.set(this.id, this);
+  }
+
+  randomIn(sp) {
+    for (let k = 0; k < 20; k++) {
+      const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * sp.r;
+      const x = sp.x + Math.cos(a) * r, z = sp.z + Math.sin(a) * r;
+      if (this.map.walkable(x, z)) return [x, z];
+    }
+    return [sp.x, sp.z];
+  }
+
+  later(ms, fn) {
+    this.timers.push({ at: G.now + ms, fn });
+  }
+
+  near(e, msg, range = 55) {
+    const s = JSON.stringify(msg);
+    for (const p of this.players.values())
+      if (Math.abs(p.x - e.x) <= range && Math.abs(p.z - e.z) <= range && p.sock.readyState === 1) p.sock.send(s);
+  }
+
+  all(msg) {
+    const s = JSON.stringify(msg);
+    for (const p of this.players.values()) if (p.sock.readyState === 1) p.sock.send(s);
+  }
+
+  mobsNear(x, z, r) {
+    const out = [];
+    for (const m of this.mobs.values()) if (!m.dead && Math.hypot(m.x - x, m.z - z) <= r + m.radius) out.push(m);
+    return out;
+  }
+
+  addMob(m) {
+    m.inst = this;
+    this.mobs.set(m.id, m);
+  }
+
+  addDrop(d) {
+    this.drops.set(d.id, d);
+  }
+
+  addPlayer(p, x, z) {
+    p.inst = this;
+    [p.x, p.z] = this.map.walkable(x, z) ? [x, z] : this.map.nearestWalkable(x, z);
+    p.known.clear();
+    p.target = null;
+    p.casting = null;
+    this.players.set(p.id, p);
+    if (this.dungeon) this.dungeon.emptySince = 0;
+    p.send({
+      t: 'welcome', you: p.id, map: this.mapId, x: p.x, z: p.z,
+      dungeon: this.dungeon ? { name: this.dungeon.def.name, cleared: this.dungeon.cleared } : null,
+    });
+    p.dirtyMe = true;
+    p.lastVitals = '';
+    if (p.party) p.party.dirty = true;
+  }
+
+  removePlayer(p) {
+    this.players.delete(p.id);
+    for (const m of this.mobs.values()) {
+      m.threat.delete(p.id);
+      if (m.tauntBy === p.id) m.tauntUntil = 0;
+    }
+    if (this.dungeon && this.players.size === 0) this.dungeon.emptySince = G.now;
+    p.inst = null;
+  }
+
+  addTelegraph(t) {
+    t.id = nextId();
+    t.at = G.now + t.delay;
+    this.telegraphs.push(t);
+    this.near(t, { t: 'tele', id: t.id, sh: t.sh, x: r1(t.x), z: r1(t.z), r: t.r, ang: t.ang, len: t.len, w: t.w, dur: t.delay }, 80);
+  }
+
+  resolveTelegraph(t) {
+    this.near(t, { t: 'fx', fx: 'boom', sh: t.sh, x: t.x, z: t.z, r: t.r, ang: t.ang, len: t.len, w: t.w }, 80);
+    if (t.src.dead) return;
+    for (const p of this.players.values()) {
+      if (p.dead) continue;
+      let hit = false;
+      if (t.sh === 'c') hit = Math.hypot(p.x - t.x, p.z - t.z) <= t.r + 0.3;
+      else if (t.sh === 'l') {
+        const dx = p.x - t.x, dz = p.z - t.z;
+        const along = dx * Math.sin(t.ang) + dz * Math.cos(t.ang);
+        const side = dx * Math.cos(t.ang) - dz * Math.sin(t.ang);
+        hit = along >= -0.5 && along <= t.len && Math.abs(side) <= t.w / 2 + 0.3;
+      }
+      if (hit) damagePlayer(t.src, p, t.dmg, { unavoidable: true, interrupt: true });
+    }
+  }
+
+  // ------------------------------------------------------------ Simulation
+  update(now, dt) {
+    if (this.timers.length) {
+      const due = this.timers.filter((t) => t.at <= now);
+      if (due.length) {
+        this.timers = this.timers.filter((t) => t.at > now);
+        for (const t of due) {
+          try { t.fn(); } catch (e) { console.error('Timer-Fehler', e); }
+        }
+      }
+    }
+    if (this.telegraphs.length) {
+      const due = this.telegraphs.filter((t) => t.at <= now);
+      if (due.length) {
+        this.telegraphs = this.telegraphs.filter((t) => t.at > now);
+        for (const t of due) this.resolveTelegraph(t);
+      }
+    }
+    for (const p of this.players.values()) this.updatePlayer(p, now, dt);
+    for (const m of this.mobs.values()) this.updateMob(m, now, dt);
+    for (const d of this.drops.values()) if (now > d.expire) this.drops.delete(d.id);
+  }
+
+  updatePlayer(p, now) {
+    if (p.dead) return;
+    if (p.buffs.length && p.buffs.some((b) => b.until <= now)) {
+      for (const b of p.buffs) if (b.until <= now && b.shield) p.shield = 0;
+      p.buffs = p.buffs.filter((b) => b.until > now);
+      p.recalc();
+    }
+    if (!p.regenAt || now >= p.regenAt) {
+      p.regenAt = now + 1000;
+      const fight = p.combatUntil > now;
+      const mul = p.sit ? 3 : 1;
+      if (!fight) {
+        p.hp = Math.min(p.s.maxHp, p.hp + p.s.maxHp * 0.012 * mul + p.s.vit * 0.25);
+        p.mp = Math.min(p.s.maxMp, p.mp + p.s.maxMp * 0.02 * mul + p.s.int * 0.12);
+      } else {
+        p.mp = Math.min(p.s.maxMp, p.mp + p.s.maxMp * 0.005 + p.s.int * 0.05);
+      }
+    }
+    if (p.casting && now >= p.casting.until) finishCast(p);
+    if (p.target && !p.casting) {
+      const m = this.mobs.get(p.target);
+      if (!m || m.dead) p.target = null;
+      else if (now >= p.nextAttack && dist(p, m) <= p.s.range + 1.0 + m.radius) {
+        p.nextAttack = now + p.s.interval * 1000;
+        p.sit = false;
+        playerAutoAttack(p, m);
+      }
+    }
+  }
+
+  moveToward(m, tx, tz, speed, dt, now) {
+    const map = this.map;
+    let gx = tx, gz = tz;
+    if (!map.los(m.x, m.z, tx, tz)) {
+      if (!m.path || now > m.pathAt + 700) {
+        m.path = findPath(map, m.x, m.z, tx, tz, 2500);
+        m.pathAt = now;
+      }
+      if (m.path && m.path.length) {
+        if (Math.hypot(m.path[0][0] - m.x, m.path[0][1] - m.z) < 0.4) m.path.shift();
+        if (m.path.length) [gx, gz] = m.path[0];
+      }
+    } else m.path = null;
+    const dx = gx - m.x, dz = gz - m.z;
+    const d = Math.hypot(dx, dz);
+    if (d < 0.05) { m.moving = false; return; }
+    const step = Math.min(d, speed * dt);
+    [m.x, m.z] = moveWithCollision(map, m.x, m.z, (dx / d) * step, (dz / d) * step);
+    m.f = Math.atan2(dx, dz);
+    m.moving = true;
+  }
+
+  updateMob(m, now, dt) {
+    if (m.dead) {
+      if (m.removeAt && now >= m.removeAt) this.mobs.delete(m.id);
+      else if (m.respawnAt && now >= m.respawnAt) {
+        const [x, z] = m.area ? this.randomIn(m.area) : [m.home.x, m.home.z];
+        m.x = x; m.z = z; m.home = { x, z };
+        m.hp = m.maxHp;
+        m.respawnAt = 0;
+        m.reset();
+        m.version++;
+      }
+      return;
+    }
+    if (m.dots.length) {
+      for (const d of m.dots) {
+        if (now >= d.next && d.until >= now - 50) {
+          d.next += 1000;
+          if (d.src.inst === this) damageMob(d.src, m, d.dmg, { dot: 1, skill: d.k });
+          if (m.dead) return;
+        }
+      }
+      m.dots = m.dots.filter((d) => d.until > now);
+    }
+    if (m.def.boss) bossTick(m, now);
+    if (now < m.stunUntil || now < m.channelUntil) { m.moving = false; return; }
+
+    for (const pid of m.threat.keys()) {
+      const p = this.players.get(pid);
+      if (!p || p.dead) m.threat.delete(pid);
+    }
+    let t = null;
+    if (m.tauntUntil > now) {
+      const p = this.players.get(m.tauntBy);
+      if (p && !p.dead) t = p;
+    }
+    if (!t && m.threat.size) {
+      let best = -1;
+      for (const [pid, v] of m.threat) if (v > best) { best = v; t = this.players.get(pid); }
+    }
+    if (!t && m.def.aggro && m.state !== 'return') {
+      const range = m.def.boss ? 9 : 6.5;
+      let bd = range;
+      for (const p of this.players.values()) {
+        if (p.dead || p.c.level >= m.level + 10) continue;
+        const d = dist(p, m);
+        if (d < bd) { bd = d; t = p; }
+      }
+      if (t) addThreat(m, t, 1);
+    }
+    const speed = m.def.speed * (m.slowUntil > now ? m.slowF : 1) * (m.speedMul || 1);
+    if (t) {
+      m.state = 'chase';
+      const leash = m.leash || (this.dungeon ? 45 : 26);
+      if (!m.def.boss && Math.hypot(m.x - m.home.x, m.z - m.home.z) > leash) {
+        m.threat.clear();
+        m.tauntUntil = 0;
+        m.state = 'return';
+        return;
+      }
+      const d = dist(m, t);
+      const reach = m.def.range + m.radius + 0.35;
+      m.f = Math.atan2(t.x - m.x, t.z - m.z);
+      if (d > reach) this.moveToward(m, t.x, t.z, speed, dt, now);
+      else {
+        m.moving = false;
+        if (now >= m.nextAttack) {
+          m.nextAttack = now + (m.interval || m.def.interval) * 1000;
+          mobAttack(m, t);
+        }
+      }
+      // Auseinanderschieben, damit sich Monster nicht stapeln
+      for (const o of this.mobs.values()) {
+        if (o === m || o.dead) continue;
+        const dx = m.x - o.x, dz = m.z - o.z;
+        const dd = Math.hypot(dx, dz);
+        const min = m.radius + o.radius + 0.2;
+        if (dd > 0.001 && dd < min) {
+          const push = (min - dd) * 0.3;
+          const [nx, nz] = moveWithCollision(this.map, m.x, m.z, (dx / dd) * push, (dz / dd) * push);
+          m.x = nx; m.z = nz;
+        }
+      }
+      return;
+    }
+    if (m.state === 'chase') m.state = 'return';
+    if (m.state === 'return') {
+      this.moveToward(m, m.home.x, m.home.z, speed * 1.4, dt, now);
+      if (Math.hypot(m.x - m.home.x, m.z - m.home.z) < 0.7) {
+        m.state = 'idle';
+        m.moving = false;
+        m.hp = m.maxHp;
+        m.tag = null;
+        m.dots = [];
+        this.near(m, { t: 'hp', id: m.id, hp: m.hp, mhp: m.maxHp });
+      }
+      return;
+    }
+    // Herumwandern
+    if (now >= m.wanderAt) {
+      m.wanderAt = now + 4000 + Math.random() * 6000;
+      if (m.area) m.wanderTo = this.randomIn({ x: m.home.x, z: m.home.z, r: 4 });
+      else if (!m.def.boss && Math.random() < 0.5) m.wanderTo = [m.home.x + (Math.random() - 0.5) * 2.5, m.home.z + (Math.random() - 0.5) * 2.5];
+    }
+    if (m.wanderTo) {
+      this.moveToward(m, m.wanderTo[0], m.wanderTo[1], speed * 0.45, dt, now);
+      if (Math.hypot(m.x - m.wanderTo[0], m.z - m.wanderTo[1]) < 0.3) { m.wanderTo = null; m.moving = false; }
+    } else m.moving = false;
+  }
+
+  // ------------------------------------------------------------ Dungeon-Ereignisse
+  onMobKilled(mob) {
+    if (!this.dungeon || mob.def.boss !== 'final' || this.dungeon.cleared) return;
+    this.dungeon.cleared = true;
+    // übrig gebliebene Helfer verschwinden
+    for (const o of this.mobs.values()) if (!o.dead && o.leash === 60) { o.dead = true; o.removeAt = G.now; this.near(o, { t: 'die', id: o.id }); }
+    const c = new Chest(mob.x, mob.z + 1, this.dungeon.id);
+    this.chests.set(c.id, c);
+    const secs = Math.round((G.now - this.dungeon.started) / 1000);
+    this.all({ t: 'dclear', name: this.dungeon.def.name, boss: mob.def.name, secs });
+    const names = [...this.players.values()].map((p) => p.name).join(', ');
+    sendAll({ t: 'chat', ch: 'world', from: '⚔', msg: `${names} ${this.players.size > 1 ? 'haben' : 'hat'} ${mob.def.name} in der ${this.dungeon.def.name} besiegt!` });
+  }
+
+  // ------------------------------------------------------------ Netzwerk-Snapshot
+  snapshot(now) {
+    for (const p of this.players.values()) {
+      const spawns = [], ents = [], gone = [];
+      const seen = new Set();
+      const R = VIEW_RADIUS;
+      const visit = (e, mover) => {
+        if (Math.abs(e.x - p.x) > R || Math.abs(e.z - p.z) > R) return;
+        seen.add(e.id);
+        if (p.known.get(e.id) !== e.version) {
+          spawns.push(e.full());
+          p.known.set(e.id, e.version);
+        }
+        if (mover && e !== p) {
+          const st = e.kind === 'p' ? e.state() : e.state_bits();
+          ents.push([e.id, r1(e.x), r1(e.z), Math.round(e.f * 100) / 100, st, Math.max(0, Math.round(e.hp)), e.moving ? 1 : 0]);
+        }
+      };
+      for (const o of this.players.values()) visit(o, true);
+      for (const m of this.mobs.values()) {
+        if (m.dead && now - m.diedAt > 2500) continue;
+        visit(m, true);
+      }
+      for (const d of this.drops.values()) visit(d, false);
+      for (const n of this.npcs.values()) visit(n, false);
+      for (const c of this.chests.values()) visit(c, false);
+      for (const id of p.known.keys()) if (!seen.has(id)) { gone.push(id); p.known.delete(id); }
+      const msg = { t: 's', e: ents };
+      if (spawns.length) msg.a = spawns;
+      if (gone.length) msg.d = gone;
+      const vit = [Math.round(p.hp), Math.round(p.mp), p.s.maxHp, p.s.maxMp, Math.round(p.shield)];
+      const key = vit.join(',');
+      if (key !== p.lastVitals) { msg.v = vit; p.lastVitals = key; }
+      p.send(msg);
+    }
+  }
+}
+
+export function inCombatBits(m) {
+  return m.threat.size ? ST_COMBAT : 0;
+}

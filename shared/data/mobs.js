@@ -1,0 +1,119 @@
+// Monster-Datenbank. kind bestimmt, wie das Sprite gezeichnet wird.
+
+const M = {};
+function mob(id, name, lvl, kind, c, c2, opt = {}) {
+  M[id] = {
+    id, name, lvl, kind, c, c2,
+    aggro: false, scale: 1, speed: 3.6, range: 1.6, interval: 1.9,
+    hpMul: 1, atkMul: 1, defMul: 1, xpMul: 1,
+    drops: [], gold: [lvl, lvl * 3], respawn: 14,
+    ...opt,
+  };
+}
+
+// ---------- Oberwelt ----------
+mob('puschel', 'Puschel', 1, 'puff', '#ffe38a', '#f7b84b', {
+  speed: 3, hpMul: 0.9, atkMul: 0.8,
+  drops: [['puschelflaum', 0.6], ['trank_klein', 0.08], ['puschelmuetze', 0.02]],
+});
+mob('huepfpilz', 'Hüpfpilz', 2, 'shroom', '#e2524a', '#fff4e0', {
+  drops: [['pilzsporen', 0.55], ['trank_klein', 0.08], ['sandalen', 0.03]],
+});
+mob('blattling', 'Blattling', 4, 'sprout', '#7cc95a', '#f6e7b0', {
+  drops: [['blattwerk', 0.5], ['lederweste', 0.025], ['mana_klein', 0.06], ['trank_klein', 0.06]],
+});
+mob('hornhase', 'Hornhase', 5, 'bunny', '#f3ede3', '#c58b5a', {
+  speed: 4.2, drops: [['hasenfell', 0.5], ['kurzschwert', 0.02], ['hasenohren', 0.012], ['strohhut', 0.02]],
+});
+mob('wurzelwicht', 'Wurzelwicht', 7, 'stump', '#8a5a32', '#6aa84f', {
+  hpMul: 1.15, speed: 3,
+  drops: [['wurzelholz', 0.5], ['lederstiefel', 0.03], ['kupferring', 0.015], ['trank_klein', 0.08]],
+});
+mob('waldwolf', 'Waldwolf', 9, 'wolf', '#8e9bb0', '#f1efe8', {
+  aggro: true, speed: 4.6, interval: 1.6,
+  drops: [['wolfspelz', 0.5], ['wanderjacke', 0.02], ['trank', 0.05]],
+});
+mob('steinkrabbe', 'Steinkrabbe', 10, 'crab', '#e07a4f', '#a39a8e', {
+  defMul: 1.6, hpMul: 1.1, speed: 3.2,
+  drops: [['krabbenschale', 0.5], ['eisenschwert', 0.015], ['trank', 0.07]],
+});
+mob('kobold', 'Kobold', 12, 'goblin', '#79b04a', '#8b5a2b', {
+  aggro: true, speed: 4.4, interval: 1.5,
+  drops: [['koboldzahn', 0.5], ['lederkappe', 0.03], ['katzenohren', 0.01], ['silberring', 0.012]],
+});
+mob('funkenkaefer', 'Funkenkäfer', 14, 'beetle', '#2f4f6f', '#ffd54a', {
+  speed: 3.4, defMul: 1.3,
+  drops: [['kaeferpanzer', 0.5], ['wanderstiefel', 0.03], ['trank', 0.1], ['mana', 0.05]],
+});
+mob('moorgeist', 'Moorgeist', 16, 'wisp', '#7fe0d0', '#e9fffb', {
+  range: 7, ranged: 'spirit', interval: 2.0, hpMul: 0.9,
+  drops: [['geisteressenz', 0.5], ['mana', 0.1], ['lehrlingsstab', 0.01], ['jagdbogen', 0.01], ['ritterschwert', 0.01], ['gebetszepter', 0.01]],
+});
+mob('knochenwicht', 'Knochenwicht', 18, 'skeleton', '#efe9da', '#5a4a6a', {
+  aggro: true, speed: 3.8,
+  drops: [['knochensplitter', 0.5], ['trank', 0.1], ['eisenhelm', 0.01], ['zaubererhut', 0.01], ['federhut', 0.01], ['heiligenreif', 0.01]],
+});
+mob('schattenwolf', 'Schattenwolf', 20, 'wolf', '#4a3d6b', '#c9a0ff', {
+  aggro: true, speed: 4.8, interval: 1.5, glow: '#d8b0ff',
+  drops: [['schattenfell', 0.5], ['goldring', 0.01], ['eisenstiefel', 0.02], ['trank_gross', 0.06]],
+});
+mob('steingolem', 'Steingolem', 23, 'golem', '#8d8a80', '#6fd3ff', {
+  speed: 2.6, hpMul: 1.5, defMul: 1.4, interval: 2.4, atkMul: 1.25, scale: 1.25,
+  drops: [['golemkern', 0.5], ['runenklinge', 0.008], ['mondstab', 0.008], ['elfenbogen', 0.008], ['lichtzepter', 0.008], ['trank_gross', 0.1]],
+});
+
+// ---------- Dungeon 1: Wurzelhöhle ----------
+mob('leuchtpilz', 'Leuchtpilz', 11, 'shroom', '#4fa3e0', '#e0f4ff', {
+  aggro: true, elite: true, hpMul: 2.2, atkMul: 1.15, glow: '#8fd8ff', respawn: 0,
+  drops: [['pilzsporen', 0.6], ['trank', 0.12]],
+});
+mob('moosschaber', 'Moosschaber', 12, 'beetle', '#3f5f2a', '#9be36b', {
+  aggro: true, elite: true, hpMul: 2.0, atkMul: 1.2, respawn: 0,
+  drops: [['kaeferpanzer', 0.4], ['mana', 0.1]],
+});
+mob('wurzelwaechter', 'Wurzelwächter', 12, 'stump', '#5c3a1e', '#4f9a3a', {
+  aggro: true, elite: true, hpMul: 2.8, atkMul: 1.25, scale: 1.3, speed: 3, respawn: 0,
+  drops: [['wurzelholz', 0.7], ['wurzelstiefel', 0.05]],
+});
+mob('sporling', 'Sporling', 11, 'shroom', '#c9a0ff', '#f7ecff', {
+  aggro: true, hpMul: 0.6, atkMul: 0.8, scale: 0.72, speed: 4.4, respawn: 0, xpMul: 0.3, gold: [0, 0],
+});
+mob('dornenmutter', 'Dornenmutter', 13, 'sprout', '#a04a7a', '#ffd0e8', {
+  aggro: true, boss: 'mini', hpMul: 9, atkMul: 1.45, scale: 2.1, speed: 3, interval: 1.8, respawn: 0, xpMul: 6,
+  gold: [80, 140], glow: '#ff8fd0',
+  drops: [['sporenmantel', 0.35], ['pilzring', 0.25], ['koenigsspore', 0.5], ['trank', 0.6]],
+});
+mob('pilzkoenig', 'Pilzkönig Morchel', 14, 'shroomking', '#d94848', '#fff3dc', {
+  aggro: true, boss: 'final', hpMul: 22, atkMul: 1.6, scale: 3.1, speed: 3.2, range: 2.6, interval: 2.0, respawn: 0,
+  xpMul: 18, gold: [250, 400], glow: '#ffd26b',
+  drops: [], // Persönliche Beute über die Schatztruhe
+});
+
+// ---------- Dungeon 2: Gruft von Nachtfels ----------
+mob('gruftwicht', 'Gruftwicht', 19, 'skeleton', '#e6dfcc', '#3a2f55', {
+  aggro: true, elite: true, hpMul: 2.2, atkMul: 1.2, respawn: 0,
+  drops: [['knochensplitter', 0.6], ['trank_gross', 0.08]],
+});
+mob('gruftspinne', 'Gruftspinne', 20, 'spider', '#3b2f52', '#b06cff', {
+  aggro: true, elite: true, hpMul: 1.9, atkMul: 1.3, speed: 4.6, respawn: 0, glow: '#d39bff',
+  drops: [['schattenfell', 0.5], ['mana', 0.12]],
+});
+mob('geisterritter', 'Geisterritter', 21, 'skeleton', '#bfe4ff', '#2e5fa8', {
+  aggro: true, elite: true, armored: true, hpMul: 3, atkMul: 1.3, defMul: 1.5, scale: 1.25, respawn: 0, glow: '#8fd8ff',
+  drops: [['seelenkristall', 0.15], ['trank_gross', 0.15]],
+});
+mob('knochenbrut', 'Knochenbrut', 20, 'skeleton', '#d9d2bf', '#6a3a8a', {
+  aggro: true, hpMul: 0.6, atkMul: 0.8, scale: 0.78, speed: 4.4, respawn: 0, xpMul: 0.3, gold: [0, 0],
+});
+mob('ossar', 'Gruftwächter Ossar', 21, 'skeleton', '#ded5bd', '#7a1f3a', {
+  aggro: true, boss: 'mini', armored: true, hpMul: 10, atkMul: 1.5, defMul: 1.3, scale: 2.0, speed: 3.2, respawn: 0,
+  xpMul: 6, gold: [150, 260], glow: '#ff6a8a',
+  drops: [['schattenstiefel', 0.3], ['goldring', 0.25], ['seelenkristall', 0.6], ['trank_gross', 0.6]],
+});
+mob('knochenkoenig', 'Knochenkönig Varkh', 23, 'boneking', '#ece6d4', '#7d3fc0', {
+  aggro: true, boss: 'final', hpMul: 26, atkMul: 1.75, defMul: 1.2, scale: 3.3, speed: 3.4, range: 2.8, interval: 2.1, respawn: 0,
+  xpMul: 20, gold: [600, 900], glow: '#c08cff',
+  drops: [],
+});
+
+export const MOBS = M;

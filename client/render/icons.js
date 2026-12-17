@@ -1,0 +1,175 @@
+// Symbole für Gegenstände und Fertigkeiten (prozedural, im gleichen Stil wie die Sprites).
+import { ITEMS } from '/shared/data/items.js';
+import { SKILLS } from '/shared/data/skills.js';
+import { shade, ell, circ, rrect, fill, stroke, vgrad, rgrad, makeCanvas, outline } from './paint.js';
+import { drawStar, drawFlower } from './chibi.js';
+
+const cache = new Map();
+const S = 64;
+
+function finish(c) {
+  return outline(c, 2, '#2a1810');
+}
+
+function drawPotion(ctx, col, big) {
+  const r = big ? 15 : 13;
+  rrect(ctx, 26, 10, 12, 10, 3); fill(ctx, '#e8e0d0');
+  rrect(ctx, 24, 6, 16, 6, 3); fill(ctx, '#a8763f');
+  circ(ctx, 32, 38, r); fill(ctx, '#e8f4ff');
+  ctx.save(); circ(ctx, 32, 38, r - 2); ctx.clip();
+  ctx.fillStyle = vgrad(ctx, 30, 54, shade(col, 0.3), shade(col, -0.25));
+  ctx.fillRect(0, 32 - (big ? 4 : 0), 64, 40);
+  ctx.restore();
+  ell(ctx, 25, 32, 3.5, 6, 0.4); fill(ctx, '#ffffffcc');
+  if (big === 2) drawStar(ctx, 32, 42, 5, '#fff6c0');
+}
+
+function drawSwordIcon(ctx, L) {
+  ctx.save(); ctx.translate(32, 32); ctx.rotate(Math.PI / 4);
+  if (L.glow) { ctx.shadowColor = L.glow; ctx.shadowBlur = 8; }
+  ctx.beginPath(); ctx.moveTo(-4, -4); ctx.lineTo(-4, -24); ctx.lineTo(0, -29); ctx.lineTo(4, -24); ctx.lineTo(4, -4); ctx.closePath();
+  const g = ctx.createLinearGradient(-4, 0, 4, 0); g.addColorStop(0, shade(L.c, 0.5)); g.addColorStop(1, shade(L.c, -0.3)); fill(ctx, g);
+  ctx.shadowBlur = 0;
+  rrect(ctx, -10, -5, 20, 5, 2); fill(ctx, L.c2 || '#8a5a2b');
+  rrect(ctx, -2.5, 0, 5, 14, 2); fill(ctx, shade(L.c2 || '#8a5a2b', -0.3));
+  circ(ctx, 0, 16, 3.5); fill(ctx, '#f3d27a');
+  ctx.restore();
+}
+
+function equipIcon(ctx, def) {
+  const L = def.look || {};
+  switch (def.slot) {
+    case 'weapon':
+      if (L.w === 'sword') drawSwordIcon(ctx, L);
+      else if (L.w === 'club') { ctx.save(); ctx.translate(32, 34); ctx.rotate(Math.PI / 4); ctx.beginPath(); ctx.moveTo(-3, 22); ctx.lineTo(-7, -18); ctx.quadraticCurveTo(0, -26, 7, -18); ctx.lineTo(3, 22); ctx.closePath(); fill(ctx, vgrad(ctx, -24, 22, shade(L.c, 0.2), shade(L.c, -0.2))); ctx.restore(); }
+      else if (L.w === 'staff') { ctx.save(); ctx.translate(32, 34); ctx.rotate(Math.PI / 5); rrect(ctx, -2.5, -16, 5, 42, 2); fill(ctx, L.c); ctx.shadowColor = L.glow || L.c2; ctx.shadowBlur = 10; circ(ctx, 0, -20, 8); fill(ctx, rgrad(ctx, 0, -20, 8, shade(L.c2, 0.6), L.c2, -2, -23)); ctx.restore(); }
+      else if (L.w === 'bow') { ctx.save(); ctx.translate(32, 32); ctx.rotate(Math.PI / 4); ctx.beginPath(); ctx.moveTo(0, -26); ctx.quadraticCurveTo(-20, 0, 0, 26); stroke(ctx, L.c, 5); ctx.beginPath(); ctx.moveTo(0, -25); ctx.lineTo(0, 25); stroke(ctx, '#f6f0e0', 1.4); rrect(ctx, -11, -4, 5, 8, 2); fill(ctx, L.c2); ctx.restore(); }
+      else if (L.w === 'scepter') { ctx.save(); ctx.translate(32, 36); ctx.rotate(Math.PI / 5); rrect(ctx, -2.5, -10, 5, 30, 2); fill(ctx, L.c); ctx.beginPath(); ctx.moveTo(-12, -14); ctx.quadraticCurveTo(0, -8, 12, -14); ctx.quadraticCurveTo(0, -18, -12, -14); fill(ctx, shade(L.c, 0.2)); ctx.shadowColor = L.glow || L.c2; ctx.shadowBlur = 10; circ(ctx, 0, -18, 7); fill(ctx, rgrad(ctx, 0, -18, 7, shade(L.c2, 0.6), L.c2, -2, -21)); ctx.restore(); }
+      break;
+    case 'body': {
+      const c = L.c, c2 = L.c2 || shade(c, -0.3);
+      if (L.cape) { ctx.beginPath(); ctx.moveTo(14, 16); ctx.lineTo(8, 56); ctx.lineTo(56, 56); ctx.lineTo(50, 16); fill(ctx, L.cape); }
+      ctx.beginPath(); ctx.moveTo(20, 12); ctx.lineTo(8, 22); ctx.lineTo(12, 32); ctx.lineTo(18, 28); ctx.lineTo(18, L.s === 'robe' || L.s === 'vestment' ? 58 : 50); ctx.lineTo(46, L.s === 'robe' || L.s === 'vestment' ? 58 : 50); ctx.lineTo(46, 28); ctx.lineTo(52, 32); ctx.lineTo(56, 22); ctx.lineTo(44, 12); ctx.quadraticCurveTo(32, 18, 20, 12);
+      fill(ctx, vgrad(ctx, 12, 56, shade(c, 0.2), shade(c, -0.2)));
+      if (L.s === 'plate') { ell(ctx, 16, 20, 9, 7); fill(ctx, shade(c, 0.3)); ell(ctx, 48, 20, 9, 7); fill(ctx, shade(c, 0.3)); }
+      ctx.fillStyle = c2; ctx.fillRect(29, 16, 6, 34);
+      ctx.fillStyle = shade(c2, -0.2); ctx.fillRect(18, 38, 28, 4);
+      break;
+    }
+    case 'head': {
+      const c = L.c, c2 = L.c2 || shade(c, -0.3);
+      switch (L.h) {
+        case 'beanie': ctx.beginPath(); ctx.ellipse(32, 42, 20, 20, 0, Math.PI, 0); ctx.closePath(); fill(ctx, vgrad(ctx, 22, 42, shade(c, 0.2), c)); rrect(ctx, 11, 38, 42, 9, 4); fill(ctx, shade(c, -0.2)); circ(ctx, 32, 18, 7); fill(ctx, c2); break;
+        case 'straw': ell(ctx, 32, 40, 27, 9); fill(ctx, shade(c, -0.1)); ctx.beginPath(); ctx.ellipse(32, 38, 15, 15, 0, Math.PI, 0); ctx.closePath(); fill(ctx, c); ctx.fillStyle = c2; ctx.fillRect(17, 31, 30, 5); break;
+        case 'cap': case 'helm': case 'feather': ctx.beginPath(); ctx.ellipse(32, 40, 19, 18, 0, Math.PI, 0); ctx.closePath(); fill(ctx, vgrad(ctx, 22, 40, shade(c, 0.35), c)); rrect(ctx, 12, 37, 40, 6, 3); fill(ctx, shade(c, -0.25)); if (L.h === 'feather') { ctx.beginPath(); ctx.moveTo(42, 30); ctx.quadraticCurveTo(58, 16, 54, 6); ctx.quadraticCurveTo(48, 20, 38, 30); fill(ctx, c2); } if (L.h === 'helm') { ctx.beginPath(); ctx.moveTo(30, 22); ctx.quadraticCurveTo(40, 10, 50, 14); ctx.quadraticCurveTo(42, 18, 34, 24); fill(ctx, c2); } break;
+        case 'wizard': ell(ctx, 32, 46, 26, 8); fill(ctx, shade(c, -0.15)); ctx.beginPath(); ctx.moveTo(18, 44); ctx.quadraticCurveTo(30, 20, 40, 6); ctx.quadraticCurveTo(52, 6, 52, 14); ctx.quadraticCurveTo(44, 14, 42, 20); ctx.lineTo(46, 44); ctx.closePath(); fill(ctx, c); drawStar(ctx, 33, 32, 5, c2); break;
+        case 'circlet': ctx.beginPath(); ctx.ellipse(32, 34, 20, 9, 0, 0, Math.PI * 2); stroke(ctx, c, 4); circ(ctx, 32, 25, 5); fill(ctx, c2); break;
+        case 'bunny': for (const x of [24, 40]) { ell(ctx, x, 26, 6, 18); fill(ctx, c); ell(ctx, x, 27, 3, 13); fill(ctx, c2); } ctx.beginPath(); ctx.ellipse(32, 50, 18, 8, 0, Math.PI, 0); stroke(ctx, c2, 4); break;
+        case 'cat': for (const s of [-1, 1]) { ctx.beginPath(); ctx.moveTo(32 + s * 6, 44); ctx.lineTo(32 + s * 16, 16); ctx.lineTo(32 + s * 22, 46); fill(ctx, c); ctx.beginPath(); ctx.moveTo(32 + s * 9, 42); ctx.lineTo(32 + s * 15, 24); ctx.lineTo(32 + s * 19, 43); fill(ctx, c2); } break;
+        case 'mushroom': ctx.beginPath(); ctx.ellipse(32, 42, 26, 22, 0, Math.PI, 0); ctx.closePath(); fill(ctx, vgrad(ctx, 20, 42, shade(c, 0.3), c)); for (const [x, y, r] of [[22, 32, 4], [34, 26, 5], [44, 34, 3.5]]) { circ(ctx, x, y, r); fill(ctx, c2); } break;
+        case 'crown': case 'bonecrown': ctx.beginPath(); ctx.moveTo(12, 46); for (const [x, y] of [[12, 20], [22, 32], [32, 14], [42, 32], [52, 20], [52, 46]]) ctx.lineTo(x, y); ctx.closePath(); fill(ctx, vgrad(ctx, 14, 46, L.h === 'crown' ? '#fff1a0' : '#ffffff', c)); circ(ctx, 32, 38, 4); fill(ctx, c2); break;
+        case 'flower': for (let k = 0; k < 5; k++) drawFlower(ctx, 14 + k * 9, 34 + (k % 2) * 4, 6, k % 2 ? c : '#fff', c2); break;
+      }
+      break;
+    }
+    case 'feet':
+      for (const dx of [0, 18]) { ctx.beginPath(); ctx.moveTo(12 + dx, 18); ctx.lineTo(22 + dx, 18); ctx.lineTo(24 + dx, 44); ctx.lineTo(30 + dx, 46); ctx.lineTo(30 + dx, 52); ctx.lineTo(10 + dx, 52); ctx.closePath(); fill(ctx, vgrad(ctx, 18, 52, shade(L.c, 0.2), shade(L.c, -0.2))); }
+      break;
+    case 'ring':
+      circ(ctx, 32, 36, 15); stroke(ctx, L.c, 7);
+      circ(ctx, 32, 36, 15); stroke(ctx, shade(L.c, 0.4), 2);
+      ctx.save(); ctx.shadowColor = '#fff'; ctx.shadowBlur = 6; ell(ctx, 32, 19, 7, 6); fill(ctx, rgrad(ctx, 32, 19, 7, '#ffffff', shade(L.c, 0.2))); ctx.restore();
+      break;
+  }
+}
+
+function etcIcon(ctx, ic) {
+  const c = ic.c;
+  switch (ic.k) {
+    case 'potion': drawPotion(ctx, c, ic.big); break;
+    case 'scroll': rrect(ctx, 14, 14, 36, 38, 5); fill(ctx, vgrad(ctx, 14, 52, '#fff6dc', ic.c)); for (const y of [14, 50]) { rrect(ctx, 10, y - 4, 44, 8, 4); fill(ctx, '#c9a46a'); } drawStar(ctx, 32, 32, 8, ic.c2); break;
+    case 'fluff': for (let k = 0; k < 12; k++) { const a = (k / 12) * 6.28; circ(ctx, 32 + Math.cos(a) * 14, 34 + Math.sin(a) * 12, 7); fill(ctx, c); } circ(ctx, 32, 34, 14); fill(ctx, shade(c, 0.3)); break;
+    case 'spore': for (const [x, y, r] of [[24, 30, 9], [40, 28, 7], [32, 42, 10], [44, 42, 6]]) { circ(ctx, x, y, r); fill(ctx, rgrad(ctx, x, y, r, shade(c, 0.5), c, x - 2, y - 3)); } break;
+    case 'leaf': ctx.beginPath(); ctx.moveTo(14, 50); ctx.quadraticCurveTo(10, 14, 50, 12); ctx.quadraticCurveTo(50, 46, 14, 50); fill(ctx, vgrad(ctx, 12, 50, shade(c, 0.3), c)); ctx.beginPath(); ctx.moveTo(14, 50); ctx.quadraticCurveTo(30, 30, 48, 14); stroke(ctx, shade(c, -0.3), 1.5); break;
+    case 'fur': ctx.beginPath(); ctx.moveTo(12, 20); for (let k = 0; k < 8; k++) ctx.lineTo(16 + k * 5, k % 2 ? 14 : 20); ctx.lineTo(54, 46); for (let k = 0; k < 8; k++) ctx.lineTo(50 - k * 5, k % 2 ? 52 : 46); ctx.closePath(); fill(ctx, vgrad(ctx, 14, 52, shade(c, 0.25), shade(c, -0.15))); break;
+    case 'wood': rrect(ctx, 10, 24, 44, 16, 7); fill(ctx, vgrad(ctx, 24, 40, shade(c, 0.2), shade(c, -0.2))); ell(ctx, 50, 32, 5, 8); fill(ctx, '#e8c48a'); break;
+    case 'shell': ctx.beginPath(); ctx.moveTo(10, 48); ctx.quadraticCurveTo(32, 2, 54, 48); ctx.closePath(); fill(ctx, vgrad(ctx, 10, 48, shade(c, 0.35), shade(c, -0.2))); for (const x of [22, 32, 42]) { ctx.beginPath(); ctx.moveTo(32, 46); ctx.lineTo(x, 20); stroke(ctx, shade(c, -0.3), 1.4); } break;
+    case 'tooth': ctx.beginPath(); ctx.moveTo(20, 14); ctx.quadraticCurveTo(32, 8, 44, 14); ctx.quadraticCurveTo(40, 38, 32, 54); ctx.quadraticCurveTo(24, 38, 20, 14); fill(ctx, vgrad(ctx, 10, 54, '#ffffff', c)); break;
+    case 'essence': ctx.save(); ctx.shadowColor = c; ctx.shadowBlur = 12; ctx.beginPath(); ctx.moveTo(32, 8); ctx.bezierCurveTo(52, 26, 48, 54, 32, 54); ctx.bezierCurveTo(16, 54, 12, 26, 32, 8); fill(ctx, rgrad(ctx, 32, 38, 20, '#ffffff', c)); ctx.restore(); break;
+    case 'bone': ctx.save(); ctx.translate(32, 32); ctx.rotate(-0.7); rrect(ctx, -16, -4, 32, 8, 4); fill(ctx, c); for (const x of [-17, 17]) for (const y of [-5, 5]) { circ(ctx, x, y, 5.5); fill(ctx, c); } ctx.restore(); break;
+    case 'gem': ctx.save(); ctx.shadowColor = c; ctx.shadowBlur = 10; ctx.beginPath(); ctx.moveTo(32, 8); ctx.lineTo(50, 26); ctx.lineTo(32, 56); ctx.lineTo(14, 26); ctx.closePath(); fill(ctx, vgrad(ctx, 8, 56, shade(c, 0.6), shade(c, -0.2))); ctx.restore(); ctx.beginPath(); ctx.moveTo(14, 26); ctx.lineTo(50, 26); ctx.moveTo(32, 8); ctx.lineTo(26, 26); ctx.lineTo(32, 56); stroke(ctx, '#ffffff88', 1.2); break;
+  }
+}
+
+export function itemIcon(id) {
+  const key = 'i:' + id;
+  if (cache.has(key)) return cache.get(key);
+  const def = ITEMS[id];
+  const c = makeCanvas(S, S);
+  const ctx = c.getContext('2d');
+  if (def) {
+    if (def.icon) etcIcon(ctx, def.icon);
+    else equipIcon(ctx, def);
+  }
+  const out = finish(c);
+  cache.set(key, out);
+  return out;
+}
+
+function skillGlyph(ctx, k, c) {
+  const W = '#ffffff';
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  switch (k) {
+    case 'slash': ctx.beginPath(); ctx.arc(26, 38, 22, -1.2, 0.3); stroke(ctx, W, 6); ctx.beginPath(); ctx.moveTo(14, 50); ctx.lineTo(48, 16); stroke(ctx, c, 4); break;
+    case 'rock': circ(ctx, 34, 34, 13); fill(ctx, rgrad(ctx, 34, 34, 13, '#e8e0d0', '#8a8070', 30, 30)); for (const x of [10, 16]) { ctx.beginPath(); ctx.moveTo(x, 28 + x / 3); ctx.lineTo(x + 8, 28 + x / 3); stroke(ctx, W, 3); } break;
+    case 'heart': ctx.beginPath(); ctx.moveTo(32, 50); ctx.bezierCurveTo(4, 30, 18, 8, 32, 22); ctx.bezierCurveTo(46, 8, 60, 30, 32, 50); fill(ctx, rgrad(ctx, 32, 30, 24, '#ffd0d8', c)); break;
+    case 'whirl': for (let k = 0; k < 3; k++) { ctx.beginPath(); ctx.arc(32, 32, 8 + k * 7, k, k + 4); stroke(ctx, k === 1 ? c : W, 4); } break;
+    case 'shout': case 'horn': ctx.beginPath(); ctx.moveTo(12, 26); ctx.lineTo(28, 26); ctx.lineTo(42, 14); ctx.lineTo(42, 50); ctx.lineTo(28, 38); ctx.lineTo(12, 38); ctx.closePath(); fill(ctx, c); for (const r of [8, 14]) { ctx.beginPath(); ctx.arc(44, 32, r, -0.7, 0.7); stroke(ctx, W, 3); } break;
+    case 'taunt': ctx.font = 'bold 40px sans-serif'; ctx.fillStyle = W; ctx.textAlign = 'center'; ctx.fillText('!', 32, 46); circ(ctx, 32, 32, 22); stroke(ctx, c, 4); break;
+    case 'shield': case 'wall': ctx.beginPath(); ctx.moveTo(32, 8); ctx.lineTo(52, 16); ctx.quadraticCurveTo(52, 44, 32, 56); ctx.quadraticCurveTo(12, 44, 12, 16); ctx.closePath(); fill(ctx, vgrad(ctx, 8, 56, shade(c, 0.4), shade(c, -0.2))); if (k === 'wall') { ctx.beginPath(); ctx.moveTo(22, 28); ctx.lineTo(42, 28); ctx.moveTo(22, 38); ctx.lineTo(42, 38); stroke(ctx, W, 3); } else { circ(ctx, 32, 30, 6); fill(ctx, '#f3d27a'); } break;
+    case 'quake': ctx.beginPath(); ctx.moveTo(8, 44); ctx.lineTo(20, 36); ctx.lineTo(28, 46); ctx.lineTo(36, 32); ctx.lineTo(44, 44); ctx.lineTo(56, 36); stroke(ctx, W, 4); ctx.beginPath(); ctx.ellipse(32, 46, 24, 7, 0, 0, Math.PI * 2); stroke(ctx, c, 3); for (const [x, y] of [[18, 22], [32, 16], [46, 22]]) { circ(ctx, x, y, 3); fill(ctx, c); } break;
+    case 'fire': ctx.beginPath(); ctx.moveTo(32, 8); ctx.bezierCurveTo(50, 24, 50, 54, 32, 54); ctx.bezierCurveTo(14, 54, 12, 34, 24, 22); ctx.bezierCurveTo(24, 32, 30, 34, 32, 8); fill(ctx, rgrad(ctx, 32, 44, 22, '#fff6a0', c)); break;
+    case 'frost': for (let k = 0; k < 6; k++) { const a = (k / 6) * Math.PI * 2; ctx.beginPath(); ctx.moveTo(32, 32); ctx.lineTo(32 + Math.cos(a) * 22, 32 + Math.sin(a) * 22); stroke(ctx, W, 3.5); ctx.beginPath(); ctx.moveTo(32 + Math.cos(a) * 14 + Math.cos(a + 0.8) * 6, 32 + Math.sin(a) * 14 + Math.sin(a + 0.8) * 6); ctx.lineTo(32 + Math.cos(a) * 14, 32 + Math.sin(a) * 14); ctx.lineTo(32 + Math.cos(a) * 14 + Math.cos(a - 0.8) * 6, 32 + Math.sin(a) * 14 + Math.sin(a - 0.8) * 6); stroke(ctx, c, 2.5); } break;
+    case 'bolt': ctx.beginPath(); ctx.moveTo(36, 6); ctx.lineTo(18, 34); ctx.lineTo(30, 34); ctx.lineTo(24, 58); ctx.lineTo(46, 26); ctx.lineTo(34, 26); ctx.closePath(); fill(ctx, vgrad(ctx, 6, 58, '#ffffff', c)); break;
+    case 'barrier': circ(ctx, 32, 32, 22); fill(ctx, rgrad(ctx, 32, 32, 22, '#ffffff22', c + 'cc')); circ(ctx, 32, 32, 22); stroke(ctx, W, 3); for (let k = 0; k < 6; k++) { const a = (k / 6) * 6.28; ctx.beginPath(); ctx.moveTo(32, 32); ctx.lineTo(32 + Math.cos(a) * 22, 32 + Math.sin(a) * 22); stroke(ctx, '#ffffff66', 1.5); } break;
+    case 'meteor': circ(ctx, 40, 40, 12); fill(ctx, rgrad(ctx, 40, 40, 12, '#fff6a0', c)); for (const o of [0, 6, 12]) { ctx.beginPath(); ctx.moveTo(30 - o * 0.4, 30 + o * 0.6); ctx.lineTo(10 - o, 10 + o * 0.4); stroke(ctx, '#ffd26b', 3); } break;
+    case 'aim': circ(ctx, 32, 32, 20); stroke(ctx, W, 3); circ(ctx, 32, 32, 10); stroke(ctx, c, 3); circ(ctx, 32, 32, 3); fill(ctx, '#ff4d5a'); ctx.beginPath(); ctx.moveTo(32, 6); ctx.lineTo(32, 16); ctx.moveTo(32, 48); ctx.lineTo(32, 58); ctx.moveTo(6, 32); ctx.lineTo(16, 32); ctx.moveTo(48, 32); ctx.lineTo(58, 32); stroke(ctx, W, 3); break;
+    case 'poison': ctx.beginPath(); ctx.moveTo(12, 52); ctx.lineTo(46, 18); stroke(ctx, '#e8d7b0', 4); ctx.beginPath(); ctx.moveTo(46, 18); ctx.lineTo(52, 10); ctx.lineTo(42, 14); fill(ctx, '#dfe6ee'); for (const [x, y, r] of [[30, 26, 5], [42, 40, 6], [22, 42, 4]]) { circ(ctx, x, y, r); fill(ctx, c); } break;
+    case 'rain': for (let k = 0; k < 5; k++) { const x = 12 + k * 10; ctx.beginPath(); ctx.moveTo(x, 8 + (k % 2) * 6); ctx.lineTo(x - 6, 40 + (k % 2) * 6); stroke(ctx, W, 3); ctx.beginPath(); ctx.moveTo(x - 6, 40 + (k % 2) * 6); ctx.lineTo(x - 9, 34 + (k % 2) * 6); ctx.lineTo(x - 2, 37 + (k % 2) * 6); fill(ctx, c); } ctx.beginPath(); ctx.ellipse(32, 52, 22, 5, 0, 0, Math.PI * 2); stroke(ctx, c, 2.5); break;
+    case 'leap': ctx.beginPath(); ctx.arc(32, 40, 18, Math.PI * 1.05, Math.PI * 1.95); stroke(ctx, W, 4); ctx.beginPath(); ctx.moveTo(14, 38); ctx.lineTo(10, 46); ctx.lineTo(20, 44); fill(ctx, W); circ(ctx, 46, 24, 6); fill(ctx, c); break;
+    case 'eye': ctx.beginPath(); ctx.moveTo(8, 32); ctx.quadraticCurveTo(32, 8, 56, 32); ctx.quadraticCurveTo(32, 56, 8, 32); fill(ctx, W); circ(ctx, 32, 32, 10); fill(ctx, c); circ(ctx, 32, 32, 4); fill(ctx, '#2a1810'); circ(ctx, 29, 29, 2.5); fill(ctx, W); break;
+    case 'heal': ctx.save(); ctx.shadowColor = c; ctx.shadowBlur = 8; rrect(ctx, 26, 10, 12, 44, 4); fill(ctx, c); rrect(ctx, 10, 26, 44, 12, 4); fill(ctx, c); ctx.restore(); rrect(ctx, 29, 13, 6, 38, 3); fill(ctx, '#ffffffaa'); break;
+    case 'light': ctx.save(); ctx.shadowColor = c; ctx.shadowBlur = 12; for (let k = 0; k < 8; k++) { const a = (k / 8) * 6.28; ctx.beginPath(); ctx.moveTo(32 + Math.cos(a) * 10, 32 + Math.sin(a) * 10); ctx.lineTo(32 + Math.cos(a) * 24, 32 + Math.sin(a) * 24); stroke(ctx, c, 4); } circ(ctx, 32, 32, 10); fill(ctx, W); ctx.restore(); break;
+    case 'bless': drawStar(ctx, 32, 32, 22, c); drawStar(ctx, 32, 32, 10, W); break;
+    case 'circle': circ(ctx, 32, 32, 22); stroke(ctx, c, 4); for (let k = 0; k < 5; k++) { const a = (k / 5) * 6.28 - 1.57; ctx.save(); ctx.translate(32 + Math.cos(a) * 14, 32 + Math.sin(a) * 14); rrect(ctx, -2, -6, 4, 12, 1.5); fill(ctx, W); rrect(ctx, -6, -2, 12, 4, 1.5); fill(ctx, W); ctx.restore(); } break;
+    case 'revive': ctx.save(); ctx.shadowColor = '#fff6a0'; ctx.shadowBlur = 12; ctx.beginPath(); ctx.moveTo(32, 8); ctx.lineTo(44, 30); ctx.lineTo(36, 30); ctx.lineTo(36, 54); ctx.lineTo(28, 54); ctx.lineTo(28, 30); ctx.lineTo(20, 30); ctx.closePath(); fill(ctx, c); ctx.restore(); for (const x of [14, 50]) { ctx.beginPath(); ctx.moveTo(x, 50); ctx.quadraticCurveTo(x + (x < 32 ? -4 : 4), 36, x, 24); stroke(ctx, W, 3); } break;
+  }
+}
+
+export function skillIcon(id) {
+  const key = 's:' + id;
+  if (cache.has(key)) return cache.get(key);
+  const def = SKILLS[id];
+  const c = makeCanvas(S, S);
+  const ctx = c.getContext('2d');
+  const col = def?.icon?.c || '#ffffff';
+  // farbiger Hintergrund-Stein
+  rrect(ctx, 2, 2, 60, 60, 12);
+  fill(ctx, rgrad(ctx, 32, 32, 46, shade(col, -0.25), shade(col, -0.65), 24, 18));
+  ctx.save();
+  rrect(ctx, 2, 2, 60, 60, 12); ctx.clip();
+  ell(ctx, 32, 6, 34, 16); fill(ctx, 'rgba(255,255,255,0.18)');
+  ctx.restore();
+  if (def) skillGlyph(ctx, def.icon.k, col);
+  cache.set(key, c);
+  return c;
+}
+
+export function iconTo(container, canvas) {
+  container.innerHTML = '';
+  const c = makeCanvas(canvas.width, canvas.height);
+  c.getContext('2d').drawImage(canvas, 0, 0);
+  container.appendChild(c);
+  return c;
+}

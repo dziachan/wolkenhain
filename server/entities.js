@@ -1,0 +1,185 @@
+// Server-Entitäten: Spieler, Monster, Bodenbeute, NPCs.
+import { computeStats, mobStats } from '../shared/formulas.js';
+import { ITEMS } from '../shared/data/items.js';
+import { MOBS } from '../shared/data/mobs.js';
+import { ST_SIT, ST_DEAD, ST_CAST, ST_COMBAT } from '../shared/constants.js';
+
+let NEXT_ID = 1;
+export const nextId = () => NEXT_ID++;
+
+export class Player {
+  constructor(sock, acc) {
+    this.id = nextId();
+    this.kind = 'p';
+    this.sock = sock;
+    this.acc = acc;
+    this.c = acc.char;
+    this.name = this.c.name;
+    this.x = this.c.x;
+    this.z = this.c.z;
+    this.f = 0;
+    this.inst = null;
+    this.known = new Map();
+    this.party = null;
+    this.buffs = [];
+    this.cd = {};
+    this.gcdUntil = 0;
+    this.potionUntil = 0;
+    this.target = null;
+    this.nextAttack = 0;
+    this.casting = null;
+    this.sit = false;
+    this.dead = false;
+    this.lastMove = Date.now();
+    this.leapUntil = 0;
+    this.combatUntil = 0;
+    this.version = 1;
+    this.shield = 0;
+    this.dirtyMe = true;
+    this.lastVitals = '';
+    this.chestsOpened = new Set();
+    this.recalc();
+    this.hp = Math.min(this.c.hp ?? this.s.maxHp, this.s.maxHp) || this.s.maxHp;
+    this.mp = Math.min(this.c.mp ?? this.s.maxMp, this.s.maxMp);
+  }
+  recalc() {
+    this.s = computeStats(this.c, this.buffs.map((b) => b.mods));
+    if (this.hp > this.s.maxHp) this.hp = this.s.maxHp;
+    if (this.mp > this.s.maxMp) this.mp = this.s.maxMp;
+    this.dirtyMe = true;
+  }
+  get maxHp() { return this.s.maxHp; }
+  get level() { return this.c.level; }
+  send(obj) {
+    if (this.sock && this.sock.readyState === 1) this.sock.send(JSON.stringify(obj));
+  }
+  look() {
+    const e = this.c.equip;
+    const lk = (slot) => (e[slot] ? ITEMS[e[slot].id]?.look || null : null);
+    return { ...this.c.look, body: lk('body'), head: lk('head'), weapon: lk('weapon'), feet: lk('feet'), cls: this.c.cls, r: e.weapon?.r || 0 };
+  }
+  state() {
+    let st = 0;
+    if (this.sit) st |= ST_SIT;
+    if (this.dead) st |= ST_DEAD;
+    if (this.casting) st |= ST_CAST;
+    if (this.combatUntil > Date.now()) st |= ST_COMBAT;
+    return st;
+  }
+  full() {
+    return {
+      id: this.id, k: 'p', name: this.name, cls: this.c.cls, lvl: this.c.level, look: this.look(),
+      x: this.x, z: this.z, f: this.f, hp: this.hp, mhp: this.s.maxHp, st: this.state(),
+      pt: this.party ? this.party.id : 0, v: this.version,
+    };
+  }
+  tagKey() {
+    return this.party ? 'g' + this.party.id : 'p' + this.id;
+  }
+}
+
+export class Mob {
+  constructor(defId, x, z, inst) {
+    this.id = nextId();
+    this.kind = 'm';
+    this.def = MOBS[defId];
+    this.inst = inst;
+    this.x = x;
+    this.z = z;
+    this.f = Math.random() * 6.28;
+    this.home = { x, z };
+    const st = mobStats(this.def);
+    this.maxHp = st.maxHp;
+    this.hp = st.maxHp;
+    this.atk = st.atk;
+    this.defv = st.def;
+    this.xp = st.xp;
+    this.level = this.def.lvl;
+    this.radius = 0.45 * (this.def.scale || 1);
+    this.version = 1;
+    this.reset();
+  }
+  reset() {
+    this.dead = false;
+    this.state = 'idle';
+    this.target = null;
+    this.threat = new Map();
+    this.nextAttack = 0;
+    this.wanderAt = Date.now() + 1000 + Math.random() * 5000;
+    this.wanderTo = null;
+    this.path = null;
+    this.pathAt = 0;
+    this.slowUntil = 0;
+    this.slowF = 1;
+    this.stunUntil = 0;
+    this.dots = [];
+    this.tauntUntil = 0;
+    this.tauntBy = null;
+    this.tag = null;
+    this.channelUntil = 0;
+    this.moving = false;
+    this.bs = null; // Boss-Skriptzustand
+  }
+  inCombat() {
+    return this.threat.size > 0 || this.state === 'chase';
+  }
+  state_bits() {
+    let st = 0;
+    if (this.dead) st |= ST_DEAD;
+    if (this.threat.size > 0) st |= ST_COMBAT;
+    if (this.channelUntil > Date.now()) st |= ST_CAST;
+    return st;
+  }
+  full() {
+    return {
+      id: this.id, k: 'm', mob: this.def.id, lvl: this.level, x: this.x, z: this.z, f: this.f,
+      hp: this.hp, mhp: this.maxHp, st: this.state_bits(), v: this.version,
+    };
+  }
+}
+
+export class Drop {
+  constructor(item, x, z, owner) {
+    this.id = nextId();
+    this.kind = 'd';
+    this.item = item; // {id, n, r, b}
+    this.x = x;
+    this.z = z;
+    this.owner = owner;
+    this.ownerUntil = Date.now() + 25000;
+    this.expire = Date.now() + 90000;
+    this.version = 1;
+  }
+  full() {
+    return { id: this.id, k: 'd', item: this.item.id, r: this.item.r || 0, n: this.item.n || 1, x: this.x, z: this.z, v: 1 };
+  }
+}
+
+export class Npc {
+  constructor(npc, x, z, f) {
+    this.id = nextId();
+    this.kind = 'n';
+    this.npc = npc;
+    this.x = x;
+    this.z = z;
+    this.f = f || 0;
+    this.version = 1;
+  }
+  full() {
+    return { id: this.id, k: 'n', npc: this.npc, x: this.x, z: this.z, f: this.f, v: 1 };
+  }
+}
+
+export class Chest {
+  constructor(x, z, dungeon) {
+    this.id = nextId();
+    this.kind = 'c';
+    this.x = x;
+    this.z = z;
+    this.dungeon = dungeon;
+    this.version = 1;
+  }
+  full() {
+    return { id: this.id, k: 'c', x: this.x, z: this.z, v: 1 };
+  }
+}

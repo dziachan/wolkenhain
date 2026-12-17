@@ -1,0 +1,125 @@
+// Item-Datenbank. look = Darstellung am Chibi-Sprite, icon = Inventar-Symbol.
+
+const I = {};
+function W(id, name, lvl, wtype, stats, look, price, extra = {}) {
+  I[id] = { id, name, slot: 'weapon', lvl, wtype, stats, look: { w: wtype, ...look }, price, ...extra };
+}
+function A(id, slot, name, lvl, stats, look, price, extra = {}) {
+  I[id] = { id, name, slot, lvl, stats, look, price, ...extra };
+}
+function U(id, name, lvl, use, icon, price, desc) {
+  I[id] = { id, name, slot: 'use', lvl, use, icon, price, stack: 99, desc };
+}
+function E(id, name, icon, price) {
+  I[id] = { id, name, slot: 'etc', lvl: 1, icon, price, stack: 99, desc: 'Kann beim Händler verkauft werden.' };
+}
+
+const KRIEGER = ['krieger'], MAGIER = ['magier'], WALD = ['waldlaeufer'], PRIEST = ['priester'];
+
+// ---------- Waffen ----------
+W('holzknueppel', 'Holzknüppel', 1, 'club', { atk: 7 }, { c: '#a8733f', c2: '#6e4422' }, 20);
+W('kurzschwert', 'Kurzschwert', 5, 'sword', { atk: 15 }, { c: '#d9e2ea', c2: '#8a5a2b', size: 0.82 }, 180);
+W('eisenschwert', 'Eisenschwert', 10, 'sword', { atk: 25 }, { c: '#eef4fb', c2: '#4a6fa5', size: 1 }, 650);
+W('dornenklinge', 'Dornenklinge', 12, 'sword', { atk: 33, crit: 3 }, { c: '#9be36b', c2: '#5a3a80', size: 1.05, glow: '#b8ff7a' }, 900);
+W('ritterschwert', 'Ritterschwert', 15, 'sword', { atk: 38, hp: 40 }, { c: '#f2f6fa', c2: '#c0392b', size: 1.1 }, 1400, { cls: KRIEGER });
+W('runenklinge', 'Runenklinge', 20, 'sword', { atk: 52, hp: 80 }, { c: '#bfe6ff', c2: '#2e5fa8', size: 1.18, glow: '#7fd4ff' }, 3200, { cls: KRIEGER });
+W('drachenzahn', 'Drachenzahn', 22, 'sword', { atk: 68, hp: 150, str: 4 }, { c: '#ffb36b', c2: '#7a1f1f', size: 1.3, glow: '#ff7a3a' }, 6000, { cls: KRIEGER });
+W('lehrlingsstab', 'Lehrlingsstab', 15, 'staff', { matk: 42, mp: 30 }, { c: '#8b5a2b', c2: '#ff7a3a' }, 1400, { cls: MAGIER });
+W('mondstab', 'Mondstab', 20, 'staff', { matk: 58, mp: 60 }, { c: '#e8e8f5', c2: '#9ad1ff', glow: '#bfe4ff' }, 3200, { cls: MAGIER });
+W('sternenstab', 'Sternenstab', 22, 'staff', { matk: 78, int: 5 }, { c: '#3b2a6b', c2: '#ffe066', glow: '#fff3a0' }, 6000, { cls: MAGIER });
+W('jagdbogen', 'Jagdbogen', 15, 'bow', { atk: 36, dex: 2 }, { c: '#9b6b3d', c2: '#e8d7b0' }, 1400, { cls: WALD });
+W('elfenbogen', 'Elfenbogen', 20, 'bow', { atk: 50, dex: 4 }, { c: '#e8f5e0', c2: '#5fbf5a', glow: '#b6ffb0' }, 3200, { cls: WALD });
+W('sturmbogen', 'Sturmbogen', 22, 'bow', { atk: 66, crit: 5 }, { c: '#2d3f6b', c2: '#7fd4ff', glow: '#a8e6ff' }, 6000, { cls: WALD });
+W('gebetszepter', 'Gebetszepter', 15, 'scepter', { matk: 36, heal: 10 }, { c: '#f5e6b0', c2: '#ff8fb1' }, 1400, { cls: PRIEST });
+W('lichtzepter', 'Lichtzepter', 20, 'scepter', { matk: 50, heal: 22 }, { c: '#fff6d6', c2: '#ffd45a', glow: '#fff1a0' }, 3200, { cls: PRIEST });
+W('sonnenzepter', 'Sonnenzepter', 22, 'scepter', { matk: 66, heal: 38 }, { c: '#ffd45a', c2: '#ff6a3a', glow: '#ffe08a' }, 6000, { cls: PRIEST });
+
+// ---------- Rüstungen ----------
+A('leinenhemd', 'body', 'Leinenhemd', 1, { def: 3 }, { s: 'shirt', c: '#efe2c4', c2: '#8a6a45' }, 20);
+A('lederweste', 'body', 'Lederweste', 5, { def: 8, hp: 15 }, { s: 'vest', c: '#b07a48', c2: '#f2e6c8' }, 160);
+A('wanderjacke', 'body', 'Wanderjacke', 10, { def: 15, hp: 30 }, { s: 'jacket', c: '#4f8fd6', c2: '#f6e9cc' }, 600);
+A('sporenmantel', 'body', 'Sporenmantel', 12, { def: 20, hp: 50, vit: 2 }, { s: 'jacket', c: '#8a5fc0', c2: '#efe0ff', cape: '#5a3a80' }, 900);
+A('kettenhemd', 'body', 'Kettenhemd', 15, { def: 28, hp: 60 }, { s: 'plate', c: '#b8c2cc', c2: '#c0392b' }, 1400, { cls: KRIEGER });
+A('ritterruestung', 'body', 'Ritterrüstung', 20, { def: 42, hp: 110 }, { s: 'plate', c: '#dde4ec', c2: '#2e5fa8', cape: '#2e5fa8' }, 3200, { cls: KRIEGER });
+A('lehrlingsrobe', 'body', 'Lehrlingsrobe', 15, { def: 15, mp: 40, int: 2 }, { s: 'robe', c: '#5566e0', c2: '#f5d76e' }, 1400, { cls: MAGIER });
+A('sternenrobe', 'body', 'Sternenrobe', 20, { def: 24, mp: 80, int: 4 }, { s: 'robe', c: '#2c2f7a', c2: '#ffd86b', cape: '#1d1f52' }, 3200, { cls: MAGIER });
+A('jaegerweste', 'body', 'Jägerweste', 15, { def: 22, dex: 2 }, { s: 'leather', c: '#5a8a42', c2: '#d4ad74' }, 1400, { cls: WALD });
+A('waldmantel', 'body', 'Waldmantel', 20, { def: 32, dex: 4 }, { s: 'leather', c: '#2f6b3f', c2: '#e0c07f', cape: '#3d7b32' }, 3200, { cls: WALD });
+A('novizenornat', 'body', 'Novizenornat', 15, { def: 18, mp: 40, heal: 5 }, { s: 'vestment', c: '#ffffff', c2: '#d9a52a' }, 1400, { cls: PRIEST });
+A('lichtornat', 'body', 'Lichtornat', 20, { def: 28, mp: 80, heal: 12 }, { s: 'vestment', c: '#fff8e8', c2: '#e6b422', cape: '#f4f0ff' }, 3200, { cls: PRIEST });
+A('schattenmantel', 'body', 'Schattenmantel', 22, { def: 46, hp: 160, vit: 3 }, { s: 'jacket', c: '#352a52', c2: '#c08cff', cape: '#2a1a48' }, 5500);
+
+// ---------- Kopf ----------
+A('puschelmuetze', 'head', 'Puschelmütze', 1, { def: 1 }, { h: 'beanie', c: '#ee6a86', c2: '#ffffff' }, 30);
+A('strohhut', 'head', 'Strohhut', 5, { def: 3 }, { h: 'straw', c: '#f3cf66', c2: '#d0453b' }, 150);
+A('hasenohren', 'head', 'Hasenohren', 5, { def: 2, dex: 2 }, { h: 'bunny', c: '#ffffff', c2: '#ffb3c6' }, 400);
+A('lederkappe', 'head', 'Lederkappe', 10, { def: 6 }, { h: 'cap', c: '#8f5c30', c2: '#e8c98a' }, 520);
+A('myzelhut', 'head', 'Myzelhut', 12, { def: 9, hp: 30 }, { h: 'mushroom', c: '#de4a4a', c2: '#fff6e8' }, 800);
+A('katzenohren', 'head', 'Katzenohren', 12, { def: 4, crit: 3 }, { h: 'cat', c: '#3a2a22', c2: '#ffb3c6' }, 800);
+A('pilzkrone', 'head', 'Krone des Pilzkönigs', 13, { def: 12, hp: 60, str: 1, vit: 1, dex: 1, int: 1 }, { h: 'crown', c: '#f5c542', c2: '#de4a4a' }, 1500);
+A('eisenhelm', 'head', 'Eisenhelm', 15, { def: 12, hp: 30 }, { h: 'helm', c: '#bcc6d0', c2: '#c0392b' }, 1200, { cls: KRIEGER });
+A('zaubererhut', 'head', 'Zaubererhut', 15, { def: 6, int: 3 }, { h: 'wizard', c: '#3d43a8', c2: '#ffd700' }, 1200, { cls: MAGIER });
+A('federhut', 'head', 'Federhut', 15, { def: 8, dex: 3 }, { h: 'feather', c: '#3f7a35', c2: '#e74c3c' }, 1200, { cls: WALD });
+A('heiligenreif', 'head', 'Heiligenreif', 15, { def: 7, heal: 6 }, { h: 'circlet', c: '#ffd700', c2: '#7fe9ff' }, 1200, { cls: PRIEST });
+A('knochenkrone', 'head', 'Knochenkrone', 22, { def: 20, hp: 90, str: 3, vit: 3, dex: 3, int: 3 }, { h: 'bonecrown', c: '#ece6d4', c2: '#9b4dd6' }, 5000);
+
+// ---------- Schuhe ----------
+A('sandalen', 'feet', 'Sandalen', 1, { def: 1 }, { c: '#a8763f' }, 20);
+A('lederstiefel', 'feet', 'Lederstiefel', 8, { def: 4 }, { c: '#6b4226' }, 260);
+A('wanderstiefel', 'feet', 'Wanderstiefel', 14, { def: 8, dex: 1 }, { c: '#4a3424' }, 900);
+A('wurzelstiefel', 'feet', 'Wurzelstiefel', 12, { def: 9, dex: 2 }, { c: '#5d7a3a' }, 800);
+A('eisenstiefel', 'feet', 'Eisenstiefel', 20, { def: 14, hp: 40 }, { c: '#9aa5b0' }, 2400);
+A('schattenstiefel', 'feet', 'Schattenstiefel', 22, { def: 16, dex: 3 }, { c: '#3b2a55' }, 4500);
+
+// ---------- Ringe ----------
+A('kupferring', 'ring', 'Kupferring', 5, { str: 1, dex: 1 }, { c: '#d08a4a' }, 300);
+A('pilzring', 'ring', 'Sporenring', 12, { int: 3, mp: 40 }, { c: '#b07ad6' }, 900);
+A('silberring', 'ring', 'Silberring', 12, { str: 2, vit: 2, dex: 2, int: 2 }, { c: '#dfe6ee' }, 1100);
+A('goldring', 'ring', 'Goldring', 20, { crit: 3, hp: 80 }, { c: '#ffd45a' }, 2600);
+A('seelenring', 'ring', 'Seelenring', 22, { str: 4, vit: 4, dex: 4, int: 4 }, { c: '#9b4dd6' }, 5000);
+
+// ---------- Verbrauchsgüter ----------
+U('trank_klein', 'Kleiner Heiltrank', 1, { hp: 90 }, { k: 'potion', c: '#ff4d5e' }, 15, 'Stellt 90 Leben wieder her.');
+U('trank', 'Heiltrank', 10, { hp: 260 }, { k: 'potion', c: '#ff2d4a', big: 1 }, 60, 'Stellt 260 Leben wieder her.');
+U('trank_gross', 'Großer Heiltrank', 20, { hp: 620 }, { k: 'potion', c: '#e01f5a', big: 2 }, 160, 'Stellt 620 Leben wieder her.');
+U('mana_klein', 'Kleiner Manatrank', 1, { mp: 50 }, { k: 'potion', c: '#3d8bff' }, 20, 'Stellt 50 Mana wieder her.');
+U('mana', 'Manatrank', 12, { mp: 170 }, { k: 'potion', c: '#2a5bff', big: 1 }, 80, 'Stellt 170 Mana wieder her.');
+U('heimkehr', 'Heimkehrrolle', 1, { home: 1 }, { k: 'scroll', c: '#f3e2b0', c2: '#5fb4ff' }, 40, 'Bringt dich zurück nach Wolkenhain.');
+
+// ---------- Beute zum Verkaufen ----------
+E('puschelflaum', 'Puschelflaum', { k: 'fluff', c: '#ffe38a' }, 3);
+E('pilzsporen', 'Pilzsporen', { k: 'spore', c: '#e2524a' }, 4);
+E('blattwerk', 'Zartes Blattwerk', { k: 'leaf', c: '#7cc95a' }, 6);
+E('hasenfell', 'Hasenfell', { k: 'fur', c: '#f3ede3' }, 8);
+E('wurzelholz', 'Wurzelholz', { k: 'wood', c: '#8a5a32' }, 10);
+E('wolfspelz', 'Wolfspelz', { k: 'fur', c: '#8e9bb0' }, 14);
+E('krabbenschale', 'Krabbenschale', { k: 'shell', c: '#e07a4f' }, 18);
+E('koboldzahn', 'Koboldzahn', { k: 'tooth', c: '#f6f0d8' }, 22);
+E('kaeferpanzer', 'Käferpanzer', { k: 'shell', c: '#ffd54a' }, 26);
+E('geisteressenz', 'Geisteressenz', { k: 'essence', c: '#7fe0d0' }, 32);
+E('knochensplitter', 'Knochensplitter', { k: 'bone', c: '#efe9da' }, 36);
+E('schattenfell', 'Schattenfell', { k: 'fur', c: '#5a4a80' }, 42);
+E('golemkern', 'Golemkern', { k: 'gem', c: '#6fd3ff' }, 50);
+E('koenigsspore', 'Königsspore', { k: 'spore', c: '#f5c542' }, 150);
+E('seelenkristall', 'Seelenkristall', { k: 'gem', c: '#c08cff' }, 320);
+
+export const ITEMS = I;
+
+export const WEAPON_TYPES = {
+  fist: { name: 'Faust', range: 1.9, interval: 1.2, ranged: false, magic: false },
+  club: { name: 'Knüppel', range: 2.0, interval: 1.3, ranged: false, magic: false },
+  sword: { name: 'Schwert', range: 2.1, interval: 1.15, ranged: false, magic: false },
+  staff: { name: 'Stab', range: 10, interval: 1.6, ranged: true, magic: true, proj: 'magic' },
+  bow: { name: 'Bogen', range: 12, interval: 1.35, ranged: true, magic: false, proj: 'arrow' },
+  scepter: { name: 'Zepter', range: 9, interval: 1.5, ranged: true, magic: true, proj: 'holy' },
+};
+
+// Mögliche Zusatzwerte bei magischen/seltenen/epischen Gegenständen
+export const BONUS_POOL = ['str', 'vit', 'dex', 'int', 'hp', 'mp', 'crit', 'def'];
+
+export function canUseItem(def, char) {
+  if (!def) return false;
+  if (def.lvl > char.level) return false;
+  if (def.cls && !def.cls.includes(char.cls)) return false;
+  return true;
+}

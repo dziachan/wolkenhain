@@ -1,0 +1,403 @@
+// Karten: Oberwelt "Wolkenhain-Tal" und zwei Dungeons.
+// Deterministisch generiert — Server und Client erhalten exakt dasselbe Laufgitter.
+import { mulberry32, fbm, smoothstep, lerp, distToSegment, clamp } from './rng.js';
+
+export class GameMap {
+  constructor(id, name, w, h) {
+    this.id = id;
+    this.name = name;
+    this.w = w;
+    this.h = h;
+    this.grid = new Uint8Array(w * h); // 1 = begehbar
+    this.decor = [];
+    this.npcs = [];
+    this.spawns = [];   // Oberwelt: {mob, x, z, r, n}
+    this.packs = [];    // Dungeon: [[mob,x,z], ...]
+    this.portals = [];
+    this.isDungeon = false;
+  }
+  walkableCell(i, j) {
+    return i >= 0 && j >= 0 && i < this.w && j < this.h && this.grid[j * this.w + i] === 1;
+  }
+  walkable(x, z) {
+    return this.walkableCell(Math.floor(x), Math.floor(z));
+  }
+  block(x, z, r = 0.5) {
+    const i0 = Math.floor(x - r), i1 = Math.floor(x + r), j0 = Math.floor(z - r), j1 = Math.floor(z + r);
+    for (let j = j0; j <= j1; j++)
+      for (let i = i0; i <= i1; i++) {
+        if (i < 0 || j < 0 || i >= this.w || j >= this.h) continue;
+        const cx = i + 0.5, cz = j + 0.5;
+        if (r <= 0.6 || Math.hypot(cx - x, cz - z) <= r + 0.35) this.grid[j * this.w + i] = 0;
+      }
+  }
+  blockRect(cx, cz, w, d, rot) {
+    // gedrehtes Rechteck blockieren
+    const c = Math.cos(rot), s = Math.sin(rot);
+    const R = Math.ceil(Math.hypot(w, d) / 2) + 1;
+    for (let j = Math.floor(cz - R); j <= cz + R; j++)
+      for (let i = Math.floor(cx - R); i <= cx + R; i++) {
+        if (i < 0 || j < 0 || i >= this.w || j >= this.h) continue;
+        const dx = i + 0.5 - cx, dz = j + 0.5 - cz;
+        const lx = dx * c - dz * s, lz = dx * s + dz * c;
+        if (Math.abs(lx) <= w / 2 + 0.2 && Math.abs(lz) <= d / 2 + 0.2) this.grid[j * this.w + i] = 0;
+      }
+  }
+  // Sichtlinie / freie Bahn zwischen zwei Punkten
+  los(x0, z0, x1, z1) {
+    const d = Math.hypot(x1 - x0, z1 - z0);
+    const n = Math.ceil(d / 0.35);
+    for (let k = 1; k <= n; k++) {
+      const t = k / n;
+      if (!this.walkable(x0 + (x1 - x0) * t, z0 + (z1 - z0) * t)) return false;
+    }
+    return true;
+  }
+  nearestWalkable(x, z) {
+    if (this.walkable(x, z)) return [x, z];
+    for (let r = 1; r < 12; r++)
+      for (let a = 0; a < 16; a++) {
+        const ang = (a / 16) * Math.PI * 2;
+        const px = x + Math.cos(ang) * r, pz = z + Math.sin(ang) * r;
+        if (this.walkable(px, pz)) return [px, pz];
+      }
+    return [x, z];
+  }
+  heightAt() {
+    return 0;
+  }
+}
+
+// =====================================================================
+// OBERWELT
+// =====================================================================
+export const TOWN = { x: 100, z: 150 };
+export const LAKE = { x: 151, z: 170, r: 12.5 };
+export const RESPAWN = { x: 100, z: 144 };
+
+export const PATHS = [
+  [[100, 150], [100, 128], [97, 110], [100, 90], [103, 70], [100, 50], [100, 30], [100, 24]],
+  [[100, 150], [82, 147], [66, 135], [53, 119], [43, 101], [35, 87], [30, 75]],
+  [[100, 150], [118, 147], [134, 137], [147, 124], [156, 110], [163, 94], [170, 76]],
+  [[100, 150], [100, 172], [97, 192]],
+  [[53, 119], [36, 124], [20, 120]],
+  [[100, 50], [72, 40], [50, 30]],
+  [[100, 50], [130, 36], [165, 30]],
+];
+
+export const ZONES = {
+  town: { name: 'Wolkenhain', lvl: '' },
+  meadow: { name: 'Sonnenwiesen', lvl: 'Stufe 1–5' },
+  forest: { name: 'Flüsterwald', lvl: 'Stufe 5–10' },
+  hills: { name: 'Kieselhügel', lvl: 'Stufe 10–15' },
+  moor: { name: 'Nebelmoor', lvl: 'Stufe 15–24' },
+};
+
+export function distToPaths(x, z) {
+  let m = 1e9;
+  for (const p of PATHS)
+    for (let i = 0; i < p.length - 1; i++) {
+      const d = distToSegment(x, z, p[i][0], p[i][1], p[i + 1][0], p[i + 1][1]);
+      if (d < m) m = d;
+    }
+  return m;
+}
+
+export function zoneAt(x, z) {
+  if (Math.hypot(x - TOWN.x, z - TOWN.z) < 25) return 'town';
+  const n = (fbm(x / 26, z / 26, 7, 3) - 0.5) * 26;
+  const wx = x + n, wz = z + n * 0.8;
+  if (wz < 52) return 'moor';
+  if (wx < 74 && wz < 130) return 'forest';
+  if (wx > 127 && wz < 130) return 'hills';
+  return 'meadow';
+}
+
+// Zonengewichte für weiche Übergänge am Boden (Client)
+export function zoneWeights(x, z) {
+  const n = (fbm(x / 26, z / 26, 7, 3) - 0.5) * 26;
+  const wx = x + n, wz = z + n * 0.8;
+  const moor = 1 - smoothstep(44, 60, wz);
+  const forest = (1 - smoothstep(66, 82, wx)) * (1 - smoothstep(122, 138, wz)) * (1 - moor);
+  const hills = smoothstep(119, 135, wx) * (1 - smoothstep(122, 138, wz)) * (1 - moor);
+  const meadow = Math.max(0, 1 - moor - forest - hills);
+  return { moor, forest, hills, meadow };
+}
+
+function overworldHeight(x, z) {
+  const W = 200;
+  const zw = zoneWeights(x, z);
+  const amp = zw.meadow * 1.0 + zw.forest * 1.4 + zw.hills * 2.6 + zw.moor * 0.9;
+  let h = (fbm(x / 22, z / 22, 3, 4) - 0.45) * 2.4 * amp;
+  const d = Math.min(x, z, W - x, W - z);
+  if (d < 14) h += Math.pow(14 - d, 1.45) * 0.42;
+  const dt = Math.hypot(x - TOWN.x, z - TOWN.z);
+  h *= smoothstep(17, 32, dt);
+  const dp = distToPaths(x, z);
+  h *= lerp(0.45, 1, smoothstep(2, 7, dp));
+  const dl = Math.hypot(x - LAKE.x, z - LAKE.z);
+  if (dl < 19) h = lerp(-1.7, h, smoothstep(LAKE.r - 3, LAKE.r + 5, dl));
+  return h;
+}
+
+function buildOverworld() {
+  const W = 200, H = 200;
+  const m = new GameMap('welt', 'Wolkenhain-Tal', W, H);
+  m.theme = 'overworld';
+  m.heightAt = overworldHeight;
+  m.respawn = { ...RESPAWN };
+  m.water = { x: LAKE.x, z: LAKE.z, r: LAKE.r + 2, y: -0.75 };
+
+  // Grundgitter
+  for (let j = 0; j < H; j++)
+    for (let i = 0; i < W; i++) {
+      const x = i + 0.5, z = j + 0.5;
+      const d = Math.min(x, z, W - x, W - z);
+      let ok = d > 6;
+      if (Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r - 0.5) ok = false;
+      m.grid[j * W + i] = ok ? 1 : 0;
+    }
+
+  const rnd = mulberry32(1337);
+  const deco = m.decor;
+  const add = (o) => { deco.push(o); if (o.block) m.block(o.x, o.z, o.block); };
+
+  // ---- Stadt ----
+  add({ t: 'fountain', x: TOWN.x, z: TOWN.z, block: 3.2 });
+  const houses = [
+    [79, 133, 9, 7, '#d0453b'], [121, 133, 9, 7, '#3f7fd6'], [76, 159, 8, 7, '#8a5fc0'],
+    [124, 161, 8, 7, '#e0883a'], [86, 174, 7.5, 6, '#3f9a6a'], [114, 174, 7.5, 6, '#d0453b'],
+  ];
+  houses.forEach(([x, z, w, d, roof], k) => {
+    const rot = Math.atan2(TOWN.x - x, TOWN.z - z); // Tür zeigt zum Platz
+    deco.push({ t: 'house', x, z, w, d, rot, roof, v: k });
+    m.blockRect(x, z, w, d, rot);
+  });
+  add({ t: 'windmill', x: 70, z: 182, block: 3.2 });
+  // Laternen um den Platz
+  for (let k = 0; k < 8; k++) {
+    const a = (k / 8) * Math.PI * 2 + Math.PI / 8;
+    const x = TOWN.x + Math.cos(a) * 15.5, z = TOWN.z + Math.sin(a) * 15.5;
+    if (distToPaths(x, z) < 2.2) continue;
+    add({ t: 'lamp', x, z, block: 0.4 });
+  }
+  // Zaun um die Stadt
+  for (let k = 0; k < 120; k++) {
+    const a = (k / 120) * Math.PI * 2;
+    const x = TOWN.x + Math.cos(a) * 27, z = TOWN.z + Math.sin(a) * 27;
+    if (distToPaths(x, z) < 4.2) continue;
+    if (Math.hypot(x - 70, z - 182) < 5) continue;
+    add({ t: 'fence', x, z, rot: a + Math.PI / 2, block: 0.5 });
+  }
+  // Kleinkram: Fässer, Kisten, Blumenbeete, Bänke
+  const props = [
+    ['anvil', 86, 138], ['barrel', 74, 139], ['crate', 73, 141], ['barrel', 127, 139], ['crate', 129, 137],
+    ['bench', 92, 154, 0], ['bench', 108, 154, 0], ['flowerbed', 88, 150], ['flowerbed', 112, 150],
+    ['barrel', 82, 167], ['crate', 119, 168], ['stall', 113, 140, -0.4], ['stall', 87, 159, 1.6],
+    ['flowerbed', 94, 168], ['flowerbed', 106, 168], ['sign', 96, 126, 0],
+  ];
+  for (const [t, x, z, rot] of props)
+    add({ t, x, z, rot: rot ?? rnd() * 6.28, block: t === 'flowerbed' ? 1.2 : t === 'stall' ? 1.4 : t === 'sign' ? 0.4 : 0.7 });
+  for (let k = 0; k < 6; k++) {
+    const a = (k / 6) * Math.PI * 2 + 0.3;
+    const x = TOWN.x + Math.cos(a) * 21, z = TOWN.z + Math.sin(a) * 21;
+    if (distToPaths(x, z) < 4 || houses.some(([hx, hz]) => Math.hypot(hx - x, hz - z) < 7)) continue;
+    add({ t: 'blossom', x, z, s: 0.9 + rnd() * 0.3, r: rnd() * 6.28, block: 0.7 });
+  }
+
+  // ---- Dungeon-Eingänge ----
+  add({ t: 'cave', x: 30, z: 66, block: 0 });
+  for (const [dx, dz, r] of [[-5, 0, 2.6], [5, 0, 2.6], [-3, -3, 3], [3, -3, 3], [0, -4, 3]]) m.block(30 + dx, 66 + dz, r);
+  add({ t: 'cryptgate', x: 100, z: 17, block: 0 });
+  for (const [dx, dz, r] of [[-6, 0, 2.2], [6, 0, 2.2], [0, -4, 4]]) m.block(100 + dx, 17 + dz, r);
+  // Ruinen im Moor
+  const ruins = [[86, 30], [114, 30], [80, 44], [122, 42], [58, 22], [140, 20], [92, 10], [108, 10]];
+  for (const [x, z] of ruins) add({ t: 'ruin', x, z, s: 0.8 + rnd() * 0.5, r: rnd() * 6.28, v: Math.floor(rnd() * 3), block: 1 });
+
+  // ---- Natur (zonenabhängig) ----
+  const SP = [];
+  const spawnDefs = [
+    ['puschel', 100, 184, 13, 8], ['puschel', 70, 160, 10, 6], ['puschel', 132, 128, 9, 5],
+    ['huepfpilz', 72, 135, 11, 7], ['huepfpilz', 126, 186, 10, 6],
+    ['blattling', 82, 113, 11, 7], ['blattling', 120, 113, 10, 6],
+    ['hornhase', 56, 122, 10, 7], ['hornhase', 62, 100, 9, 5],
+    ['wurzelwicht', 42, 96, 10, 8], ['wurzelwicht', 58, 76, 9, 6],
+    ['waldwolf', 24, 108, 9, 6], ['waldwolf', 46, 60, 9, 5],
+    ['steinkrabbe', 166, 145, 9, 7], ['steinkrabbe', 150, 108, 9, 5],
+    ['kobold', 172, 96, 10, 8], ['kobold', 148, 82, 9, 6],
+    ['funkenkaefer', 176, 62, 10, 7], ['funkenkaefer', 142, 62, 9, 6],
+    ['moorgeist', 70, 38, 12, 8], ['moorgeist', 40, 24, 9, 6],
+    ['knochenwicht', 100, 38, 10, 7],
+    ['schattenwolf', 130, 26, 10, 7], ['schattenwolf', 160, 18, 9, 5],
+    ['steingolem', 180, 38, 10, 6],
+  ];
+  for (const [mob, x, z, r, n] of spawnDefs) { m.spawns.push({ mob, x, z, r, n }); SP.push([x, z, r]); }
+
+  const keepClear = (x, z) => {
+    if (distToPaths(x, z) < 3.4) return true;
+    if (Math.hypot(x - TOWN.x, z - TOWN.z) < 30) return true;
+    if (Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r + 3) return true;
+    if (Math.hypot(x - 30, z - 70) < 9 || Math.hypot(x - 100, z - 20) < 11) return true;
+    return false;
+  };
+  for (let gz = 2; gz < H - 2; gz += 3.2)
+    for (let gx = 2; gx < W - 2; gx += 3.2) {
+      const x = gx + rnd() * 2.6, z = gz + rnd() * 2.6;
+      const edge = Math.min(x, z, W - x, W - z);
+      const r1 = rnd(), r2 = rnd(), r3 = rnd();
+      if (edge < 9) {
+        // dichter Randwald (nur Optik, Rand ist ohnehin gesperrt)
+        if (r1 < 0.75) deco.push({ t: zoneAt(x, z) === 'moor' ? 'deadtree' : r2 < 0.5 ? 'pine' : 'tree', x, z, s: 1.1 + r3 * 0.7, r: r2 * 6.28, v: Math.floor(r3 * 3) });
+        continue;
+      }
+      if (keepClear(x, z)) continue;
+      const zone = zoneAt(x, z);
+      let inSpawn = false;
+      for (const [sx, sz, sr] of SP) if (Math.hypot(x - sx, z - sz) < sr * 0.8) inSpawn = true;
+      const dens = inSpawn ? 0.35 : 1;
+      const v = Math.floor(r3 * 3);
+      if (zone === 'forest') {
+        if (r1 < 0.42 * dens) add({ t: r2 < 0.45 ? 'pine' : 'tree', x, z, s: 0.9 + r3 * 0.6, r: r2 * 6.28, v, block: 0.7 });
+        else if (r1 < 0.47 * dens) add({ t: 'bigshroom', x, z, s: 0.8 + r3 * 0.6, r: r2 * 6.28, v, block: 0.8 });
+        else if (r1 < 0.53 * dens) add({ t: 'rock', x, z, s: 0.6 + r3 * 0.7, r: r2 * 6.28, v, block: 0.8 });
+        else if (r1 < 0.62) deco.push({ t: 'bush', x, z, s: 0.7 + r3 * 0.5, r: r2 * 6.28, v });
+      } else if (zone === 'meadow') {
+        if (r1 < 0.055 * dens) add({ t: 'tree', x, z, s: 1 + r3 * 0.5, r: r2 * 6.28, v, block: 0.7 });
+        else if (r1 < 0.085 * dens) add({ t: 'rock', x, z, s: 0.5 + r3 * 0.6, r: r2 * 6.28, v, block: 0.7 });
+        else if (r1 < 0.14) deco.push({ t: 'bush', x, z, s: 0.6 + r3 * 0.5, r: r2 * 6.28, v });
+      } else if (zone === 'hills') {
+        if (r1 < 0.05 * dens) add({ t: 'pine', x, z, s: 0.9 + r3 * 0.5, r: r2 * 6.28, v, block: 0.7 });
+        else if (r1 < 0.2 * dens) add({ t: 'rock', x, z, s: 0.7 + r3 * 1.1, r: r2 * 6.28, v, block: 0.9 + r3 * 0.6 });
+        else if (r1 < 0.23 * dens) add({ t: 'crystal', x, z, s: 0.7 + r3 * 0.6, r: r2 * 6.28, v, block: 0.7 });
+        else if (r1 < 0.27) deco.push({ t: 'bush', x, z, s: 0.5 + r3 * 0.4, r: r2 * 6.28, v });
+      } else if (zone === 'moor') {
+        if (r1 < 0.12 * dens) add({ t: 'deadtree', x, z, s: 0.9 + r3 * 0.6, r: r2 * 6.28, v, block: 0.6 });
+        else if (r1 < 0.18 * dens) add({ t: 'rock', x, z, s: 0.6 + r3 * 0.7, r: r2 * 6.28, v, block: 0.8 });
+        else if (r1 < 0.22) deco.push({ t: 'reed', x, z, s: 0.7 + r3 * 0.5, r: r2 * 6.28, v });
+        else if (r1 < 0.24) deco.push({ t: 'glowshroom', x, z, s: 0.6 + r3 * 0.5, r: r2 * 6.28, v });
+      }
+    }
+
+  // ---- NPCs ----
+  m.npcs = [
+    { npc: 'bruno', x: 85, z: 141, f: 0.9 },
+    { npc: 'mira', x: 115, z: 141, f: -0.9 },
+    { npc: 'lotte', x: 88, z: 160, f: 2.2 },
+    { npc: 'elara', x: 112, z: 160, f: -2.2 },
+    { npc: 'tobi', x: 100, z: 162, f: 3.14 },
+    { npc: 'wache', x: 95, z: 124, f: 0 },
+    { npc: 'kristall', x: 100, z: 137.5, f: 0 },
+    { npc: 'hoehlenportal', x: 30, z: 70.5, f: 0 },
+    { npc: 'gruftportal', x: 100, z: 21.5, f: 0 },
+  ];
+  for (const n of m.npcs) if (n.npc !== 'hoehlenportal' && n.npc !== 'gruftportal') m.block(n.x, n.z, n.npc === 'kristall' ? 1.2 : 0.4);
+  return m;
+}
+
+// =====================================================================
+// DUNGEONS
+// =====================================================================
+export const DUNGEONS = {
+  wurzelhoehle: {
+    name: 'Wurzelhöhle', theme: 'cave', w: 100, h: 120, minLevel: 8, rec: '10–14', boss: 'pilzkoenig',
+    entrance: { map: 'welt', x: 30, z: 74 },
+    shapes: [
+      { e: [50, 106, 9, 7] }, { c: [50, 100, 45, 87, 3.2] },
+      { e: [44, 82, 11, 8] }, { c: [41, 76, 30, 62, 3] },
+      { e: [28, 56, 10, 9] }, { c: [36, 52, 56, 48, 3] },
+      { e: [65, 46, 12, 9] }, { c: [65, 38, 64, 30, 3.2] },
+      { e: [64, 24, 10, 7] }, { c: [56, 22, 46, 20, 3.4] },
+      { e: [33, 17, 15, 12] },
+    ],
+    start: [50, 104], exit: [50, 110.5],
+    packs: [
+      [['leuchtpilz', 40, 81], ['leuchtpilz', 47, 80], ['moosschaber', 43, 85]],
+      [['wurzelwaechter', 30, 52], ['moosschaber', 33, 55]],
+      [['leuchtpilz', 22, 59], ['leuchtpilz', 25, 62]],
+      [['leuchtpilz', 60, 44], ['leuchtpilz', 63, 48], ['moosschaber', 58, 48]],
+      [['wurzelwaechter', 71, 44], ['moosschaber', 74, 48]],
+      [['dornenmutter', 64, 21], ['sporling', 59, 24], ['sporling', 69, 24]],
+      [['pilzkoenig', 31, 13]],
+    ],
+    lights: [[50, 102, '#7fd8ff'], [44, 82, '#8fffb0'], [28, 56, '#c08cff'], [65, 46, '#7fd8ff'], [64, 24, '#ff8fd0'], [33, 17, '#ffd26b'], [22, 22, '#8fd8ff'], [44, 22, '#8fd8ff']],
+  },
+  gruft: {
+    name: 'Gruft von Nachtfels', theme: 'crypt', w: 100, h: 116, minLevel: 17, rec: '18–24', boss: 'knochenkoenig',
+    entrance: { map: 'welt', x: 100, z: 26 },
+    rects: [
+      [43, 100, 57, 112], [48, 86, 52, 100], [36, 70, 64, 86], [22, 76, 36, 80],
+      [10, 54, 26, 84], [16, 42, 20, 54], [10, 26, 40, 42], [40, 32, 56, 36], [56, 8, 94, 46],
+    ],
+    pillars: [[42, 74], [58, 74], [42, 82], [58, 82], [14, 60], [22, 60], [14, 78], [22, 78],
+      [62, 14], [88, 14], [62, 40], [88, 40], [68, 27], [82, 27]],
+    start: [50, 105], exit: [50, 109.5],
+    packs: [
+      [['gruftwicht', 46, 77], ['gruftwicht', 54, 77], ['gruftspinne', 50, 80]],
+      [['geisterritter', 18, 66], ['gruftspinne', 21, 69]],
+      [['gruftwicht', 15, 74], ['gruftwicht', 20, 72], ['gruftspinne', 18, 70]],
+      [['ossar', 25, 31], ['gruftwicht', 20, 35], ['gruftwicht', 30, 35]],
+      [['knochenkoenig', 75, 17]],
+    ],
+    lights: [[50, 104, '#ffb35a'], [50, 78, '#c08cff'], [18, 70, '#ffb35a'], [25, 34, '#ff6a8a'], [75, 27, '#c08cff'], [60, 10, '#c08cff'], [90, 10, '#c08cff'], [60, 44, '#ffb35a'], [90, 44, '#ffb35a']],
+  },
+};
+
+function buildDungeon(id) {
+  const D = DUNGEONS[id];
+  const m = new GameMap(id, D.name, D.w, D.h);
+  m.isDungeon = true;
+  m.theme = D.theme;
+  m.def = D;
+  m.respawn = { x: D.start[0], z: D.start[1] };
+  for (let j = 0; j < D.h; j++)
+    for (let i = 0; i < D.w; i++) {
+      const x = i + 0.5, z = j + 0.5;
+      let ok = false;
+      if (D.shapes)
+        for (const s of D.shapes) {
+          if (s.e) {
+            const [cx, cz, rx, rz] = s.e;
+            const n = (fbm(x / 5, z / 5, 11, 2) - 0.5) * 0.35;
+            if (((x - cx) / rx) ** 2 + ((z - cz) / rz) ** 2 < 1 + n) ok = true;
+          } else if (s.c) {
+            const [x1, z1, x2, z2, r] = s.c;
+            if (distToSegment(x, z, x1, z1, x2, z2) < r) ok = true;
+          }
+        }
+      if (D.rects) for (const [x0, z0, x1, z1] of D.rects) if (x >= x0 && x <= x1 && z >= z0 && z <= z1) ok = true;
+      if (i < 1 || j < 1 || i >= D.w - 1 || j >= D.h - 1) ok = false;
+      m.grid[j * D.w + i] = ok ? 1 : 0;
+    }
+  if (D.pillars) for (const [x, z] of D.pillars) { m.block(x, z, 1.1); m.decor.push({ t: 'pillar', x, z }); }
+  m.packs = D.packs;
+  m.npcs = [{ npc: 'ausgang', x: D.exit[0], z: D.exit[1], f: 0 }];
+
+  // Deko (nicht blockierend) entlang der Wände
+  const rnd = mulberry32(id === 'gruft' ? 77 : 55);
+  for (let j = 1; j < D.h - 1; j++)
+    for (let i = 1; i < D.w - 1; i++) {
+      if (!m.walkableCell(i, j)) continue;
+      let wallN = 0;
+      for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (!m.walkableCell(i + di, j + dj)) wallN++;
+      const r = rnd();
+      if (wallN > 0 && r < 0.07) {
+        const t = D.theme === 'cave' ? (rnd() < 0.55 ? 'glowshroom' : 'stalagmite') : rnd() < 0.5 ? 'bones' : 'candles';
+        m.decor.push({ t, x: i + 0.5, z: j + 0.5, s: 0.6 + rnd() * 0.6, r: rnd() * 6.28, v: Math.floor(rnd() * 3) });
+      } else if (wallN === 0 && r < 0.012) {
+        const t = D.theme === 'cave' ? 'pebbles' : 'bones';
+        m.decor.push({ t, x: i + 0.5, z: j + 0.5, s: 0.5 + rnd() * 0.4, r: rnd() * 6.28, v: Math.floor(rnd() * 3) });
+      }
+    }
+  return m;
+}
+
+const cache = new Map();
+export function getMap(id) {
+  if (!cache.has(id)) {
+    if (id === 'welt') cache.set(id, buildOverworld());
+    else if (DUNGEONS[id]) cache.set(id, buildDungeon(id));
+    else throw new Error('Unbekannte Karte ' + id);
+  }
+  return cache.get(id);
+}
+export const clampTo = clamp;

@@ -1,0 +1,976 @@
+// Benutzeroberfläche: Status, Ziel, Hotbar, Chat, Minikarte, Gruppe, Fenster & Dialoge.
+import { ITEMS } from '/shared/data/items.js';
+import { SKILLS, skillsForClass, skillDesc, skillValues } from '/shared/data/skills.js';
+import { CLASSES, CLASS_ORDER } from '/shared/data/classes.js';
+import { QUESTS, NPCS } from '/shared/data/npcs.js';
+import { MOBS } from '/shared/data/mobs.js';
+import { RARITY, STAT_NAMES, SLOT_NAMES, EQUIP_SLOTS, HOTBAR_SIZE, INVENTORY_SIZE, CLASS_LEVEL } from '/shared/constants.js';
+import { itemStats } from '/shared/formulas.js';
+import { zoneAt, TOWN } from '/shared/maps.js';
+import { itemIcon, skillIcon } from '../render/icons.js';
+import { renderChibi, renderPortrait } from '../render/chibi.js';
+import { Label } from '../render/entity.js';
+
+const h = (tag, cls, html) => {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (html !== undefined) e.innerHTML = html;
+  return e;
+};
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+function canvasCopy(src, w, hgt) {
+  const c = document.createElement('canvas');
+  c.width = w || src.width; c.height = hgt || src.height;
+  c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
+  return c;
+}
+const fmt = (n) => Math.round(n).toLocaleString('de-DE');
+const STAT_KEYS = ['str', 'vit', 'dex', 'int'];
+const STAT_HELP = { str: 'Nahkampf-Angriff', vit: 'Leben & Verteidigung', dex: 'Fernkampf, Krit, Tempo, Treffen', int: 'Magie & Mana' };
+
+export class HUD {
+  constructor(game) {
+    this.g = game;
+    this.root = document.getElementById('ui');
+    this.root.innerHTML = '';
+    this.wins = {};
+    this.zTop = 10;
+    this.cdUntil = {};
+    this.cdDur = {};
+    this.buffs = new Map();
+    this.chatIdle = 0;
+    this.build();
+  }
+
+  // ================================================================ Aufbau
+  build() {
+    const R = this.root;
+    // Status
+    this.status = h('div', 'status panel');
+    this.status.innerHTML = `<div class="portrait"></div><div class="lvl-badge">1</div>
+      <div class="status-info"><div class="status-name"><span class="nm"></span><small class="cl"></small></div>
+      <div class="bar hp"><i class="f"></i><i class="sh"></i><b></b></div><div class="bar mp"><i class="f"></i><b></b></div></div>`;
+    R.appendChild(this.status);
+    this.$hp = this.status.querySelector('.bar.hp');
+    this.$mp = this.status.querySelector('.bar.mp');
+    this.buffBox = h('div', 'buffs');
+    R.appendChild(this.buffBox);
+    // Ziel
+    this.tframe = h('div', 'target-frame panel hidden', `<div class="tname"></div><div class="bar hp"><i class="f"></i><b></b></div>`);
+    R.appendChild(this.tframe);
+    this.bossbar = h('div', 'boss-bar panel hidden', `<div class="tname"></div><div class="bar hp"><i class="f"></i><b></b></div>`);
+    R.appendChild(this.bossbar);
+    // Hotbar
+    this.hotbar = h('div', 'hotbar panel');
+    this.hslots = [];
+    for (let i = 0; i < HOTBAR_SIZE; i++) {
+      const s = h('div', 'slot empty', `<span class="key">${i === 9 ? 0 : i + 1}</span>`);
+      s.dataset.i = i;
+      s.addEventListener('click', () => this.g.useHotbar(i));
+      s.addEventListener('contextmenu', (e) => { e.preventDefault(); this.g.send({ t: 'hb', i, v: null }); });
+      s.draggable = true;
+      s.addEventListener('dragstart', (e) => e.dataTransfer.setData('text/plain', 'hb:' + i));
+      this.dropTarget(s, (d) => {
+        if (d.startsWith('inv:')) { const it = this.me?.inv[+d.slice(4)]; if (it && ITEMS[it.id]?.slot === 'use') this.g.send({ t: 'hb', i, v: { i: it.id } }); }
+        else if (d.startsWith('sk:')) this.g.send({ t: 'hb', i, v: { s: d.slice(3) } });
+        else if (d.startsWith('hb:')) {
+          const j = +d.slice(3), hb = this.me.hotbar;
+          this.g.send({ t: 'hb', i, v: hb[j] }); this.g.send({ t: 'hb', i: j, v: hb[i] });
+        }
+      });
+      this.tipOn(s, () => this.hotbarTip(i));
+      this.hotbar.appendChild(s);
+      this.hslots.push(s);
+    }
+    R.appendChild(this.hotbar);
+    // EP
+    this.xpbar = h('div', 'xpbar', '<i></i><b></b>');
+    R.appendChild(this.xpbar);
+    // Menüknöpfe
+    this.menu = h('div', 'menu-buttons panel');
+    const btns = [['inv', '🎒', 'I', 'Inventar'], ['char', '🧍', 'C', 'Charakter'], ['skills', '✨', 'K', 'Fertigkeiten'], ['quests', '📜', 'L', 'Aufträge'], ['party', '👥', 'P', 'Gruppe'], ['help', '❔', 'H', 'Hilfe']];
+    this.menuBtn = {};
+    for (const [id, ic, key, tip] of btns) {
+      const b = h('button', '', `${ic}<small>${key}</small>`);
+      b.title = `${tip} (${key})`;
+      b.addEventListener('click', () => this.toggle(id));
+      this.menu.appendChild(b);
+      this.menuBtn[id] = b;
+    }
+    R.appendChild(this.menu);
+    // Chat
+    this.chatBox = h('div', 'chat idle', `<div class="chat-log"></div><input maxlength="200" placeholder="Enter zum Schreiben · /g Gruppe · /r Welt · /w Name">`);
+    this.chatLog = this.chatBox.querySelector('.chat-log');
+    this.chatIn = this.chatBox.querySelector('input');
+    this.chatIn.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        const v = this.chatIn.value.trim();
+        if (v) this.g.send({ t: 'chat', msg: v });
+        this.chatIn.value = '';
+        this.chatIn.blur();
+        e.preventDefault();
+      }
+      e.stopPropagation();
+    });
+    this.chatIn.addEventListener('focus', () => this.chatBox.classList.remove('idle'));
+    this.chatIn.addEventListener('blur', () => this.chatBox.classList.add('idle'));
+    R.appendChild(this.chatBox);
+    // Minikarte
+    this.mini = h('div', 'minimap panel', `<div class="zone"></div><canvas width="174" height="174"></canvas><div class="coords"></div>`);
+    this.miniCv = this.mini.querySelector('canvas');
+    R.appendChild(this.mini);
+    // Gruppe
+    this.pframes = h('div', 'party-frames');
+    R.appendChild(this.pframes);
+    // Zauberleiste
+    this.castbar = h('div', 'castbar panel hidden', `<div class="cn"></div><div class="bar"><i class="f"></i></div>`);
+    R.appendChild(this.castbar);
+    this.zoneTitle = h('div', 'zone-title');
+    R.appendChild(this.zoneTitle);
+    this.notes = h('div', 'notes');
+    R.appendChild(this.notes);
+    this.fpsEl = h('div', 'fps');
+    R.appendChild(this.fpsEl);
+    this.tip = h('div', 'tooltip hidden');
+    document.body.appendChild(this.tip);
+    this.flash = h('div', 'hurt-flash');
+    R.appendChild(this.flash);
+    window.addEventListener('mousemove', (e) => { if (!this.tip.classList.contains('hidden')) this.placeTip(e.clientX, e.clientY); });
+  }
+
+  // ================================================================ Hilfen: Tooltips, Drag&Drop, Fenster
+  tipOn(el, fn) {
+    el.addEventListener('mouseenter', (e) => { const html = fn(); if (!html) return; this.tip.innerHTML = html; this.tip.classList.remove('hidden'); this.placeTip(e.clientX, e.clientY); });
+    el.addEventListener('mouseleave', () => this.tip.classList.add('hidden'));
+  }
+  placeTip(x, y) {
+    const r = this.tip.getBoundingClientRect();
+    let px = x + 16, py = y + 16;
+    if (px + r.width > innerWidth - 6) px = x - r.width - 12;
+    if (py + r.height > innerHeight - 6) py = y - r.height - 12;
+    this.tip.style.left = px + 'px';
+    this.tip.style.top = Math.max(4, py) + 'px';
+  }
+  hideTip() { this.tip.classList.add('hidden'); }
+  dropTarget(el, fn) {
+    el.addEventListener('dragover', (e) => { e.preventDefault(); el.classList.add('over'); });
+    el.addEventListener('dragleave', () => el.classList.remove('over'));
+    el.addEventListener('drop', (e) => { e.preventDefault(); el.classList.remove('over'); const d = e.dataTransfer.getData('text/plain'); if (d) fn(d); });
+  }
+  window(id, title, x, y) {
+    if (this.wins[id]) { this.front(this.wins[id]); return this.wins[id]; }
+    const w = h('div', 'window panel');
+    w.innerHTML = `<div class="panel-title">${title}</div><button class="close">✕</button><div class="wbody"></div>`;
+    w.style.left = x + 'px'; w.style.top = y + 'px';
+    w.querySelector('.close').addEventListener('click', () => this.close(id));
+    const t = w.querySelector('.panel-title');
+    t.addEventListener('mousedown', (e) => {
+      const ox = e.clientX - w.offsetLeft, oy = e.clientY - w.offsetTop;
+      const mv = (ev) => { w.style.left = Math.max(0, Math.min(innerWidth - 80, ev.clientX - ox)) + 'px'; w.style.top = Math.max(0, Math.min(innerHeight - 40, ev.clientY - oy)) + 'px'; };
+      const up = () => { removeEventListener('mousemove', mv); removeEventListener('mouseup', up); };
+      addEventListener('mousemove', mv); addEventListener('mouseup', up);
+    });
+    w.addEventListener('mousedown', () => this.front(w));
+    this.root.appendChild(w);
+    this.wins[id] = w;
+    this.front(w);
+    return w;
+  }
+  front(w) { w.style.zIndex = ++this.zTop; }
+  close(id) {
+    const w = this.wins[id];
+    if (!w) return false;
+    w.remove();
+    delete this.wins[id];
+    this.hideTip();
+    if (id === 'shop' || id === 'dlg' || id === 'qdlg') this.shopNpc = null;
+    return true;
+  }
+  toggle(id) {
+    if (this.wins[id]) return this.close(id);
+    this.g.sound.play('open', 0.5);
+    switch (id) {
+      case 'inv': return this.renderInv(true);
+      case 'char': return this.renderChar(true);
+      case 'skills': return this.renderSkills(true);
+      case 'quests': return this.renderQuests(true);
+      case 'party': return this.renderParty(true);
+      case 'help': return this.renderHelp();
+    }
+  }
+  closeTop() {
+    if (this.ctx) { this.closeCtx(); return true; }
+    let top = null, z = -1;
+    for (const [id, w] of Object.entries(this.wins)) if (+w.style.zIndex > z) { z = +w.style.zIndex; top = id; }
+    if (top) { this.close(top); return true; }
+    return false;
+  }
+  hotkey(k) {
+    const map = { i: 'inv', b: 'inv', c: 'char', k: 'skills', l: 'quests', p: 'party', h: 'help' };
+    if (map[k]) { this.toggle(map[k]); return true; }
+    return false;
+  }
+  hideDialogs() { for (const id of ['dlg', 'shop', 'qdlg', 'classpick']) this.close(id); }
+
+  // ================================================================ Eigene Daten
+  onMe(m, old) {
+    this.me = m;
+    const st = this.status;
+    st.querySelector('.nm').textContent = m.name;
+    st.querySelector('.cl').textContent = CLASSES[m.cls]?.name || '';
+    st.querySelector('.lvl-badge').textContent = 'Lv ' + m.lvl;
+    const pct = m.xpn === null || !isFinite(m.xpn) ? 100 : (m.xp / m.xpn) * 100;
+    this.xpbar.querySelector('i').style.width = Math.min(100, pct) + '%';
+    this.xpbar.querySelector('b').textContent = isFinite(m.xpn) && m.xpn ? `EP ${fmt(m.xp)} / ${fmt(m.xpn)} (${pct.toFixed(1)} %)` : 'Höchststufe';
+    this.renderHotbar();
+    if (this.wins.inv) this.renderInv();
+    if (this.wins.char) this.renderChar();
+    if (this.wins.skills) this.renderSkills();
+    if (this.wins.quests) this.renderQuests();
+    if (this.wins.shop && this.shopMsg) this.shop(this.shopMsg, true);
+    // Hinweis-Abzeichen
+    this.badge('char', m.fsp);
+    this.badge('skills', m.fkp);
+    if (old && m.lvl === CLASS_LEVEL && old.lvl < CLASS_LEVEL && m.cls === 'vagabund') this.note('Stufe 15! Besuche Meisterin Elara in der Stadt, um deine Klasse zu wählen.', 'class');
+    this.buffSync(m.buffs);
+  }
+  badge(id, n) {
+    const b = this.menuBtn[id];
+    let s = b.querySelector('.badge');
+    if (n > 0) { if (!s) { s = h('span', 'badge'); b.appendChild(s); } s.textContent = n; }
+    else if (s) s.remove();
+  }
+  myLook(look) {
+    if (!look) return;
+    this.look = look;
+    const p = this.status.querySelector('.portrait');
+    p.innerHTML = '';
+    p.appendChild(renderPortrait(look, 96));
+    if (this.wins.char) this.renderChar();
+  }
+  vitals(v) {
+    const [hp, mp, mhp, mmp, sh] = v;
+    this.$hp.querySelector('.f').style.width = (hp / mhp) * 100 + '%';
+    this.$hp.querySelector('.sh').style.width = Math.min(100, (sh / mhp) * 100) + '%';
+    this.$hp.querySelector('b').textContent = `${fmt(hp)} / ${fmt(mhp)}` + (sh > 0 ? ` (+${fmt(sh)})` : '');
+    this.$mp.querySelector('.f').style.width = (mp / Math.max(1, mmp)) * 100 + '%';
+    this.$mp.querySelector('b').textContent = `${fmt(mp)} / ${fmt(mmp)}`;
+    this.status.classList.toggle('low', hp / mhp < 0.25 && hp > 0);
+    this.renderHotbarMp(mp);
+  }
+  xpGain(v) { this.chat({ ch: 'loot', msg: `+${fmt(v)} EP` }, true); }
+  goldGain(v, sold) { this.chat({ ch: 'loot', msg: sold ? `${sold} verkauft: +${fmt(v)} Gold` : `+${fmt(v)} Gold` }, true); }
+  got(m) {
+    const def = ITEMS[m.item];
+    if (!def) return;
+    const r = RARITY[m.r || 0];
+    this.chat({ ch: 'loot', msg: `${m.buy ? 'Gekauft' : 'Erhalten'}: <span style="color:${r.color}">${esc(def.name)}</span>${m.n > 1 ? ' ×' + m.n : ''}` }, true, true);
+    if ((m.r || 0) >= 2) this.note(`${r.name}er Fund: ${def.name}!`, 'level');
+  }
+
+  // ================================================================ Hotbar
+  renderHotbar() {
+    const hb = this.me?.hotbar || [];
+    this.hslots.forEach((s, i) => {
+      const v = hb[i];
+      const key = v ? (v.s ? 's:' + v.s : 'i:' + v.i) : '';
+      const cnt = v && v.i ? this.countItem(v.i) : null;
+      const sig = key + '|' + cnt;
+      if (s.dataset.sig === sig) return;
+      s.dataset.sig = sig;
+      s.querySelectorAll('canvas,.cnt').forEach((n) => n.remove());
+      s.classList.toggle('empty', !v);
+      if (!v) return;
+      const cv = v.s ? canvasCopy(skillIcon(v.s)) : canvasCopy(itemIcon(v.i));
+      s.insertBefore(cv, s.firstChild);
+      if (v.i) { const c = h('span', 'cnt', cnt); s.appendChild(c); s.classList.toggle('none', !cnt); }
+    });
+    this.renderHotbarMp(this.g.vit?.[1] ?? 999);
+  }
+  renderHotbarMp(mp) {
+    const hb = this.me?.hotbar || [];
+    this.hslots.forEach((s, i) => {
+      const v = hb[i];
+      if (v && v.s && SKILLS[v.s]) {
+        const lv = this.me.skills[v.s] | 0;
+        const need = skillValues(SKILLS[v.s], Math.max(1, lv)).mp;
+        s.classList.toggle('nomp', mp < need || lv < 1);
+      } else s.classList.remove('nomp');
+    });
+  }
+  countItem(id) {
+    let n = 0;
+    for (const it of this.me?.inv || []) if (it && it.id === id) n += it.n || 1;
+    return n;
+  }
+  flashSlot(i) { const s = this.hslots[i]; s.classList.remove('flash'); void s.offsetWidth; s.classList.add('flash'); }
+  cooldown(k, ms) { this.cdUntil[k] = performance.now() + ms; this.cdDur[k] = ms; }
+  hotbarTip(i) {
+    const v = this.me?.hotbar?.[i];
+    if (!v) return '<div class="tt-sub">Leerer Platz — ziehe Fertigkeiten (K) oder Tränke (I) hierher.</div>';
+    if (v.s) return this.skillTip(v.s);
+    return this.itemTip({ id: v.i, n: this.countItem(v.i) });
+  }
+  frameCooldowns(now) {
+    const hb = this.me?.hotbar || [];
+    this.hslots.forEach((s, i) => {
+      const v = hb[i];
+      let k = v ? (v.s ? v.s : ITEMS[v.i]?.use?.hp || ITEMS[v.i]?.use?.mp ? 'potion' : null) : null;
+      let until = k ? this.cdUntil[k] || 0 : 0;
+      let dur = k ? this.cdDur[k] || 1 : 1;
+      if (v && v.s && this.g.gcdUntil > now && this.g.gcdUntil > until) { until = this.g.gcdUntil; dur = 500; }
+      let cd = s.querySelector('.cd');
+      if (until > now) {
+        if (!cd) { cd = h('div', 'cd'); s.appendChild(cd); const t = h('div', 'cdt'); s.appendChild(t); }
+        const left = until - now;
+        const pct = (left / dur) * 360;
+        cd.style.background = `conic-gradient(rgba(20,10,30,.62) ${pct}deg, rgba(0,0,0,0) ${pct}deg)`;
+        s.querySelector('.cdt').textContent = left > 1500 ? Math.ceil(left / 1000) : '';
+      } else if (cd) { cd.remove(); s.querySelector('.cdt')?.remove(); }
+    });
+  }
+
+  // ================================================================ Buffs
+  buff(k, ms) { this.buffs.set(k, performance.now() + ms); this.renderBuffs(); }
+  buffSync(list) {
+    if (!list) return;
+    const now = performance.now();
+    for (const b of list) this.buffs.set(b.k, now + b.ms);
+    for (const k of [...this.buffs.keys()]) if (!list.some((b) => b.k === k)) this.buffs.delete(k);
+    this.renderBuffs();
+  }
+  renderBuffs() {
+    this.buffBox.innerHTML = '';
+    for (const [k, until] of this.buffs) {
+      const d = h('div', 'buff');
+      if (SKILLS[k]) d.appendChild(canvasCopy(skillIcon(k), 30, 30));
+      d.appendChild(h('b', '', ''));
+      d.dataset.k = k;
+      this.tipOn(d, () => SKILLS[k] ? `<div class="tt-name">${SKILLS[k].name}</div><div class="tt-desc">${skillDesc(SKILLS[k], this.me?.skills[k] || 1)}</div>` : k);
+      this.buffBox.appendChild(d);
+    }
+  }
+  frameBuffs(now) {
+    for (const d of this.buffBox.children) {
+      const until = this.buffs.get(d.dataset.k) || 0;
+      const left = (until - now) / 1000;
+      if (left <= 0) { this.buffs.delete(d.dataset.k); d.remove(); continue; }
+      d.querySelector('b').textContent = left > 60 ? Math.ceil(left / 60) + 'm' : Math.ceil(left);
+      d.style.opacity = left < 4 ? 0.5 + Math.sin(now / 100) * 0.3 : 1;
+    }
+  }
+
+  // ================================================================ Ziel
+  setTarget(e) { this.targetEnt = e; this.frameTarget(); }
+  frameTarget() {
+    const e = this.targetEnt;
+    const boss = e && e.k === 'm' && e.def.boss && !e.dead;
+    this.bossbar.classList.toggle('hidden', !boss);
+    this.tframe.classList.toggle('hidden', !e || boss || e.k === 'd' || e.k === 'c');
+    if (!e) return;
+    const fr = boss ? this.bossbar : this.tframe;
+    let name = '';
+    if (e.k === 'm') name = `${e.def.boss ? '★ ' : e.def.elite ? '◆ ' : ''}${esc(e.name)} <small>Lv ${e.lvl}</small>`;
+    else if (e.k === 'p') name = `${esc(e.name)} <small>Lv ${e.lvl} ${CLASSES[e.cls]?.name || ''}</small>`;
+    else if (e.k === 'n') name = `${esc(e.name)} <small>${esc(e.title || '')}</small>`;
+    const tn = fr.querySelector('.tname');
+    if (tn.dataset.v !== name) { tn.innerHTML = name; tn.dataset.v = name; }
+    const bar = fr.querySelector('.bar');
+    bar.style.display = e.k === 'n' ? 'none' : '';
+    if (e.hp !== undefined && e.mhp) {
+      bar.querySelector('.f').style.width = Math.max(0, (e.hp / e.mhp) * 100) + '%';
+      bar.querySelector('b').textContent = `${fmt(Math.max(0, e.hp))} / ${fmt(e.mhp)}` + (boss ? `  ·  ${Math.max(0, Math.round((e.hp / e.mhp) * 100))} %` : '');
+    }
+  }
+
+  // ================================================================ Zauberleiste
+  cast(name, dur) {
+    this.castbar.classList.remove('hidden', 'fail');
+    this.castbar.querySelector('.cn').textContent = name;
+    this.castStart = performance.now();
+    this.castDur = dur;
+  }
+  castEnd(fail) {
+    if (!this.castDur) return;
+    this.castDur = 0;
+    if (fail) { this.castbar.classList.add('fail'); this.castbar.querySelector('.cn').textContent = 'Unterbrochen'; setTimeout(() => this.castbar.classList.add('hidden'), 500); }
+    else this.castbar.classList.add('hidden');
+  }
+
+  // ================================================================ Chat & Hinweise
+  chat(m, small = false, rawHtml = false) {
+    const d = h('div', m.ch || 'sys');
+    const from = m.from ? `<b>${esc(m.from)}${m.ch === 'party' ? ' [Gruppe]' : m.ch === 'world' ? ' [Welt]' : ''}:</b> ` : '';
+    const body = rawHtml || (m.ch === 'loot' && small) ? m.msg : esc(m.msg);
+    d.innerHTML = from + body;
+    const stick = this.chatLog.scrollTop + this.chatLog.clientHeight >= this.chatLog.scrollHeight - 20;
+    this.chatLog.appendChild(d);
+    while (this.chatLog.children.length > 150) this.chatLog.firstChild.remove();
+    if (stick) this.chatLog.scrollTop = this.chatLog.scrollHeight;
+  }
+  focusChat(prefix) {
+    this.chatIn.focus();
+    if (prefix && !this.chatIn.value) this.chatIn.value = prefix;
+  }
+  bubble(e, msg) {
+    if (e.bubble) e.bubble.remove();
+    e.bubble = new Label(this.g.labelLayer, 'bubble');
+    e.bubble.setHTML(esc(msg));
+    e.bubbleUntil = performance.now() + 5000;
+  }
+  note(msg, kind) {
+    const n = h('div', 'note ' + (kind || ''), esc(msg));
+    this.notes.appendChild(n);
+    setTimeout(() => n.remove(), 4100);
+    while (this.notes.children.length > 4) this.notes.firstChild.remove();
+    if (kind !== 'level') this.chat({ ch: 'sys', msg });
+  }
+  err(msg) {
+    if (this.errEl) this.errEl.remove();
+    this.errEl = h('div', 'err-pop', esc(msg));
+    this.root.appendChild(this.errEl);
+    const el = this.errEl;
+    setTimeout(() => el.remove(), 1700);
+  }
+  zone(name, sub, quiet) {
+    this.zoneTitle.innerHTML = `${esc(name)}${sub ? `<small>${esc(sub)}</small>` : ''}`;
+    this.zoneTitle.classList.add('show');
+    clearTimeout(this.zt);
+    this.zt = setTimeout(() => this.zoneTitle.classList.remove('show'), 2600);
+    this.setZoneName(name, sub);
+  }
+  setZoneName(name, sub) { this.mini.querySelector('.zone').innerHTML = `${esc(name)}${sub ? `<small>${esc(sub)}</small>` : ''}`; }
+  hurtFlash() { this.flash.classList.remove('on'); void this.flash.offsetWidth; this.flash.classList.add('on'); }
+  fps(n, ping) { this.fpsEl.textContent = `${n} FPS` + (ping ? ` · ${Math.round(ping)} ms` : ''); }
+
+  // ================================================================ Kontextmenü (Spieler)
+  ctxMenu(ent, x, y) {
+    this.closeCtx();
+    const m = h('div', 'ctxmenu panel');
+    m.innerHTML = `<div class="ctx-title">${esc(ent.name)} · Lv ${ent.lvl}</div>`;
+    const add = (label, fn) => { const b = h('button', '', label); b.addEventListener('click', () => { fn(); this.closeCtx(); }); m.appendChild(b); };
+    add('👥 In Gruppe einladen', () => this.g.send({ t: 'party', a: 'invite', name: ent.name }));
+    add('💬 Flüstern', () => { this.chatIn.value = `/w ${ent.name} `; this.chatIn.focus(); });
+    add('🎯 Als Ziel wählen', () => this.g.setTarget(ent));
+    if (this.g.party && this.g.party.leader === this.g.myId && this.g.party.m.some((p) => p.id === ent.id)) add('🚪 Aus Gruppe werfen', () => this.g.send({ t: 'party', a: 'kick', name: ent.name }));
+    m.style.left = x + 'px'; m.style.top = y + 'px';
+    document.body.appendChild(m);
+    this.ctx = m;
+  }
+  closeCtx() { if (this.ctx) { this.ctx.remove(); this.ctx = null; } }
+
+  // ================================================================ Gruppe
+  setParty(p) {
+    this.partyData = p;
+    this.pframes.innerHTML = '';
+    if (p) for (const m of p.m) {
+      if (m.id === this.g.myId) continue;
+      const f = h('div', 'pmember panel' + (m.dead ? ' dead' : '') + (m.map !== this.g.map?.id ? ' away' : ''));
+      f.innerHTML = `<div>${m.id === p.leader ? '<span class="crown">♛</span> ' : ''}${esc(m.name)} <small>Lv${m.lvl} ${CLASSES[m.cls]?.name || ''}</small></div>
+        <div class="bar hp"><i class="f" style="width:${(m.hp / m.mhp) * 100}%"></i><b>${m.dead ? 'Gefallen' : fmt(m.hp) + ' / ' + fmt(m.mhp)}</b></div>
+        <div class="bar mp thin"><i class="f" style="width:${(m.mp / Math.max(1, m.mmp)) * 100}%"></i></div>`;
+      f.addEventListener('click', () => { const e = this.g.ents.get(m.id); if (e) this.g.setTarget(e); });
+      f.addEventListener('contextmenu', (e) => { e.preventDefault(); const ent = this.g.ents.get(m.id) || { id: m.id, name: m.name, lvl: m.lvl }; this.ctxMenu(ent, e.clientX, e.clientY); });
+      if (this.targetEnt && this.targetEnt.id === m.id) f.classList.add('sel');
+      this.pframes.appendChild(f);
+    }
+    if (this.wins.party) this.renderParty();
+  }
+  invite(m) {
+    this.close('pinv');
+    const w = this.window('pinv', 'Gruppeneinladung', innerWidth / 2 - 170, innerHeight * 0.3);
+    w.classList.add('popup-win');
+    const b = w.querySelector('.wbody');
+    b.innerHTML = `<p style="text-align:center"><b>${esc(m.from)}</b> lädt dich in eine Gruppe ein!</p><div class="row" style="display:flex;gap:8px;justify-content:center"><button class="btn green">Annehmen</button><button class="btn red">Ablehnen</button></div>`;
+    const [yes, no] = b.querySelectorAll('button');
+    yes.addEventListener('click', () => { this.g.send({ t: 'party', a: 'accept', fid: m.fid }); this.close('pinv'); });
+    no.addEventListener('click', () => { this.g.send({ t: 'party', a: 'decline', fid: m.fid }); this.close('pinv'); });
+    clearTimeout(this.invT);
+    this.invT = setTimeout(() => this.close('pinv'), 30000);
+  }
+  renderParty(open) {
+    const w = this.window('party', '👥 Gruppe', innerWidth - 600, 120);
+    const b = w.querySelector('.wbody');
+    const p = this.partyData;
+    let html = '<div style="width:300px;font-size:13px">';
+    if (!p) html += '<p>Du bist in keiner Gruppe.<br><small>Rechtsklick auf einen Spieler → „In Gruppe einladen“, oder <b>/einladen Name</b>.</small></p>';
+    else {
+      html += '<p><small>Erfahrung wird in der Nähe geteilt (+20 % je Mitglied). Gold wird aufgeteilt.</small></p>';
+      for (const m of p.m) html += `<div class="quest-row">${m.id === p.leader ? '♛ ' : ''}<b>${esc(m.name)}</b> · Lv ${m.lvl} ${CLASSES[m.cls]?.name || ''} ${m.dead ? '· <span style="color:#d03">gefallen</span>' : ''}</div>`;
+    }
+    html += '</div><div style="display:flex;gap:6px;margin-top:6px"><input class="pinvname" placeholder="Name" style="flex:1;font-size:13px;padding:5px"><button class="btn small blue pinv">Einladen</button>' + (p ? '<button class="btn small red pleave">Verlassen</button>' : '') + '</div>';
+    b.innerHTML = html;
+    b.querySelector('.pinv').addEventListener('click', () => { const n = b.querySelector('.pinvname').value.trim(); if (n) this.g.send({ t: 'party', a: 'invite', name: n }); });
+    b.querySelector('.pinvname').addEventListener('keydown', (e) => e.stopPropagation());
+    b.querySelector('.pleave')?.addEventListener('click', () => this.g.send({ t: 'party', a: 'leave' }));
+  }
+
+  // ================================================================ Gegenstands-Tooltips
+  itemTip(it, opts = {}) {
+    const def = ITEMS[it.id];
+    if (!def) return '';
+    const r = RARITY[it.r || 0];
+    const me = this.me;
+    let s = `<div class="tt-name" style="color:${def.slot === 'etc' || def.slot === 'use' ? '#fff' : r.color}">${esc(def.name)}${it.n > 1 ? ' ×' + it.n : ''}</div>`;
+    const sub = def.slot === 'use' ? 'Verbrauchsgut' : def.slot === 'etc' ? 'Beute' : `${SLOT_NAMES[def.slot]}${def.wtype ? ' · ' + ({ club: 'Knüppel', sword: 'Schwert', staff: 'Stab', bow: 'Bogen', scepter: 'Zepter' })[def.wtype] : ''}${it.r ? ' · ' + r.name : ''}`;
+    s += `<div class="tt-sub">${sub}</div>`;
+    if (def.stats) {
+      const st = itemStats({ id: it.id, r: it.r || 0, b: {} });
+      for (const [k, v] of Object.entries(st)) s += `<div>${STAT_NAMES[k] || k} +${v}</div>`;
+      for (const [k, v] of Object.entries(it.b || {})) s += `<div class="tt-bonus">✦ ${STAT_NAMES[k] || k} +${v}</div>`;
+      // Vergleich mit Angelegtem
+      const cur = me?.equip?.[def.slot];
+      if (cur && !opts.equipped) {
+        const a = itemStats(cur), bb = itemStats(it);
+        const keys = new Set([...Object.keys(a), ...Object.keys(bb)]);
+        const diffs = [];
+        for (const k of keys) { const d = (bb[k] || 0) - (a[k] || 0); if (d) diffs.push(`<span class="${d > 0 ? 'tt-good' : 'tt-bad'}">${d > 0 ? '▲' : '▼'} ${STAT_NAMES[k] || k} ${d > 0 ? '+' : ''}${d}</span>`); }
+        if (diffs.length) s += `<div class="tt-desc">Statt ${esc(ITEMS[cur.id].name)}:<br>${diffs.join('<br>')}</div>`;
+      }
+    }
+    if (def.use) {
+      const u = def.use;
+      s += `<div>${u.hp ? `Heilt ${u.hp} Leben` : ''}${u.hp && u.mp ? ' · ' : ''}${u.mp ? `Stellt ${u.mp} Mana her` : ''}${u.home ? 'Teleportiert dich nach Wolkenhain' : ''}</div>`;
+    }
+    if (def.lvl > 1) s += `<div class="${me && me.lvl < def.lvl ? 'tt-bad' : ''}">Benötigt Stufe ${def.lvl}</div>`;
+    if (def.cls) s += `<div class="${me && !def.cls.includes(me.cls) ? 'tt-bad' : ''}">Nur: ${def.cls.map((c) => CLASSES[c].name).join(', ')}</div>`;
+    if (def.desc) s += `<div class="tt-desc">${esc(def.desc)}</div>`;
+    if (opts.price) s += `<div class="tt-price">Preis: ${fmt(opts.price)} Gold</div>`;
+    else if (def.price) s += `<div class="tt-price">Verkaufswert: ${fmt(Math.max(1, Math.floor(def.price * 0.25 * (1 + (it.r || 0) * 0.6))))} Gold</div>`;
+    if (opts.hint) s += `<div class="tt-sub" style="margin-top:4px">${opts.hint}</div>`;
+    return s;
+  }
+  skillTip(id) {
+    const def = SKILLS[id];
+    if (!def) return '';
+    const lv = this.me?.skills?.[id] | 0;
+    const v = skillValues(def, Math.max(1, lv));
+    const types = { melee: 'Nahkampf', target: `Ziel · ${def.range} m`, ally: `Verbündeter · ${def.range} m`, self: 'Selbst', aoeSelf: `Umkreis ${def.radius} m`, ground: `Gebiet · ${def.range} m`, party: `Gruppe · ${def.radius} m` };
+    let s = `<div class="tt-name">${def.name} <small>${lv ? `Stufe ${lv}/${def.max}` : 'nicht gelernt'}</small></div>`;
+    s += `<div class="tt-sub">${types[def.type] || ''} · ${v.mp} Mana · ${def.cast ? def.cast + ' s Zauber' : 'sofort'} · ${def.cd} s Abklingzeit</div>`;
+    s += `<div class="tt-desc">${skillDesc(def, Math.max(1, lv))}</div>`;
+    if (lv && lv < def.max) s += `<div class="tt-sub" style="margin-top:4px">Nächste Stufe: ${skillDesc(def, lv + 1)}</div>`;
+    if (def.req > (this.me?.lvl || 1)) s += `<div class="tt-bad">Ab Stufe ${def.req}</div>`;
+    return s;
+  }
+
+  // ================================================================ Inventar
+  slotEl(it, cls = '') {
+    const s = h('div', 'slot ' + cls + (it && it.r ? ' rar' + it.r : ''));
+    if (it) {
+      s.appendChild(canvasCopy(itemIcon(it.id)));
+      if (it.n > 1) s.appendChild(h('span', 'cnt', it.n));
+      const def = ITEMS[it.id];
+      if (def && this.me && ((def.lvl || 1) > this.me.lvl || (def.cls && !def.cls.includes(this.me.cls)))) s.classList.add('cant');
+    }
+    return s;
+  }
+  renderInv(open) {
+    const w = this.window('inv', '🎒 Inventar', innerWidth - 400, 230);
+    const b = w.querySelector('.wbody');
+    b.innerHTML = '';
+    const grid = h('div', 'inv-grid');
+    const inv = this.me?.inv || [];
+    for (let i = 0; i < INVENTORY_SIZE; i++) {
+      const it = inv[i];
+      const s = this.slotEl(it);
+      s.draggable = !!it;
+      s.addEventListener('dragstart', (e) => { e.dataTransfer.setData('text/plain', 'inv:' + i); this.hideTip(); });
+      this.dropTarget(s, (d) => {
+        if (d.startsWith('inv:')) { const a = +d.slice(4); if (a !== i) this.g.send({ t: 'swap', a, b: i }); }
+        else if (d.startsWith('eq:')) this.g.send({ t: 'unequip', es: d.slice(3) });
+      });
+      if (it) {
+        const def = ITEMS[it.id];
+        const act = () => {
+          if (this.wins.shop) return this.sellAsk(i, it);
+          if (def.slot === 'use') this.g.useItemId(it.id);
+          else if (EQUIP_SLOTS.includes(def.slot)) this.g.send({ t: 'equip', slot: i });
+        };
+        s.addEventListener('dblclick', act);
+        s.addEventListener('contextmenu', (e) => { e.preventDefault(); act(); });
+        this.tipOn(s, () => this.itemTip(it, { hint: this.wins.shop ? 'Rechtsklick: verkaufen' : def.slot === 'use' ? 'Rechtsklick: benutzen · in Hotbar ziehen' : def.slot === 'etc' ? 'Beim Händler verkaufen' : 'Rechtsklick: anlegen' }));
+      }
+      grid.appendChild(s);
+    }
+    b.appendChild(grid);
+    const g = h('div', 'gold', `<span>💰 <b>${fmt(this.me?.gold || 0)}</b> Gold</span><span class="trash" title="Gegenstand hierher ziehen zum Wegwerfen">🗑️</span>`);
+    this.dropTarget(g.querySelector('.trash'), (d) => {
+      if (!d.startsWith('inv:')) return;
+      const i = +d.slice(4), it = this.me.inv[i];
+      if (it && confirm(`${ITEMS[it.id].name} wirklich wegwerfen?`)) this.g.send({ t: 'trash', slot: i });
+    });
+    b.appendChild(g);
+  }
+  sellAsk(i, it) {
+    if ((it.r || 0) >= 2 && !confirm(`${ITEMS[it.id].name} (${RARITY[it.r].name}) wirklich verkaufen?`)) return;
+    this.g.send({ t: 'sell', slot: i });
+  }
+
+  // ================================================================ Charakter
+  renderChar(open) {
+    const w = this.window('char', '🧍 Charakter', 40, 120);
+    const b = w.querySelector('.wbody');
+    const me = this.me;
+    if (!me) return;
+    b.innerHTML = '';
+    const body = h('div', 'char-body');
+    const left = h('div', 'equip-col'), right = h('div', 'equip-col');
+    const mk = (slot) => {
+      const it = me.equip[slot];
+      const s = this.slotEl(it);
+      if (!it) s.appendChild(h('span', 'lbl', SLOT_NAMES[slot]));
+      s.draggable = !!it;
+      s.addEventListener('dragstart', (e) => { e.dataTransfer.setData('text/plain', 'eq:' + slot); this.hideTip(); });
+      this.dropTarget(s, (d) => { if (d.startsWith('inv:')) this.g.send({ t: 'equip', slot: +d.slice(4) }); });
+      if (it) {
+        s.addEventListener('contextmenu', (e) => { e.preventDefault(); this.g.send({ t: 'unequip', es: slot }); });
+        s.addEventListener('dblclick', () => this.g.send({ t: 'unequip', es: slot }));
+        this.tipOn(s, () => this.itemTip(it, { equipped: true, hint: 'Rechtsklick: ablegen' }));
+      }
+      return s;
+    };
+    left.append(mk('head'), mk('body'), mk('feet'));
+    right.append(mk('weapon'), mk('ring'));
+    const mid = h('div', 'char-mid');
+    const cv = document.createElement('canvas');
+    cv.width = 150; cv.height = 170;
+    if (this.look) {
+      const fr = renderChibi(this.look, 'front', 'idle', 0);
+      const ctx = cv.getContext('2d');
+      const sc = 170 / fr.height * 1.05;
+      ctx.drawImage(fr, 75 - (fr.width * sc) / 2, 170 - fr.height * sc + 4, fr.width * sc, fr.height * sc);
+    }
+    mid.appendChild(cv);
+    mid.appendChild(h('div', '', `<b>${esc(me.name)}</b> · Lv ${me.lvl} ${CLASSES[me.cls].name}`));
+    body.append(left, mid, right);
+    b.appendChild(body);
+    // Werte
+    const d = me.d;
+    const st = h('div', 'stats');
+    let t = `<div class="sep"></div><div style="display:flex;justify-content:space-between"><span>Statuspunkte</span><b style="color:${me.fsp ? '#e07a10' : 'inherit'}">${me.fsp} frei</b></div><table>`;
+    for (const k of STAT_KEYS) t += `<tr title="${STAT_HELP[k]}"><td>${STAT_NAMES[k]}</td><td>${me.stats[k]}${d[k] !== me.stats[k] ? ` <small style="color:#3a8ee6">(${d[k]})</small>` : ''}</td><td style="width:26px">${me.fsp > 0 ? `<button class="btn small plus" data-k="${k}">+</button>` : ''}</td></tr>`;
+    t += '</table><div class="sep"></div><table class="derived">';
+    const rows = [['Leben', d.maxHp], ['Mana', d.maxMp], ['Angriff', d.atk], ['Magie', d.matk], ['Verteidigung', d.def], ['Kritisch', d.crit.toFixed(1) + ' %'], ['Angriffstempo', (1 / d.interval).toFixed(2) + ' /s'], ['Reichweite', d.range + ' m']];
+    for (const [a, v] of rows) t += `<tr><td>${a}</td><td>${typeof v === 'number' ? fmt(v) : v}</td></tr>`;
+    t += '</table>';
+    st.innerHTML = t;
+    st.querySelectorAll('.plus').forEach((btn) => btn.addEventListener('click', () => { this.g.send({ t: 'stat', k: btn.dataset.k }); this.g.sound.play('click'); }));
+    b.appendChild(st);
+  }
+
+  // ================================================================ Fertigkeiten
+  renderSkills(open) {
+    const w = this.window('skills', '✨ Fertigkeiten', 400, 90);
+    const b = w.querySelector('.wbody');
+    const me = this.me;
+    if (!me) return;
+    const scroll = b.querySelector('.skill-list')?.scrollTop || 0;
+    b.innerHTML = `<div style="display:flex;justify-content:space-between;font-size:14px;margin-bottom:6px"><span>${CLASSES[me.cls].name}</span><b style="color:${me.fkp ? '#e07a10' : 'inherit'}">${me.fkp} Punkte frei</b></div>`;
+    const list = h('div', 'skill-list');
+    const groups = me.cls === 'vagabund' ? ['vagabund'] : ['vagabund', me.cls];
+    for (const cls of groups) {
+      list.appendChild(h('div', 'skill-head', cls === 'vagabund' ? 'Vagabund' : CLASSES[cls].name));
+      for (const def of Object.values(SKILLS).filter((s) => s.cls === cls)) {
+        const lv = me.skills[def.id] | 0;
+        const locked = def.req > me.lvl;
+        const row = h('div', 'skill-row' + (locked ? ' locked' : ''));
+        const s = h('div', 'slot');
+        s.appendChild(canvasCopy(skillIcon(def.id)));
+        if (lv) { s.draggable = true; s.addEventListener('dragstart', (e) => { e.dataTransfer.setData('text/plain', 'sk:' + def.id); this.hideTip(); }); s.addEventListener('click', () => this.g.useSkill(def.id)); }
+        else s.style.filter = 'grayscale(1) brightness(.8)';
+        this.tipOn(s, () => this.skillTip(def.id) + (lv ? '<div class="tt-sub" style="margin-top:4px">In die Hotbar ziehen</div>' : ''));
+        row.appendChild(s);
+        row.appendChild(h('div', 'sinfo', `<b>${def.name}</b><small>${locked ? `Ab Stufe ${def.req}` : skillDesc(def, Math.max(1, lv))}</small>`));
+        const right = h('div', 'slv', `${lv}/${def.max}`);
+        if (!locked && lv < def.max && me.fkp > 0) {
+          const up = h('button', 'btn small green', '+');
+          up.addEventListener('click', () => { this.g.send({ t: 'skup', k: def.id }); this.g.sound.play('click'); });
+          right.appendChild(h('br'));
+          right.appendChild(up);
+        }
+        row.appendChild(right);
+        list.appendChild(row);
+      }
+    }
+    if (me.cls === 'vagabund') list.appendChild(h('div', 'skill-head', `Ab Stufe ${CLASS_LEVEL} wählst du bei Meisterin Elara eine Klasse mit eigenen Fertigkeiten.`));
+    b.appendChild(list);
+    list.scrollTop = scroll;
+  }
+
+  // ================================================================ Aufträge
+  renderQuests(open) {
+    const w = this.window('quests', '📜 Aufträge', 80, 140);
+    const b = w.querySelector('.wbody');
+    const q = this.me?.quests || { active: {}, done: {} };
+    let html = '<div style="width:330px;max-height:380px;overflow:auto">';
+    const act = Object.entries(q.active);
+    if (!act.length) html += '<p style="font-size:13px">Keine aktiven Aufträge.<br><small>Tobi in der Stadt hat manchmal kleine Aufgaben. Ehrlich gesagt: Monster jagen bringt mehr!</small></p>';
+    for (const [id, n] of act) {
+      const d = QUESTS[id];
+      if (!d) continue;
+      const done = n >= d.n;
+      html += `<div class="quest-row"><b>${d.name}</b> ${done ? '<span style="color:#2f9a22">✔ fertig – zu Tobi!</span>' : ''}<div class="qr">${MOBS[d.kill]?.name || d.kill}: ${Math.min(n, d.n)} / ${d.n}</div><div class="qr">Belohnung: ${d.xp} EP · ${d.gold} Gold</div></div>`;
+    }
+    html += `<div class="sep"></div><small>Abgeschlossen: ${Object.keys(q.done).length} / ${Object.keys(QUESTS).length}</small></div>`;
+    b.innerHTML = html;
+  }
+  questProgress(m) {
+    const d = QUESTS[m.q];
+    if (!d) return;
+    if (this.me) this.me.quests.active[m.q] = m.n;
+    this.chat({ ch: 'sys', msg: `${d.name}: ${m.n}/${m.of}` });
+    if (this.wins.quests) this.renderQuests();
+  }
+
+  // ================================================================ Hilfe
+  renderHelp() {
+    const w = this.window('help', '❔ Steuerung', innerWidth / 2 - 210, 90);
+    w.querySelector('.wbody').innerHTML = `<div class="help-keys">
+      <kbd>Linksklick</kbd> laufen · Monster angreifen · NPC ansprechen<br>
+      <kbd>W A S D</kbd> laufen · <kbd>Q</kbd>/<kbd>E</kbd> oder <kbd>Rechts ziehen</kbd> Kamera drehen · <kbd>Mausrad</kbd> Zoom<br>
+      <kbd>1</kbd>–<kbd>0</kbd> Hotbar · <kbd>Tab</kbd> nächstes Monster · <kbd>F</kbd> Ziel angreifen<br>
+      <kbd>Leertaste</kbd> Beute aufheben · <kbd>X</kbd> hinsetzen (schnellere Erholung)<br>
+      <kbd>I</kbd> Inventar · <kbd>C</kbd> Charakter · <kbd>K</kbd> Fertigkeiten · <kbd>L</kbd> Aufträge · <kbd>P</kbd> Gruppe<br>
+      <kbd>Enter</kbd> Chat · <kbd>Rechtsklick</kbd> auf Spieler: einladen/flüstern · <kbd>Esc</kbd> Fenster schließen<br>
+      <div class="sep"></div>
+      <b>Tipps</b><br>
+      • Monster jagen ist der schnellste Weg nach oben. In der Gruppe gibt es Bonus-EP.<br>
+      • Ab Stufe ${CLASS_LEVEL}: Klassenwahl bei Meisterin Elara (Stadt).<br>
+      • Dungeons: Wurzelhöhle (Flüsterwald, ab 8) und Gruft von Nachtfels (Nebelmoor, ab 17). Rote Kreise am Boden: rauslaufen!<br>
+      • Chat: <b>/g</b> Gruppe · <b>/r</b> Welt · <b>/w Name</b> flüstern · <b>/einladen Name</b> · <b>/wer</b>
+    </div>`;
+  }
+
+  // ================================================================ NPC-Dialoge
+  npcHead(npcId) {
+    const def = NPCS[npcId];
+    if (!def || def.kind !== 'chibi') return '';
+    return '';
+  }
+  dialog(m) {
+    this.close('dlg'); this.close('shop'); this.close('qdlg');
+    const w = this.window('dlg', esc(m.name) + (m.title ? ` <small style="opacity:.8">· ${esc(m.title)}</small>` : ''), innerWidth / 2 - 270, innerHeight - 380);
+    w.classList.add('dialog-win');
+    const b = w.querySelector('.wbody');
+    b.innerHTML = `<div class="dlg-wrap"><div class="dlg-face"></div><div class="dtext">${esc(m.text)}</div></div><div class="dopts"></div>`;
+    const def = NPCS[m.npc];
+    if (def && def.look) {
+      const c = renderPortrait(def.look, 90);
+      b.querySelector('.dlg-face').appendChild(c);
+    } else b.querySelector('.dlg-face').remove();
+    const opts = b.querySelector('.dopts');
+    for (const o of m.opts) {
+      const btn = h('button', 'btn' + (o.a === 'close' ? ' red' : o.a === 'enter' || o.a === 'classui' ? ' green' : ' blue'), esc(o.label));
+      btn.addEventListener('click', () => {
+        if (o.a === 'close') return this.close('dlg');
+        if (o.a === 'classui') { this.close('dlg'); return this.classPick(m.id); }
+        this.g.send({ t: 'npcact', id: m.id, a: o.a, dest: o.dest });
+        this.close('dlg');
+      });
+      opts.appendChild(btn);
+    }
+    this.dlgNpc = m.id;
+  }
+  shop(m, refresh) {
+    this.shopMsg = m;
+    if (!refresh) { this.close('dlg'); this.close('qdlg'); }
+    const w = this.window('shop', '🛒 ' + esc(m.name), 60, 90);
+    const b = w.querySelector('.wbody');
+    const scroll = b.querySelector('.shop-list')?.scrollTop || 0;
+    b.innerHTML = `<div class="dtext" style="font-size:13px;margin-bottom:8px;max-width:440px">${esc(m.text)}</div>`;
+    const list = h('div', 'shop-list');
+    const gold = this.me?.gold || 0;
+    for (const id of m.items) {
+      const def = ITEMS[id];
+      const can = gold >= def.price;
+      const row = h('div', 'shop-item' + (can ? '' : ' cant'));
+      const s = this.slotEl({ id });
+      row.appendChild(s);
+      row.appendChild(h('div', '', `<div>${esc(def.name)}</div><div class="price">${fmt(def.price)} Gold</div><small style="color:#8a6a4a">${def.lvl > 1 ? 'Lv ' + def.lvl : ''}${def.cls ? ' · ' + def.cls.map((c) => CLASSES[c].name).join('/') : ''}</small>`));
+      row.addEventListener('click', (e) => {
+        let n = 1;
+        if (def.stack && e.shiftKey) n = Math.max(1, Math.min(99, parseInt(prompt('Wie viele?', '10') || '0', 10) || 0));
+        if (!n) return;
+        this.g.send({ t: 'buy', id: m.id, item: id, n });
+      });
+      this.tipOn(row, () => this.itemTip({ id }, { price: def.price, hint: def.stack ? 'Klick: kaufen · Shift+Klick: Menge' : 'Klick: kaufen' }));
+      list.appendChild(row);
+    }
+    b.appendChild(list);
+    list.scrollTop = scroll;
+    b.appendChild(h('div', 'gold', `<span>💰 <b>${fmt(gold)}</b> Gold</span><small>Verkaufen: Rechtsklick im Inventar</small>`));
+    if (!refresh) {
+      if (!this.wins.inv) this.renderInv(true);
+      else this.renderInv();
+    }
+  }
+  questDialog(m) {
+    this.close('dlg'); this.close('shop');
+    const w = this.window('qdlg', '📜 ' + esc(m.name), innerWidth / 2 - 220, 110);
+    const b = w.querySelector('.wbody');
+    let html = `<div style="width:420px;max-height:440px;overflow:auto"><div class="dtext" style="font-size:13px;margin-bottom:8px">${esc(m.text)}</div>`;
+    for (const [id, n] of Object.entries(m.active)) {
+      const d = QUESTS[id];
+      const done = n >= d.n;
+      html += `<div class="quest-row"><b>${d.name}</b><div class="qr">${MOBS[d.kill]?.name}: ${Math.min(n, d.n)} / ${d.n}</div><div class="qbtn">${done ? `<button class="btn small green" data-done="${id}">Abgeben (+${d.xp} EP, ${d.gold} Gold)</button>` : '<small>läuft…</small>'}</div></div>`;
+    }
+    for (const id of m.avail) {
+      const d = QUESTS[id];
+      html += `<div class="quest-row"><b>${d.name}</b> <small>ab Lv ${d.lvl}</small><div class="qr">${esc(d.text)}</div><div class="qr">Belohnung: ${d.xp} EP · ${d.gold} Gold</div><div class="qbtn"><button class="btn small blue" data-acc="${id}">Annehmen</button></div></div>`;
+    }
+    if (!m.avail.length && !Object.keys(m.active).length) html += '<p style="font-size:13px">Gerade habe ich nichts für dich. Geh lieber Monster jagen!</p>';
+    html += '</div>';
+    b.innerHTML = html;
+    b.querySelectorAll('[data-acc]').forEach((btn) => btn.addEventListener('click', () => this.g.send({ t: 'npcact', id: m.id, a: 'qaccept', q: btn.dataset.acc })));
+    b.querySelectorAll('[data-done]').forEach((btn) => btn.addEventListener('click', () => this.g.send({ t: 'npcact', id: m.id, a: 'qdone', q: btn.dataset.done })));
+  }
+  classPick(npcId) {
+    const w = this.window('classpick', '★ Wähle deine Klasse', Math.max(10, innerWidth / 2 - 420), 60);
+    const b = w.querySelector('.wbody');
+    b.innerHTML = '<p style="text-align:center;font-size:14px;margin:0 0 10px">Diese Wahl ist endgültig. Deine Statuspunkte werden zurückgesetzt, damit du sie neu verteilen kannst.</p>';
+    const grid = h('div', 'class-pick');
+    for (const id of CLASS_ORDER) {
+      const C = CLASSES[id];
+      const card = h('div', 'class-card');
+      const look = { ...(this.look || {}), cls: id };
+      for (const it of C.starter || []) { const d = ITEMS[it]; if (d && d.look) look[d.slot] = d.look; }
+      const fr = renderChibi(look, 'front', 'idle', 0);
+      const cv = document.createElement('canvas');
+      cv.width = 150; cv.height = 170;
+      const sc = (170 / fr.height) * 1.05;
+      cv.getContext('2d').drawImage(fr, 75 - (fr.width * sc) / 2, 174 - fr.height * sc, fr.width * sc, fr.height * sc);
+      card.appendChild(cv);
+      const sk = Object.values(SKILLS).filter((s) => s.cls === id).map((s) => s.name).join(' · ');
+      card.appendChild(h('div', '', `<b>${C.name}</b><br><span class="role" style="background:${C.color}">${C.role}</span><p>${esc(C.desc)}</p><div class="sk">${sk}</div>`));
+      const btn = h('button', 'btn green', 'Diese Klasse!');
+      btn.addEventListener('click', () => {
+        if (!confirm(`Wirklich ${C.name} werden? Das ist endgültig.`)) return;
+        this.g.send({ t: 'npcact', id: npcId, a: 'class', cls: id });
+        this.close('classpick');
+      });
+      card.appendChild(btn);
+      grid.appendChild(card);
+    }
+    b.appendChild(grid);
+  }
+  classDone(cls) {
+    const C = CLASSES[cls];
+    this.note(`Du bist jetzt ${C.name}!`, 'class');
+    this.note('Neue Fertigkeiten freigeschaltet (K) · Statuspunkte neu verteilen (C)', 'quest');
+    this.g.sound.play('levelup');
+  }
+
+  // ================================================================ Tod, Beute, Dungeon
+  death(m) {
+    this.close('death');
+    const w = h('div', 'death');
+    w.innerHTML = `<div class="panel"><div class="panel-title">Du bist gefallen…</div><p>${m.by ? `Besiegt von <b>${esc(m.by)}</b>.` : ''}${m.lost ? `<br>Du verlierst ${fmt(m.lost)} EP.` : ''}</p><p><small>${this.g.party ? 'Ein Priester in deiner Gruppe kann dich wiederbeleben.' : ''}</small></p><button class="btn big blue">${this.g.dungeon ? 'Am Dungeon-Eingang erwachen' : 'In Wolkenhain erwachen'}</button></div>`;
+    w.querySelector('button').addEventListener('click', () => this.g.send({ t: 'respawn' }));
+    this.root.appendChild(w);
+    this.wins.death = w;
+  }
+  alive() { this.close('death'); }
+  loot(m) {
+    this.close('loot');
+    const w = this.window('loot', '🎁 Schatztruhe', innerWidth / 2 - 170, innerHeight * 0.25);
+    const b = w.querySelector('.wbody');
+    b.innerHTML = '<div class="loot-list"></div>';
+    const list = b.querySelector('.loot-list');
+    for (const it of m.items) {
+      const row = h('div', 'li');
+      row.appendChild(this.slotEl(it));
+      const r = RARITY[it.r || 0];
+      row.appendChild(h('div', '', `<span style="color:${it.r ? r.color : 'inherit'};text-shadow:${it.r ? '0 1px 0 #0006' : 'none'}">${esc(ITEMS[it.id]?.name)}</span>${it.n > 1 ? ' ×' + it.n : ''}<br><small>${it.r ? r.name : ''}</small>`));
+      this.tipOn(row, () => this.itemTip(it));
+      list.appendChild(row);
+    }
+    if (!m.items.length) list.appendChild(h('div', '', 'Leer… diesmal kein Glück.'));
+    b.appendChild(h('div', 'gold', `<span>💰 +<b>${fmt(m.gold || 0)}</b> Gold</span><button class="btn small">OK</button>`));
+    b.querySelector('.gold button').addEventListener('click', () => this.close('loot'));
+  }
+  dclear(m) {
+    const d = h('div', 'dclear', `<div class="big">${esc(m.boss)} besiegt!</div><div class="small">${esc(m.name)} gesäubert in ${Math.floor(m.secs / 60)}:${String(m.secs % 60).padStart(2, '0')} · Die Schatztruhe ist erschienen!</div>`);
+    this.root.appendChild(d);
+    setTimeout(() => d.remove(), 6500);
+  }
+
+  // ================================================================ Minikarte
+  setMap(map) {
+    this.map = map;
+    const c = document.createElement('canvas');
+    c.width = map.w; c.height = map.h;
+    const ctx = c.getContext('2d');
+    const img = ctx.createImageData(map.w, map.h);
+    const ZC = { town: [222, 205, 160], meadow: [128, 206, 92], forest: [70, 150, 70], hills: [176, 170, 130], moor: [110, 120, 110] };
+    for (let j = 0; j < map.h; j++)
+      for (let i = 0; i < map.w; i++) {
+        const k = (j * map.w + i) * 4;
+        const walk = map.walkableCell(i, j);
+        let col;
+        if (map.isDungeon) col = walk ? (map.theme === 'cave' ? [120, 100, 130] : [110, 100, 140]) : [30, 22, 38];
+        else {
+          col = ZC[zoneAt(i + 0.5, j + 0.5)] || [120, 200, 90];
+          if (!walk) col = col.map((v) => v * 0.62);
+          if (map.water && Math.hypot(i - map.water.x, j - map.water.z) < map.water.r - 1.5) col = [90, 180, 240];
+        }
+        img.data[k] = col[0]; img.data[k + 1] = col[1]; img.data[k + 2] = col[2]; img.data[k + 3] = 255;
+      }
+    ctx.putImageData(img, 0, 0);
+    this.miniBg = c;
+    if (map.isDungeon) this.setZoneName(map.name, `Empfohlen: Stufe ${map.def.rec}`);
+  }
+  drawMinimap() {
+    const cv = this.miniCv, ctx = cv.getContext('2d');
+    const g = this.g;
+    if (!this.miniBg) return;
+    const S = cv.width, R = this.map.isDungeon ? 34 : 46;
+    const sc = S / (R * 2);
+    ctx.save();
+    ctx.clearRect(0, 0, S, S);
+    ctx.beginPath(); ctx.arc(S / 2, S / 2, S / 2, 0, Math.PI * 2); ctx.clip();
+    ctx.fillStyle = this.map.isDungeon ? '#1a1220' : '#4a7a3a';
+    ctx.fillRect(0, 0, S, S);
+    ctx.translate(S / 2, S / 2);
+    ctx.rotate(g.s3d.yaw);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(this.miniBg, -g.px * sc, -g.pz * sc, this.map.w * sc, this.map.h * sc);
+    const dot = (x, z, c, r) => { ctx.fillStyle = c; ctx.beginPath(); ctx.arc((x - g.px) * sc, (z - g.pz) * sc, r, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = '#0008'; ctx.lineWidth = 1; ctx.stroke(); };
+    for (const e of g.ents.values()) {
+      if (Math.abs(e.rx - g.px) > R * 1.5 || Math.abs(e.rz - g.pz) > R * 1.5) continue;
+      if (e.k === 'm' && !e.dead) dot(e.rx, e.rz, e.def.boss ? '#ff3a6a' : e.def.aggro ? '#ff8a3a' : '#ffd84a', e.def.boss ? 4.5 : 2.4);
+      else if (e.k === 'n') dot(e.rx, e.rz, NPCS[e.npc]?.kind === 'portal' ? '#c08cff' : '#5ad8ff', 3.4);
+      else if (e.k === 'p' && e !== g.me) dot(e.rx, e.rz, g.party && g.party.m.some((m) => m.id === e.id) ? '#5aff8a' : '#ffffff', 3);
+      else if (e.k === 'c') dot(e.rx, e.rz, '#ffd45a', 4);
+    }
+    // Pfadziel
+    if (g.path && g.path.length) { const p = g.path[g.path.length - 1]; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc((p[0] - g.px) * sc, (p[1] - g.pz) * sc, 3, 0, 7); ctx.stroke(); }
+    ctx.restore();
+    // Spielerpfeil (Kamera-relativ)
+    ctx.save();
+    ctx.translate(S / 2, S / 2);
+    const f = g.me ? g.me.f : 0;
+    ctx.rotate(-(f - g.s3d.yaw) + Math.PI);
+    ctx.fillStyle = '#fff'; ctx.strokeStyle = '#2a1810'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(0, -7); ctx.lineTo(5, 5); ctx.lineTo(0, 2); ctx.lineTo(-5, 5); ctx.closePath(); ctx.stroke(); ctx.fill();
+    ctx.restore();
+    this.mini.querySelector('.coords').textContent = `${Math.round(g.px)}, ${Math.round(g.pz)}`;
+  }
+
+  // ================================================================ pro Frame
+  frame(dt, now) {
+    this.frameTarget();
+    this.frameCooldowns(now);
+    this.frameBuffs(now);
+    this.miniT = (this.miniT || 0) + dt;
+    if (this.miniT > 0.1) { this.miniT = 0; this.drawMinimap(); }
+    if (this.castDur) {
+      const k = Math.min(1, (now - this.castStart) / this.castDur);
+      this.castbar.querySelector('.f').style.width = k * 100 + '%';
+    }
+    // Ladenfenster schließen, wenn man wegläuft
+    if ((this.wins.shop || this.wins.dlg || this.wins.qdlg) && this.g.target && this.g.target.k === 'n') {
+      if (Math.hypot(this.g.target.rx - this.g.px, this.g.target.rz - this.g.pz) > 9) this.hideDialogs();
+    }
+  }
+}

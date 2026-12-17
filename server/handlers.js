@@ -1,0 +1,467 @@
+// Verarbeitung aller Client-Nachrichten eines eingeloggten Spielers.
+import { G, sysMsg, notice, sendAll } from './game.js';
+import { Instance } from './instance.js';
+import { Drop } from './entities.js';
+import { useSkill, cancelCast, revivePlayer, giveXp, healPlayer } from './combat.js';
+import { addItem, removeItem, freeSlots, makeItem, sellPrice, isEquip } from './inventory.js';
+import * as party from './party.js';
+import { ITEMS, canUseItem } from '../shared/data/items.js';
+import { SKILLS } from '../shared/data/skills.js';
+import { CLASSES } from '../shared/data/classes.js';
+import { NPCS, QUESTS, TELEPORTS } from '../shared/data/npcs.js';
+import { DUNGEONS, RESPAWN } from '../shared/maps.js';
+import { xpToNext, freeStatPoints, freeSkillPoints, BASE_STATS } from '../shared/formulas.js';
+import { PLAYER_SPEED, PICKUP_RANGE, INVENTORY_SIZE, HOTBAR_SIZE, EQUIP_SLOTS, CLASS_LEVEL, MAX_LEVEL } from '../shared/constants.js';
+
+const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+const num = (v) => typeof v === 'number' && Number.isFinite(v);
+
+export function meData(p) {
+  const c = p.c;
+  const now = G.now;
+  return {
+    t: 'me', name: c.name, cls: c.cls, lvl: c.level, xp: c.xp, xpn: xpToNext(c.level), gold: c.gold,
+    stats: c.stats, d: p.s, fsp: freeStatPoints(c), fkp: freeSkillPoints(c), skills: c.skills,
+    inv: c.inv, equip: c.equip, hotbar: c.hotbar, quests: c.quests, look: c.look,
+    buffs: p.buffs.map((b) => ({ k: b.id, ms: Math.max(0, b.until - now) })),
+    party: p.party ? p.party.id : 0,
+  };
+}
+
+// ---------------------------------------------------------------- Instanz-Wechsel
+export function moveToInstance(p, inst, x, z) {
+  if (p.inst) p.inst.removePlayer(p);
+  inst.addPlayer(p, x, z);
+}
+
+function enterDungeon(p, dId) {
+  const D = DUNGEONS[dId];
+  if (p.c.level < D.minLevel) return notice(p, `${D.name}: Mindeststufe ${D.minLevel}.`, 'warn');
+  let inst = null;
+  const owner = p.party ? p.party : p;
+  owner.dungeons = owner.dungeons || {};
+  const old = owner.dungeons[dId] && G.instances.get(owner.dungeons[dId]);
+  if (old && !(old.dungeon.cleared && old.players.size === 0)) inst = old;
+  if (!inst) {
+    inst = new Instance(dId, { partyId: p.party?.id, owner: p.id });
+    owner.dungeons[dId] = inst.id;
+    if (p.party) for (const m of p.party.members) if (m !== p) sysMsg(m, `${p.name} hat die ${D.name} betreten. Folge über das Portal!`);
+  }
+  p.target = null;
+  moveToInstance(p, inst, D.start[0] + (Math.random() - 0.5) * 2, D.start[1] + (Math.random() - 0.5) * 2);
+  sysMsg(p, `Du betrittst die ${D.name}. Empfohlene Stufe ${D.rec}. Viel Glück!`);
+}
+
+export function leaveDungeon(p, toTown = false) {
+  const D = p.inst?.dungeon?.def;
+  const ow = G.overworld;
+  if (toTown || !D) moveToInstance(p, ow, RESPAWN.x + (Math.random() - 0.5) * 3, RESPAWN.z + 2);
+  else moveToInstance(p, ow, D.entrance.x, D.entrance.z);
+}
+
+// ---------------------------------------------------------------- Schatztruhe
+const CHEST_LOOT = {
+  wurzelhoehle: {
+    cls: {}, pool: ['dornenklinge', 'sporenmantel', 'myzelhut', 'wurzelstiefel', 'pilzring'], rare: ['pilzkrone'],
+    extra: [['koenigsspore', 1], ['trank', 3]], gold: [140, 240], minR: 1, luck: 0.7,
+  },
+  gruft: {
+    cls: {
+      krieger: ['drachenzahn', 'ritterruestung'], magier: ['sternenstab', 'sternenrobe'],
+      waldlaeufer: ['sturmbogen', 'waldmantel'], priester: ['sonnenzepter', 'lichtornat'], vagabund: ['schattenmantel'],
+    },
+    pool: ['schattenmantel', 'schattenstiefel', 'seelenring', 'goldring'], rare: ['knochenkrone'],
+    extra: [['seelenkristall', 1], ['trank_gross', 3]], gold: [450, 750], minR: 2, luck: 1,
+  },
+};
+
+function openChest(p, chest) {
+  if (p.chestsOpened.has(chest.id)) return notice(p, 'Diese Truhe hast du schon geöffnet.', 'warn');
+  const L = CHEST_LOOT[chest.dungeon];
+  p.chestsOpened.add(chest.id);
+  const got = [];
+  const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+  const main = [...(L.cls[p.c.cls] || []), ...(L.cls[p.c.cls] || []), ...L.pool];
+  got.push(makeItem(pick(main), L.luck, L.minR));
+  if (Math.random() < 0.35) got.push(makeItem(pick(L.pool), L.luck, L.minR));
+  if (Math.random() < 0.14) got.push(makeItem(pick(L.rare), L.luck, L.minR));
+  for (const [id, n] of L.extra) got.push({ id, n });
+  const gold = Math.round(L.gold[0] + Math.random() * (L.gold[1] - L.gold[0]));
+  p.c.gold += gold;
+  for (const it of got) {
+    if (!addItem(p.c, it)) p.inst.addDrop(new Drop(it, p.x + (Math.random() - 0.5) * 2, p.z + 1, p.tagKey()));
+  }
+  p.send({ t: 'loot', items: got, gold });
+  p.inst.near(p, { t: 'fx', fx: 'chest', id: chest.id, x: chest.x, z: chest.z });
+  p.dirtyMe = true;
+}
+
+// ---------------------------------------------------------------- NPCs
+function npcDialog(p, n) {
+  const def = NPCS[n.npc];
+  const D = { t: 'dlg', id: n.id, npc: n.npc, name: def.name, title: def.title, text: def.greet || '', opts: [] };
+  if (def.shop) {
+    p.send({ t: 'shop', id: n.id, npc: n.npc, name: def.name, items: def.shop, text: def.greet });
+    return;
+  }
+  if (def.classMaster) {
+    if (p.c.cls === 'vagabund' && p.c.level >= CLASS_LEVEL) {
+      D.text = 'Du bist bereit! Wähle weise — diese Entscheidung ist endgültig. Welcher Weg ruft dich?';
+      D.opts.push({ a: 'classui', label: '★ Klasse wählen' });
+    } else if (p.c.cls !== 'vagabund') {
+      D.text = `Ah, ${CLASSES[p.c.cls].name}! Dein Weg ist gewählt. Werde stärker — die Gruft von Nachtfels wartet.`;
+    } else {
+      D.text = `${def.greet} Du bist Stufe ${p.c.level} — noch ${CLASS_LEVEL - p.c.level} Stufen.`;
+    }
+    D.opts.push({ a: 'close', label: 'Tschüss' });
+  } else if (def.quests) {
+    const avail = Object.keys(QUESTS).filter((q) => !p.c.quests.done[q] && p.c.quests.active[q] === undefined && QUESTS[q].lvl <= p.c.level);
+    p.send({ t: 'quests', id: n.id, name: def.name, text: def.greet, avail, active: p.c.quests.active });
+    return;
+  } else if (def.teleport) {
+    for (const t of TELEPORTS) D.opts.push({ a: 'tp', dest: t.id, label: t.name });
+    D.opts.push({ a: 'close', label: 'Abbrechen' });
+  } else if (def.dungeon) {
+    const Dg = DUNGEONS[def.dungeon];
+    const ptxt = p.party ? `Deine Gruppe (${p.party.members.length}) betritt eine gemeinsame Instanz.` : 'Du bist allein — mit einer Gruppe ist es viel leichter!';
+    D.text = `${Dg.name}\nEmpfohlene Stufe ${Dg.rec} · Mindeststufe ${Dg.minLevel}\n${ptxt}\nAm Ende wartet ein mächtiger Boss.`;
+    D.opts.push({ a: 'enter', label: '⚔ Betreten' }, { a: 'close', label: 'Lieber nicht' });
+  } else if (def.exit) {
+    D.text = p.inst.dungeon?.cleared ? 'Der Dungeon ist geschafft! Zurück ans Tageslicht?' : 'Den Dungeon verlassen?';
+    D.opts.push({ a: 'leave', label: 'Verlassen' }, { a: 'close', label: 'Bleiben' });
+  } else D.opts.push({ a: 'close', label: 'Tschüss' });
+  p.send(D);
+}
+
+function npcAction(p, msg) {
+  const n = p.inst.npcs.get(msg.id);
+  if (!n || dist(p, n) > 7) return;
+  const def = NPCS[n.npc];
+  switch (msg.a) {
+    case 'enter':
+      if (def.dungeon) enterDungeon(p, def.dungeon);
+      break;
+    case 'leave':
+      if (def.exit) leaveDungeon(p);
+      break;
+    case 'tp': {
+      const t = TELEPORTS.find((x) => x.id === msg.dest);
+      if (!def.teleport || !t) return;
+      p.x = t.x; p.z = t.z;
+      p.target = null;
+      p.send({ t: 'tp', x: t.x, z: t.z, fx: 1 });
+      break;
+    }
+    case 'class': {
+      if (!def.classMaster || p.c.cls !== 'vagabund' || p.c.level < CLASS_LEVEL) return;
+      const cls = CLASSES[msg.cls];
+      if (!cls || msg.cls === 'vagabund') return;
+      p.c.cls = msg.cls;
+      p.c.stats = { ...BASE_STATS };
+      // Starter-Ausrüstung anlegen, alte Teile ins Inventar
+      for (const id of cls.starter) {
+        const d = ITEMS[id];
+        const old = p.c.equip[d.slot];
+        p.c.equip[d.slot] = { id, r: 1, b: {} };
+        if (old) addItem(p.c, old);
+      }
+      p.recalc();
+      p.hp = p.s.maxHp;
+      p.mp = p.s.maxMp;
+      p.version++;
+      // neue Klassenfertigkeiten in leere Hotbar-Plätze legen
+      p.c.hotbar = p.c.hotbar.map((h) => (h && h.s && SKILLS[h.s]?.cls !== 'vagabund' ? null : h));
+      p.inst.near(p, { t: 'lvl', id: p.id, lvl: p.c.level, cls: 1 }, 60);
+      p.send({ t: 'classdone', cls: msg.cls });
+      sendAll({ t: 'chat', ch: 'world', from: '★', msg: `${p.name} ist jetzt ${cls.name}!` });
+      p.dirtyMe = true;
+      break;
+    }
+    case 'qaccept': {
+      const q = QUESTS[msg.q];
+      if (!def.quests || !q || p.c.quests.done[msg.q] || p.c.quests.active[msg.q] !== undefined || q.lvl > p.c.level) return;
+      p.c.quests.active[msg.q] = 0;
+      notice(p, `Neuer Auftrag: ${q.name}`, 'quest');
+      p.dirtyMe = true;
+      npcDialog(p, n);
+      break;
+    }
+    case 'qdone': {
+      const q = QUESTS[msg.q];
+      if (!def.quests || !q || (p.c.quests.active[msg.q] ?? -1) < q.n) return;
+      delete p.c.quests.active[msg.q];
+      p.c.quests.done[msg.q] = true;
+      p.c.gold += q.gold;
+      for (const [id, k] of q.items) addItem(p.c, { id, n: k });
+      giveXp(p, q.xp);
+      notice(p, `Auftrag abgeschlossen: ${q.name} (+${q.xp} EP, +${q.gold} Gold)`, 'quest');
+      p.dirtyMe = true;
+      npcDialog(p, n);
+      break;
+    }
+  }
+}
+
+// ---------------------------------------------------------------- Gegenstände
+function useItem(p, slot) {
+  const it = p.c.inv[slot];
+  if (!it) return;
+  const def = ITEMS[it.id];
+  if (isEquip(def)) return equip(p, slot);
+  if (def.slot !== 'use' || p.dead) return;
+  if (def.lvl > p.c.level) return p.send({ t: 'err', msg: `Benötigt Stufe ${def.lvl}` });
+  const now = G.now;
+  if (def.use.home) {
+    removeItem(p.c, it.id, 1);
+    p.dirtyMe = true;
+    if (p.inst.dungeon) leaveDungeon(p, true);
+    else {
+      p.x = RESPAWN.x; p.z = RESPAWN.z + 2;
+      p.send({ t: 'tp', x: p.x, z: p.z, fx: 1 });
+    }
+    return;
+  }
+  if (p.potionUntil > now) return p.send({ t: 'err', msg: 'Noch nicht bereit' });
+  p.potionUntil = now + 1500;
+  if (def.use.hp) healPlayer(p, p, def.use.hp, 'potion');
+  if (def.use.mp) {
+    p.mp = Math.min(p.s.maxMp, p.mp + def.use.mp);
+    p.inst.near(p, { t: 'fx', fx: 'mana', id: p.id });
+  }
+  removeItem(p.c, it.id, 1);
+  p.send({ t: 'cd', k: 'potion', ms: 1500 });
+  p.dirtyMe = true;
+}
+
+function equip(p, slot) {
+  const it = p.c.inv[slot];
+  if (!it) return;
+  const def = ITEMS[it.id];
+  if (!isEquip(def)) return;
+  if (!canUseItem(def, p.c)) {
+    if (def.lvl > p.c.level) return p.send({ t: 'err', msg: `Benötigt Stufe ${def.lvl}` });
+    return p.send({ t: 'err', msg: `Nur für ${def.cls.map((c) => CLASSES[c].name).join(', ')}` });
+  }
+  const old = p.c.equip[def.slot];
+  p.c.equip[def.slot] = it;
+  p.c.inv[slot] = old || null;
+  p.recalc();
+  p.version++;
+  p.inst.near(p, { t: 'fx', fx: 'equip', id: p.id });
+}
+
+function unequip(p, es) {
+  if (!EQUIP_SLOTS.includes(es) || !p.c.equip[es]) return;
+  if (freeSlots(p.c) < 1) return p.send({ t: 'err', msg: 'Inventar ist voll' });
+  addItem(p.c, p.c.equip[es]);
+  p.c.equip[es] = null;
+  p.recalc();
+  p.version++;
+}
+
+function nearShop(p) {
+  for (const n of p.inst.npcs.values()) if (NPCS[n.npc].shop && dist(p, n) < 9) return n;
+  return null;
+}
+
+// ---------------------------------------------------------------- Chat & Befehle
+function chat(p, raw) {
+  const msg = String(raw || '').slice(0, 160).trim();
+  if (!msg) return;
+  if (msg[0] !== '/') {
+    p.inst.near(p, { t: 'chat', ch: 'say', from: p.name, id: p.id, msg }, 45);
+    return;
+  }
+  const [cmd, ...rest] = msg.slice(1).split(' ');
+  const arg = rest.join(' ');
+  switch (cmd.toLowerCase()) {
+    case 'g': case 'p': case 'gruppe': return party.partyChat(p, arg);
+    case 'r': case 'welt': case 's': return sendAll({ t: 'chat', ch: 'world', from: p.name, msg: arg });
+    case 'w': case 'f': case 'flüstern': {
+      const [to, ...m] = rest;
+      const t = G.byName.get(String(to || '').toLowerCase());
+      if (!t) return sysMsg(p, `${to} ist nicht online.`);
+      t.send({ t: 'chat', ch: 'whisper', from: p.name, msg: m.join(' ') });
+      p.send({ t: 'chat', ch: 'whisper', from: '→ ' + t.name, msg: m.join(' ') });
+      return;
+    }
+    case 'einladen': case 'invite': case 'inv': return party.invite(p, rest[0]);
+    case 'verlassen': case 'leave': return party.leave(p);
+    case 'kick': return party.kick(p, rest[0]);
+    case 'sitzen': case 'sit': p.sit = !p.sit; return;
+    case 'wer': case 'who': return sysMsg(p, `Online (${G.players.size}): ` + [...G.players.values()].map((o) => `${o.name} (${o.c.level})`).join(', '));
+    case 'hilfe': case 'help':
+      sysMsg(p, 'Befehle: /g Text (Gruppe) · /r Text (Welt) · /w Name Text (Flüstern) · /einladen Name · /verlassen · /wer · /sitzen');
+      if (G.dev) sysMsg(p, 'Dev: /level N · /gold N · /item id [anzahl] · /heal · /xp N · /dungeon id · /tp x z');
+      return;
+  }
+  if (!G.dev) return sysMsg(p, 'Unbekannter Befehl. /hilfe');
+  switch (cmd.toLowerCase()) {
+    case 'level': {
+      const L = Math.max(1, Math.min(MAX_LEVEL, parseInt(rest[0]) || 1));
+      p.c.level = L; p.c.xp = 0; p.recalc(); p.hp = p.s.maxHp; p.mp = p.s.maxMp; p.version++;
+      p.inst.near(p, { t: 'lvl', id: p.id, lvl: L }, 60);
+      p.dirtyMe = true;
+      return;
+    }
+    case 'xp': giveXp(p, parseInt(rest[0]) || 100); return;
+    case 'gold': p.c.gold += parseInt(rest[0]) || 1000; p.dirtyMe = true; return;
+    case 'heal': p.hp = p.s.maxHp; p.mp = p.s.maxMp; return;
+    case 'dungeon': if (DUNGEONS[rest[0]]) enterDungeon(p, rest[0]); else sysMsg(p, 'Dungeons: ' + Object.keys(DUNGEONS).join(', ')); return;
+    case 'tp': {
+      const x = parseFloat(rest[0]), z = parseFloat(rest[1]);
+      if (!num(x) || !num(z) || !p.inst.map.walkable(x, z)) return sysMsg(p, 'Ungültige Position');
+      p.x = x; p.z = z; p.target = null;
+      p.send({ t: 'tp', x, z, fx: 1 });
+      return;
+    }
+    case 'item': {
+      if (!ITEMS[rest[0]]) return sysMsg(p, 'Unbekanntes Item');
+      const it = makeItem(rest[0], 0, parseInt(rest[2]) || 0);
+      if (it.n) it.n = parseInt(rest[1]) || 1;
+      addItem(p.c, it); p.dirtyMe = true;
+      return;
+    }
+  }
+  sysMsg(p, 'Unbekannter Befehl. /hilfe');
+}
+
+// ---------------------------------------------------------------- Dispatcher
+export function handle(p, m) {
+  const now = G.now;
+  const inst = p.inst;
+  if (!inst) return;
+  switch (m.t) {
+    case 'mv': {
+      if (p.dead || !num(m.x) || !num(m.z)) return;
+      const dt = Math.min(1, (now - (p.lastMoveAt || now)) / 1000);
+      p.lastMoveAt = now;
+      p.moveBudget = Math.min(6, (p.moveBudget || 2) + dt * PLAYER_SPEED * 1.35);
+      const d = Math.hypot(m.x - p.x, m.z - p.z);
+      const leap = p.leapUntil > now ? 7.5 : 0;
+      if ((d > p.moveBudget + 0.6 + leap) || !inst.map.walkable(m.x, m.z)) {
+        p.send({ t: 'tp', x: p.x, z: p.z });
+        return;
+      }
+      p.moveBudget = Math.max(0, p.moveBudget - Math.max(0, d - leap));
+      if (p.casting && Math.hypot(m.x - p.casting.sx, m.z - p.casting.sz) > 0.4) cancelCast(p);
+      p.x = m.x; p.z = m.z;
+      if (num(m.f)) p.f = m.f;
+      p.moving = !!m.m;
+      p.lastMove = now;
+      if (d > 0.05) p.sit = false;
+      return;
+    }
+    case 'atk': {
+      const mob = inst.mobs.get(m.id);
+      p.target = mob && !mob.dead ? mob.id : null;
+      if (p.target) p.sit = false;
+      return;
+    }
+    case 'skill': return useSkill(p, m.k, m.id, m.x, m.z);
+    case 'cancel': return cancelCast(p);
+    case 'sit': if (!p.dead) p.sit = !!m.v; return;
+    case 'chat': return chat(p, m.msg);
+    case 'respawn': {
+      if (!p.dead) return;
+      if (inst.dungeon) revivePlayer(p, 0.5, inst.map.respawn.x, inst.map.respawn.z);
+      else revivePlayer(p, 0.5, RESPAWN.x + (Math.random() - 0.5) * 3, RESPAWN.z + 1);
+      p.send({ t: 'tp', x: p.x, z: p.z });
+      return;
+    }
+    case 'npc': {
+      const n = inst.npcs.get(m.id);
+      const c = inst.chests.get(m.id);
+      if (c) { if (dist(p, c) < 4.5) openChest(p, c); return; }
+      if (!n) return;
+      if (dist(p, n) > 7) return p.send({ t: 'err', msg: 'Zu weit entfernt' });
+      return npcDialog(p, n);
+    }
+    case 'npcact': return npcAction(p, m);
+    case 'pick': {
+      const d = inst.drops.get(m.id);
+      if (!d || p.dead) return;
+      if (dist(p, d) > PICKUP_RANGE + 1) return p.send({ t: 'err', msg: 'Zu weit entfernt' });
+      if (d.ownerUntil > now && d.owner !== p.tagKey()) return p.send({ t: 'err', msg: 'Das gehört (noch) jemand anderem' });
+      if (!addItem(p.c, d.item)) return p.send({ t: 'err', msg: 'Inventar ist voll' });
+      inst.drops.delete(d.id);
+      p.send({ t: 'got', item: d.item.id, r: d.item.r || 0, n: d.item.n || 1 });
+      p.dirtyMe = true;
+      return;
+    }
+    case 'use': if (num(m.slot)) useItem(p, m.slot | 0); else if (m.id) { const i = p.c.inv.findIndex((s) => s && s.id === m.id); if (i >= 0) useItem(p, i); } p.dirtyMe = true; return;
+    case 'equip': if (num(m.slot)) equip(p, m.slot | 0); p.dirtyMe = true; return;
+    case 'unequip': unequip(p, m.es); p.dirtyMe = true; return;
+    case 'swap': {
+      const a = m.a | 0, b = m.b | 0;
+      if (a < 0 || b < 0 || a >= INVENTORY_SIZE || b >= INVENTORY_SIZE) return;
+      [p.c.inv[a], p.c.inv[b]] = [p.c.inv[b], p.c.inv[a]];
+      p.dirtyMe = true;
+      return;
+    }
+    case 'trash': if (num(m.slot) && p.c.inv[m.slot | 0]) { p.c.inv[m.slot | 0] = null; p.dirtyMe = true; } return;
+    case 'buy': {
+      const n = inst.npcs.get(m.id);
+      if (!n || dist(p, n) > 9) return;
+      const def = NPCS[n.npc];
+      if (!def.shop || !def.shop.includes(m.item)) return;
+      const it = ITEMS[m.item];
+      const cnt = it.stack ? Math.max(1, Math.min(99, m.n | 0 || 1)) : 1;
+      const cost = it.price * cnt;
+      if (p.c.gold < cost) return p.send({ t: 'err', msg: 'Nicht genug Gold' });
+      if (!addItem(p.c, it.stack ? { id: it.id, n: cnt } : { id: it.id, r: 0 })) return p.send({ t: 'err', msg: 'Inventar ist voll' });
+      p.c.gold -= cost;
+      p.send({ t: 'got', item: it.id, n: cnt, buy: 1 });
+      p.dirtyMe = true;
+      return;
+    }
+    case 'sell': {
+      const it = p.c.inv[m.slot | 0];
+      if (!it || !nearShop(p)) return p.send({ t: 'err', msg: 'Kein Händler in der Nähe' });
+      const v = sellPrice(it) * (it.n || 1);
+      p.c.inv[m.slot | 0] = null;
+      p.c.gold += v;
+      p.send({ t: 'gold', v, sold: ITEMS[it.id].name });
+      p.dirtyMe = true;
+      return;
+    }
+    case 'stat': {
+      if (!['str', 'vit', 'dex', 'int'].includes(m.k) || freeStatPoints(p.c) < 1) return;
+      p.c.stats[m.k]++;
+      p.recalc();
+      return;
+    }
+    case 'skup': {
+      const def = SKILLS[m.k];
+      if (!def || (def.cls !== 'vagabund' && def.cls !== p.c.cls)) return;
+      if (def.req > p.c.level) return p.send({ t: 'err', msg: `Benötigt Stufe ${def.req}` });
+      if ((p.c.skills[m.k] | 0) >= def.max || freeSkillPoints(p.c) < 1) return;
+      p.c.skills[m.k] = (p.c.skills[m.k] | 0) + 1;
+      if (p.c.skills[m.k] === 1) {
+        const i = p.c.hotbar.findIndex((h) => !h);
+        if (i >= 0 && i < 8) p.c.hotbar[i] = { s: m.k };
+      }
+      p.dirtyMe = true;
+      return;
+    }
+    case 'hb': {
+      const i = m.i | 0;
+      if (i < 0 || i >= HOTBAR_SIZE) return;
+      const v = m.v;
+      if (!v) p.c.hotbar[i] = null;
+      else if (v.s && SKILLS[v.s]) p.c.hotbar[i] = { s: v.s };
+      else if (v.i && ITEMS[v.i]) p.c.hotbar[i] = { i: v.i };
+      p.dirtyMe = true;
+      return;
+    }
+    case 'party': {
+      if (m.a === 'invite') return party.invite(p, m.name);
+      if (m.a === 'accept') return party.accept(p, m.fid);
+      if (m.a === 'decline') return party.decline(p, m.fid);
+      if (m.a === 'leave') return party.leave(p);
+      if (m.a === 'kick') return party.kick(p, m.name);
+      return;
+    }
+    case 'ping': return p.send({ t: 'pong', ts: m.ts });
+  }
+}

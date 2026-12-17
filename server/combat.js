@@ -101,6 +101,7 @@ export function healPlayer(src, dst, amount, skill) {
 
 export function killPlayer(p, by) {
   p.dead = true;
+  if (p.c.riding) { p.c.riding = false; p.recalc(); p.version++; }
   p.hp = 0;
   p.casting = null;
   p.target = null;

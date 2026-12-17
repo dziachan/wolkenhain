@@ -285,6 +285,7 @@ function buildOverworld() {
     { npc: 'lotte', x: 88, z: 160, f: 2.2 },
     { npc: 'elara', x: 112, z: 160, f: -2.2 },
     { npc: 'tobi', x: 100, z: 162, f: 3.14 },
+    { npc: 'hanni', x: 120, z: 150, f: -1.57 },
     { npc: 'wache', x: 95, z: 124, f: 0 },
     { npc: 'kristall', x: 100, z: 137.5, f: 0 },
     { npc: 'hoehlenportal', x: 30, z: 70.5, f: 0 },

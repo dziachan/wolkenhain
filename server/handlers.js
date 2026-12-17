@@ -6,6 +6,7 @@ import { useSkill, cancelCast, revivePlayer, giveXp, healPlayer, damageMob } fro
 import { addItem, removeItem, freeSlots, makeItem, sellPrice, isEquip, countItem } from './inventory.js';
 import * as party from './party.js';
 import { ITEMS, canUseItem } from '../shared/data/items.js';
+import { MOUNTS, MOUNT_LEVEL, MOUNT_PRICE } from '../shared/data/mounts.js';
 import { REFINE_MAX, REFINE_CHANCE, REFINE_STONES, REFINE_SAFE, refineGold } from '../shared/data/refine.js';
 import { SKILLS } from '../shared/data/skills.js';
 import { CLASSES } from '../shared/data/classes.js';
@@ -121,6 +122,19 @@ function npcDialog(p, n) {
     const avail = Object.keys(QUESTS).filter((q) => !p.c.quests.done[q] && p.c.quests.active[q] === undefined && QUESTS[q].lvl <= p.c.level);
     p.send({ t: 'quests', id: n.id, name: def.name, text: def.greet, avail, active: p.c.quests.active });
     return;
+  } else if (def.stable) {
+    const own = p.c.mounts || [];
+    if (p.c.level < MOUNT_LEVEL) {
+      D.text = `${def.greet} Ab Stufe ${MOUNT_LEVEL} vertraue ich dir eines meiner Tiere an. Du bist Stufe ${p.c.level}, also noch ${MOUNT_LEVEL - p.c.level} Stufen!`;
+    } else {
+      D.text = own.length ? 'Schön, dich und dein Tier zu sehen! Willst du ein anderes reiten oder ein neues kaufen?\n(Aufsteigen und Absteigen: Taste R)'
+        : 'Stufe 10! Zeit für dein erstes Reittier – such dir eins aus, das schenke ich dir. Danach steigst du mit R auf und ab.';
+      for (const [id, M] of Object.entries(MOUNTS)) {
+        if (own.includes(id)) D.opts.push({ a: 'mount_sel', m: id, label: `${M.icon} ${M.name}${p.c.mount === id ? ' (aktiv)' : ' – reiten'}` });
+        else D.opts.push({ a: 'mount_get', m: id, label: `${M.icon} ${M.name} – ${own.length ? MOUNT_PRICE + ' Gold' : 'geschenkt!'}` });
+      }
+    }
+    D.opts.push({ a: 'close', label: 'Tschüss' });
   } else if (def.teleport) {
     for (const t of TELEPORTS) D.opts.push({ a: 'tp', dest: t.id, label: t.name });
     D.opts.push({ a: 'close', label: 'Abbrechen' });
@@ -178,6 +192,24 @@ function npcAction(p, msg) {
       p.send({ t: 'classdone', cls: msg.cls });
       sendAll({ t: 'chat', ch: 'world', from: '★', msg: `${p.name} ist jetzt ${cls.name}!` });
       p.dirtyMe = true;
+      break;
+    }
+    case 'mount_get': case 'mount_sel': {
+      const M = MOUNTS[msg.m];
+      if (!def.stable || !M || p.c.level < MOUNT_LEVEL) return;
+      p.c.mounts = p.c.mounts || [];
+      if (msg.a === 'mount_get' && !p.c.mounts.includes(msg.m)) {
+        const price = p.c.mounts.length ? MOUNT_PRICE : 0;
+        if (p.c.gold < price) return p.send({ t: 'err', msg: 'Nicht genug Gold' });
+        p.c.gold -= price;
+        p.c.mounts.push(msg.m);
+        notice(p, `Neues Reittier: ${M.name}! Mit R auf- und absteigen.`, 'level');
+      }
+      if (!p.c.mounts.includes(msg.m)) return;
+      if (p.c.mount !== msg.m && p.c.riding) { p.c.mount = msg.m; p.version++; }
+      p.c.mount = msg.m;
+      setRiding(p, true);
+      npcDialog(p, n);
       break;
     }
     case 'qaccept': {
@@ -260,6 +292,17 @@ function unequip(p, es) {
   p.c.equip[es] = null;
   p.recalc();
   p.version++;
+}
+
+// ---------------------------------------------------------------- Reiten
+export function setRiding(p, on) {
+  on = !!on && !!MOUNTS[p.c.mount] && !p.dead;
+  if (!!p.c.riding === on) return;
+  p.c.riding = on;
+  p.sit = false;
+  p.recalc();
+  p.version++;
+  p.inst.near(p, { t: 'fx', fx: 'mount', id: p.id, on: on ? 1 : 0 });
 }
 
 // ---------------------------------------------------------------- Veredeln
@@ -371,7 +414,7 @@ export function handle(p, m) {
       if (p.dead || !num(m.x) || !num(m.z)) return;
       const dt = Math.min(1, (now - (p.lastMoveAt || now)) / 1000);
       p.lastMoveAt = now;
-      p.moveBudget = Math.min(6, (p.moveBudget || 2) + dt * PLAYER_SPEED * 1.35);
+      p.moveBudget = Math.min(8, (p.moveBudget || 2) + dt * (p.s.speed || PLAYER_SPEED) * 1.35);
       const d = Math.hypot(m.x - p.x, m.z - p.z);
       const leap = p.leapUntil > now ? 7.5 : 0;
       if ((d > p.moveBudget + 0.6 + leap) || !inst.map.walkable(m.x, m.z)) {
@@ -390,12 +433,16 @@ export function handle(p, m) {
     case 'atk': {
       const mob = inst.mobs.get(m.id);
       p.target = mob && !mob.dead ? mob.id : null;
-      if (p.target) p.sit = false;
+      if (p.target) { p.sit = false; setRiding(p, false); }
       return;
     }
-    case 'skill': return useSkill(p, m.k, m.id, m.x, m.z);
+    case 'skill': setRiding(p, false); return useSkill(p, m.k, m.id, m.x, m.z);
+    case 'mount':
+      if (!p.c.mounts?.length) return p.send({ t: 'err', msg: `Noch kein Reittier – ab Stufe ${MOUNT_LEVEL} bei Stallmeisterin Hanni` });
+      if (p.casting) return;
+      return setRiding(p, !p.c.riding);
     case 'cancel': return cancelCast(p);
-    case 'sit': if (!p.dead) p.sit = !!m.v; return;
+    case 'sit': if (!p.dead) { if (m.v) setRiding(p, false); p.sit = !!m.v; } return;
     case 'chat': return chat(p, m.msg);
     case 'respawn': {
       if (!p.dead) return;

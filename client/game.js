@@ -275,6 +275,7 @@ export class Game {
       case 'mana': { const e = this.ents.get(m.id); if (e) this.fx.sparkleUp(e.rx, e.ry || 0, e.rz, '#8fb8ff', 12); break; }
       case 'equip': { const e = this.ents.get(m.id); if (e) this.fx.sparkleUp(e.rx, e.ry || 0, e.rz, '#ffffff', 8, 0.6); if (m.id === this.myId) this.sound.play('equip'); break; }
       case 'refine': { const e = this.ents.get(m.id); if (e) { const c = refineColor(m.u); this.fx.pillar(e.rx, e.rz, c, 5 + m.u * 0.5, 1.1, 0.9 + m.u * 0.05); this.fx.sparkleUp(e.rx, e.ry || 0, e.rz, c, 10 + m.u * 4, 1); } break; }
+      case 'mount': { const e = this.ents.get(m.id); if (e) { this.fx.burst(e.rx, (e.ry || 0) + 0.8, e.rz, '#ffffff', 16, 2.5, 0.9, 0.6, 0.6); this.fx.ring(e.rx, e.rz, '#ffffff', 0.5, 2.2, 0.4); } if (m.id === this.myId) this.sound.play(m.on ? 'equip' : 'click'); break; }
       case 'potion': case 'heal': { const e = this.ents.get(m.id); if (e) this.fx.sparkleUp(e.rx, e.ry || 0, e.rz, '#ff8fa0', 12); break; }
       default: if (m.x !== undefined) this.fx.groundFx(m.fx, m.x, m.z, m.r, m.w);
     }
@@ -286,6 +287,8 @@ export class Game {
     this.hud.setTarget(e);
     if (e && e.k === 'm') this.sound.play('target', 0.3);
   }
+
+  toggleMount() { if (this.isAlive()) this.send({ t: 'mount' }); }
 
   isAlive() { return this.me && !(this.me.st & ST_DEAD) && this.vit[0] > 0; }
 
@@ -465,6 +468,7 @@ export class Game {
       if (k === 'tab') { e.preventDefault(); this.tabTarget(); return; }
       if (k === ' ') { e.preventDefault(); this.pickupNearest(); return; }
       if (k === 'x') { this.toggleSit(); return; }
+      if (k === 'r') { this.toggleMount(); return; }
       if (k === 'escape') { if (!this.hud.closeTop()) { this.setTarget(null); this.intent = null; } return; }
       if (k === 'f' && this.target && this.target.k === 'm') { this.attack(this.target); return; }
       if (k === '+' || k === 'pageup') { this.s3d.zoom(0.88); return; }

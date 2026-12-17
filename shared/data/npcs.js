@@ -46,6 +46,12 @@ export const NPCS = {
       weapon: { w: 'sword', c: '#eef4fb', c2: '#2e5fa8', size: 1 } },
     greet: 'Nördlich liegt das Nebelmoor. Geh da erst hin, wenn du stark genug bist! Die Gruft dort... brr.',
   },
+  hanni: {
+    name: 'Stallmeisterin Hanni', title: 'Reittiere', kind: 'chibi', stable: true,
+    look: { hs: 4, hc: '#c0392b', ec: '#4fb36a', sk: '#f7d2b0', g: 'f',
+      body: { s: 'leather', c: '#8a5a32', c2: '#f3e2b0' }, head: { h: 'straw', c: '#f3cf66', c2: '#c0392b' }, feet: { c: '#5a3a24' } },
+    greet: 'Na, du siehst aus, als wärst du schon viel zu Fuß unterwegs gewesen!',
+  },
   kristall: {
     name: 'Teleport-Kristall', title: 'Reisen', kind: 'crystal', teleport: true,
     greet: 'Der Kristall summt leise. Wohin möchtest du reisen?',

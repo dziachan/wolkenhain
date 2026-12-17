@@ -111,7 +111,7 @@ export class HUD {
     R.appendChild(this.xpbar);
     // Menüknöpfe
     this.menu = h('div', 'menu-buttons panel');
-    const btns = [['inv', '🎒', 'I', 'Inventar'], ['char', '🧍', 'C', 'Charakter'], ['skills', '✨', 'K', 'Fertigkeiten'], ['quests', '📜', 'L', 'Aufträge'], ['party', '👥', 'P', 'Gruppe'], ['help', '❔', 'H', 'Hilfe']];
+    const btns = [['inv', '🎒', 'I', 'Inventar'], ['char', '🧍', 'C', 'Charakter'], ['skills', '✨', 'K', 'Fertigkeiten'], ['quests', '📜', 'L', 'Aufträge'], ['party', '👥', 'P', 'Gruppe'], ['mount', '🐴', 'R', 'Reittier auf-/absteigen'], ['help', '❔', 'H', 'Hilfe']];
     this.menuBtn = {};
     for (const [id, ic, key, tip] of btns) {
       const b = h('button', '', `${ic}<small>${key}</small>`);
@@ -210,6 +210,7 @@ export class HUD {
     return true;
   }
   toggle(id) {
+    if (id === 'mount') return this.g.toggleMount();
     if (this.wins[id]) return this.close(id);
     this.g.sound.play('open', 0.5);
     switch (id) {
@@ -751,7 +752,7 @@ export class HUD {
       <kbd>Linksklick</kbd> laufen · Monster angreifen · NPC ansprechen<br>
       <kbd>W A S D</kbd> laufen · <kbd>Mausrad</kbd> oder <kbd>+</kbd>/<kbd>-</kbd> Zoom<br>
       <kbd>1</kbd>–<kbd>0</kbd> Hotbar · <kbd>Tab</kbd> nächstes Monster · <kbd>F</kbd> Ziel angreifen<br>
-      <kbd>Leertaste</kbd> Beute aufheben · <kbd>X</kbd> hinsetzen (schnellere Erholung)<br>
+      <kbd>Leertaste</kbd> Beute aufheben · <kbd>X</kbd> hinsetzen (schnellere Erholung) · <kbd>R</kbd> Reittier (ab Stufe 10)<br>
       <kbd>I</kbd> Inventar · <kbd>C</kbd> Charakter · <kbd>K</kbd> Fertigkeiten · <kbd>L</kbd> Aufträge · <kbd>P</kbd> Gruppe<br>
       <kbd>Enter</kbd> Chat · <kbd>Rechtsklick</kbd> auf Spieler: einladen/flüstern · <kbd>Esc</kbd> Fenster schließen<br>
       <div class="sep"></div>

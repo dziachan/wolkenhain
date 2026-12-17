@@ -1,7 +1,8 @@
 // Figuren in der Welt: Chibi-Sprites (Spieler/NPCs), Monster, Drops, Truhen, Kristall & Portale.
 import * as THREE from 'three';
 import { renderChibi, FW, FH } from './chibi.js';
-import { makeAvatar, avatarsReady } from './avatar.js';
+import { makeAvatar, avatarsReady, riderY } from './avatar.js';
+import { Mount } from './mount.js';
 import { renderMob } from './monsters.js';
 import { itemIcon } from './icons.js';
 import { blobTexture } from './textures.js';
@@ -178,16 +179,40 @@ export class SpriteEnt extends Ent {
       this.lastAction = null;
     } else this.avatar.setLook(look);
   }
+  // Reittier wechseln: Figur sitzt im wippenden Teil des Tiers
+  setMount(id) {
+    const av = this.avatar;
+    if (this.mount) { this.mount.dispose(); this.mount = null; }
+    if (id) {
+      this.mount = new Mount(id);
+      this.group.add(this.mount.root);
+      this.mount.bob.add(av.root);
+      av.root.position.set(0, riderY(this.mount.seatY), -0.05);
+      av.root.rotation.y = 0;
+      av.ride = true;
+      this.shadow.scale.setScalar(1.6);
+    } else {
+      this.group.add(av.root);
+      av.root.position.set(0, 0, 0);
+      av.ride = false;
+      this.shadow.scale.setScalar(this.scale);
+    }
+    this.mountId = id;
+  }
   updateAvatar(dt, now) {
     const av = this.avatar;
-    av.root.rotation.y = this.avYaw += angDiff(this.f, this.avYaw) * Math.min(1, dt * 14);
+    const mid = (this.look && this.look.mount) || null;
+    if (mid !== (this.mountId || null)) this.setMount(mid);
+    this.avYaw += angDiff(this.f, this.avYaw) * Math.min(1, dt * (this.mount ? 9 : 14));
+    if (this.mount) { this.mount.root.rotation.y = this.avYaw; this.mount.update(dt, this.moving && !this.dead); }
+    else av.root.rotation.y = this.avYaw;
     if (this.dead) av.setBase('dead');
     else {
       if (this.action && this.action !== this.lastAction && now < this.action.until) {
         av.attack(this.action.anim === 'cast' ? 'cast' : 'attack', 0.6);
       }
       if (now < this.hurtUntil && this.hurtUntil !== this.lastHurt) av.hurt();
-      av.setBase(this.st & ST_CAST ? 'cast' : this.st & ST_SIT ? 'sit' : this.moving ? 'run' : 'idle');
+      av.setBase(this.mount ? 'idle' : this.st & ST_CAST ? 'cast' : this.st & ST_SIT ? 'sit' : this.moving ? 'run' : 'idle');
     }
     this.lastAction = this.action;
     this.lastHurt = this.hurtUntil;
@@ -248,7 +273,7 @@ export class PlayerEnt extends SpriteEnt {
     }
   }
   frameCanvas(view, anim, fr) { return renderChibi(this.look, view, anim, fr); }
-  headY() { return this.avatar ? 3.3 : 3.4; }
+  headY() { return this.avatar ? 3.3 + (this.mount ? this.mount.seatY - 0.9 : 0) : 3.4; }
 }
 
 // ------------------------------------------------------------------ NPC

@@ -2,7 +2,8 @@
 import { computeStats, mobStats } from '../shared/formulas.js';
 import { ITEMS } from '../shared/data/items.js';
 import { MOBS } from '../shared/data/mobs.js';
-import { ST_SIT, ST_DEAD, ST_CAST, ST_COMBAT } from '../shared/constants.js';
+import { ST_SIT, ST_DEAD, ST_CAST, ST_COMBAT, PLAYER_SPEED } from '../shared/constants.js';
+import { MOUNTS, MOUNT_SPEED } from '../shared/data/mounts.js';
 
 let NEXT_ID = 1;
 export const nextId = () => NEXT_ID++;
@@ -44,6 +45,8 @@ export class Player {
   }
   recalc() {
     this.s = computeStats(this.c, this.buffs.map((b) => b.mods));
+    if (this.c.riding && !MOUNTS[this.c.mount]) this.c.riding = false;
+    this.s.speed = PLAYER_SPEED * (this.c.riding ? MOUNT_SPEED : 1);
     if (this.hp > this.s.maxHp) this.hp = this.s.maxHp;
     if (this.mp > this.s.maxMp) this.mp = this.s.maxMp;
     this.dirtyMe = true;
@@ -56,7 +59,7 @@ export class Player {
   look() {
     const e = this.c.equip;
     const lk = (slot) => (e[slot] ? ITEMS[e[slot].id]?.look || null : null);
-    return { ...this.c.look, body: lk('body'), head: lk('head'), weapon: lk('weapon'), feet: lk('feet'), cls: this.c.cls, r: e.weapon?.r || 0, wu: e.weapon?.u | 0, bu: e.body?.u | 0 };
+    return { ...this.c.look, body: lk('body'), head: lk('head'), weapon: lk('weapon'), feet: lk('feet'), cls: this.c.cls, r: e.weapon?.r || 0, wu: e.weapon?.u | 0, bu: e.body?.u | 0, mount: this.c.riding ? this.c.mount : null };
   }
   state() {
     let st = 0;

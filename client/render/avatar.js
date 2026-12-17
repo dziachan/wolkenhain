@@ -66,13 +66,15 @@ function prepare(g) {
     if (tr) { let best = 1e9; for (let i = 0; i < tr.times.length; i++) { const y = tr.values[i * 3 + 1]; if (y < best) { best = y; sitT = tr.times[i]; } } }
   }
   // Ruhelage der Knochen (Modellraum) zum Anhängen von Teilen
-  const restInv = {};
-  g.scene.traverse((o) => { if (o.isBone) restInv[o.name] = o.matrixWorld.clone().invert(); });
+  const restInv = {}, restQ = {};
+  g.scene.traverse((o) => { if (o.isBone) { restInv[o.name] = o.matrixWorld.clone().invert(); restQ[o.name] = o.quaternion.clone(); } });
   const src = mesh.material;
   const mat = new THREE.MeshToonMaterial({ map: src.map || null, color: src.map ? 0xffffff : src.color, gradientMap: GRAD });
   mat.__keep = true;
   mesh.geometry.__keep = true;
-  return { scene: g.scene, clips, sitT, restInv, mat };
+  let restHipY = 0;
+  g.scene.traverse((o) => { if (o.isBone && o.name === 'mixamorigHips') restHipY = o.position.y; });
+  return { scene: g.scene, clips, sitT, restInv, restQ, restHipY, mat };
 }
 
 // ------------------------------------------------------------------ Materialien
@@ -116,14 +118,14 @@ function outlineMat(w) {
 
 // ------------------------------------------------------------------ Bausteine (Modellraum)
 const geoCache = new Map();
-function geo(key, make) {
+export function geo(key, make) {
   let g = geoCache.get(key);
   if (!g) { g = make(); g.__keep = true; geoCache.set(key, g); }
   return g;
 }
 
 // Teil mit Toon-Material und Umriss
-function part(g, color, o = {}) {
+export function part(g, color, o = {}) {
   const m = new THREE.Mesh(g, toon(color, o));
   m.castShadow = true;
   if (o.outline !== false) {
@@ -535,6 +537,15 @@ function animateGlow(fx, t, body) {
   }
 }
 
+// ------------------------------------------------------------------ Reitpose
+// Beine gespreizt und angewinkelt (lokale Knochen-Drehung relativ zur Ruhelage); Oberkörper bleibt animiert.
+export const RIDE = {
+  LeftUpLeg: [-1.3, 0, -0.6], RightUpLeg: [-1.3, 0, 0.6],
+  LeftLeg: [1.3, 0, 0], RightLeg: [1.3, 0, 0],
+  LeftFoot: [-0.3, 0, 0], RightFoot: [-0.3, 0, 0],
+};
+const _q = new THREE.Quaternion(), _e = new THREE.Euler();
+
 // ------------------------------------------------------------------ Figur
 // Griffhaltung in der rechten/linken Hand (Handknochen-Raum)
 const GRIP_R = { pos: new THREE.Vector3(0.0, 0.085, 0.03), rot: new THREE.Euler(Math.PI / 2, 0, 0) };
@@ -695,6 +706,14 @@ export class Avatar {
       this._applyBase(0.2);
     }
     this.mixer.update(dt);
+    if (this.ride) {
+      for (const [bn, r] of Object.entries(RIDE)) {
+        const b = this.bones[B_(bn)];
+        if (b) b.quaternion.copy(base.restQ[B_(bn)]).multiply(_q.setFromEuler(_e.set(r[0], r[1], r[2])));
+      }
+      const hips = this.bones[B_('Hips')];
+      if (hips) hips.position.y = base.restHipY;
+    }
     this.glowT = (this.glowT || 0) + dt;
     if (this.wGlow) animateGlow(this.wGlow, this.glowT, false);
     if (this.bGlow) animateGlow(this.bGlow, this.glowT, true);
@@ -717,6 +736,9 @@ export class Avatar {
     this.root.removeFromParent();
   }
 }
+
+// Höhe der Figur-Wurzel, damit die Hüfte auf dem Sattel sitzt
+export function riderY(seatY) { return seatY - (base ? base.restHipY : 0.91) * AVATAR_SCALE + 0.06; }
 
 export function makeAvatar(look) { return base ? new Avatar(look) : null; }
 
@@ -744,7 +766,7 @@ export function renderAvatarImage(look, w, h, opts = {}) {
   if (opts.avatar) av.setLook(look);
   S.scene.add(av.root);
   av.root.rotation.y = opts.yaw ?? 0.35;
-  if (!opts.avatar) { av.setBase(opts.anim || 'idle'); av.update(opts.t ?? 0.6); }
+  if (!opts.avatar) { av.ride = !!opts.ride; av.setBase(opts.anim || 'idle'); av.update(opts.t ?? 0.6); }
   const portrait = opts.mode === 'portrait';
   S.cam.aspect = w / h;
   const ty = portrait ? 1.74 * AVATAR_SCALE : 1.2 * AVATAR_SCALE;

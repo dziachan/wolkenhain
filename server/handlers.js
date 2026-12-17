@@ -10,7 +10,7 @@ import { MOUNTS, MOUNT_LEVEL, MOUNT_PRICE } from '../shared/data/mounts.js';
 import { REFINE_MAX, REFINE_CHANCE, REFINE_STONES, REFINE_SAFE, refineGold } from '../shared/data/refine.js';
 import { SKILLS } from '../shared/data/skills.js';
 import { CLASSES } from '../shared/data/classes.js';
-import { NPCS, QUESTS, TELEPORTS } from '../shared/data/npcs.js';
+import { NPCS, QUESTS, TELEPORTS, GATHER, questType, questGiver, questCount, questNeed, questAvailable } from '../shared/data/npcs.js';
 import { DUNGEONS, RESPAWN } from '../shared/maps.js';
 import { xpToNext, freeStatPoints, freeSkillPoints, BASE_STATS } from '../shared/formulas.js';
 import { PLAYER_SPEED, PICKUP_RANGE, INVENTORY_SIZE, HOTBAR_SIZE, EQUIP_SLOTS, CLASS_LEVEL, MAX_LEVEL } from '../shared/constants.js';
@@ -101,13 +101,91 @@ function openChest(p, chest) {
 }
 
 // ---------------------------------------------------------------- NPCs
+// Auftrag abschließen: Belohnung, Gegenstände abgeben
+function finishQuest(p, qid) {
+  const q = QUESTS[qid];
+  if (questType(q) === 'bring') removeItem(p.c, q.item, q.n);
+  delete p.c.quests.active[qid];
+  p.c.quests.done[qid] = true;
+  p.c.gold += q.gold;
+  for (const [id, k] of q.items) {
+    const it = ITEMS[id] && !ITEMS[id].stack ? makeItem(id, 0, 1) : { id, n: k };
+    if (!addItem(p.c, it)) p.inst.addDrop(new Drop(it, p.x, p.z + 1, p.tagKey()));
+  }
+  giveXp(p, q.xp);
+  notice(p, `Auftrag abgeschlossen: ${q.name} (+${q.xp} EP, +${q.gold} Gold)`, 'quest');
+  p.inst.near(p, { t: 'fx', fx: 'quest', id: p.id });
+  p.dirtyMe = true;
+}
+
+// Sammelstelle anklicken
+function gather(p, n, def) {
+  const G = GATHER[def.gather];
+  const qid = Object.keys(p.c.quests.active).find((id) => QUESTS[id]?.gather === def.gather && p.c.quests.active[id] < QUESTS[id].n);
+  if (!qid) return notice(p, `${G.name}. Gerade brauchst du keins – vielleicht später für einen Auftrag.`, 'warn');
+  p.gathered = p.gathered || new Map();
+  if ((p.gathered.get(n.id) || 0) > G_NOW()) return p.send({ t: 'err', msg: 'Hier wächst gerade nichts nach' });
+  p.gathered.set(n.id, G_NOW() + 60000);
+  const q = QUESTS[qid];
+  const v = ++p.c.quests.active[qid];
+  p.inst.near(p, { t: 'fx', fx: 'gather', id: p.id, n: n.id });
+  if (v >= q.n) notice(p, `Auftrag erfüllt: ${q.name} — zurück zu ${NPCS[questGiver(q)].name}!`, 'quest');
+  else p.send({ t: 'qp', q: qid, n: v, of: q.n });
+  p.dirtyMe = true;
+}
+const G_NOW = () => G.now;
+
+// Orte erkunden (bei jeder Bewegung geprüft, nur für aktive Erkundungen)
+export function exploreCheck(p) {
+  if (p.inst?.dungeon) return;
+  const act = p.c.quests.active;
+  for (const qid in act) {
+    const q = QUESTS[qid];
+    if (!q || questType(q) !== 'explore' || act[qid] >= 1) continue;
+    if (Math.hypot(p.x - q.at.x, p.z - q.at.z) < q.at.r) {
+      act[qid] = 1;
+      notice(p, `${q.name}: Ort gefunden! Zurück zu ${NPCS[questGiver(q)].name}.`, 'quest');
+      p.inst.near(p, { t: 'fx', fx: 'quest', id: p.id });
+      p.dirtyMe = true;
+    }
+  }
+}
+
+// Aufträge dieses NPCs (annehmbar, laufend) – null, wenn er nichts hat
+function questInfo(p, npcId) {
+  const c = p.c;
+  const avail = Object.keys(QUESTS).filter((q) => questGiver(QUESTS[q]) === npcId && questAvailable(QUESTS[q], q, c));
+  const active = {};
+  for (const q of Object.keys(c.quests.active)) if (QUESTS[q] && questGiver(QUESTS[q]) === npcId) active[q] = c.quests.active[q];
+  return avail.length || Object.keys(active).length ? { avail, active } : null;
+}
+
 function npcDialog(p, n) {
   const def = NPCS[n.npc];
   const D = { t: 'dlg', id: n.id, npc: n.npc, name: def.name, title: def.title, text: def.greet || '', opts: [] };
+  if (def.gather) return gather(p, n, def);
+  // Botengänge: Ansprechen schließt den Auftrag ab
+  for (const qid of Object.keys(p.c.quests.active)) {
+    const q = QUESTS[qid];
+    if (q && questType(q) === 'deliver' && q.to === n.npc) {
+      finishQuest(p, qid);
+      if (q.done) { D.text = q.done; D.opts.push({ a: 'close', label: 'Gern geschehen!' }); return p.send(D); }
+    }
+  }
+  const qi = def.quests ? questInfo(p, n.npc) || { avail: [], active: {} } : questInfo(p, n.npc);
+  if (qi) {
+    p.send({ t: 'quests', id: n.id, npc: n.npc, name: def.name, text: def.greet, ...qi, shop: !!def.shop, more: !!(def.classMaster || def.stable) });
+    return;
+  }
   if (def.shop) {
     p.send({ t: 'shop', id: n.id, npc: n.npc, name: def.name, items: def.shop, text: def.greet });
     return;
   }
+  return npcMain(p, n, def, D);
+}
+
+// Normales Gespräch (ohne Aufträge)
+function npcMain(p, n, def, D) {
   if (def.classMaster) {
     if (p.c.cls === 'vagabund' && p.c.level >= CLASS_LEVEL) {
       D.text = 'Du bist bereit! Wähle weise — diese Entscheidung ist endgültig. Welcher Weg ruft dich?';
@@ -118,10 +196,6 @@ function npcDialog(p, n) {
       D.text = `${def.greet} Du bist Stufe ${p.c.level} — noch ${CLASS_LEVEL - p.c.level} Stufen.`;
     }
     D.opts.push({ a: 'close', label: 'Tschüss' });
-  } else if (def.quests) {
-    const avail = Object.keys(QUESTS).filter((q) => !p.c.quests.done[q] && p.c.quests.active[q] === undefined && QUESTS[q].lvl <= p.c.level);
-    p.send({ t: 'quests', id: n.id, name: def.name, text: def.greet, avail, active: p.c.quests.active });
-    return;
   } else if (def.stable) {
     const own = p.c.mounts || [];
     if (p.c.level < MOUNT_LEVEL) {
@@ -167,6 +241,7 @@ function npcAction(p, msg) {
       p.x = t.x; p.z = t.z;
       p.target = null;
       p.send({ t: 'tp', x: t.x, z: t.z, fx: 1 });
+      exploreCheck(p);
       break;
     }
     case 'class': {
@@ -214,26 +289,26 @@ function npcAction(p, msg) {
     }
     case 'qaccept': {
       const q = QUESTS[msg.q];
-      if (!def.quests || !q || p.c.quests.done[msg.q] || p.c.quests.active[msg.q] !== undefined || q.lvl > p.c.level) return;
+      if (!q || questGiver(q) !== n.npc || !questAvailable(q, msg.q, p.c)) return;
       p.c.quests.active[msg.q] = 0;
       notice(p, `Neuer Auftrag: ${q.name}`, 'quest');
       p.dirtyMe = true;
+      if (questType(q) === 'explore') exploreCheck(p);
       npcDialog(p, n);
       break;
     }
     case 'qdone': {
       const q = QUESTS[msg.q];
-      if (!def.quests || !q || (p.c.quests.active[msg.q] ?? -1) < q.n) return;
-      delete p.c.quests.active[msg.q];
-      p.c.quests.done[msg.q] = true;
-      p.c.gold += q.gold;
-      for (const [id, k] of q.items) addItem(p.c, { id, n: k });
-      giveXp(p, q.xp);
-      notice(p, `Auftrag abgeschlossen: ${q.name} (+${q.xp} EP, +${q.gold} Gold)`, 'quest');
-      p.dirtyMe = true;
-      npcDialog(p, n);
+      if (!q || questGiver(q) !== n.npc || p.c.quests.active[msg.q] === undefined) return;
+      if (questType(q) === 'deliver' || questCount(q, p.c.quests.active[msg.q], p.c.inv) < questNeed(q)) return;
+      finishQuest(p, msg.q);
+      if (q.done) { const D = { t: 'dlg', id: n.id, npc: n.npc, name: def.name, title: def.title, text: q.done, opts: [{ a: 'back', label: 'Weiter' }, { a: 'close', label: 'Tschüss' }] }; p.send(D); }
+      else npcDialog(p, n);
       break;
     }
+    case 'shop': if (def.shop) p.send({ t: 'shop', id: n.id, npc: n.npc, name: def.name, items: def.shop, text: def.greet }); break;
+    case 'main': npcMain(p, n, def, { t: 'dlg', id: n.id, npc: n.npc, name: def.name, title: def.title, text: def.greet || '', opts: [] }); break;
+    case 'back': npcDialog(p, n); break;
   }
 }
 
@@ -391,6 +466,7 @@ function chat(p, raw) {
       if (!num(x) || !num(z) || !p.inst.map.walkable(x, z)) return sysMsg(p, 'Ungültige Position');
       p.x = x; p.z = z; p.target = null;
       p.send({ t: 'tp', x, z, fx: 1 });
+      exploreCheck(p);
       return;
     }
     case 'item': {
@@ -428,6 +504,7 @@ export function handle(p, m) {
       p.moving = !!m.m;
       p.lastMove = now;
       if (d > 0.05) p.sit = false;
+      exploreCheck(p);
       return;
     }
     case 'atk': {
@@ -460,6 +537,13 @@ export function handle(p, m) {
       return npcDialog(p, n);
     }
     case 'npcact': return npcAction(p, m);
+    case 'qabort': {
+      if (typeof m.q !== 'string' || p.c.quests.active[m.q] === undefined) return;
+      delete p.c.quests.active[m.q];
+      notice(p, `Auftrag abgebrochen: ${QUESTS[m.q]?.name || ''}`, 'warn');
+      p.dirtyMe = true;
+      return;
+    }
     case 'pick': {
       const d = inst.drops.get(m.id);
       if (!d || p.dead) return;

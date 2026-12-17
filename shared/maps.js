@@ -1,6 +1,7 @@
 // Karten: Oberwelt "Wolkenhain-Tal" und zwei Dungeons.
 // Deterministisch generiert — Server und Client erhalten exakt dasselbe Laufgitter.
 import { mulberry32, fbm, smoothstep, lerp, distToSegment, clamp } from './rng.js';
+import { GATHER } from './data/npcs.js';
 
 export class GameMap {
   constructor(id, name, w, h) {
@@ -292,6 +293,21 @@ function buildOverworld() {
     { npc: 'gruftportal', x: 100, z: 21.5, f: 0 },
   ];
   for (const n of m.npcs) if (n.npc !== 'hoehlenportal' && n.npc !== 'gruftportal') m.block(n.x, n.z, n.npc === 'kristall' ? 1.2 : 0.4);
+  // Sammelstellen für Aufträge: fest verteilt (gleicher Zufall auf Server und Client)
+  const gr = mulberry32(4242);
+  const taken = [];
+  for (const [gid, G] of Object.entries(GATHER)) {
+    let placed = 0;
+    for (let tries = 0; placed < G.n && tries < 4000; tries++) {
+      const x = 12 + gr() * 176, z = 12 + gr() * 176;
+      if (zoneAt(x, z) !== G.zone || (G.minZ && z < G.minZ) || !m.walkable(x, z) || distToPaths(x, z) < 3) continue;
+      if (Math.hypot(x - TOWN.x, z - TOWN.z) < 30) continue;
+      if (taken.some(([a, b]) => Math.hypot(a - x, b - z) < 9)) continue;
+      taken.push([x, z]);
+      m.npcs.push({ npc: 'g_' + gid, x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10, f: gr() * 6.28 });
+      placed++;
+    }
+  }
   return m;
 }
 

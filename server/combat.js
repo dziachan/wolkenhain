@@ -3,7 +3,7 @@ import { G, notice, sysMsg, sendAll } from './game.js';
 import { Drop } from './entities.js';
 import { mitigate, missChance, levelDiffXp, xpToNext, XP_RATE } from '../shared/formulas.js';
 import { SKILLS, skillValues } from '../shared/data/skills.js';
-import { QUESTS } from '../shared/data/npcs.js';
+import { QUESTS, NPCS } from '../shared/data/npcs.js';
 import { PARTY_SHARE_RANGE, MAX_LEVEL, GCD, CLASS_LEVEL } from '../shared/constants.js';
 import { makeItem } from './inventory.js';
 
@@ -234,9 +234,9 @@ function questProgress(p, mobId) {
   const act = p.c.quests.active;
   for (const qid of Object.keys(act)) {
     const q = QUESTS[qid];
-    if (!q || q.kill !== mobId || act[qid] >= q.n) continue;
+    if (!q || q.type || q.kill !== mobId || act[qid] >= q.n) continue;
     act[qid]++;
-    if (act[qid] >= q.n) notice(p, `Auftrag erfüllt: ${q.name} — zurück zu Tobi!`, 'quest');
+    if (act[qid] >= q.n) notice(p, `Auftrag erfüllt: ${q.name} — zurück zu ${NPCS[q.giver || 'tobi'].name}!`, 'quest');
     else p.send({ t: 'qp', q: qid, n: act[qid], of: q.n });
     p.dirtyMe = true;
   }

@@ -291,6 +291,7 @@ export class NpcEnt extends SpriteEnt {
     } else this.useAvatar(this.def.look);
   }
   buildSpecial() {
+    if (this.special === 'gather') return this.buildGather();
     if (this.special === 'crystal') {
       const mat = new THREE.MeshLambertMaterial({ color: '#8fe8ff', emissive: '#3ab8ff', emissiveIntensity: 0.8, transparent: true, opacity: 0.92 });
       this.crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.9, 0), mat);
@@ -334,9 +335,58 @@ export class NpcEnt extends SpriteEnt {
       this.shadow.visible = false;
     }
   }
+  // Sammelstelle: kleine leuchtende Pflanzen, Pilze oder Kristalle
+  buildGather() {
+    const g = new THREE.Group();
+    const L = (c, e = 0) => new THREE.MeshLambertMaterial({ color: c, emissive: e ? c : '#000000', emissiveIntensity: e });
+    const kind = this.def.gather;
+    const rnd = ((this.id * 9301 + 49297) % 233280) / 233280;
+    if (kind === 'kraut' || kind === 'moorlicht') {
+      const stem = L(kind === 'kraut' ? '#4f9a3a' : '#3a6a5a'), bloom = L(kind === 'kraut' ? '#f6ff7a' : '#8fd8ff', 0.8);
+      for (let i = 0; i < 5; i++) {
+        const a = i * 1.26 + rnd * 6, r = i ? 0.32 : 0, h = 0.55 + ((i * 37) % 5) * 0.08;
+        const st = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.035, h, 5), stem);
+        st.position.set(Math.cos(a) * r, h / 2, Math.sin(a) * r);
+        st.rotation.z = Math.cos(a) * 0.2; st.rotation.x = Math.sin(a) * 0.2;
+        const b = new THREE.Mesh(kind === 'kraut' ? new THREE.ConeGeometry(0.11, 0.18, 7, 1, true) : new THREE.SphereGeometry(0.1, 10, 8), bloom);
+        b.position.set(Math.cos(a) * r * 1.15, h + 0.04, Math.sin(a) * r * 1.15);
+        if (kind === 'kraut') b.rotation.x = Math.PI;
+        const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.09, 6, 4), stem);
+        leaf.scale.set(1.6, 0.3, 0.7); leaf.position.set(Math.cos(a) * r * 0.9, 0.12, Math.sin(a) * r * 0.9); leaf.rotation.y = a;
+        g.add(st, b, leaf);
+      }
+      const gl = glowSprite(kind === 'kraut' ? '#eaff7a' : '#7fd8ff', 1.6, 0.45); gl.position.y = 0.6; g.add(gl); this.gGlow = gl;
+    } else if (kind === 'waldpilz') {
+      const cap = L('#9a5a30'), stem = L('#f3e6cc');
+      for (const [x, z, s] of [[0, 0, 1], [0.32, 0.12, 0.7], [-0.25, 0.22, 0.6], [0.05, -0.3, 0.55]]) {
+        const st = new THREE.Mesh(new THREE.CylinderGeometry(0.07 * s, 0.09 * s, 0.35 * s, 8), stem); st.position.set(x, 0.175 * s, z);
+        const c = new THREE.Mesh(new THREE.SphereGeometry(0.2 * s, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), cap); c.position.set(x, 0.33 * s, z); c.scale.y = 0.75;
+        g.add(st, c);
+      }
+      const gl = glowSprite('#ffe9a0', 1.3, 0.3); gl.position.y = 0.4; g.add(gl); this.gGlow = gl;
+    } else {
+      const m = new THREE.MeshLambertMaterial({ color: '#9ff0ff', emissive: '#3ab8ff', emissiveIntensity: 0.7, transparent: true, opacity: 0.92 });
+      for (const [x, z, s, rz] of [[0, 0, 1, 0], [0.25, 0.1, 0.7, -0.4], [-0.22, 0.12, 0.65, 0.45], [0.05, -0.22, 0.55, 0.2]]) {
+        const c = new THREE.Mesh(new THREE.OctahedronGeometry(0.2 * s, 0), m); c.scale.y = 2; c.position.set(x, 0.32 * s, z); c.rotation.z = rz;
+        g.add(c);
+      }
+      const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(0.32, 0), L('#9a948a')); rock.scale.y = 0.4; rock.position.y = 0.05; g.add(rock);
+      const gl = glowSprite('#9ff0ff', 1.6, 0.45); gl.position.y = 0.45; g.add(gl); this.gGlow = gl;
+    }
+    g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+    this.gather = g;
+    this.group.add(g);
+    this.shadow.scale.setScalar(0.7);
+  }
   frameCanvas(view, anim, fr) { return this.def.kind === 'chibi' ? renderChibi(this.def.look, view, anim, fr) : null; }
   update(dt, now) {
     this.moving = false;
+    // NPCs drehen sich zum Spieler, wenn er nah ist
+    if (this.avatar) {
+      const me = this.game.me;
+      if (this.baseF === undefined) this.baseF = this.f;
+      this.f = me && Math.hypot(me.rx - this.rx, me.rz - this.rz) < 8 ? Math.atan2(me.rx - this.rx, me.rz - this.rz) : this.baseF;
+    }
     super.update(dt, now);
     const t = now / 1000;
     if (this.crystal) {
@@ -345,13 +395,20 @@ export class NpcEnt extends SpriteEnt {
       this.ring.rotation.z += dt * 0.6;
       this.ring.position.y = 2.6 + Math.sin(t * 2 + 1) * 0.3;
     }
+    if (this.gather) {
+      // nach dem Pflücken: klein, wächst in 60 s nach; bei aktivem Auftrag pulsiert das Leuchten
+      const k = this.picked ? Math.min(1, (now - this.picked) / 60000) : 1;
+      this.gather.scale.setScalar(0.35 + 0.65 * k);
+      const want = this.game.hud.gatherActive?.has(this.def.gather);
+      if (this.gGlow) this.gGlow.material.opacity = k < 1 ? 0.05 : want ? 0.45 + Math.sin(t * 3) * 0.2 : 0.18;
+    }
     if (this.swirl) {
       this.swirl.lookAt(this.game.s3d.camera.position.x, this.swirl.getWorldPosition(v3).y, this.game.s3d.camera.position.z);
       this.swirl.rotateZ(t * 2.2);
       this.disk.rotation.z = -t * 1.3;
     }
   }
-  headY() { return this.special === 'crystal' ? 4.6 : this.special === 'portal' ? 3.6 : this.avatar ? 3.3 : 3.4; }
+  headY() { return this.special === 'gather' ? 1.4 : this.special === 'crystal' ? 4.6 : this.special === 'portal' ? 3.6 : this.avatar ? 3.3 : 3.4; }
 }
 
 // ------------------------------------------------------------------ Monster

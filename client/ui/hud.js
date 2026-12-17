@@ -2,7 +2,7 @@
 import { ITEMS } from '../../shared/data/items.js';
 import { SKILLS, skillsForClass, skillDesc, skillValues } from '../../shared/data/skills.js';
 import { CLASSES, CLASS_ORDER } from '../../shared/data/classes.js';
-import { QUESTS, NPCS } from '../../shared/data/npcs.js';
+import { QUESTS, NPCS, GATHER, questType, questGiver, questCount, questNeed, questAvailable } from '../../shared/data/npcs.js';
 import { MOBS } from '../../shared/data/mobs.js';
 import { RARITY, STAT_NAMES, SLOT_NAMES, EQUIP_SLOTS, HOTBAR_SIZE, INVENTORY_SIZE, CLASS_LEVEL } from '../../shared/constants.js';
 import { itemStats } from '../../shared/formulas.js';
@@ -253,6 +253,7 @@ export class HUD {
     if (this.wins.quests) this.renderQuests();
     if (this.wins.shop && this.shopMsg) this.shop(this.shopMsg, true);
     if (this.wins.refine) this.renderRefine();
+    this.questTrack();
     // Hinweis-Abzeichen
     this.badge('char', m.fsp);
     this.badge('skills', m.fkp);
@@ -725,17 +726,45 @@ export class HUD {
     const w = this.window('quests', '📜 Aufträge', 80, 140);
     const b = w.querySelector('.wbody');
     const q = this.me?.quests || { active: {}, done: {} };
-    let html = '<div style="width:330px;max-height:380px;overflow:auto">';
-    const act = Object.entries(q.active);
-    if (!act.length) html += '<p style="font-size:13px">Keine aktiven Aufträge.<br><small>Tobi in der Stadt hat manchmal kleine Aufgaben. Ehrlich gesagt: Monster jagen bringt mehr!</small></p>';
+    let html = '<div style="width:340px;max-height:400px;overflow:auto">';
+    const act = Object.entries(q.active).filter(([id]) => QUESTS[id]);
+    if (!act.length) html += '<p style="font-size:13px">Keine aktiven Aufträge.<br><small>Ein gelbes <b>!</b> über einem Kopf heißt: Da gibt es einen Auftrag.</small></p>';
     for (const [id, n] of act) {
       const d = QUESTS[id];
-      if (!d) continue;
-      const done = n >= d.n;
-      html += `<div class="quest-row"><b>${d.name}</b> ${done ? '<span style="color:#2f9a22">✔ fertig – zu Tobi!</span>' : ''}<div class="qr">${MOBS[d.kill]?.name || d.kill}: ${Math.min(n, d.n)} / ${d.n}</div><div class="qr">Belohnung: ${d.xp} EP · ${d.gold} Gold</div></div>`;
+      const done = this.questReady(id, n);
+      html += `<div class="quest-row"><b>${this.questIcon(d)} ${d.name}</b> ${done ? `<span style="color:#2f9a22">✔ fertig – zu ${NPCS[questGiver(d)].name}!</span>` : ''}<div class="qr">${this.questLine(id, n)}</div><div class="qr">Belohnung: ${this.questReward(d)}</div><div class="qbtn"><button class="btn small red" data-abort="${id}" title="Auftrag abbrechen">✕</button></div></div>`;
     }
     html += `<div class="sep"></div><small>Abgeschlossen: ${Object.keys(q.done).length} / ${Object.keys(QUESTS).length}</small></div>`;
     b.innerHTML = html;
+    b.querySelectorAll('[data-abort]').forEach((btn) => btn.addEventListener('click', () => {
+      if (confirm(`Auftrag „${QUESTS[btn.dataset.abort].name}“ abbrechen? Der Fortschritt geht verloren.`)) this.g.send({ t: 'qabort', q: btn.dataset.abort });
+    }));
+  }
+  // Auftragsliste am Bildschirmrand, Zeichen über NPCs, Ziele auf der Karte
+  questTrack() {
+    const me = this.me;
+    if (!me) return;
+    if (!this.qtrack) { this.qtrack = h('div', 'qtrack'); this.root.appendChild(this.qtrack); this.qtrack.addEventListener('click', () => this.toggle('quests')); }
+    const act = Object.entries(me.quests.active).filter(([id]) => QUESTS[id]);
+    let html = '';
+    for (const [id, n] of act.slice(0, 6)) {
+      const d = QUESTS[id];
+      const ready = this.questReady(id, n);
+      html += `<div class="qt${ready ? ' ready' : ''}"><b>${this.questIcon(d)} ${d.name}</b><span>${ready ? `✔ zu ${NPCS[questGiver(d)].name}` : this.questLine(id, n)}</span></div>`;
+    }
+    if (html !== this.qtrackHtml) { this.qtrackHtml = html; this.qtrack.innerHTML = html; }
+    this.qtrack.style.display = html ? '' : 'none';
+    // ? = abgeben, ! = neuer Auftrag
+    const marks = {};
+    for (const [id, n] of act) {
+      const d = QUESTS[id];
+      if (questType(d) === 'deliver') marks[d.to] = '?';
+      else if (this.questReady(id, n)) marks[questGiver(d)] = '?';
+    }
+    for (const [id, d] of Object.entries(QUESTS)) if (!marks[questGiver(d)] && questAvailable(d, id, { level: me.lvl, quests: me.quests })) marks[questGiver(d)] = '!';
+    this.npcMarks = marks;
+    this.gatherActive = new Set(act.filter(([id, n]) => questType(QUESTS[id]) === 'gather' && n < QUESTS[id].n).map(([id]) => QUESTS[id].gather));
+    this.exploreTargets = act.filter(([id, n]) => questType(QUESTS[id]) === 'explore' && !n).map(([id]) => QUESTS[id].at);
   }
   questProgress(m) {
     const d = QUESTS[m.q];
@@ -743,6 +772,7 @@ export class HUD {
     if (this.me) this.me.quests.active[m.q] = m.n;
     this.chat({ ch: 'sys', msg: `${d.name}: ${m.n}/${m.of}` });
     if (this.wins.quests) this.renderQuests();
+    this.questTrack();
   }
 
   // ================================================================ Hilfe
@@ -787,7 +817,7 @@ export class HUD {
       btn.addEventListener('click', () => {
         if (o.a === 'close') return this.close('dlg');
         if (o.a === 'classui') { this.close('dlg'); return this.classPick(m.id); }
-        this.g.send({ t: 'npcact', id: m.id, a: o.a, dest: o.dest });
+        this.g.send({ t: 'npcact', id: m.id, a: o.a, dest: o.dest, m: o.m });
         this.close('dlg');
       });
       opts.appendChild(btn);
@@ -923,23 +953,47 @@ export class HUD {
     if (this.wins.refine) this.renderRefine();
   }
 
+  // Fortschritt eines Auftrags als Text
+  questLine(id, val) {
+    const q = QUESTS[id];
+    const c = questCount(q, val, this.me?.inv), n = questNeed(q);
+    switch (questType(q)) {
+      case 'bring': return `${ITEMS[q.item]?.name}: ${c} / ${n} <small>(im Inventar)</small>`;
+      case 'gather': return `${GATHER[q.gather].name} gesammelt: ${c} / ${n}`;
+      case 'explore': return c ? 'Ort gefunden ✔' : `Finde ${esc(q.where)}`;
+      case 'deliver': return `Sprich mit ${NPCS[q.to].name}`;
+      default: return `${MOBS[q.kill]?.name || q.kill}: ${c} / ${n}`;
+    }
+  }
+  questReady(id, val) {
+    const q = QUESTS[id];
+    return questType(q) !== 'deliver' && questCount(q, val, this.me?.inv) >= questNeed(q);
+  }
+  questIcon(q) { return { kill: '⚔', bring: '🎒', gather: '🌿', explore: '🧭', deliver: '✉' }[questType(q)]; }
+  questReward(q) {
+    const it = q.items.map(([id, n]) => `${ITEMS[id]?.name}${n > 1 ? ' ×' + n : ''}`).join(', ');
+    return `${q.xp} EP · ${q.gold} Gold${it ? ' · ' + it : ''}`;
+  }
   questDialog(m) {
     this.close('dlg'); this.close('shop');
-    const w = this.window('qdlg', '📜 ' + esc(m.name), innerWidth / 2 - 220, 110);
+    const w = this.window('qdlg', '📜 ' + esc(m.name), innerWidth / 2 - 230, 110);
     const b = w.querySelector('.wbody');
-    let html = `<div style="width:420px;max-height:440px;overflow:auto"><div class="dtext" style="font-size:13px;margin-bottom:8px">${esc(m.text)}</div>`;
+    let html = `<div style="width:460px;max-height:460px;overflow:auto"><div class="dtext" style="font-size:13px;margin-bottom:8px">${esc(m.text)}</div>`;
     for (const [id, n] of Object.entries(m.active)) {
       const d = QUESTS[id];
-      const done = n >= d.n;
-      html += `<div class="quest-row"><b>${d.name}</b><div class="qr">${MOBS[d.kill]?.name}: ${Math.min(n, d.n)} / ${d.n}</div><div class="qbtn">${done ? `<button class="btn small green" data-done="${id}">Abgeben (+${d.xp} EP, ${d.gold} Gold)</button>` : '<small>läuft…</small>'}</div></div>`;
+      const done = this.questReady(id, n);
+      html += `<div class="quest-row"><b>${this.questIcon(d)} ${d.name}</b><div class="qr">${this.questLine(id, n)}</div><div class="qbtn">${done ? `<button class="btn small green" data-done="${id}">Abgeben (${this.questReward(d)})</button>` : '<small>läuft…</small>'}</div></div>`;
     }
     for (const id of m.avail) {
       const d = QUESTS[id];
-      html += `<div class="quest-row"><b>${d.name}</b> <small>ab Lv ${d.lvl}</small><div class="qr">${esc(d.text)}</div><div class="qr">Belohnung: ${d.xp} EP · ${d.gold} Gold</div><div class="qbtn"><button class="btn small blue" data-acc="${id}">Annehmen</button></div></div>`;
+      html += `<div class="quest-row new"><b>${this.questIcon(d)} ${d.name}</b> <small>ab Lv ${d.lvl}</small><div class="qr">${esc(d.text)}</div><div class="qr">Belohnung: ${this.questReward(d)}</div><div class="qbtn"><button class="btn small blue" data-acc="${id}">Annehmen</button></div></div>`;
     }
     if (!m.avail.length && !Object.keys(m.active).length) html += '<p style="font-size:13px">Gerade habe ich nichts für dich. Geh lieber Monster jagen!</p>';
-    html += '</div>';
+    html += '</div><div class="qdlg-foot"></div>';
     b.innerHTML = html;
+    const foot = b.querySelector('.qdlg-foot');
+    if (m.shop) { const sb = h('button', 'btn blue', '🛒 Zum Laden'); sb.addEventListener('click', () => { this.close('qdlg'); this.g.send({ t: 'npcact', id: m.id, a: 'shop' }); }); foot.appendChild(sb); }
+    if (m.more) { const mb = h('button', 'btn blue', '💬 Weiter'); mb.addEventListener('click', () => { this.close('qdlg'); this.g.send({ t: 'npcact', id: m.id, a: 'main' }); }); foot.appendChild(mb); }
     b.querySelectorAll('[data-acc]').forEach((btn) => btn.addEventListener('click', () => this.g.send({ t: 'npcact', id: m.id, a: 'qaccept', q: btn.dataset.acc })));
     b.querySelectorAll('[data-done]').forEach((btn) => btn.addEventListener('click', () => this.g.send({ t: 'npcact', id: m.id, a: 'qdone', q: btn.dataset.done })));
   }
@@ -1052,9 +1106,22 @@ export class HUD {
     for (const e of g.ents.values()) {
       if (Math.abs(e.rx - g.px) > R * 1.5 || Math.abs(e.rz - g.pz) > R * 1.5) continue;
       if (e.k === 'm' && !e.dead) dot(e.rx, e.rz, e.def.boss ? '#ff3a6a' : e.def.aggro ? '#ff8a3a' : '#ffd84a', e.def.boss ? 4.5 : 2.4);
-      else if (e.k === 'n') dot(e.rx, e.rz, NPCS[e.npc]?.kind === 'portal' ? '#c08cff' : '#5ad8ff', 3.4);
+      else if (e.k === 'n') {
+        const nd = NPCS[e.npc];
+        if (nd?.kind === 'gather') { if (this.gatherActive?.has(nd.gather)) dot(e.rx, e.rz, '#7dff6a', 3); }
+        else dot(e.rx, e.rz, this.npcMarks?.[e.npc] ? '#ffe066' : nd?.kind === 'portal' ? '#c08cff' : '#5ad8ff', this.npcMarks?.[e.npc] ? 4.2 : 3.4);
+      }
       else if (e.k === 'p' && e !== g.me) dot(e.rx, e.rz, g.party && g.party.m.some((m) => m.id === e.id) ? '#5aff8a' : '#ffffff', 3);
       else if (e.k === 'c') dot(e.rx, e.rz, '#ffd45a', 4);
+    }
+    // Erkundungsziele (am Rand, wenn außerhalb)
+    for (const t of this.exploreTargets || []) {
+      let dx = (t.x - g.px) * sc, dz = (t.z - g.pz) * sc;
+      const L = Math.hypot(dx, dz), max = S / 2 - 8;
+      if (L > max) { dx *= max / L; dz *= max / L; }
+      ctx.beginPath();
+      for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + (k * Math.PI) / 5, r = k % 2 ? 3 : 7; ctx.lineTo(dx + Math.cos(a) * r, dz + Math.sin(a) * r); }
+      ctx.closePath(); ctx.fillStyle = '#ffe066'; ctx.fill(); ctx.strokeStyle = '#7a4a10'; ctx.lineWidth = 1.2; ctx.stroke();
     }
     // Pfadziel
     if (g.path && g.path.length) { const p = g.path[g.path.length - 1]; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc((p[0] - g.px) * sc, (p[1] - g.pz) * sc, 3, 0, 7); ctx.stroke(); }

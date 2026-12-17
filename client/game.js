@@ -276,6 +276,8 @@ export class Game {
       case 'equip': { const e = this.ents.get(m.id); if (e) this.fx.sparkleUp(e.rx, e.ry || 0, e.rz, '#ffffff', 8, 0.6); if (m.id === this.myId) this.sound.play('equip'); break; }
       case 'refine': { const e = this.ents.get(m.id); if (e) { const c = refineColor(m.u); this.fx.pillar(e.rx, e.rz, c, 5 + m.u * 0.5, 1.1, 0.9 + m.u * 0.05); this.fx.sparkleUp(e.rx, e.ry || 0, e.rz, c, 10 + m.u * 4, 1); } break; }
       case 'mount': { const e = this.ents.get(m.id); if (e) { this.fx.burst(e.rx, (e.ry || 0) + 0.8, e.rz, '#ffffff', 16, 2.5, 0.9, 0.6, 0.6); this.fx.ring(e.rx, e.rz, '#ffffff', 0.5, 2.2, 0.4); } if (m.id === this.myId) this.sound.play(m.on ? 'equip' : 'click'); break; }
+      case 'gather': { const n = this.ents.get(m.n); if (n) { this.fx.sparkleUp(n.rx, n.ry || 0, n.rz, '#9dff7a', 16, 0.7); n.picked = performance.now(); } if (m.id === this.myId) this.sound.play('pickup'); break; }
+      case 'quest': { const e = this.ents.get(m.id); if (e) { this.fx.sparkleUp(e.rx, e.ry || 0, e.rz, '#ffe066', 22, 1); this.fx.ring(e.rx, e.rz, '#ffe066', 0.5, 2.6, 0.6); } if (m.id === this.myId) this.sound.play('quest'); break; }
       case 'potion': case 'heal': { const e = this.ents.get(m.id); if (e) this.fx.sparkleUp(e.rx, e.ry || 0, e.rz, '#ff8fa0', 12); break; }
       default: if (m.x !== undefined) this.fx.groundFx(m.fx, m.x, m.z, m.r, m.w);
     }
@@ -659,7 +661,17 @@ export class Game {
         html = `<b>${cls}${e.name}</b> <small>Lv${e.lvl}</small>` + (e !== this.me && (party || sel) ? `<i class="hp ally"><i style="width:${hpPct.toFixed(1)}%"></i></i>` : '');
         e.label.el.className = 'wl name pl' + (e === this.me ? ' me' : '') + (party ? ' party' : '') + (sel ? ' sel' : '');
       } else if (e.k === 'n') {
-        html = `<small class="ttl">&lt;${e.title}&gt;</small><b>${e.name}</b>`;
+        if (e.def.kind === 'gather') {
+          // Sammelstellen nur zeigen, wenn ein Auftrag sie braucht oder die Maus drauf ist
+          const want = this.hud.gatherActive?.has(e.def.gather);
+          if (!want && !hov) { e.label.show(false); continue; }
+          html = `<b>${want ? '✦ ' : ''}${e.name}</b>`;
+          e.label.el.className = 'wl name npc gather' + (want ? ' want' : '') + (hov ? ' sel' : '');
+          e.label.setHTML(html);
+          continue;
+        }
+        const mark = this.hud.npcMarks?.[e.npc];
+        html = (mark ? `<i class="qmark${mark === '?' ? ' turnin' : ''}">${mark}</i>` : '') + `<small class="ttl">&lt;${e.title}&gt;</small><b>${e.name}</b>`;
         e.label.el.className = 'wl name npc' + (sel || hov ? ' sel' : '');
       } else if (e.k === 'd') {
         e.label.el.className = 'wl drop r' + e.r + (hov ? ' sel' : '');

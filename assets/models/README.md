@@ -14,3 +14,9 @@ oben rechts **Add file → Upload files** und die Dateien hineinziehen.
 Dateinamen bitte klein, ohne Umlaute und Leerzeichen (`ae`, `oe`, `ue`, `ss`, Unterstrich statt Leerzeichen).
 Die komplette Liste der Animationen steht in [`docs/3D-Animationen.md`](../../docs/3D-Animationen.md).
 Eine Datei darf beim Hochladen im Browser höchstens 25 MB groß sein.
+
+## Spielversion
+
+Das Spiel lädt `spieler/basis.glb`. Die Datei wird aus dem hochgeladenen Meshy-Export gebaut
+(`tools/optimize-model.mjs`): nur die benötigten Animationen, kleinere Textur, ca. 2 MB statt 16 MB.
+Haare, Hüte, Rüstungen und Waffen sind vorerst Platzhalter aus Grundformen (`client/render/avatar.js`).

@@ -9,7 +9,29 @@ import { itemStats } from '../../shared/formulas.js';
 import { zoneAt, TOWN } from '../../shared/maps.js';
 import { itemIcon, skillIcon } from '../render/icons.js';
 import { renderChibi, renderPortrait } from '../render/chibi.js';
+import { avatarsReady, renderAvatarImage } from '../render/avatar.js';
 import { Label } from '../render/entity.js';
+
+// Bilder der Figur: 3D-Modell, falls geladen, sonst 2D-Chibi (doppelte Auflösung für scharfe Kanten)
+function portraitImg(look, size) {
+  if (!avatarsReady()) return renderPortrait(look, size);
+  const c = renderAvatarImage(look, size * 2, size * 2, { mode: 'portrait', yaw: 0.3 });
+  c.style.width = c.style.height = '100%';
+  return c;
+}
+function figureImg(look, w, hgt) {
+  if (avatarsReady()) {
+    const c = renderAvatarImage(look, w * 2, hgt * 2, { yaw: 0.45 });
+    c.style.width = w + 'px'; c.style.height = hgt + 'px';
+    return c;
+  }
+  const fr = renderChibi(look, 'front', 'idle', 0);
+  const cv = document.createElement('canvas');
+  cv.width = w; cv.height = hgt;
+  const sc = (hgt / fr.height) * 1.05;
+  cv.getContext('2d').drawImage(fr, w / 2 - (fr.width * sc) / 2, hgt + 4 - fr.height * sc, fr.width * sc, fr.height * sc);
+  return cv;
+}
 
 const h = (tag, cls, html) => {
   const e = document.createElement(tag);
@@ -245,7 +267,7 @@ export class HUD {
     this.look = look;
     const p = this.status.querySelector('.portrait');
     p.innerHTML = '';
-    p.appendChild(renderPortrait(look, 96));
+    p.appendChild(portraitImg(look, 96));
     if (this.wins.char) this.renderChar();
   }
   vitals(v) {
@@ -633,14 +655,9 @@ export class HUD {
     left.append(mk('head'), mk('body'), mk('feet'));
     right.append(mk('weapon'), mk('ring'));
     const mid = h('div', 'char-mid');
-    const cv = document.createElement('canvas');
-    cv.width = 150; cv.height = 170;
-    if (this.look) {
-      const fr = renderChibi(this.look, 'front', 'idle', 0);
-      const ctx = cv.getContext('2d');
-      const sc = 170 / fr.height * 1.05;
-      ctx.drawImage(fr, 75 - (fr.width * sc) / 2, 170 - fr.height * sc + 4, fr.width * sc, fr.height * sc);
-    }
+    let cv;
+    if (this.look) cv = figureImg(this.look, 150, 170);
+    else { cv = document.createElement('canvas'); cv.width = 150; cv.height = 170; }
     mid.appendChild(cv);
     mid.appendChild(h('div', '', `<b>${esc(me.name)}</b> · Lv ${me.lvl} ${CLASSES[me.cls].name}`));
     body.append(left, mid, right);
@@ -756,7 +773,7 @@ export class HUD {
     b.innerHTML = `<div class="dlg-wrap"><div class="dlg-face"></div><div class="dtext">${esc(m.text)}</div></div><div class="dopts"></div>`;
     const def = NPCS[m.npc];
     if (def && def.look) {
-      const c = renderPortrait(def.look, 90);
+      const c = portraitImg(def.look, 90);
       b.querySelector('.dlg-face').appendChild(c);
     } else b.querySelector('.dlg-face').remove();
     const opts = b.querySelector('.dopts');
@@ -835,12 +852,7 @@ export class HUD {
       const card = h('div', 'class-card');
       const look = { ...(this.look || {}), cls: id };
       for (const it of C.starter || []) { const d = ITEMS[it]; if (d && d.look) look[d.slot] = d.look; }
-      const fr = renderChibi(look, 'front', 'idle', 0);
-      const cv = document.createElement('canvas');
-      cv.width = 150; cv.height = 170;
-      const sc = (170 / fr.height) * 1.05;
-      cv.getContext('2d').drawImage(fr, 75 - (fr.width * sc) / 2, 174 - fr.height * sc, fr.width * sc, fr.height * sc);
-      card.appendChild(cv);
+      card.appendChild(figureImg(look, 150, 170));
       const sk = Object.values(SKILLS).filter((s) => s.cls === id).map((s) => s.name).join(' · ');
       card.appendChild(h('div', '', `<b>${C.name}</b><br><span class="role" style="background:${C.color}">${C.role}</span><p>${esc(C.desc)}</p><div class="sk">${sk}</div>`));
       const btn = h('button', 'btn green', 'Diese Klasse!');

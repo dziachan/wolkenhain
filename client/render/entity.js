@@ -1,6 +1,7 @@
 // Figuren in der Welt: Chibi-Sprites (Spieler/NPCs), Monster, Drops, Truhen, Kristall & Portale.
 import * as THREE from 'three';
 import { renderChibi, FW, FH } from './chibi.js';
+import { makeAvatar, avatarsReady } from './avatar.js';
 import { renderMob } from './monsters.js';
 import { itemIcon } from './icons.js';
 import { blobTexture } from './textures.js';
@@ -130,7 +131,8 @@ export class Ent {
   update() {}
   dispose() {
     this.game.s3d.scene.remove(this.group);
-    this.group.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material && !o.material.__keep) o.material.dispose(); });
+    if (this.avatar) { this.avatar.dispose(); this.avatar = null; }   // geteilte Modell-Daten nicht freigeben
+    this.group.traverse((o) => { if (o.geometry && !o.geometry.__keep) o.geometry.dispose(); if (o.material && !o.material.__keep) o.material.dispose(); });
     if (this.label) this.label.remove();
     if (this.bubble) this.bubble.remove();
   }
@@ -164,9 +166,43 @@ export class SpriteEnt extends Ent {
     if (this.moving) return ['walk', Math.floor(this.animT * 11)];
     return ['idle', Math.floor(this.animT * 5)];
   }
+  // 3D-Figur statt Sprite (Spieler & Chibi-NPCs), sobald das Modell geladen ist
+  useAvatar(look) {
+    if (!look || !avatarsReady()) return;
+    if (!this.avatar) {
+      this.avatar = makeAvatar(look);
+      if (!this.avatar) return;
+      this.group.add(this.avatar.root);
+      this.avYaw = this.f;
+      this.sprite.visible = false;
+      this.lastAction = null;
+    } else this.avatar.setLook(look);
+  }
+  updateAvatar(dt, now) {
+    const av = this.avatar;
+    av.root.rotation.y = this.avYaw += angDiff(this.f, this.avYaw) * Math.min(1, dt * 14);
+    if (this.dead) av.setBase('dead');
+    else {
+      if (this.action && this.action !== this.lastAction && now < this.action.until) {
+        av.attack(this.action.anim === 'cast' ? 'cast' : 'attack', 0.6);
+      }
+      if (now < this.hurtUntil && this.hurtUntil !== this.lastHurt) av.hurt();
+      av.setBase(this.st & ST_CAST ? 'cast' : this.st & ST_SIT ? 'sit' : this.moving ? 'run' : 'idle');
+    }
+    this.lastAction = this.action;
+    this.lastHurt = this.hurtUntil;
+    av.update(dt);
+  }
   update(dt, now) {
     this.animT += dt;
     const g = this.game;
+    if (this.avatar) {
+      this.updateAvatar(dt, now);
+      this.ry = g.heightAt(this.rx, this.rz);
+      this.group.position.set(this.rx, this.ry, this.rz);
+      this.shadow.position.y = 0.04;
+      return;
+    }
     const yaw = g.s3d.yaw;
     const rel = angDiff(this.f, yaw);
     const view = Math.abs(rel) < Math.PI / 2 ? 'front' : 'back';
@@ -203,6 +239,7 @@ export class PlayerEnt extends SpriteEnt {
     if (d.cls) this.cls = d.cls;
     if (d.pt !== undefined) this.pt = d.pt;
     if (d.name) this.name = d.name;
+    if (this.look) this.useAvatar(this.look);
     // Waffen-Glanz bei seltenen Waffen
     if (this.look && this.look.r >= 2 && !this.wglow) {
       this.wglow = glowSprite(this.look.r === 3 ? '#ffa53a' : '#c78bff', 1.3, 0.5);
@@ -211,7 +248,7 @@ export class PlayerEnt extends SpriteEnt {
     }
   }
   frameCanvas(view, anim, fr) { return renderChibi(this.look, view, anim, fr); }
-  headY() { return 3.4; }
+  headY() { return this.avatar ? 2.9 : 3.4; }
 }
 
 // ------------------------------------------------------------------ NPC
@@ -226,7 +263,7 @@ export class NpcEnt extends SpriteEnt {
       this.sprite.visible = false;
       this.special = this.def.kind;
       this.buildSpecial();
-    }
+    } else this.useAvatar(this.def.look);
   }
   buildSpecial() {
     if (this.special === 'crystal') {
@@ -289,7 +326,7 @@ export class NpcEnt extends SpriteEnt {
       this.disk.rotation.z = -t * 1.3;
     }
   }
-  headY() { return this.special === 'crystal' ? 4.6 : this.special === 'portal' ? 3.6 : 3.4; }
+  headY() { return this.special === 'crystal' ? 4.6 : this.special === 'portal' ? 3.6 : this.avatar ? 2.9 : 3.4; }
 }
 
 // ------------------------------------------------------------------ Monster

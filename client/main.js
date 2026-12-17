@@ -2,6 +2,11 @@
 import { Net, LOCAL } from './net.js';
 import { renderChibi, HAIR_STYLES, FS } from './render/chibi.js';
 import { ITEMS } from '../shared/data/items.js';
+import { loadAvatars, avatarsReady, makeAvatar, renderAvatarImage, HAIR_STYLES_3D } from './render/avatar.js';
+
+// 3D-Figur schon beim Login im Hintergrund laden (bei Fehler: 2D-Figuren)
+const avatarLoad = loadAvatars().catch(() => null);
+const waitAvatars = (ms) => Promise.race([avatarLoad, new Promise((r) => setTimeout(r, ms))]);
 
 const $ = (id) => document.getElementById(id);
 const net = new Net();
@@ -60,8 +65,12 @@ net.on('autherr', (m) => { $('l-err').textContent = m.msg; show('login'); });
 
 // ---------------------------------------------------------------- Charaktererstellung
 let look = null;
-net.on('needchar', (m) => {
+net.on('needchar', async (m) => {
+  await waitAvatars(8000);
   show('create');
+  const is3d = avatarsReady();
+  // Augenfarbe, Hautton und Typ gibt es beim 3D-Modell (noch) nicht
+  for (const id of ['c-g', 'c-ec', 'c-sk']) $(id).closest('.opt').classList.toggle('hidden', is3d);
   $('c-name').textContent = m.name;
   const o = m.opts;
   look = { hs: Math.floor(Math.random() * 6), hc: pick(o.HAIR), ec: pick(o.EYES), sk: o.SKIN[Math.floor(Math.random() * 3)], g: Math.random() < 0.5 ? 'f' : 'm' };
@@ -77,7 +86,7 @@ net.on('needchar', (m) => {
     });
   };
   build('c-g', ['f', 'm'], 'g', (b, v) => (b.textContent = v === 'f' ? 'Mädchen' : 'Junge'));
-  build('c-hs', [0, 1, 2, 3, 4, 5], 'hs', (b, v) => (b.textContent = HAIR_STYLES[v]));
+  build('c-hs', [0, 1, 2, 3, 4, 5], 'hs', (b, v) => (b.textContent = (is3d ? HAIR_STYLES_3D : HAIR_STYLES)[v]));
   build('c-hc', o.HAIR, 'hc', (b, v) => (b.style.background = v));
   build('c-ec', o.EYES, 'ec', (b, v) => (b.style.background = v));
   build('c-sk', o.SKIN, 'sk', (b, v) => (b.style.background = v));
@@ -87,6 +96,7 @@ function pick(a) { return a[Math.floor(Math.random() * a.length)]; }
 
 let previewRaf = 0;
 function previewLoop() {
+  if (avatarsReady()) return previewLoop3d();
   const cv = $('c-preview');
   const ctx = cv.getContext('2d');
   const t0 = performance.now();
@@ -116,6 +126,29 @@ function previewLoop() {
   previewRaf = requestAnimationFrame(step);
 }
 
+// 3D-Vorschau: dreht sich langsam, läuft zwischendurch und jubelt
+let previewAv = null;
+function previewLoop3d() {
+  const cv = $('c-preview');
+  if (!previewAv) previewAv = makeAvatar(null);
+  const av = previewAv;
+  let last = performance.now(), t = 0, cheered = -1;
+  const step = (now) => {
+    if ($('create').classList.contains('hidden')) return;
+    const dt = Math.min(0.1, (now - last) / 1000); last = now; t += dt;
+    const L = { ...look, body: ITEMS.leinenhemd.look, weapon: ITEMS.holzknueppel.look, cls: 'vagabund' };
+    av.setLook(L);
+    const seg = Math.floor(t / 4) % 3;
+    av.setBase(seg === 1 ? 'run' : 'idle');
+    if (seg === 2 && cheered !== Math.floor(t / 12)) { cheered = Math.floor(t / 12); av.fire('cheer', 1.6); }
+    av.update(dt);
+    renderAvatarImage(L, cv.width, cv.height, { avatar: av, canvas: cv, yaw: 0.35 + Math.sin(t * 0.5) * 0.9 });
+    previewRaf = requestAnimationFrame(step);
+  };
+  cancelAnimationFrame(previewRaf);
+  previewRaf = requestAnimationFrame(step);
+}
+
 $('c-go').addEventListener('click', () => net.send({ t: 'create', look }));
 
 // ---------------------------------------------------------------- Spielstart
@@ -123,6 +156,7 @@ net.on('ready', async (m) => {
   show('loading');
   net.hold();
   try {
+    await waitAvatars(15000);
     const { Game } = await import('./game.js');
     if (!game) {
       game = new Game(net, m.dev);

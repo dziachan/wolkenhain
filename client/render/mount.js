@@ -1,7 +1,7 @@
 // Reittiere aus Grundformen im Toon-Look (Welt-Einheiten, Blick nach +Z).
 // root dreht sich mit der Figur, bob wippt beim Laufen und trägt den Reiter (seat).
 import * as THREE from 'three';
-import { part, geo } from './avatar.js';
+import { part, geo } from './toon.js';
 
 const OW = 0.025;   // Umrissbreite
 

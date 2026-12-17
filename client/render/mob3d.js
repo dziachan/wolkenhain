@@ -3,7 +3,7 @@
 // Animation prozedural: wippen, hüpfen oder Beine schwingen, Ausfallschritt beim Angriff,
 // Aufblitzen und Rückstoß bei Treffern, Umkippen und Aufploppen beim Tod.
 import * as THREE from 'three';
-import { part, geo, toon } from './avatar.js';
+import { part, geo, toon } from './toon.js';
 
 const OW = 0.03;
 const shade = (hex, k) => '#' + new THREE.Color(hex).multiplyScalar(k).getHexString();

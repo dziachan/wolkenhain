@@ -34,6 +34,15 @@ W('gebetszepter', 'Gebetszepter', 15, 'scepter', { matk: 36, heal: 10 }, { c: '#
 W('lichtzepter', 'Lichtzepter', 20, 'scepter', { matk: 50, heal: 22 }, { c: '#fff6d6', c2: '#ffd45a', glow: '#fff1a0' }, 3200, { cls: PRIEST });
 W('sonnenzepter', 'Sonnenzepter', 22, 'scepter', { matk: 66, heal: 38 }, { c: '#ffd45a', c2: '#ff6a3a', glow: '#ffe08a' }, 6000, { cls: PRIEST });
 
+// Eigene Form je Waffe für die 3D-Figur (client/render/gear.js)
+const WEAPON_STYLE = {
+  kurzschwert: 'short', eisenschwert: 'broad', dornenklinge: 'thorn', ritterschwert: 'knight', runenklinge: 'rune', drachenzahn: 'dragon',
+  lehrlingsstab: 'apprentice', mondstab: 'moon', sternenstab: 'star',
+  jagdbogen: 'hunt', elfenbogen: 'elf', sturmbogen: 'storm',
+  gebetszepter: 'prayer', lichtzepter: 'light', sonnenzepter: 'sun',
+};
+for (const [id, st] of Object.entries(WEAPON_STYLE)) I[id].look.st = st;
+
 // ---------- Rüstungen ----------
 A('leinenhemd', 'body', 'Leinenhemd', 1, { def: 3 }, { s: 'shirt', c: '#efe2c4', c2: '#8a6a45' }, 20);
 A('lederweste', 'body', 'Lederweste', 5, { def: 8, hp: 15 }, { s: 'vest', c: '#b07a48', c2: '#f2e6c8' }, 160);

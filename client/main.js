@@ -69,8 +69,8 @@ net.on('needchar', async (m) => {
   await waitAvatars(8000);
   show('create');
   const is3d = avatarsReady();
-  // Augenfarbe, Hautton und Typ gibt es beim 3D-Modell (noch) nicht
-  for (const id of ['c-g', 'c-ec', 'c-sk']) $(id).closest('.opt').classList.toggle('hidden', is3d);
+  // Mädchen/Junge gibt es beim 3D-Modell (noch) nicht
+  $('c-g').closest('.opt').classList.toggle('hidden', is3d);   // ein Modell für alle
   $('c-name').textContent = m.name;
   const o = m.opts;
   look = { hs: Math.floor(Math.random() * 6), hc: pick(o.HAIR), ec: pick(o.EYES), sk: o.SKIN[Math.floor(Math.random() * 3)], g: Math.random() < 0.5 ? 'f' : 'm' };

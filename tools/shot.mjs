@@ -8,7 +8,7 @@ const page = await browser.newPage({ viewport: { width: 1280, height: 760 } });
 const errs = [];
 page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') errs.push(m.type() + ': ' + m.text()); });
 page.on('pageerror', (e) => errs.push('pageerror: ' + e.message + '\n' + (e.stack || '').split('\n').slice(0, 4).join('\n')));
-await page.goto(`http://localhost:${port}/`);
+await page.goto(`http://localhost:${port}/${process.env.Q || ""}`);
 await sleep(600);
 await page.screenshot({ path: `${out}/01-login.png` });
 await page.fill('#l-name', name);

@@ -24,7 +24,7 @@ export class Instance {
     this.timers = [];
     this.telegraphs = [];
     this.dungeon = this.map.isDungeon
-      ? { id: mapId, def: DUNGEONS[mapId], cleared: false, partyId: opts.partyId || 0, owner: opts.owner || 0, emptySince: Date.now(), started: Date.now() }
+      ? { id: mapId, def: DUNGEONS[mapId], cleared: false, partyId: opts.partyId || 0, owner: opts.owner || 0, emptySince: Date.now(), started: Date.now(), size: Math.max(1, Math.min(5, opts.size || 1)) }
       : null;
     for (const n of this.map.npcs) {
       const e = new Npc(n.npc, n.x, n.z, n.f);

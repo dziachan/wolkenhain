@@ -1,7 +1,7 @@
 // Low-Poly-Requisiten mit Vertexfarben (knubbelige Bäume, lila Felsen, Zäune, Möbel …).
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { mulberry32 } from '/shared/rng.js';
+import { mulberry32 } from '../../shared/rng.js';
 
 const tmpC = new THREE.Color();
 

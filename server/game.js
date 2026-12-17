@@ -5,7 +5,7 @@ export const G = {
   byName: new Map(),    // lowercase name -> Player
   parties: new Map(),   // id -> Party
   overworld: null,
-  dev: process.env.DEV === '1',
+  dev: typeof process !== 'undefined' && process.env?.DEV === '1',
   now: Date.now(),
 };
 

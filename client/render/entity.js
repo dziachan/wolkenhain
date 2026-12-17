@@ -5,10 +5,10 @@ import { renderMob } from './monsters.js';
 import { itemIcon } from './icons.js';
 import { blobTexture } from './textures.js';
 import { glowSprite } from './world.js';
-import { MOBS } from '/shared/data/mobs.js';
-import { NPCS } from '/shared/data/npcs.js';
+import { MOBS } from '../../shared/data/mobs.js';
+import { NPCS } from '../../shared/data/npcs.js';
 import { ITEMS, RARITY_COLORS } from './itemmeta.js';
-import { ST_SIT, ST_DEAD, ST_CAST } from '/shared/constants.js';
+import { ST_SIT, ST_DEAD, ST_CAST } from '../../shared/constants.js';
 
 export const U = 0.024;               // Welt-Einheiten pro logischem Sprite-Pixel
 const FEET = 1 - 120 / 128;           // Fußpunkt im Rahmen (von unten)

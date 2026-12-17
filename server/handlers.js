@@ -44,13 +44,14 @@ function enterDungeon(p, dId) {
   const old = owner.dungeons[dId] && G.instances.get(owner.dungeons[dId]);
   if (old && !(old.dungeon.cleared && old.players.size === 0)) inst = old;
   if (!inst) {
-    inst = new Instance(dId, { partyId: p.party?.id, owner: p.id });
+    inst = new Instance(dId, { partyId: p.party?.id, owner: p.id, size: p.party ? p.party.members.length : 1 });
     owner.dungeons[dId] = inst.id;
     if (p.party) for (const m of p.party.members) if (m !== p) sysMsg(m, `${p.name} hat die ${D.name} betreten. Folge über das Portal!`);
   }
   p.target = null;
   moveToInstance(p, inst, D.start[0] + (Math.random() - 0.5) * 2, D.start[1] + (Math.random() - 0.5) * 2);
-  sysMsg(p, `Du betrittst die ${D.name}. Empfohlene Stufe ${D.rec}. Viel Glück!`);
+  const n = inst.dungeon.size;
+  sysMsg(p, `Du betrittst die ${D.name}. Empfohlene Stufe ${D.rec}. Monster angepasst für ${n} Spieler${n > 1 ? '' : ' (solo)'}. Viel Glück!`);
 }
 
 export function leaveDungeon(p, toTown = false) {

@@ -1,6 +1,6 @@
 // Gemalte Canvas-Texturen: Boden, Wände, Häuser, Effekte.
-import { mulberry32, fbm, valueNoise, smoothstep } from '/shared/rng.js';
-import { PATHS, TOWN, LAKE, zoneWeights } from '/shared/maps.js';
+import { mulberry32, fbm, valueNoise, smoothstep } from '../../shared/rng.js';
+import { PATHS, TOWN, LAKE, zoneWeights } from '../../shared/maps.js';
 import { shade, mix, makeCanvas, circ, ell, fill, rrect, rgrad, vgrad } from './paint.js';
 
 const PX = 10.24; // Pixel pro Welteinheit (2048 / 200)

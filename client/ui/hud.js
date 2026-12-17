@@ -1,12 +1,12 @@
 // Benutzeroberfläche: Status, Ziel, Hotbar, Chat, Minikarte, Gruppe, Fenster & Dialoge.
-import { ITEMS } from '/shared/data/items.js';
-import { SKILLS, skillsForClass, skillDesc, skillValues } from '/shared/data/skills.js';
-import { CLASSES, CLASS_ORDER } from '/shared/data/classes.js';
-import { QUESTS, NPCS } from '/shared/data/npcs.js';
-import { MOBS } from '/shared/data/mobs.js';
-import { RARITY, STAT_NAMES, SLOT_NAMES, EQUIP_SLOTS, HOTBAR_SIZE, INVENTORY_SIZE, CLASS_LEVEL } from '/shared/constants.js';
-import { itemStats } from '/shared/formulas.js';
-import { zoneAt, TOWN } from '/shared/maps.js';
+import { ITEMS } from '../../shared/data/items.js';
+import { SKILLS, skillsForClass, skillDesc, skillValues } from '../../shared/data/skills.js';
+import { CLASSES, CLASS_ORDER } from '../../shared/data/classes.js';
+import { QUESTS, NPCS } from '../../shared/data/npcs.js';
+import { MOBS } from '../../shared/data/mobs.js';
+import { RARITY, STAT_NAMES, SLOT_NAMES, EQUIP_SLOTS, HOTBAR_SIZE, INVENTORY_SIZE, CLASS_LEVEL } from '../../shared/constants.js';
+import { itemStats } from '../../shared/formulas.js';
+import { zoneAt, TOWN } from '../../shared/maps.js';
 import { itemIcon, skillIcon } from '../render/icons.js';
 import { renderChibi, renderPortrait } from '../render/chibi.js';
 import { Label } from '../render/entity.js';

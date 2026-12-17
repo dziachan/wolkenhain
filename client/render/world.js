@@ -1,7 +1,7 @@
 // Baut die 3D-Darstellung einer Karte: Boden, Wasser, Requisiten, Gras, Licht, Partikel.
 import * as THREE from 'three';
-import { mulberry32, fbm } from '/shared/rng.js';
-import { distToPaths, TOWN, LAKE, zoneWeights } from '/shared/maps.js';
+import { mulberry32, fbm } from '../../shared/rng.js';
+import { distToPaths, TOWN, LAKE, zoneWeights } from '../../shared/maps.js';
 import * as P from './props.js';
 import { paintOverworldGround, paintDungeonFloor, wallTexture, houseWallTexture, roofTexture, glowTexture } from './textures.js';
 import { makeCanvas } from './paint.js';

@@ -1,4 +1,8 @@
-// WebSocket-Verbindung zum Spielserver.
+// Verbindung zum Spielserver: WebSocket zum Node-Server, oder der lokale Einzelspieler-Kern im Browser.
+// Lokal wird gespielt auf GitHub Pages (*.github.io), bei file:// oder mit ?lokal in der Adresse.
+// Ist kein Spielserver erreichbar (statisches Hosting), wird ebenfalls lokal gespielt.
+export let LOCAL = /\.github\.io$/.test(location.hostname) || location.protocol === 'file:' || /[?&]lokal\b/.test(location.search);
+
 export class Net {
   constructor() {
     this.handlers = new Map();
@@ -8,19 +12,31 @@ export class Net {
   }
   hold() { this.held = this.held || []; }
   release() { const q = this.held || []; this.held = null; for (const m of q) this.emit(m); }
+  async connectLocal() {
+    const { connectLocal } = await import('./local.js');
+    this.ws = connectLocal((data) => this.receive(data));
+    this.open = true;
+    for (const q of this.queue) this.ws.send(q);
+    this.queue = [];
+  }
+  receive(data) {
+    let m;
+    try { m = JSON.parse(data); } catch { return; }
+    if (this.held && m.t !== 'closed') this.held.push(m);
+    else this.emit(m);
+  }
   connect() {
+    if (LOCAL) return this.connectLocal();
+    return this.connectWs().catch(() => { LOCAL = true; return this.connectLocal(); });
+  }
+  connectWs() {
     return new Promise((res, rej) => {
       const proto = location.protocol === 'https:' ? 'wss' : 'ws';
       this.ws = new WebSocket(`${proto}://${location.host}/ws`);
       this.ws.onopen = () => { this.open = true; for (const q of this.queue) this.ws.send(q); this.queue = []; res(); };
       this.ws.onerror = (e) => rej(e);
-      this.ws.onclose = () => { this.open = false; this.emit({ t: 'closed' }); };
-      this.ws.onmessage = (ev) => {
-        let m;
-        try { m = JSON.parse(ev.data); } catch { return; }
-        if (this.held && m.t !== 'closed') this.held.push(m);
-        else this.emit(m);
-      };
+      this.ws.onclose = () => { const was = this.open; this.open = false; if (was) this.emit({ t: 'closed' }); else rej(new Error('keine Verbindung')); };
+      this.ws.onmessage = (ev) => this.receive(ev.data);
     });
   }
   on(t, fn) {

@@ -78,6 +78,15 @@ export class Player {
   }
 }
 
+// Monsterwerte im Dungeon je nach Gruppengröße beim Betreten (1–5 Spieler)
+export const DUNGEON_SCALE = [
+  { hp: 0.32, atk: 0.62 },
+  { hp: 0.5, atk: 0.74 },
+  { hp: 0.67, atk: 0.84 },
+  { hp: 0.84, atk: 0.92 },
+  { hp: 1, atk: 1 },
+];
+
 export class Mob {
   constructor(defId, x, z, inst) {
     this.id = nextId();
@@ -89,9 +98,11 @@ export class Mob {
     this.f = Math.random() * 6.28;
     this.home = { x, z };
     const st = mobStats(this.def);
-    this.maxHp = st.maxHp;
-    this.hp = st.maxHp;
-    this.atk = st.atk;
+    // Dungeons sind auf 5 Spieler ausgelegt; kleinere Gruppen bekommen schwächere Monster.
+    const sc = DUNGEON_SCALE[(inst?.dungeon?.size || 5) - 1];
+    this.maxHp = Math.round(st.maxHp * sc.hp);
+    this.hp = this.maxHp;
+    this.atk = Math.round(st.atk * sc.atk);
     this.defv = st.def;
     this.xp = st.xp;
     this.level = this.def.lvl;

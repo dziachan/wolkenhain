@@ -1,0 +1,53 @@
+# Wolkenhain Online: Hinweise für Claude
+
+Browser-MMORPG im Chibi-Anime-Look (Mischung aus **NosTale** und **Ragnarok Online**). Reines JavaScript: Node-Server + Three.js-Client, ohne Build-Schritt.
+
+## Arbeitsweise des Users
+- Er schreibt Deutsch. Antworte auf Deutsch mit korrekten Umlauten, auch in Kommentaren, Commit-Nachrichten und Spieltexten.
+- Er arbeitet von überall über **Claude Code im Browser** und hat dort kein Terminal. Erledige Setup-Schritte, Tests und Git selbst.
+- Gespielt wird über **GitHub Pages**. Jeder Push auf `main` veröffentlicht das Spiel nach etwa 1–2 Minuten automatisch neu. Pages liefert den Branch `main` direkt aus, ohne Build-Schritt. Die Startseite `index.html` leitet auf `client/` weiter. Änderungen sieht er erst, wenn sie auf `main` sind. Nenne am Ende immer den Branch oder PR und ob die Änderung schon auf `main` ist.
+- Er spielt im Moment allein. Darum läuft das Spiel auf Pages im **Einzelspieler-Modus**: Der komplette Server läuft im Browser-Tab, der Spielstand liegt in `localStorage`. Der Mehrspieler-Server (`npm start`) bleibt erhalten und muss weiter funktionieren.
+
+## Spieldesign (Wünsche des Users, bitte einhalten)
+- **Der Look ist das Wichtigste:** Chibi-Figuren mit großem Kopf und Umriss, bunte gemalte Welt, Schadenszahlen im RO-Stil.
+- **Flyff-artig:**
+  - Alle starten als **Vagabund**. Ab **Stufe 15** wählen sie eine Klasse: Krieger, Magier, Waldläufer oder Priester.
+  - Monster grinden ist der Kern. Quests sind nur Beiwerk und bringen kaum etwas.
+  - Neue Ausrüstung ist **am Charakter sichtbar** (Waffe, Rüstung, Hut). Pro Stufe gibt es Skill- und Statuspunkte.
+- **Schwerpunkt:** die Levelphase und **WoW-artige Gruppen-Dungeons** mit großem Endboss und Mechaniken. Dem User sind sie „ganz, ganz wichtig“.
+
+## Aufbau
+| Ordner | Inhalt |
+|---|---|
+| `shared/` | Daten (`data/items, mobs, skills, classes, npcs`), Formeln, Kartengenerator (`maps.js`), Wegfindung. Wird von Server **und** Client geladen. |
+| `server/core.js` | Spielkern ohne Node-Abhängigkeit: Login, Nachrichten, Spielschleife. Bekommt ein `store`-Objekt. |
+| `server/index.js`, `server/store.js` | Nur Node: HTTP, WebSocket, Spielstände als JSON in `data/` (nicht im Repo). |
+| `server/*.js` (Rest) | Spiellogik: `instance` (Karten und Dungeon-Instanzen), `combat`, `boss`, `handlers` (alle Client-Nachrichten und Chatbefehle), `party`, `inventory`, `entities`, `account` (Charakterdaten). |
+| `client/local.js` | Einzelspieler: startet `server/core.js` im Browser und speichert in `localStorage`; Spielstand-Export/-Import. |
+| `client/net.js` | WebSocket oder lokaler Modus. Lokal wird gespielt auf `*.github.io`, bei `?lokal` oder wenn kein Server antwortet. |
+| `client/game.js` | Spielzustand, Eingabe, Kamera, Nachrichten. |
+| `client/render/` | `scene` (Three.js), `world` (Terrain, Wasser, Gras, Dungeons), `props` (Low-Poly-Deko), `chibi`/`sprites` (prozedurale Figuren auf Canvas), `entity`, `fx`, `icons`. |
+| `client/ui/hud.js` | Komplette Oberfläche: Fenster, Hotbar, Minimap, Dialoge. |
+
+**Regeln, die du nicht brechen darfst:**
+- Server-Module außer `index.js` und `store.js` dürfen **nichts aus `node:` importieren und kein `process` benutzen** (Ausnahme: der geschützte Zugriff in `game.js`). Sie laufen auch im Browser.
+- Importe im Client sind **relativ** (`../shared/...`, `../../shared/...`), weil Pages unter `/wolkenhain/` liegt. Keine absoluten Pfade wie `/shared/`.
+- Three.js (r187) liegt **im Repo** unter `vendor/three/` (`three.module.js`, `three.core.js`) und `vendor/three-addons/`. Es kommt über die Importmap in `client/index.html`. Ein neues Addon aus `node_modules/three/examples/jsm/` muss nach `vendor/three-addons/` kopiert und committet werden, sonst fehlt es auf Pages. Es gibt bewusst keinen GitHub-Actions-Workflow, weil dem Login das `workflow`-Recht fehlt.
+
+## Testen (vor jedem Commit)
+```bash
+npm install
+node --check server/*.js shared/*.js client/*.js     # Syntax
+DEV=1 PORT=8091 node server/index.js &               # Testserver mit Dev-Befehlen
+node tools/bot-test.mjs 8091                         # 2 Bots: Login, Gruppe, Dungeon, Boss, Beute (endet mit "Alle Tests bestanden.")
+```
+- Screenshots: `npx playwright install chromium` einmalig, dann `node tools/shot.mjs 8091 <ordner> [name] [befehle...]`. Mit `Q='client/?lokal&dev'` davor wird der Einzelspieler-Modus geprüft. Befehle: `wait:ms`, `shot:name`, `key:K`, `hold:K/ms`, `click:x,y`, `js:ausdruck` oder ein Chatbefehl wie `/level 15`.
+- SwiftShader (headless) läuft mit 10–20 FPS. Das ist normal.
+- Den Testserver danach wieder beenden.
+
+## Dev-Befehle
+Aktiv mit `npm run dev` oder im Browser mit `?dev` in der Adresse (z. B. `…/wolkenhain/client/?dev`):
+`/level N` · `/xp N` · `/gold N` · `/item id [anzahl] [seltenheit]` · `/heal` · `/dungeon wurzelhoehle|gruft` · `/tp x z` · `/toeten`
+
+## Offene Punkte
+- Dungeons skalieren nach Gruppengröße beim Betreten (`DUNGEON_SCALE` in `server/entities.js`). Balance-Test allein: `node tools/solo-test.mjs <port> <stufe> [dungeon]`.

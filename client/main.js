@@ -1,7 +1,7 @@
 // Einstieg: Login, Charaktererstellung, Spielstart.
-import { Net } from './net.js';
+import { Net, LOCAL } from './net.js';
 import { renderChibi, HAIR_STYLES, FS } from './render/chibi.js';
-import { ITEMS } from '/shared/data/items.js';
+import { ITEMS } from '../shared/data/items.js';
 
 const $ = (id) => document.getElementById(id);
 const net = new Net();
@@ -13,6 +13,32 @@ const show = (id) => {
 };
 
 $('l-name').value = localStorage.getItem('wh-name') || '';
+
+// Einzelspieler: Spielstand als Datei sichern / laden (z. B. Arbeit <-> Zuhause)
+if (LOCAL) {
+  $('l-local').classList.remove('hidden');
+  $('l-export').onclick = async () => {
+    const { exportSaves } = await import('./local.js');
+    const data = exportSaves();
+    if (!Object.keys(data).length) { $('l-err').textContent = 'Noch kein Spielstand vorhanden.'; return; }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }));
+    a.download = 'wolkenhain-spielstand.json';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+  $('l-import').onclick = () => $('l-file').click();
+  $('l-file').onchange = async () => {
+    const f = $('l-file').files[0];
+    if (!f) return;
+    try {
+      const { importSaves } = await import('./local.js');
+      const n = importSaves(JSON.parse(await f.text()));
+      $('l-err').textContent = n ? `${n} Charakter geladen.` : 'Keine Spielstände in der Datei.';
+    } catch { $('l-err').textContent = 'Datei konnte nicht gelesen werden.'; }
+    $('l-file').value = '';
+  };
+}
 if ($('l-name').value) $('l-pass').focus(); else $('l-name').focus();
 
 $('login-form').addEventListener('submit', async (e) => {

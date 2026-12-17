@@ -1,6 +1,6 @@
 // Symbole für Gegenstände und Fertigkeiten (prozedural, im gleichen Stil wie die Sprites).
-import { ITEMS } from '/shared/data/items.js';
-import { SKILLS } from '/shared/data/skills.js';
+import { ITEMS } from '../../shared/data/items.js';
+import { SKILLS } from '../../shared/data/skills.js';
 import { shade, ell, circ, rrect, fill, stroke, vgrad, rgrad, makeCanvas, outline } from './paint.js';
 import { drawStar, drawFlower } from './chibi.js';
 

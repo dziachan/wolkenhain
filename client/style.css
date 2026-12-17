@@ -323,3 +323,7 @@ input:focus { border-color: var(--sky2); box-shadow: 0 0 0 3px #6cc4ff55; }
 .dopts { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; margin-top: 10px; }
 .class-card .btn { margin-top: 4px; }
 .death .panel-title { background: linear-gradient(#c08cff, #7a4fd6); }
+
+/* Einzelspieler-Hinweis auf dem Login */
+.local-box { margin-top: 6px; border-top: 1px dashed #d9b98a; padding-top: 8px; }
+.local-btns { display: flex; gap: 6px; justify-content: center; margin-top: 6px; }

@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <title>Wolkenhain Online</title>
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <link rel="stylesheet" href="/client/style.css">
+  <link rel="stylesheet" href="style.css">
   <script type="importmap">
-    { "imports": { "three": "/vendor/three/three.module.js", "three/addons/": "/vendor/three-addons/" } }
+    { "imports": { "three": "../vendor/three/three.module.js", "three/addons/": "../vendor/three-addons/" } }
   </script>
 </head>
 <body>
@@ -26,6 +26,14 @@
       <button class="btn big" type="submit">Spielen</button>
       <div class="hint">Neuer Name? Dann wird automatisch ein Account erstellt.</div>
       <div id="l-err" class="err"></div>
+      <div id="l-local" class="local-box hidden">
+        <div class="hint">Einzelspieler — dein Spielstand liegt in diesem Browser.</div>
+        <div class="local-btns">
+          <button class="btn small" type="button" id="l-export">Spielstand sichern</button>
+          <button class="btn small" type="button" id="l-import">Spielstand laden</button>
+        </div>
+        <input id="l-file" type="file" accept=".json,application/json" hidden>
+      </div>
     </form>
   </div>
 
@@ -52,6 +60,6 @@
 
   <div id="loading" class="screen hidden"><div class="loading-text">Die Welt wird erschaffen…</div></div>
 
-  <script type="module" src="/client/main.js"></script>
+  <script type="module" src="main.js"></script>
 </body>
 </html>

@@ -324,7 +324,14 @@ export class Game {
     this.setTarget(e);
     this.intent = { kind: 'attack', e };
     this.send({ t: 'atk', id: e.id });
+    this.attacking = true;
     if (this.data && this.me && (this.me.st & ST_SIT)) this.send({ t: 'sit', v: 0 });
+  }
+
+  // Laufen beendet den Angriff (sonst haut die Figur weiter, sobald sie wieder in Reichweite ist)
+  stopAttack() {
+    if (this.intent && (this.intent.kind === 'attack' || this.intent.kind === 'skill')) this.intent = null;
+    if (this.attacking) { this.send({ t: 'atk', id: 0 }); this.attacking = false; }
   }
 
   useSkill(id) {
@@ -341,6 +348,7 @@ export class Game {
       const range = def.type === 'melee' ? this.rangeTo(e) : def.range + 0.6 + 0.45 * (e.def.scale || 1);
       this.intent = { kind: 'skill', k: id, e, range };
       this.send({ t: 'atk', id: e.id });
+      this.attacking = true;
       return;
     }
     if (def.type === 'ally') {
@@ -505,6 +513,7 @@ export class Game {
       if (hit.k === 'p') { this.setTarget(hit); return; }
     }
     const g = this.s3d.groundAt(mx, my, this.heightAt.bind(this));
+    this.stopAttack();
     this.intent = null;
     if (this.me && (this.me.st & ST_SIT)) this.send({ t: 'sit', v: 0 });
     if (this.walkTo(g.x, g.z)) this.fx.ring(g.x, g.z, '#ffffff', 0.9, 0.2, 0.35, 0.1);
@@ -525,6 +534,7 @@ export class Game {
     const casting = (this.me.st & 4) !== 0;
     if (alive && (ix || iz)) {
       this.path = null;
+      this.stopAttack();
       this.intent = null;
       const yaw = this.s3d.yaw;
       const fx = -Math.sin(yaw), fz = -Math.cos(yaw);   // vorwärts (vom Spieler weg)

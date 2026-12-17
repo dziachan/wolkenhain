@@ -1,12 +1,12 @@
 // Low-Poly-Requisiten mit Vertexfarben (knubbelige Bäume, lila Felsen, Zäune, Möbel …).
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mulberry32 } from '../../shared/rng.js';
 
 const tmpC = new THREE.Color();
 
 // Teilgeometrie: Farbe (mit Höhenverlauf) + Transformation
-function part(geo, color, { x = 0, y = 0, z = 0, sx = 1, sy = 1, sz = 1, rx = 0, ry = 0, rz = 0, grad = 0.25, jitter = 0, seed = 1, dark = null } = {}) {
+function part(geo, color, { x = 0, y = 0, z = 0, sx = 1, sy = 1, sz = 1, rx = 0, ry = 0, rz = 0, grad = 0.25, jitter = 0, seed = 1, dark = null, smooth = false } = {}) {
   let g = geo.index ? geo.toNonIndexed() : geo.clone();
   if (jitter) {
     const r = mulberry32(seed);
@@ -25,6 +25,13 @@ function part(geo, color, { x = 0, y = 0, z = 0, sx = 1, sy = 1, sz = 1, rx = 0,
     new THREE.Vector3(sx, sy, sz),
   );
   g.applyMatrix4(m);
+  // Normalen: runde Teile (Laub) weich schattiert, Kanten (Holz, Stein) facettiert
+  if (smooth) {
+    for (const k of Object.keys(g.attributes)) if (k !== 'position') g.deleteAttribute(k);
+    g = mergeVertices(g, 1e-3);
+    g.computeVertexNormals();
+    g = g.toNonIndexed();
+  } else g.computeVertexNormals();
   g.computeBoundingBox();
   const bb = g.boundingBox;
   const base = new THREE.Color(color);
@@ -44,9 +51,7 @@ function part(geo, color, { x = 0, y = 0, z = 0, sx = 1, sy = 1, sz = 1, rx = 0,
 }
 
 function merge(parts) {
-  const g = mergeGeometries(parts, false);
-  g.computeVertexNormals();
-  return g;
+  return mergeGeometries(parts, false);
 }
 
 const ico = (r, d = 1) => new THREE.IcosahedronGeometry(r, d);
@@ -58,33 +63,43 @@ const sph = (r, ws = 10, hs = 8) => new THREE.SphereGeometry(r, ws, hs);
 // ------------------------------------------------------------ Natur
 const TREE_GREENS = [['#5cbf48', '#2f7a2a'], ['#76d24f', '#3a8a2e'], ['#4fae44', '#286a2a']];
 export function treeGeo(v = 0) {
+  // runder Anime-Baum: geschwungener Stamm mit Wurzeln, Krone aus weichen Laubbällen
   const [c, d] = TREE_GREENS[v % 3];
+  const leaf = (r, x, y, z, k) => part(ico(r, 3), c, { x, y, z, jitter: 0.05, seed: k + v, dark: d, smooth: true, grad: 0.32 });
   return merge([
-    part(cyl(0.22, 0.34, 1.8, 7), '#8a5a32', { y: 0.9, dark: '#5a3a1e' }),
-    part(cyl(0.08, 0.12, 0.9, 5), '#8a5a32', { x: 0.35, y: 1.6, rz: -0.7 }),
-    part(ico(1.45, 1), c, { y: 2.65, jitter: 0.25, seed: 3 + v, dark: d }),
-    part(ico(1.05, 1), c, { x: 0.95, y: 2.2, z: 0.35, jitter: 0.2, seed: 5 + v, dark: d }),
-    part(ico(1.1, 1), c, { x: -0.85, y: 2.3, z: -0.25, jitter: 0.2, seed: 7 + v, dark: d }),
-    part(ico(0.95, 1), c, { x: 0.15, y: 3.45, z: 0.1, jitter: 0.18, seed: 9 + v, dark: d }),
-    part(ico(0.85, 1), c, { x: -0.2, y: 2.4, z: 0.95, jitter: 0.15, seed: 11 + v, dark: d }),
+    part(cyl(0.2, 0.36, 2.0, 9), '#8a5a32', { y: 1.0, dark: '#5a3a1e', rz: 0.04 }),
+    part(cyl(0.06, 0.16, 0.7, 6), '#7a4e2a', { x: 0.3, y: 0.15, z: 0.1, rz: -1.1, dark: '#5a3a1e' }),
+    part(cyl(0.06, 0.16, 0.7, 6), '#7a4e2a', { x: -0.25, y: 0.15, z: -0.2, rz: 1.1, ry: 0.6, dark: '#5a3a1e' }),
+    part(cyl(0.07, 0.12, 0.9, 6), '#8a5a32', { x: 0.4, y: 1.8, rz: -0.75 }),
+    leaf(1.25, 0, 2.75, 0, 3),
+    leaf(0.95, 0.95, 2.35, 0.3, 5),
+    leaf(0.95, -0.9, 2.4, -0.2, 7),
+    leaf(0.85, 0.2, 3.55, 0.1, 9),
+    leaf(0.8, -0.25, 2.45, 0.9, 11),
+    leaf(0.75, 0.35, 2.5, -0.85, 13),
+    leaf(0.6, 0.85, 3.2, -0.2, 15),
   ]);
 }
 export function pineGeo(v = 0) {
   const c = ['#3f9a52', '#348a4a', '#4aa85a'][v % 3];
   return merge([
-    part(cyl(0.18, 0.26, 1.2, 6), '#7a4a2a', { y: 0.6 }),
-    part(cone(1.5, 1.9, 8), c, { y: 1.9, dark: '#1f5a32' }),
-    part(cone(1.15, 1.7, 8), c, { y: 2.9, dark: '#24603a' }),
-    part(cone(0.8, 1.5, 8), c, { y: 3.8, dark: '#2a6a40' }),
+    part(cyl(0.16, 0.26, 1.2, 8), '#7a4a2a', { y: 0.6, dark: '#4a2a1a' }),
+    part(cone(1.55, 1.8, 14), c, { y: 1.9, dark: '#1f5a32', smooth: true }),
+    part(cone(1.2, 1.6, 14), c, { y: 2.85, dark: '#24603a', smooth: true }),
+    part(cone(0.85, 1.4, 14), c, { y: 3.75, dark: '#2a6a40', smooth: true }),
+    part(cone(0.45, 0.8, 12), c, { y: 4.5, dark: '#2a6a40', smooth: true }),
   ]);
 }
 export function blossomGeo() {
+  const leaf = (r, col, x, y, z, k, dk) => part(ico(r, 3), col, { x, y, z, jitter: 0.05, seed: k, dark: dk, smooth: true, grad: 0.3 });
   return merge([
-    part(cyl(0.22, 0.34, 1.9, 7), '#7a4a3a', { y: 0.95, dark: '#4a2a1e' }),
-    part(ico(1.5, 1), '#ffc2dc', { y: 2.7, jitter: 0.25, seed: 13, dark: '#e0789e' }),
-    part(ico(1.1, 1), '#ffd6e8', { x: 1, y: 2.3, z: 0.3, jitter: 0.2, seed: 14, dark: '#e0789e' }),
-    part(ico(1.1, 1), '#ffb3d0', { x: -0.9, y: 2.4, z: -0.3, jitter: 0.2, seed: 15, dark: '#d8608a' }),
-    part(ico(0.9, 1), '#ffe0ee', { y: 3.5, jitter: 0.18, seed: 16, dark: '#e0789e' }),
+    part(cyl(0.2, 0.34, 2.0, 9), '#7a4a3a', { y: 1.0, dark: '#4a2a1e' }),
+    part(cyl(0.07, 0.12, 0.9, 6), '#7a4a3a', { x: -0.4, y: 1.85, rz: 0.75 }),
+    leaf(1.3, '#ffc2dc', 0, 2.8, 0, 13, '#e0789e'),
+    leaf(1.0, '#ffd6e8', 1.0, 2.4, 0.3, 14, '#e0789e'),
+    leaf(1.0, '#ffb3d0', -0.9, 2.5, -0.3, 15, '#d8608a'),
+    leaf(0.85, '#ffe0ee', 0.1, 3.6, 0, 16, '#e0789e'),
+    leaf(0.75, '#ffc8e0', -0.2, 2.5, 0.9, 17, '#d8608a'),
   ]);
 }
 export function deadTreeGeo(v = 0) {
@@ -104,18 +119,18 @@ export function rockGeo(v = 0) {
 }
 export function bushGeo(v = 0) {
   const parts = [
-    part(ico(0.6, 1), '#5fbf48', { y: 0.45, jitter: 0.12, seed: 40 + v, dark: '#2f7a2a' }),
-    part(ico(0.45, 1), '#6fcf4a', { x: 0.5, y: 0.35, z: 0.1, jitter: 0.1, seed: 41 + v, dark: '#2f7a2a' }),
-    part(ico(0.42, 1), '#58b544', { x: -0.45, y: 0.33, z: -0.1, jitter: 0.1, seed: 42 + v, dark: '#2f7a2a' }),
+    part(ico(0.6, 3), '#5fbf48', { y: 0.45, jitter: 0.04, seed: 40 + v, dark: '#2f7a2a', smooth: true }),
+    part(ico(0.45, 3), '#6fcf4a', { x: 0.5, y: 0.35, z: 0.1, jitter: 0.04, seed: 41 + v, dark: '#2f7a2a', smooth: true }),
+    part(ico(0.42, 3), '#58b544', { x: -0.45, y: 0.33, z: -0.1, jitter: 0.04, seed: 42 + v, dark: '#2f7a2a', smooth: true }),
   ];
-  if (v !== 1) for (const [x, y, z] of [[0.2, 0.9, 0.35], [-0.3, 0.7, 0.4], [0.6, 0.6, 0.35], [-0.1, 0.8, -0.4]]) parts.push(part(ico(0.08, 0), v === 2 ? '#ffe066' : '#ff4d5a', { x, y, z }));
+  if (v !== 1) for (const [x, y, z] of [[0.2, 0.9, 0.35], [-0.3, 0.7, 0.4], [0.6, 0.6, 0.35], [-0.1, 0.8, -0.4]]) parts.push(part(ico(0.08, 2), v === 2 ? '#ffe066' : '#ff4d5a', { x, y, z, smooth: true }));
   return merge(parts);
 }
 export function bigShroomGeo(v = 0) {
   const cap = ['#e2524a', '#5aa8e8', '#b47ae0'][v % 3];
   const parts = [
     part(cyl(0.28, 0.36, 1.4, 8), '#fff1d8', { y: 0.7, dark: '#d8c2a0' }),
-    part(new THREE.SphereGeometry(1.1, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), cap, { y: 1.3, sy: 0.75, dark: null }),
+    part(new THREE.SphereGeometry(1.1, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), cap, { y: 1.3, sy: 0.75, dark: null, smooth: true }),
     part(cyl(1.1, 1.1, 0.08, 12), '#f0dcc0', { y: 1.3 }),
   ];
   for (const [a, r, s] of [[0.3, 0.6, 0.16], [2.1, 0.7, 0.14], [3.8, 0.55, 0.18], [5.2, 0.3, 0.12], [1.2, 0.2, 0.13]])
@@ -265,8 +280,8 @@ export function caveEntranceGeo() {
     parts.push(part(new THREE.DodecahedronGeometry(1.1 + r() * 0.6, 0), '#8a8098', { x, y: y + 0.2, z: r() * 0.6, jitter: 0.3, seed: 91 + k, dark: '#4a4458' }));
   }
   for (let k = 0; k < 8; k++) parts.push(part(new THREE.DodecahedronGeometry(1.6 + r() * 0.8, 0), '#7a7090', { x: (r() - 0.5) * 9, y: 1, z: -2.5 - r() * 2, jitter: 0.4, seed: 120 + k, dark: '#3a3448' }));
-  parts.push(part(ico(0.8, 1), '#4fae44', { x: -3, y: 4, z: 0.4, jitter: 0.2, seed: 140, dark: '#2f6a2a' }));
-  parts.push(part(ico(0.7, 1), '#5fbf48', { x: 2.6, y: 4.3, z: 0.3, jitter: 0.2, seed: 141, dark: '#2f6a2a' }));
+  parts.push(part(ico(0.8, 3), '#4fae44', { x: -3, y: 4, z: 0.4, jitter: 0.05, seed: 140, dark: '#2f6a2a', smooth: true }));
+  parts.push(part(ico(0.7, 3), '#5fbf48', { x: 2.6, y: 4.3, z: 0.3, jitter: 0.05, seed: 141, dark: '#2f6a2a', smooth: true }));
   return merge(parts);
 }
 export function cryptGateGeo() {

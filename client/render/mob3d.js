@@ -5,7 +5,8 @@
 import * as THREE from 'three';
 import { part, geo, toon } from './toon.js';
 
-const OW = 0.03;
+const OW = 0.04;
+export const MOB_VIS = 1.3;   // Monster etwas größer darstellen, damit man sie gut erkennt
 const shade = (hex, k) => '#' + new THREE.Color(hex).multiplyScalar(k).getHexString();
 const lighten = (hex, k) => '#' + new THREE.Color(hex).lerp(new THREE.Color('#ffffff'), k).getHexString();
 
@@ -340,7 +341,7 @@ export class Mob3D {
     this.head = d.head; this.tail = d.tail;
     this.gait = d.gait;
     this.height = d.h;
-    this.root.scale.setScalar(def.scale || 1);
+    this.root.scale.setScalar((def.scale || 1) * MOB_VIS);
     this.meshes = [];
     this.body.traverse((o) => { if (o.isMesh && o.material.side !== THREE.BackSide) { o.castShadow = true; o.userData.mat = o.material; this.meshes.push(o); } });
     this.t = Math.random() * 10;

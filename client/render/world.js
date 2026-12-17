@@ -5,6 +5,8 @@ import { distToPaths, TOWN, LAKE, zoneWeights } from '../../shared/maps.js';
 import * as P from './props.js';
 import { paintOverworldGround, paintDungeonFloor, wallTexture, houseWallTexture, roofTexture, glowTexture } from './textures.js';
 import { makeCanvas } from './paint.js';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { OUTLINE } from './toon.js';
 
 let gradientMap = null;
 export function toonGradient() {
@@ -113,8 +115,8 @@ function windMaterial(tex) {
 }
 
 // Durchsicht: Objekte zwischen Kamera und Spieler werden gerastert ausgeblendet (RO/NosTale-artig).
-export const SEE = { uFocus: { value: new THREE.Vector3() }, uSeeR: { value: 2.3 } };
-function seeThrough(m) {
+export const SEE = { uFocus: { value: new THREE.Vector3() }, uSeeR: { value: 3.0 } };
+function seeThrough(m, hull = false) {
   if (m.userData.see || m.userData.shader) return;
   m.userData.see = true;
   const prev = m.onBeforeCompile;
@@ -132,17 +134,74 @@ function seeThrough(m) {
       {
         vec3 toP = uFocus - cameraPosition; float L = length(toP); vec3 dir = toP / L;
         vec3 rel = vSeeW - cameraPosition; float t = dot(rel, dir);
-        if (t < L - 1.2 && vSeeW.y > uFocus.y - 0.9) {
+        if (t < L ${hull ? '+ 4.0' : '- 1.2'} && vSeeW.y > uFocus.y - ${hull ? '1.3' : '0.9'}) {
           float d = length(rel - dir * t);
           float r = uSeeR * clamp(t / L, 0.45, 1.0);
           float k = d / r;
           float bayer = mod(floor(gl_FragCoord.x) + floor(gl_FragCoord.y) * 2.0, 4.0) / 4.0;
-          if (k < 1.0 && bayer + 0.12 > (k - 0.35) * 1.6) discard;
+          ${hull ? 'if (k < 1.15) discard;' : 'if (k < 0.8 || (k < 1.0 && bayer > (k - 0.8) / 0.2)) discard;'}   // sauberes Loch, nur der Rand gerastert (Umriss ganz weg)
         }
       }`);
   };
-  m.customProgramCacheKey = () => 'see' + (m.vertexColors ? 1 : 0) + (m.map ? 1 : 0);
+  const prevKey = m.customProgramCacheKey !== THREE.Material.prototype.customProgramCacheKey ? m.customProgramCacheKey : null;
+  m.customProgramCacheKey = () => 'see' + (m.vertexColors ? 1 : 0) + (m.map ? 1 : 0) + (prevKey ? prevKey.call(m) : '');
   m.needsUpdate = true;
+}
+
+// Umrisse für die Welt (wie bei Figuren und Monstern): Rückseite, entlang weicher Normalen nach außen geschoben
+const olMats = new Map();
+function worldOutlineMat(w) {
+  let m = olMats.get(w);
+  if (!m) {
+    m = new THREE.MeshBasicMaterial({ color: OUTLINE, side: THREE.BackSide });
+    m.onBeforeCompile = (sh) => {
+      sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n  transformed += normalize(normal) * ${w.toFixed(3)};`);
+    };
+    m.customProgramCacheKey = () => 'wol' + w;
+    olMats.set(w, m);
+    seeThrough(m, true);
+  }
+  return m;
+}
+const olGeos = new WeakMap();
+function outlineGeo(g) {
+  let o = olGeos.get(g);
+  if (!o) {
+    o = new THREE.BufferGeometry();
+    o.setAttribute('position', g.attributes.position.clone());
+    if (g.index) o.setIndex(g.index.clone());
+    o = mergeVertices(o, 1e-3);
+    o.computeVertexNormals();
+    olGeos.set(g, o);
+  }
+  return o;
+}
+function addOutlines(root) {
+  const list = [];
+  root.traverse((o) => {
+    if (!(o.isMesh || o.isInstancedMesh) || o.userData.noSee || o.userData.noOutline || o.userData.isOutline) return;
+    const m = o.material;
+    if (Array.isArray(m) || m.transparent || m.alphaTest > 0 || m.isShaderMaterial || m.isMeshBasicMaterial || m.userData.shader) return;
+    list.push(o);
+  });
+  for (const o of list) {
+    if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
+    const r = o.geometry.boundingSphere.radius;
+    const w = r > 4 ? 0.07 : r > 1.5 ? 0.045 : 0.03;
+    const og = outlineGeo(o.geometry);
+    let ol;
+    if (o.isInstancedMesh) {
+      ol = new THREE.InstancedMesh(og, worldOutlineMat(w), o.count);
+      ol.instanceMatrix = o.instanceMatrix;
+      ol.position.copy(o.position); ol.quaternion.copy(o.quaternion); ol.scale.copy(o.scale);
+      o.parent.add(ol);
+    } else {
+      ol = new THREE.Mesh(og, worldOutlineMat(w));
+      o.add(ol);
+    }
+    ol.userData.isOutline = true;
+    ol.frustumCulled = o.frustumCulled;
+  }
 }
 
 export class WorldView {
@@ -160,7 +219,9 @@ export class WorldView {
     if (map.theme === 'overworld') this.buildOverworld(h);
     else this.buildDungeon();
     this.buildParticles();
+    addOutlines(this.group);
     this.group.traverse((o) => {
+      if (o.userData.isOutline) return;
       if (!(o.isMesh || o.isInstancedMesh) || o.userData.noSee) return;
       for (const m of Array.isArray(o.material) ? o.material : [o.material]) if (m.isMeshToonMaterial || m.isMeshLambertMaterial) seeThrough(m);
     });
@@ -256,7 +317,7 @@ export class WorldView {
     };
     for (const [key, items] of Object.entries(byType)) {
       const t = items[0].t, v = items[0].v ?? 0;
-      if (geoFor[t]) this.addInstanced(items, geoFor[t](v), { shadow: !['bush', 'reed', 'flowerbed', 'fence'].includes(t) });
+      if (geoFor[t]) this.addInstanced(items, geoFor[t](v), { shadow: !['bush', 'reed', 'flowerbed', 'fence'].includes(t), colorVar: ['tree', 'pine', 'bush', 'blossom'].includes(t) ? 0.16 : 0 });
     }
     // Kristalle (leuchtend)
     const crystals = map.decor.filter((d) => d.t === 'crystal');

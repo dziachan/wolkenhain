@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { renderChibi, FW, FH } from './chibi.js';
 import { makeAvatar, avatarsReady, riderY } from './avatar.js';
 import { Mount } from './mount.js';
-import { Mob3D } from './mob3d.js';
+import { Mob3D, MOB_VIS } from './mob3d.js';
 import { renderMob } from './monsters.js';
 import { itemIcon } from './icons.js';
 import { blobTexture } from './textures.js';
@@ -484,7 +484,7 @@ export class MobEnt extends SpriteEnt {
       this.mat.color.setRGB(b, b, b);
     }
   }
-  headY() { return this.m3 ? this.m3.height * this.scale + 0.35 : (this.def.boss ? 1.75 : 1.5) * this.scale + 0.25; }
+  headY() { return this.m3 ? this.m3.height * this.scale * MOB_VIS + 0.3 : (this.def.boss ? 1.75 : 1.5) * this.scale + 0.25; }
 }
 
 // ------------------------------------------------------------------ Bodenbeute

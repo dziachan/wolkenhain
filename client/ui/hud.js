@@ -10,6 +10,7 @@ import { zoneAt, TOWN } from '../../shared/maps.js';
 import { itemIcon, skillIcon } from '../render/icons.js';
 import { renderChibi, renderPortrait } from '../render/chibi.js';
 import { avatarsReady, renderAvatarImage } from '../render/avatar.js';
+import { REFINE_MAX, REFINE_CHANCE, REFINE_STONES, REFINE_SAFE, refineGold, refineColor } from '../../shared/data/refine.js';
 import { Label } from '../render/entity.js';
 
 // Bilder der Figur: 3D-Modell, falls geladen, sonst 2D-Chibi (doppelte Auflösung für scharfe Kanten)
@@ -250,6 +251,7 @@ export class HUD {
     if (this.wins.skills) this.renderSkills();
     if (this.wins.quests) this.renderQuests();
     if (this.wins.shop && this.shopMsg) this.shop(this.shopMsg, true);
+    if (this.wins.refine) this.renderRefine();
     // Hinweis-Abzeichen
     this.badge('char', m.fsp);
     this.badge('skills', m.fkp);
@@ -533,11 +535,11 @@ export class HUD {
     if (!def) return '';
     const r = RARITY[it.r || 0];
     const me = this.me;
-    let s = `<div class="tt-name" style="color:${def.slot === 'etc' || def.slot === 'use' ? '#fff' : r.color}">${esc(def.name)}${it.n > 1 ? ' ×' + it.n : ''}</div>`;
+    let s = `<div class="tt-name" style="color:${def.slot === 'etc' || def.slot === 'use' ? '#fff' : r.color}">${it.u ? `<span style="color:${refineColor(it.u)}">+${it.u}</span> ` : ''}${esc(def.name)}${it.n > 1 ? ' ×' + it.n : ''}</div>`;
     const sub = def.slot === 'use' ? 'Verbrauchsgut' : def.slot === 'etc' ? 'Beute' : `${SLOT_NAMES[def.slot]}${def.wtype ? ' · ' + ({ club: 'Knüppel', sword: 'Schwert', staff: 'Stab', bow: 'Bogen', scepter: 'Zepter' })[def.wtype] : ''}${it.r ? ' · ' + r.name : ''}`;
     s += `<div class="tt-sub">${sub}</div>`;
     if (def.stats) {
-      const st = itemStats({ id: it.id, r: it.r || 0, b: {} });
+      const st = itemStats({ id: it.id, r: it.r || 0, u: it.u | 0, b: {} });
       for (const [k, v] of Object.entries(st)) s += `<div>${STAT_NAMES[k] || k} +${v}</div>`;
       for (const [k, v] of Object.entries(it.b || {})) s += `<div class="tt-bonus">✦ ${STAT_NAMES[k] || k} +${v}</div>`;
       // Vergleich mit Angelegtem
@@ -558,7 +560,7 @@ export class HUD {
     if (def.cls) s += `<div class="${me && !def.cls.includes(me.cls) ? 'tt-bad' : ''}">Nur: ${def.cls.map((c) => CLASSES[c].name).join(', ')}</div>`;
     if (def.desc) s += `<div class="tt-desc">${esc(def.desc)}</div>`;
     if (opts.price) s += `<div class="tt-price">Preis: ${fmt(opts.price)} Gold</div>`;
-    else if (def.price) s += `<div class="tt-price">Verkaufswert: ${fmt(Math.max(1, Math.floor(def.price * 0.25 * (1 + (it.r || 0) * 0.6))))} Gold</div>`;
+    else if (def.price) s += `<div class="tt-price">Verkaufswert: ${fmt(sellValue(it))} Gold</div>`;
     if (opts.hint) s += `<div class="tt-sub" style="margin-top:4px">${opts.hint}</div>`;
     return s;
   }
@@ -582,6 +584,7 @@ export class HUD {
     if (it) {
       s.appendChild(canvasCopy(itemIcon(it.id)));
       if (it.n > 1) s.appendChild(h('span', 'cnt', it.n));
+      if (it.u) { const u = h('span', 'up', '+' + it.u); u.style.color = refineColor(it.u); s.appendChild(u); s.classList.add('glow' + Math.min(3, Math.ceil(it.u / 3))); }
       const def = ITEMS[it.id];
       if (def && this.me && ((def.lvl || 1) > this.me.lvl || (def.cls && !def.cls.includes(this.me.cls)))) s.classList.add('cant');
     }
@@ -605,6 +608,7 @@ export class HUD {
       if (it) {
         const def = ITEMS[it.id];
         const act = () => {
+          if (this.wins.refine && EQUIP_SLOTS.includes(def.slot)) { this.refineSel = 's:' + i; this.refineMsg = null; return this.renderRefine(); }
           if (this.wins.shop) return this.sellAsk(i, it);
           if (def.slot === 'use') this.g.useItemId(it.id);
           else if (EQUIP_SLOTS.includes(def.slot)) this.g.send({ t: 'equip', slot: i });
@@ -745,7 +749,7 @@ export class HUD {
     const w = this.window('help', '❔ Steuerung', innerWidth / 2 - 210, 90);
     w.querySelector('.wbody').innerHTML = `<div class="help-keys">
       <kbd>Linksklick</kbd> laufen · Monster angreifen · NPC ansprechen<br>
-      <kbd>W A S D</kbd> laufen · <kbd>Q</kbd>/<kbd>E</kbd> oder <kbd>Rechts ziehen</kbd> Kamera drehen · <kbd>Mausrad</kbd> Zoom<br>
+      <kbd>W A S D</kbd> laufen · <kbd>Mausrad</kbd> oder <kbd>+</kbd>/<kbd>-</kbd> Zoom<br>
       <kbd>1</kbd>–<kbd>0</kbd> Hotbar · <kbd>Tab</kbd> nächstes Monster · <kbd>F</kbd> Ziel angreifen<br>
       <kbd>Leertaste</kbd> Beute aufheben · <kbd>X</kbd> hinsetzen (schnellere Erholung)<br>
       <kbd>I</kbd> Inventar · <kbd>C</kbd> Charakter · <kbd>K</kbd> Fertigkeiten · <kbd>L</kbd> Aufträge · <kbd>P</kbd> Gruppe<br>
@@ -796,6 +800,12 @@ export class HUD {
     const b = w.querySelector('.wbody');
     const scroll = b.querySelector('.shop-list')?.scrollTop || 0;
     b.innerHTML = `<div class="dtext" style="font-size:13px;margin-bottom:8px;max-width:440px">${esc(m.text)}</div>`;
+    if (NPCS[m.npc]?.refine) {
+      const rb = h('button', 'btn green', '⚒ Ausrüstung veredeln (+1 bis +10)');
+      rb.style.cssText = 'width:100%;margin-bottom:8px';
+      rb.addEventListener('click', () => this.renderRefine(true));
+      b.appendChild(rb);
+    }
     const list = h('div', 'shop-list');
     const gold = this.me?.gold || 0;
     for (const id of m.items) {
@@ -822,6 +832,96 @@ export class HUD {
       else this.renderInv();
     }
   }
+  // ================================================================ Veredeln
+  refineList() {
+    const me = this.me;
+    const out = [];
+    for (const es of EQUIP_SLOTS) if (me.equip[es]) out.push({ ref: { es }, it: me.equip[es], eq: true });
+    me.inv.forEach((it, i) => { if (it && EQUIP_SLOTS.includes(ITEMS[it.id]?.slot)) out.push({ ref: { slot: i }, it }); });
+    return out;
+  }
+  renderRefine(open) {
+    const me = this.me;
+    if (!me) return;
+    const w = this.window('refine', '⚒ Veredeln', 520, 90);
+    const b = w.querySelector('.wbody');
+    const list = this.refineList();
+    const key = (r) => (r.es ? 'e:' + r.es : 's:' + r.slot);
+    let sel = list.find((x) => this.refineSel && key(x.ref) === this.refineSel) || list[0];
+    if (sel) this.refineSel = key(sel.ref);
+    b.innerHTML = '';
+    const wrap = h('div', 'refine');
+    const left = h('div', 'refine-list');
+    for (const x of list) {
+      const def = ITEMS[x.it.id];
+      const row = h('div', 'refine-row' + (x === sel ? ' sel' : ''));
+      row.appendChild(this.slotEl(x.it));
+      row.appendChild(h('div', '', `<div style="color:${RARITY[x.it.r || 0].color === '#f4f1ea' ? 'inherit' : RARITY[x.it.r || 0].color}">${x.it.u ? `<b style="color:${refineColor(x.it.u)};text-shadow:0 0 3px #000">+${x.it.u}</b> ` : ''}${esc(def.name)}</div><small>${x.eq ? 'angelegt' : 'Inventar'}</small>`));
+      row.addEventListener('click', () => { this.refineSel = key(x.ref); this.renderRefine(); });
+      this.tipOn(row, () => this.itemTip(x.it, { equipped: x.eq }));
+      left.appendChild(row);
+    }
+    if (!list.length) left.appendChild(h('div', '', 'Keine Ausrüstung vorhanden.'));
+    const right = h('div', 'refine-main');
+    if (sel) {
+      const it = sel.it, def = ITEMS[it.id], u = it.u | 0;
+      const big = this.slotEl(it, 'big');
+      if (this.refineFx) { big.classList.add(this.refineFx); }
+      right.appendChild(big);
+      right.appendChild(h('div', 'refine-name', `${u ? `<b style="color:${refineColor(u)}">+${u}</b> ` : ''}${esc(def.name)}`));
+      if (u >= REFINE_MAX) {
+        right.appendChild(h('div', 'refine-info', '<b>Maximal veredelt!</b><br>Mehr Glanz geht nicht.'));
+      } else {
+        const stones = REFINE_STONES[u], gold = refineGold(def, u);
+        const have = this.countItem('funkelstein'), prots = this.countItem('schutzrolle');
+        const now = itemStats({ ...it, b: {} }), next = itemStats({ ...it, u: u + 1, b: {} });
+        const gain = Object.keys(next).filter((k) => next[k] !== now[k]).map((k) => `${STAT_NAMES[k] || k} ${now[k]} → <b class="tt-good">${next[k]}</b>`).join('<br>');
+        const risky = u >= REFINE_SAFE;
+        right.appendChild(h('div', 'refine-info', `
+          <div class="refine-step">+${u} → <b style="color:${refineColor(u + 1)}">+${u + 1}</b></div>
+          <div>${gain || ''}</div>
+          <div class="refine-chance" style="--p:${REFINE_CHANCE[u]}%"><i></i><span>Erfolgschance ${REFINE_CHANCE[u]} %</span></div>
+          <div class="${have < stones ? 'tt-bad' : ''}">💎 ${stones} Funkelstein${stones > 1 ? 'e' : ''} <small>(du hast ${have})</small></div>
+          <div class="${(me.gold || 0) < gold ? 'tt-bad' : ''}">💰 ${fmt(gold)} Gold</div>
+          <div class="refine-warn">${risky ? `Bei Misserfolg fällt es auf +${u - 1} zurück.` : 'Bei Misserfolg passiert nichts außer den Kosten.'}</div>`));
+        let prot = null;
+        if (risky) {
+          const lab = h('label', 'refine-prot', `<input type="checkbox" ${prots ? '' : 'disabled'} ${this.refineProt && prots ? 'checked' : ''}> 📜 Schutzrolle benutzen <small>(du hast ${prots})</small>`);
+          prot = lab.querySelector('input');
+          prot.addEventListener('change', () => { this.refineProt = prot.checked; });
+          right.appendChild(lab);
+        }
+        const go = h('button', 'btn green big', '⚒ Veredeln!');
+        go.disabled = have < stones || (me.gold || 0) < gold;
+        go.addEventListener('click', () => {
+          if (u >= 7 && !(prot && prot.checked) && !confirm(`Wirklich riskieren? Bei Misserfolg fällt ${def.name} auf +${u - 1}.`)) return;
+          go.disabled = true;
+          this.g.send({ t: 'refine', ...sel.ref, prot: !!(prot && prot.checked) });
+        });
+        right.appendChild(go);
+      }
+      if (this.refineMsg) right.appendChild(h('div', 'refine-result ' + this.refineMsg.cls, this.refineMsg.html));
+    }
+    wrap.append(left, right);
+    b.appendChild(wrap);
+    if (open && !this.wins.inv) this.renderInv(true);
+  }
+  refineResult(m) {
+    const def = ITEMS[m.id];
+    if (m.ok) {
+      this.refineMsg = { cls: 'ok', html: `✨ Erfolg! ${esc(def.name)} ist jetzt <b>+${m.u}</b>` };
+      this.refineFx = 'flash-ok';
+      this.g.sound.play('levelup');
+    } else {
+      this.refineMsg = { cls: 'fail', html: m.u < m.from ? `💥 Fehlgeschlagen… zurück auf +${m.u}` : m.prot ? '💥 Fehlgeschlagen – die Schutzrolle hat die Stufe gerettet.' : '💥 Fehlgeschlagen. Nichts passiert.' };
+      this.refineFx = 'flash-fail';
+      this.g.sound.play('error');
+    }
+    clearTimeout(this.refineT);
+    this.refineT = setTimeout(() => { this.refineFx = null; }, 700);
+    if (this.wins.refine) this.renderRefine();
+  }
+
   questDialog(m) {
     this.close('dlg'); this.close('shop');
     const w = this.window('qdlg', '📜 ' + esc(m.name), innerWidth / 2 - 220, 110);
@@ -985,4 +1085,13 @@ export class HUD {
       if (Math.hypot(this.g.target.rx - this.g.px, this.g.target.rz - this.g.pz) > 9) this.hideDialogs();
     }
   }
+}
+
+// Verkaufswert wie auf dem Server (inventory.js sellPrice)
+function sellValue(it) {
+  const def = ITEMS[it.id];
+  if (!def) return 0;
+  if (def.slot === 'etc') return def.sell ?? def.price;
+  if (def.slot === 'use') return Math.max(1, Math.floor(def.price * 0.25));
+  return Math.max(1, Math.floor(def.price * 0.3 * (1 + (it.r || 0) * 0.6) * (1 + (it.u | 0) * 0.25)));
 }

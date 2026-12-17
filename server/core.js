@@ -31,7 +31,7 @@ export function createCore(store, { log = console.log } = {}) {
     G.byName.set(p.name.toLowerCase(), p);
     sock.send(JSON.stringify({ t: 'ready', dev: G.dev }));
     G.overworld.addPlayer(p, p.c.x, p.c.z);
-    p.send({ t: 'chat', ch: 'sys', msg: `Willkommen in Wolkenhain, ${p.name}! Linksklick: laufen & angreifen · Rechts ziehen: Kamera drehen · /hilfe` });
+    p.send({ t: 'chat', ch: 'sys', msg: `Willkommen in Wolkenhain, ${p.name}! Linksklick: laufen & angreifen · Mausrad: Zoom · /hilfe` });
     sendAll({ t: 'chat', ch: 'world', from: '☁', msg: `${p.name} hat Wolkenhain betreten.` });
     log(`[+] ${p.name} (Stufe ${p.c.level}) — ${G.players.size} online`);
   }

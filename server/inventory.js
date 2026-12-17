@@ -30,7 +30,7 @@ export function addItem(c, item) {
   }
   const i = c.inv.indexOf(null);
   if (i < 0) return false;
-  c.inv[i] = { id: item.id, r: item.r || 0, ...(item.b && Object.keys(item.b).length ? { b: item.b } : {}) };
+  c.inv[i] = { id: item.id, r: item.r || 0, ...(item.u ? { u: item.u } : {}), ...(item.b && Object.keys(item.b).length ? { b: item.b } : {}) };
   return true;
 }
 
@@ -95,7 +95,7 @@ export function makeItem(id, luck = 0, minRarity = 0) {
 export function sellPrice(item) {
   const def = ITEMS[item.id];
   if (!def) return 0;
-  if (def.slot === 'etc') return def.price;
+  if (def.slot === 'etc') return def.sell ?? def.price;
   if (def.slot === 'use') return Math.max(1, Math.floor(def.price * 0.25));
-  return Math.max(1, Math.floor(def.price * 0.3 * (1 + (item.r || 0) * 0.6)));
+  return Math.max(1, Math.floor(def.price * 0.3 * (1 + (item.r || 0) * 0.6) * (1 + (item.u | 0) * 0.25)));
 }

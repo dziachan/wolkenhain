@@ -3,9 +3,10 @@ import { G, sysMsg, notice, sendAll } from './game.js';
 import { Instance } from './instance.js';
 import { Drop } from './entities.js';
 import { useSkill, cancelCast, revivePlayer, giveXp, healPlayer, damageMob } from './combat.js';
-import { addItem, removeItem, freeSlots, makeItem, sellPrice, isEquip } from './inventory.js';
+import { addItem, removeItem, freeSlots, makeItem, sellPrice, isEquip, countItem } from './inventory.js';
 import * as party from './party.js';
 import { ITEMS, canUseItem } from '../shared/data/items.js';
+import { REFINE_MAX, REFINE_CHANCE, REFINE_STONES, REFINE_SAFE, refineGold } from '../shared/data/refine.js';
 import { SKILLS } from '../shared/data/skills.js';
 import { CLASSES } from '../shared/data/classes.js';
 import { NPCS, QUESTS, TELEPORTS } from '../shared/data/npcs.js';
@@ -261,6 +262,37 @@ function unequip(p, es) {
   p.version++;
 }
 
+// ---------------------------------------------------------------- Veredeln
+function refine(p, m) {
+  const smith = [...p.inst.npcs.values()].find((n) => NPCS[n.npc].refine && dist(p, n) < 9);
+  if (!smith) return p.send({ t: 'err', msg: 'Nur beim Schmied möglich' });
+  const where = m.es ? 'equip' : 'inv';
+  const it = m.es ? (EQUIP_SLOTS.includes(m.es) ? p.c.equip[m.es] : null) : p.c.inv[m.slot | 0];
+  const def = it && ITEMS[it.id];
+  if (!def || !isEquip(def)) return;
+  const u = it.u | 0;
+  if (u >= REFINE_MAX) return p.send({ t: 'err', msg: 'Schon auf +10!' });
+  const stones = REFINE_STONES[u], gold = refineGold(def, u);
+  if (countItem(p.c, 'funkelstein') < stones) return p.send({ t: 'err', msg: `Du brauchst ${stones} Funkelstein${stones > 1 ? 'e' : ''}` });
+  if (p.c.gold < gold) return p.send({ t: 'err', msg: 'Nicht genug Gold' });
+  const prot = !!m.prot && u >= REFINE_SAFE && countItem(p.c, 'schutzrolle') > 0;
+  removeItem(p.c, 'funkelstein', stones);
+  p.c.gold -= gold;
+  const ok = Math.random() * 100 < REFINE_CHANCE[u];
+  let nu = u;
+  if (ok) nu = u + 1;
+  else if (u >= REFINE_SAFE) {
+    if (prot) removeItem(p.c, 'schutzrolle', 1);
+    else nu = u - 1;
+  }
+  if (nu) it.u = nu; else delete it.u;
+  if (where === 'equip') { p.recalc(); p.version++; }
+  p.send({ t: 'refined', ok, u: nu, from: u, id: it.id, prot: !ok && prot });
+  if (ok && nu >= 7) sendAll({ t: 'chat', ch: 'world', from: '★', msg: `${p.name} hat ${def.name} auf +${nu} veredelt!` });
+  if (ok) p.inst.near(p, { t: 'fx', fx: 'refine', id: p.id, u: nu });
+  p.dirtyMe = true;
+}
+
 function nearShop(p) {
   for (const n of p.inst.npcs.values()) if (NPCS[n.npc].shop && dist(p, n) < 9) return n;
   return null;
@@ -428,6 +460,7 @@ export function handle(p, m) {
       p.dirtyMe = true;
       return;
     }
+    case 'refine': return refine(p, m);
     case 'stat': {
       if (!['str', 'vit', 'dex', 'int'].includes(m.k) || freeStatPoints(p.c) < 1) return;
       p.c.stats[m.k]++;

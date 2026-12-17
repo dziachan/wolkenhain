@@ -103,6 +103,12 @@ E('golemkern', 'Golemkern', { k: 'gem', c: '#6fd3ff' }, 50);
 E('koenigsspore', 'Königsspore', { k: 'spore', c: '#f5c542' }, 150);
 E('seelenkristall', 'Seelenkristall', { k: 'gem', c: '#c08cff' }, 320);
 
+// ---------- Veredeln ----------
+I.funkelstein = { id: 'funkelstein', name: 'Funkelstein', slot: 'etc', lvl: 1, icon: { k: 'gem', c: '#8fe8ff' }, price: 240, sell: 40, stack: 99,
+  desc: 'Glitzert verdächtig. Schmied Bruno kann damit Ausrüstung veredeln (+1 bis +10).' };
+I.schutzrolle = { id: 'schutzrolle', name: 'Schutzrolle', slot: 'etc', lvl: 1, icon: { k: 'scroll', c: '#ffe9a0', c2: '#ffb02e' }, price: 2400, sell: 300, stack: 99,
+  desc: 'Schützt beim Veredeln vor dem Zurückfallen einer Stufe. Wird bei Misserfolg verbraucht.' };
+
 export const ITEMS = I;
 
 export const WEAPON_TYPES = {

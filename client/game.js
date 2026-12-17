@@ -4,11 +4,13 @@ import { Scene3D } from './render/scene.js';
 import { WorldView } from './render/world.js';
 import { makeEnt, toScreen, PlayerEnt } from './render/entity.js';
 import { FX } from './render/fx.js';
+import { TargetMarker, CURSORS } from './render/target.js';
 import { HUD } from './ui/hud.js';
 import { Sound } from './audio.js';
 import { getMap, DUNGEONS, zoneAt, ZONES } from '../shared/maps.js';
 import { findPath, moveWithCollision } from '../shared/path.js';
 import { SKILLS } from '../shared/data/skills.js';
+import { refineColor } from '../shared/data/refine.js';
 import { ITEMS } from '../shared/data/items.js';
 import { MOBS } from '../shared/data/mobs.js';
 import { NPCS } from '../shared/data/npcs.js';
@@ -30,6 +32,7 @@ export class Game {
     this.fxLayer.className = 'labels fx';
     root.appendChild(this.fxLayer);
     this.fx = new FX(this);
+    this.marker = new TargetMarker(this.s3d.scene);
     this.sound = new Sound();
     this.ents = new Map();
     this.me = null;
@@ -168,6 +171,7 @@ export class Game {
     on('qp', (m) => this.hud.questProgress(m));
     on('classdone', (m) => { this.hud.classDone(m.cls); });
     on('loot', (m) => { this.hud.loot(m); this.sound.play('chest'); });
+    on('refined', (m) => this.hud.refineResult(m));
     on('dclear', (m) => { this.hud.dclear(m); this.sound.play('victory'); });
     on('pong', (m) => { this.ping = performance.now() - m.ts; });
     setInterval(() => this.send({ t: 'ping', ts: performance.now() }), 5000);
@@ -270,6 +274,7 @@ export class Game {
       case 'chest': { const e = this.ents.get(m.id); if (e) { e.opened = true; this.fx.sparkleUp(e.rx, e.ry || 0, e.rz, '#ffd45a', 30, 1); } break; }
       case 'mana': { const e = this.ents.get(m.id); if (e) this.fx.sparkleUp(e.rx, e.ry || 0, e.rz, '#8fb8ff', 12); break; }
       case 'equip': { const e = this.ents.get(m.id); if (e) this.fx.sparkleUp(e.rx, e.ry || 0, e.rz, '#ffffff', 8, 0.6); if (m.id === this.myId) this.sound.play('equip'); break; }
+      case 'refine': { const e = this.ents.get(m.id); if (e) { const c = refineColor(m.u); this.fx.pillar(e.rx, e.rz, c, 5 + m.u * 0.5, 1.1, 0.9 + m.u * 0.05); this.fx.sparkleUp(e.rx, e.ry || 0, e.rz, c, 10 + m.u * 4, 1); } break; }
       case 'potion': case 'heal': { const e = this.ents.get(m.id); if (e) this.fx.sparkleUp(e.rx, e.ry || 0, e.rz, '#ff8fa0', 12); break; }
       default: if (m.x !== undefined) this.fx.groundFx(m.fx, m.x, m.z, m.r, m.w);
     }
@@ -292,6 +297,10 @@ export class Game {
 
   attack(e) {
     if (!e || e.dead || !this.isAlive()) return;
+    // Rückmeldung bei jedem Klick: Monster blitzt auf, roter Ring, Klick-Ton
+    e.flashUntil = performance.now() + 180;
+    this.fx.ring(e.rx, e.rz, '#ff5a4a', 0.4 * (e.scale || 1), 1.6 * (e.scale || 1), 0.3, 0.1);
+    if (this.target === e) this.sound.play('target', 0.3);
     this.setTarget(e);
     this.intent = { kind: 'attack', e };
     this.send({ t: 'atk', id: e.id });
@@ -435,14 +444,12 @@ export class Game {
       if (this.mouse.rdown) {
         const dx = e.clientX - this.mouse.rx, dy = e.clientY - this.mouse.ry;
         this.mouse.rdrag += Math.abs(dx) + Math.abs(dy);
-        this.s3d.yaw -= dx * 0.008;
-        this.s3d.pitch = Math.max(0.55, Math.min(1.25, this.s3d.pitch + dy * 0.005));
         this.mouse.rx = e.clientX; this.mouse.ry = e.clientY;
       }
     });
     cv.addEventListener('wheel', (e) => {
       e.preventDefault();
-      this.s3d.distTarget = Math.max(12, Math.min(48, this.s3d.distTarget * (e.deltaY > 0 ? 1.1 : 0.9)));
+      this.s3d.zoom(e.deltaY > 0 ? 1.1 : 0.9);
     }, { passive: false });
     window.addEventListener('keydown', (e) => {
       if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) {
@@ -460,8 +467,8 @@ export class Game {
       if (k === 'x') { this.toggleSit(); return; }
       if (k === 'escape') { if (!this.hud.closeTop()) { this.setTarget(null); this.intent = null; } return; }
       if (k === 'f' && this.target && this.target.k === 'm') { this.attack(this.target); return; }
-      if (k === 'q') { this.s3d.yaw += 0.35; return; }
-      if (k === 'e') { this.s3d.yaw -= 0.35; return; }
+      if (k === '+' || k === 'pageup') { this.s3d.zoom(0.88); return; }
+      if (k === '-' || k === 'pagedown') { this.s3d.zoom(1.14); return; }
       if (this.hud.hotkey(k)) e.preventDefault();
     });
     window.addEventListener('keyup', (e) => { this.keys[e.key.toLowerCase()] = false; });
@@ -606,13 +613,14 @@ export class Game {
         const h = this.pick(this.mouse.x, this.mouse.y);
         if (h !== this.hover) {
           this.hover = h;
-          this.s3d.canvas.style.cursor = h ? (h.k === 'm' ? 'crosshair' : h.k === 'n' || h.k === 'c' ? 'help' : h.k === 'd' ? 'grab' : 'pointer') : 'default';
+          this.s3d.canvas.style.cursor = h ? (h.k === 'm' ? CURSORS.m : h.k === 'n' ? CURSORS.n : h.k === 'd' || h.k === 'c' ? CURSORS.d : 'pointer') : 'default';
         }
       }
       const f = this.me || { rx: this.px, rz: this.pz };
       this.s3d.update(dt, { x: f.rx, y: this.heightAt(f.rx, f.rz), z: f.rz });
       this.world.update(dt, this.t, { x: f.rx, y: this.heightAt(f.rx, f.rz), z: f.rz });
       this.fx.update(dt);
+      this.marker.update(dt, this.target, this.hover);
       this.hud.frame(dt, now);
       this.updateLabels();
       this.s3d.render();

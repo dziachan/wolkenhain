@@ -2,11 +2,13 @@
 // Frisuren, Hüte, Waffen und Platzhalter-Rüstungen werden prozedural gebaut und an Knochen gehängt.
 // Alle Maße unten sind in Modell-Metern in der Ruhepose (Figur 1,9 m, schaut nach +Z).
 import * as THREE from 'three';
+import { refineColor } from '../../shared/data/refine.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 
 const MODEL_URL = new URL('../../assets/models/spieler/basis.glb', import.meta.url).href;
 export const AVATAR_SCALE = 1.3;           // Modell-Meter -> Welt-Einheiten
+export const CHIBI = { Head: 1.45, LeftHand: 1.12, RightHand: 1.12, LeftFoot: 1.1, RightFoot: 1.1 };   // Knochen-Skalierung
 const OUTLINE = 0x2a1810;
 
 const CLIPS = {
@@ -416,6 +418,123 @@ function buildShield(c, c2) {
   return g;
 }
 
+// ------------------------------------------------------------------ Veredelungs-Leuchten
+// +1 kaum sichtbarer Schimmer … +10 lodernde Aura mit Funken
+let glowTexture = null;
+function glowTex() {
+  if (!glowTexture) {
+    const c = document.createElement('canvas');
+    c.width = c.height = 64;
+    const x = c.getContext('2d');
+    const g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+    g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.25, 'rgba(255,255,255,0.7)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+    x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+    glowTexture = new THREE.CanvasTexture(c);
+  }
+  return glowTexture;
+}
+function shellMat(color, w, opacity) {
+  const m = new THREE.MeshBasicMaterial({ color, transparent: true, opacity, side: THREE.BackSide, blending: THREE.AdditiveBlending, depthWrite: false });
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n  transformed += normalize(normal) * ${w.toFixed(4)};`);
+  };
+  m.customProgramCacheKey = () => 'shell' + w.toFixed(4);
+  return m;
+}
+function glowSpr(color, size, opacity) {
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false }));
+  s.scale.setScalar(size);
+  s.userData.base = { size, opacity };
+  return s;
+}
+// Leuchten an der Waffe (Waffen-Raum: Griff im Nullpunkt, Klinge entlang +Y)
+function weaponGlow(W, u) {
+  const col = refineColor(u);
+  const fx = { shells: [], sprites: [], sparks: [], u };
+  const meshes = [];
+  W.traverse((o) => { if (o.isMesh && o.material.side !== THREE.BackSide) meshes.push(o); });
+  const w = 0.004 + u * 0.0032;
+  for (const m of meshes) {
+    const sh = new THREE.Mesh(m.geometry, shellMat(col, w, Math.min(0.75, 0.16 + u * 0.06)));
+    sh.renderOrder = 3;
+    m.add(sh);
+    fx.shells.push(sh);
+  }
+  // Umriss der Waffe im eigenen Raum
+  W.updateMatrixWorld(true);
+  const inv = W.matrixWorld.clone().invert(), box = new THREE.Box3(), bb = new THREE.Box3(), mm = new THREE.Matrix4();
+  for (const m of meshes) {
+    if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+    bb.copy(m.geometry.boundingBox).applyMatrix4(mm.multiplyMatrices(inv, m.matrixWorld));
+    box.union(bb);
+  }
+  const y0 = Math.max(0.05, box.min.y), y1 = box.max.y;
+  const n = u >= 2 ? 1 + Math.ceil(u / 2) : 0;
+  for (let i = 0; i < n; i++) {
+    const t = n === 1 ? 0.7 : 0.2 + (i / (n - 1)) * 0.8;
+    const sp = glowSpr(col, 0.1 + u * 0.035, Math.min(0.85, 0.2 + u * 0.06));
+    sp.position.set((box.min.x + box.max.x) / 2, y0 + (y1 - y0) * t, (box.min.z + box.max.z) / 2);
+    W.add(sp);
+    fx.sprites.push(sp);
+  }
+  for (let i = 0; i < Math.max(0, u - 4) * 2; i++) {
+    const sp = glowSpr(u >= 10 ? '#fff3b0' : '#ffffff', 0.05, 0.9);
+    sp.userData.ph = Math.random();
+    sp.userData.span = [y0, y1, box];
+    W.add(sp);
+    fx.sparks.push(sp);
+  }
+  return fx;
+}
+// Aura um den Körper bei veredelter Rüstung (Modellraum)
+function bodyAura(u) {
+  const col = refineColor(u);
+  const g = new THREE.Group();
+  const fx = { group: g, orbs: [], ground: null, u };
+  for (let i = 0; i < u; i++) {
+    const sp = glowSpr(col, 0.12 + u * 0.014, Math.min(1, 0.5 + u * 0.06));
+    sp.userData.ph = i / u;
+    sp.userData.h = 0.5 + ((i * 0.37) % 1) * 1.1;
+    g.add(sp);
+    fx.orbs.push(sp);
+  }
+  if (u >= 5) {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: glowTex(), color: col, transparent: true, opacity: 0.25 + (u - 5) * 0.08, blending: THREE.AdditiveBlending, depthWrite: false }));
+    m.rotation.x = -Math.PI / 2;
+    m.position.y = 0.03;
+    m.scale.setScalar(0.9 + u * 0.08);
+    g.add(m);
+    fx.ground = m;
+  }
+  return fx;
+}
+// eigene (nicht geteilte) Materialien der Leuchteffekte freigeben
+function freeGlow(o) {
+  o.traverse((x) => { if ((x.isSprite || x.isMesh) && x.material && !x.material.__keep) x.material.dispose(); });
+}
+function animateGlow(fx, t, body) {
+  const hue = fx.u >= 10 ? new THREE.Color().setHSL((0.02 + 0.07 * (0.5 + 0.5 * Math.sin(t * 2))), 1, 0.6) : null;
+  if (!body) {
+    const pulse = 0.7 + 0.3 * Math.sin(t * (2 + fx.u * 0.25));
+    for (const sh of fx.shells) { sh.material.opacity = Math.min(0.85, 0.16 + fx.u * 0.06) * pulse; if (hue) sh.material.color.copy(hue); }
+    for (const sp of fx.sprites) { const b = sp.userData.base; sp.scale.setScalar(b.size * (0.85 + 0.3 * pulse)); sp.material.opacity = b.opacity * pulse; if (hue) sp.material.color.copy(hue); }
+    for (const sp of fx.sparks) {
+      const [y0, y1, box] = sp.userData.span;
+      const k = (t * 0.6 + sp.userData.ph) % 1;
+      sp.position.set((box.min.x + box.max.x) / 2 + Math.sin((k + sp.userData.ph) * 20) * 0.06, y0 + (y1 - y0) * k, (box.min.z + box.max.z) / 2 + Math.cos((k + sp.userData.ph) * 17) * 0.06);
+      sp.material.opacity = Math.sin(k * Math.PI);
+    }
+  } else {
+    for (const sp of fx.orbs) {
+      const a = (t * 0.8 + sp.userData.ph) * Math.PI * 2;
+      const r = 0.34 + 0.05 * Math.sin(t * 2 + sp.userData.ph * 9);
+      sp.position.set(Math.cos(a) * r, sp.userData.h + Math.sin(t * 1.5 + sp.userData.ph * 6) * 0.08, Math.sin(a) * r);
+      if (hue) sp.material.color.copy(hue);
+    }
+    if (fx.ground) { fx.ground.material.opacity = (0.25 + (fx.u - 5) * 0.08) * (0.75 + 0.25 * Math.sin(t * 2.5)); if (hue) fx.ground.material.color.copy(hue); }
+  }
+}
+
 // ------------------------------------------------------------------ Figur
 // Griffhaltung in der rechten/linken Hand (Handknochen-Raum)
 const GRIP_R = { pos: new THREE.Vector3(0.0, 0.085, 0.03), rot: new THREE.Euler(Math.PI / 2, 0, 0) };
@@ -443,6 +562,8 @@ export class Avatar {
     ol.frustumCulled = false;
     ol.position.copy(this.mesh.position); ol.quaternion.copy(this.mesh.quaternion); ol.scale.copy(this.mesh.scale);
     this.mesh.parent.add(ol);
+    // Chibi-Proportionen: großer Kopf, etwas größere Hände und Füße
+    for (const [bn, k] of Object.entries(CHIBI)) { const b = this.bones[B_(bn)]; if (b) b.scale.setScalar(k); }
     this.root.add(this.model);
     this.root.scale.setScalar(AVATAR_SCALE);
     this.mixer = new THREE.AnimationMixer(this.model);
@@ -468,12 +589,13 @@ export class Avatar {
   }
 
   setLook(L) {
-    const key = JSON.stringify([L.hs, L.hc, L.head, L.body, L.weapon, L.cls]);
+    const key = JSON.stringify([L.hs, L.hc, L.head, L.body, L.weapon, L.cls, L.wu | 0, L.bu | 0]);
     if (key === this.lookKey) return;
     this.lookKey = key;
-    for (const o of this.attached) o.removeFromParent();
+    for (const o of this.attached) { o.removeFromParent(); freeGlow(o); }
     this.attached = [];
     this.cape = null;
+    this.wGlow = this.bGlow = null;
     const hat = L.head;
     const bigHat = hat && ['helm', 'mushroom', 'beanie', 'wizard'].includes(hat.h);
     for (const m of buildHair(L.hs ?? 0, L.hc || '#5a3a24')) {
@@ -494,6 +616,12 @@ export class Avatar {
       W.position.copy(G.pos); W.rotation.copy(G.rot);
       const bone = this.bones[B_(left ? 'LeftHand' : 'RightHand')];
       bone.add(W); this.attached.push(W);
+      if (L.wu > 0) this.wGlow = weaponGlow(W, Math.min(10, L.wu));
+    }
+    if (L.bu > 0) {
+      this.bGlow = bodyAura(Math.min(10, L.bu));
+      this.model.add(this.bGlow.group);
+      this.attached.push(this.bGlow.group);
     }
     if (L.cls === 'krieger') {
       const S = buildShield(L.body?.c2 || '#2e5fa8', L.body?.c || '#dde4ec');
@@ -567,6 +695,9 @@ export class Avatar {
       this._applyBase(0.2);
     }
     this.mixer.update(dt);
+    this.glowT = (this.glowT || 0) + dt;
+    if (this.wGlow) animateGlow(this.wGlow, this.glowT, false);
+    if (this.bGlow) animateGlow(this.bGlow, this.glowT, true);
     if (this.cape) this.cape.rotation.x = -(this.baseKey === 'run' || this.baseKey === 'sprint' ? 0.28 : 0.04);
   }
 
@@ -581,6 +712,7 @@ export class Avatar {
   hurt() { this.fire('hurt', 0.4, { soft: true, from: 0.05, to: 0.7 }); }
 
   dispose() {
+    for (const o of this.attached) freeGlow(o);
     this.mixer.stopAllAction();
     this.root.removeFromParent();
   }
@@ -612,11 +744,11 @@ export function renderAvatarImage(look, w, h, opts = {}) {
   if (opts.avatar) av.setLook(look);
   S.scene.add(av.root);
   av.root.rotation.y = opts.yaw ?? 0.35;
-  if (!opts.avatar) { av.setBase(opts.anim || 'idle'); av.mixer.update(opts.t ?? 0.6); }
+  if (!opts.avatar) { av.setBase(opts.anim || 'idle'); av.update(opts.t ?? 0.6); }
   const portrait = opts.mode === 'portrait';
   S.cam.aspect = w / h;
-  const ty = portrait ? 1.6 * AVATAR_SCALE : 1.12 * AVATAR_SCALE;
-  const dist = portrait ? 4.3 : 7.4;
+  const ty = portrait ? 1.74 * AVATAR_SCALE : 1.2 * AVATAR_SCALE;
+  const dist = portrait ? 6.1 : 8.0;
   S.cam.fov = portrait ? 20 : 26;
   S.cam.position.set(0, ty + (portrait ? 0.05 : 0.5), dist);
   S.cam.lookAt(0, ty, 0);

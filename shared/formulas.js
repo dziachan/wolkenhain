@@ -2,6 +2,7 @@
 import { ITEMS, WEAPON_TYPES } from './data/items.js';
 import { CLASSES } from './data/classes.js';
 import { RARITY, EQUIP_SLOTS, MAX_LEVEL } from './constants.js';
+import { REFINE_BONUS } from './data/refine.js';
 
 export const XP_RATE = 1.0;
 
@@ -32,7 +33,7 @@ export function itemStats(inst) {
   const d = ITEMS[inst.id];
   const out = {};
   if (!d || !d.stats) return out;
-  const m = RARITY[inst.r || 0].mul;
+  const m = RARITY[inst.r || 0].mul * (1 + (REFINE_BONUS[inst.u | 0] || 0));
   for (const [k, v] of Object.entries(d.stats)) out[k] = Math.round(v * m);
   for (const [k, v] of Object.entries(inst.b || {})) out[k] = (out[k] || 0) + v;
   return out;

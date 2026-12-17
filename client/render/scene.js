@@ -1,5 +1,7 @@
-// Renderer, Kamera (schräg von oben, drehbar wie in klassischen Anime-MMOs), Licht.
+// Renderer, Kamera (feste Schrägsicht von oben, nur Zoom), Licht.
 import * as THREE from 'three';
+
+const ZOOM_MIN = 10, ZOOM_MAX = 46;
 
 export class Scene3D {
   constructor(container) {
@@ -13,8 +15,8 @@ export class Scene3D {
 
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(30, 1, 1, 500);
-    this.yaw = 0;            // Kameradrehung um die Hochachse
-    this.pitch = 0.92;       // ~53° von oben
+    this.yaw = 0;            // fest: Blick nach Norden
+    this.pitch = 0.92;       // folgt dem Zoom (nah = flacher)
     this.dist = 30;
     this.distTarget = 30;
     this.target = new THREE.Vector3(100, 0, 150);
@@ -68,6 +70,8 @@ export class Scene3D {
     }
   }
 
+  zoom(k) { this.distTarget = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, this.distTarget * k)); }
+
   update(dt, follow) {
     if (follow) {
       const k = 1 - Math.exp(-dt * 8);
@@ -77,6 +81,7 @@ export class Scene3D {
     }
     this.dist += (this.distTarget - this.dist) * (1 - Math.exp(-dt * 10));
     const d = this.dist;
+    this.pitch = 0.7 + 0.3 * Math.min(1, Math.max(0, (d - ZOOM_MIN) / (ZOOM_MAX - ZOOM_MIN)));
     const cx = this.target.x + Math.sin(this.yaw) * Math.cos(this.pitch) * d;
     const cz = this.target.z + Math.cos(this.yaw) * Math.cos(this.pitch) * d;
     const cy = this.target.y + Math.sin(this.pitch) * d;

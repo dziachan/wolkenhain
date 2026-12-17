@@ -7,7 +7,8 @@ export const NPCS = {
       body: { s: 'vest', c: '#6b4a30', c2: '#d9c3a0' }, head: { h: 'cap', c: '#4a3424', c2: '#c9a46a' }, feet: { c: '#3a2a1a' },
       weapon: { w: 'sword', c: '#dfe6ee', c2: '#6b4a30', size: 0.9 } },
     shop: ['holzknueppel', 'kurzschwert', 'eisenschwert', 'ritterschwert', 'lehrlingsstab', 'jagdbogen', 'gebetszepter',
-      'leinenhemd', 'lederweste', 'wanderjacke', 'kettenhemd', 'lehrlingsrobe', 'jaegerweste', 'novizenornat'],
+      'leinenhemd', 'lederweste', 'wanderjacke', 'kettenhemd', 'lehrlingsrobe', 'jaegerweste', 'novizenornat', 'funkelstein'],
+    refine: true,
     greet: 'Ha! Ein neues Gesicht. Gute Klingen, feste Rüstungen — alles hier geschmiedet!',
   },
   mira: {
@@ -22,7 +23,7 @@ export const NPCS = {
     name: 'Krämerin Lotte', title: 'Tränke & Rollen', kind: 'chibi',
     look: { hs: 1, hc: '#f3cf66', ec: '#4fb36a', sk: '#ffe6cc', g: 'f',
       body: { s: 'shirt', c: '#7fc8a0', c2: '#ffffff' }, head: { h: 'beanie', c: '#4f9a7a', c2: '#ffffff' }, feet: { c: '#6b4226' } },
-    shop: ['trank_klein', 'trank', 'trank_gross', 'mana_klein', 'mana', 'heimkehr'],
+    shop: ['trank_klein', 'trank', 'trank_gross', 'mana_klein', 'mana', 'heimkehr', 'schutzrolle'],
     greet: 'Tränke, frisch gebraut! Ohne Heiltränke würde ich nicht mal zu den Puscheln gehen.',
   },
   elara: {

@@ -241,14 +241,14 @@ export class PlayerEnt extends SpriteEnt {
     if (d.name) this.name = d.name;
     if (this.look) this.useAvatar(this.look);
     // Waffen-Glanz bei seltenen Waffen
-    if (this.look && this.look.r >= 2 && !this.wglow) {
+    if (this.look && this.look.r >= 2 && !this.wglow && !this.avatar) {
       this.wglow = glowSprite(this.look.r === 3 ? '#ffa53a' : '#c78bff', 1.3, 0.5);
       this.wglow.position.set(0.5, 1.1, 0);
       this.group.add(this.wglow);
     }
   }
   frameCanvas(view, anim, fr) { return renderChibi(this.look, view, anim, fr); }
-  headY() { return this.avatar ? 2.9 : 3.4; }
+  headY() { return this.avatar ? 3.3 : 3.4; }
 }
 
 // ------------------------------------------------------------------ NPC
@@ -326,7 +326,7 @@ export class NpcEnt extends SpriteEnt {
       this.disk.rotation.z = -t * 1.3;
     }
   }
-  headY() { return this.special === 'crystal' ? 4.6 : this.special === 'portal' ? 3.6 : this.avatar ? 2.9 : 3.4; }
+  headY() { return this.special === 'crystal' ? 4.6 : this.special === 'portal' ? 3.6 : this.avatar ? 3.3 : 3.4; }
 }
 
 // ------------------------------------------------------------------ Monster
@@ -362,7 +362,12 @@ export class MobEnt extends SpriteEnt {
     } else { this.deadT = 0; this.alpha = 1; this.shadow.material.opacity = 0.55; if (this.aura) this.aura.visible = true; }
     if (this.aura) this.aura.material.opacity = 0.22 + Math.sin(now / 300) * 0.08;
     if (this.enrage && this.enrage > now) this.mat.color.setRGB(1, 0.6 + Math.sin(now / 80) * 0.2, 0.6);
-    else this.mat.color.setRGB(1, 1, 1);
+    else {
+      // Aufleuchten beim Anklicken, leicht heller beim Drüberfahren
+      const g = this.game;
+      const b = this.flashUntil > now ? 2.6 : g.hover === this ? 1.3 : 1;
+      this.mat.color.setRGB(b, b, b);
+    }
   }
   headY() { return (this.def.boss ? 1.75 : 1.5) * this.scale + 0.25; }
 }

@@ -56,7 +56,7 @@ export class Player {
   look() {
     const e = this.c.equip;
     const lk = (slot) => (e[slot] ? ITEMS[e[slot].id]?.look || null : null);
-    return { ...this.c.look, body: lk('body'), head: lk('head'), weapon: lk('weapon'), feet: lk('feet'), cls: this.c.cls, r: e.weapon?.r || 0 };
+    return { ...this.c.look, body: lk('body'), head: lk('head'), weapon: lk('weapon'), feet: lk('feet'), cls: this.c.cls, r: e.weapon?.r || 0, wu: e.weapon?.u | 0, bu: e.body?.u | 0 };
   }
   state() {
     let st = 0;

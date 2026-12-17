@@ -189,6 +189,14 @@ export function killMob(mob, killer) {
       inst.addDrop(new Drop(it, x, z, key));
     }
   }
+  // Funkelsteine zum Veredeln: selten bei allen Monstern, Bosse lassen mehrere fallen
+  const stones = mob.def.boss ? 2 + Math.floor(rnd() * 3) : rnd() < (mob.def.elite ? 0.3 : 0.035) ? 1 : 0;
+  if (stones) {
+    const a = rnd() * Math.PI * 2;
+    let x = mob.x + Math.cos(a) * 0.8, z = mob.z + Math.sin(a) * 0.8;
+    if (!inst.map.walkable(x, z)) { x = mob.x; z = mob.z; }
+    inst.addDrop(new Drop({ id: 'funkelstein', n: stones }, x, z, key));
+  }
   if (mob.def.respawn > 0) mob.respawnAt = now + mob.def.respawn * 1000 * (0.8 + rnd() * 0.5);
   else mob.removeAt = now + 5000;
   if (inst.onMobKilled) inst.onMobKilled(mob, killer);

@@ -211,7 +211,7 @@ export class PlayerEnt extends SpriteEnt {
     }
   }
   frameCanvas(view, anim, fr) { return renderChibi(this.look, view, anim, fr); }
-  headY() { return 2.2; }
+  headY() { return 2.8; }
 }
 
 // ------------------------------------------------------------------ NPC
@@ -289,7 +289,7 @@ export class NpcEnt extends SpriteEnt {
       this.disk.rotation.z = -t * 1.3;
     }
   }
-  headY() { return this.special === 'crystal' ? 4.6 : this.special === 'portal' ? 3.6 : 2.2; }
+  headY() { return this.special === 'crystal' ? 4.6 : this.special === 'portal' ? 3.6 : 2.8; }
 }
 
 // ------------------------------------------------------------------ Monster

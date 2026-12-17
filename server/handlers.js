@@ -36,6 +36,7 @@ export function moveToInstance(p, inst, x, z) {
 
 function enterDungeon(p, dId) {
   const D = DUNGEONS[dId];
+  if (p.dead) return;
   if (p.c.level < D.minLevel) return notice(p, `${D.name}: Mindeststufe ${D.minLevel}.`, 'warn');
   let inst = null;
   const owner = p.party ? p.party : p;

@@ -26,6 +26,19 @@ function texFor(canvas) {
   return t;
 }
 
+// Tiefen-Vorschub: Sprites werden nicht vom ansteigenden Boden davor abgeschnitten.
+export function biasSprite(mat, bias = 1.6) {
+  mat.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace('#include <logdepthbuf_vertex>', `{
+      vec4 biasedPos = projectionMatrix * (mvPosition + vec4(0.0, 0.0, ${bias.toFixed(2)}, 0.0));
+      gl_Position.z = biasedPos.z / biasedPos.w * gl_Position.w;
+    }
+    #include <logdepthbuf_vertex>`);
+  };
+  mat.customProgramCacheKey = () => 'bias' + bias;
+  return mat;
+}
+
 let blobTex = null;
 function shadowMesh(r) {
   if (!blobTex) { blobTex = new THREE.CanvasTexture(blobTexture()); }
@@ -127,7 +140,7 @@ export class Ent {
 export class SpriteEnt extends Ent {
   constructor(game, d) {
     super(game, d);
-    this.mat = new THREE.SpriteMaterial({ transparent: true, alphaTest: 0.08, depthWrite: false });
+    this.mat = biasSprite(new THREE.SpriteMaterial({ transparent: true, alphaTest: 0.08, depthWrite: false }));
     this.sprite = new THREE.Sprite(this.mat);
     this.sprite.center.set(0.5, FEET);
     this.group.add(this.sprite);
@@ -325,7 +338,7 @@ export class DropEnt extends Ent {
     this.r = d.r || 0;
     this.n = d.n || 1;
     const cv = itemIcon(d.item);
-    const mat = new THREE.SpriteMaterial({ map: texFor(cv), transparent: true, depthWrite: false });
+    const mat = biasSprite(new THREE.SpriteMaterial({ map: texFor(cv), transparent: true, depthWrite: false }), 1.0);
     this.sprite = new THREE.Sprite(mat);
     this.sprite.scale.set(0.85, 0.85, 1);
     this.sprite.center.set(0.5, 0.1);

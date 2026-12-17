@@ -112,6 +112,39 @@ function windMaterial(tex) {
   return m;
 }
 
+// Durchsicht: Objekte zwischen Kamera und Spieler werden gerastert ausgeblendet (RO/NosTale-artig).
+export const SEE = { uFocus: { value: new THREE.Vector3() }, uSeeR: { value: 2.3 } };
+function seeThrough(m) {
+  if (m.userData.see || m.userData.shader) return;
+  m.userData.see = true;
+  const prev = m.onBeforeCompile;
+  m.onBeforeCompile = (sh, r) => {
+    if (prev) prev.call(m, sh, r);
+    sh.uniforms.uFocus = SEE.uFocus;
+    sh.uniforms.uSeeR = SEE.uSeeR;
+    sh.vertexShader = 'varying vec3 vSeeW;\n' + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+      vec4 seeP = vec4(transformed, 1.0);
+      #ifdef USE_INSTANCING
+        seeP = instanceMatrix * seeP;
+      #endif
+      vSeeW = (modelMatrix * seeP).xyz;`);
+    sh.fragmentShader = 'uniform vec3 uFocus; uniform float uSeeR; varying vec3 vSeeW;\n' + sh.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+      {
+        vec3 toP = uFocus - cameraPosition; float L = length(toP); vec3 dir = toP / L;
+        vec3 rel = vSeeW - cameraPosition; float t = dot(rel, dir);
+        if (t < L - 1.2 && vSeeW.y > uFocus.y - 0.9) {
+          float d = length(rel - dir * t);
+          float r = uSeeR * clamp(t / L, 0.45, 1.0);
+          float k = d / r;
+          float bayer = mod(floor(gl_FragCoord.x) + floor(gl_FragCoord.y) * 2.0, 4.0) / 4.0;
+          if (k < 1.0 && bayer + 0.12 > (k - 0.35) * 1.6) discard;
+        }
+      }`);
+  };
+  m.customProgramCacheKey = () => 'see' + (m.vertexColors ? 1 : 0) + (m.map ? 1 : 0);
+  m.needsUpdate = true;
+}
+
 export class WorldView {
   constructor(s3d, map) {
     this.s3d = s3d;
@@ -127,6 +160,10 @@ export class WorldView {
     if (map.theme === 'overworld') this.buildOverworld(h);
     else this.buildDungeon();
     this.buildParticles();
+    this.group.traverse((o) => {
+      if (!(o.isMesh || o.isInstancedMesh) || o.userData.noSee) return;
+      for (const m of Array.isArray(o.material) ? o.material : [o.material]) if (m.isMeshToonMaterial || m.isMeshLambertMaterial) seeThrough(m);
+    });
   }
 
   heightAt(x, z) {
@@ -171,11 +208,13 @@ export class WorldView {
     const groundTex = canvasTex(paintOverworldGround(map));
     const ground = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map: groundTex }));
     ground.receiveShadow = true;
+    ground.userData.noSee = true;
     this.group.add(ground);
     // Umland
     const outer = new THREE.Mesh(new THREE.PlaneGeometry(900, 900), new THREE.MeshLambertMaterial({ color: '#5a9a48' }));
     outer.rotation.x = -Math.PI / 2;
     outer.position.set(100, 3.5, 100);
+    outer.userData.noSee = true;
     const hole = new THREE.Mesh(new THREE.PlaneGeometry(900, 900), new THREE.MeshBasicMaterial({ color: '#5a9a48' }));
     hole.visible = false;
     this.group.add(outer);
@@ -320,6 +359,7 @@ export class WorldView {
     floor.rotation.x = -Math.PI / 2;
     floor.position.set(map.w / 2, 0, map.h / 2);
     floor.receiveShadow = true;
+    floor.userData.noSee = true;
     this.group.add(floor);
     // Wände: jede gesperrte Zelle mit begehbarem Nachbarn
     const walls = [];
@@ -403,6 +443,7 @@ export class WorldView {
   }
 
   update(dt, t, focus) {
+    if (focus) SEE.uFocus.value.set(focus.x, focus.y + 1.0, focus.z);
     for (const fn of this.animated) fn(dt, t);
     for (const m of this.windMats) if (m.userData.shader) m.userData.shader.uniforms.uTime.value = t;
     if (this.waterMat) this.waterMat.uniforms.uTime.value = t;

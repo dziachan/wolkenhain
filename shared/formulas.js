@@ -3,6 +3,7 @@ import { ITEMS, WEAPON_TYPES } from './data/items.js';
 import { CLASSES } from './data/classes.js';
 import { RARITY, EQUIP_SLOTS, MAX_LEVEL } from './constants.js';
 import { REFINE_BONUS } from './data/refine.js';
+import { setBonusTotal } from './data/sets.js';
 
 export const XP_RATE = 1.0;
 
@@ -53,13 +54,16 @@ export function computeStats(c, buffs = []) {
     const s = itemStats(inst);
     for (const k in s) g[k] = (g[k] || 0) + s[k];
   }
+  // Set-Boni (dmgPct wirkt wie ein Angriffs-/Magie-Buff)
+  const setB = setBonusTotal(c.equip);
+  for (const k in setB) if (k !== 'dmgPct') g[k] = (g[k] || 0) + setB[k];
   const STR = c.stats.str + g.str, VIT = c.stats.vit + g.vit, DEX = c.stats.dex + g.dex, INT = c.stats.int + g.int;
   const L = c.level;
   const wdef = c.equip?.weapon ? ITEMS[c.equip.weapon.id] : null;
   const wtype = wdef ? wdef.wtype : 'fist';
   const W = WEAPON_TYPES[wtype];
 
-  let atkPct = 0, defPct = 0, dmgTaken = 0, critB = 0;
+  let atkPct = (setB.dmgPct || 0) / 100, defPct = 0, dmgTaken = 0, critB = 0;
   for (const b of buffs) {
     atkPct += b.atkPct || 0;
     defPct += b.defPct || 0;

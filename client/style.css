@@ -373,3 +373,13 @@ input:focus { border-color: var(--sky2); box-shadow: 0 0 0 3px #6cc4ff55; }
 .wl .qmark.turnin { color: #7dff6a; text-shadow: 0 0 3px #000, 0 2px 0 #2a7a14; }
 .wl.name.npc.gather b { color: #e6ffd8; font-size: 12px; }
 .wl.name.npc.gather.want b { color: #9dff7a; }
+
+/* ---------- Sets ---------- */
+.slot.setitem { border-color: #4fc04a; box-shadow: inset 0 0 7px #7dff6a88; }
+.tt-set { margin-top: 5px; padding-top: 4px; border-top: 1px dashed #ffffff44; font-size: 12px; }
+.tt-set-name { color: #5fe05a; font-weight: 700; }
+.tt-set .on { color: #9dff7a; }
+.tt-set .off { color: #9a9a9a; }
+.tt-set .bon { margin-top: 1px; }
+.wl.drop.set { background: rgba(40, 140, 40, .85); }
+.set-active { font-size: 12px; display: flex; flex-direction: column; gap: 4px; }

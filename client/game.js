@@ -674,7 +674,7 @@ export class Game {
         html = (mark ? `<i class="qmark${mark === '?' ? ' turnin' : ''}">${mark}</i>` : '') + `<small class="ttl">&lt;${e.title}&gt;</small><b>${e.name}</b>`;
         e.label.el.className = 'wl name npc' + (sel || hov ? ' sel' : '');
       } else if (e.k === 'd') {
-        e.label.el.className = 'wl drop r' + e.r + (hov ? ' sel' : '');
+        e.label.el.className = 'wl drop r' + e.r + (e.isSet ? ' set' : '') + (hov ? ' sel' : '');
         if (e.bubble) e.bubble.show(false);
         continue;
       } else { continue; }

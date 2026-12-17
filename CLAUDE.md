@@ -20,6 +20,7 @@ Browser-MMORPG im Chibi-Anime-Look (Mischung aus **NosTale** und **Ragnarok Onli
 - **Kamera:** fest (Blick nach Norden), nur Zoom per Mausrad oder `+`/`-`. Nicht wieder drehbar machen, das hat der User so gewünscht.
 - **Veredeln** (`shared/data/refine.js`): +1 bis +10 beim Schmied Bruno mit Funkelsteinen und Gold. Ab +4 fällt ein Fehlschlag eine Stufe zurück (Schutzrolle verhindert das). Leuchten an Waffe und Rüstung je Stufe (`avatar.js`).
 - **Reittiere** (`shared/data/mounts.js`, `client/render/mount.js`): ab Stufe 10 bei Stallmeisterin Hanni, Taste R. Angreifen lässt absteigen.
+- **Sets** (`shared/data/sets.js`): Boni ab 2 Teilen (Krit, Angriffstempo, Angriff/Magie …). Set-Teile gibt es **nur als Beute**, nie in einem Laden.
 - **Aufträge** (`shared/data/npcs.js`): Typen kill, bring, gather (Sammelstellen in der Welt), explore, deliver. Jeder NPC kann Auftraggeber sein (`giver`), Ketten über `after`.
 
 ## Aufbau

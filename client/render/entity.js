@@ -9,6 +9,7 @@ import { blobTexture } from './textures.js';
 import { glowSprite } from './world.js';
 import { MOBS } from '../../shared/data/mobs.js';
 import { NPCS } from '../../shared/data/npcs.js';
+import { SET_OF, SET_COLOR } from '../../shared/data/sets.js';
 import { ITEMS, RARITY_COLORS } from './itemmeta.js';
 import { ST_SIT, ST_DEAD, ST_CAST } from '../../shared/constants.js';
 
@@ -470,13 +471,15 @@ export class DropEnt extends Ent {
     this.shadow = shadowMesh(0.4);
     this.shadow.position.y = 0.03;
     this.group.add(this.shadow);
-    const col = RARITY_COLORS[this.r] || '#ffffff';
-    if (this.r > 0 || ITEMS[d.item]?.slot === 'weapon') {
+    const isSet = !!SET_OF[d.item];
+    const col = isSet ? SET_COLOR : RARITY_COLORS[this.r] || '#ffffff';
+    if (isSet || this.r > 0 || ITEMS[d.item]?.slot === 'weapon') {
       this.glow = glowSprite(col, 1.6, 0.6);
       this.glow.position.y = 0.4;
       this.group.add(this.glow);
     }
-    this.label = new Label(game.labelLayer, 'drop r' + this.r);
+    this.label = new Label(game.labelLayer, 'drop r' + this.r + (isSet ? ' set' : ''));
+    this.isSet = isSet;
     this.label.setHTML(ITEMS[d.item]?.name + (this.n > 1 ? ` ×${this.n}` : ''));
     this.born = performance.now();
     this.rx = d.x; this.rz = d.z;

@@ -10,6 +10,7 @@ import { zoneAt, TOWN } from '../../shared/maps.js';
 import { itemIcon, skillIcon } from '../render/icons.js';
 import { renderChibi, renderPortrait } from '../render/chibi.js';
 import { avatarsReady, renderAvatarImage } from '../render/avatar.js';
+import { SETS, SET_OF, SET_COLOR, setCounts, bonusText } from '../../shared/data/sets.js';
 import { REFINE_MAX, REFINE_CHANCE, REFINE_STONES, REFINE_SAFE, refineGold, refineColor } from '../../shared/data/refine.js';
 import { Label } from '../render/entity.js';
 
@@ -291,7 +292,8 @@ export class HUD {
     if (!def) return;
     const r = RARITY[m.r || 0];
     this.chat({ ch: 'loot', msg: `${m.buy ? 'Gekauft' : 'Erhalten'}: <span style="color:${r.color}">${esc(def.name)}</span>${m.n > 1 ? ' ×' + m.n : ''}` }, true, true);
-    if ((m.r || 0) >= 2) this.note(`${r.name}er Fund: ${def.name}!`, 'level');
+    if (SET_OF[m.item] && !m.buy) this.note(`Set-Teil gefunden: ${def.name} (${SETS[SET_OF[m.item]].name})!`, 'level');
+    else if ((m.r || 0) >= 2) this.note(`${r.name}er Fund: ${def.name}!`, 'level');
   }
 
   // ================================================================ Hotbar
@@ -537,7 +539,8 @@ export class HUD {
     if (!def) return '';
     const r = RARITY[it.r || 0];
     const me = this.me;
-    let s = `<div class="tt-name" style="color:${def.slot === 'etc' || def.slot === 'use' ? '#fff' : r.color}">${it.u ? `<span style="color:${refineColor(it.u)}">+${it.u}</span> ` : ''}${esc(def.name)}${it.n > 1 ? ' ×' + it.n : ''}</div>`;
+    const setId = SET_OF[it.id];
+    let s = `<div class="tt-name" style="color:${setId ? SET_COLOR : def.slot === 'etc' || def.slot === 'use' ? '#fff' : r.color}">${it.u ? `<span style="color:${refineColor(it.u)}">+${it.u}</span> ` : ''}${esc(def.name)}${it.n > 1 ? ' ×' + it.n : ''}</div>`;
     const sub = def.slot === 'use' ? 'Verbrauchsgut' : def.slot === 'etc' ? 'Beute' : `${SLOT_NAMES[def.slot]}${def.wtype ? ' · ' + ({ club: 'Knüppel', sword: 'Schwert', staff: 'Stab', bow: 'Bogen', scepter: 'Zepter' })[def.wtype] : ''}${it.r ? ' · ' + r.name : ''}`;
     s += `<div class="tt-sub">${sub}</div>`;
     if (def.stats) {
@@ -560,11 +563,23 @@ export class HUD {
     }
     if (def.lvl > 1) s += `<div class="${me && me.lvl < def.lvl ? 'tt-bad' : ''}">Benötigt Stufe ${def.lvl}</div>`;
     if (def.cls) s += `<div class="${me && !def.cls.includes(me.cls) ? 'tt-bad' : ''}">Nur: ${def.cls.map((c) => CLASSES[c].name).join(', ')}</div>`;
+    if (setId) s += this.setTip(setId);
     if (def.desc) s += `<div class="tt-desc">${esc(def.desc)}</div>`;
     if (opts.price) s += `<div class="tt-price">Preis: ${fmt(opts.price)} Gold</div>`;
     else if (def.price) s += `<div class="tt-price">Verkaufswert: ${fmt(sellValue(it))} Gold</div>`;
     if (opts.hint) s += `<div class="tt-sub" style="margin-top:4px">${opts.hint}</div>`;
     return s;
+  }
+  // Set-Teile und Boni im Tooltip (angelegte Teile und aktive Boni hervorgehoben)
+  setTip(setId) {
+    const S = SETS[setId];
+    const eq = this.me?.equip || {};
+    const have = new Set(Object.values(eq).filter(Boolean).map((x) => x.id));
+    const n = setCounts(eq)[setId] || 0;
+    let s = `<div class="tt-set"><div class="tt-set-name">✦ ${esc(S.name)} (${n}/${S.items.length})</div>`;
+    for (const id of S.items) s += `<div class="${have.has(id) ? 'on' : 'off'}">${have.has(id) ? '✔' : '·'} ${esc(ITEMS[id].name)}</div>`;
+    for (const [tier, b] of Object.entries(S.bonus)) s += `<div class="bon ${n >= +tier ? 'on' : 'off'}">(${tier}) ${bonusText(b)}</div>`;
+    return s + '</div>';
   }
   skillTip(id) {
     const def = SKILLS[id];
@@ -582,7 +597,7 @@ export class HUD {
 
   // ================================================================ Inventar
   slotEl(it, cls = '') {
-    const s = h('div', 'slot ' + cls + (it && it.r ? ' rar' + it.r : ''));
+    const s = h('div', 'slot ' + cls + (it && it.r ? ' rar' + it.r : '') + (it && SET_OF[it.id] ? ' setitem' : ''));
     if (it) {
       s.appendChild(canvasCopy(itemIcon(it.id)));
       if (it.n > 1) s.appendChild(h('span', 'cnt', it.n));
@@ -677,6 +692,17 @@ export class HUD {
     const rows = [['Leben', d.maxHp], ['Mana', d.maxMp], ['Angriff', d.atk], ['Magie', d.matk], ['Verteidigung', d.def], ['Kritisch', d.crit.toFixed(1) + ' %'], ['Angriffstempo', (1 / d.interval).toFixed(2) + ' /s'], ['Reichweite', d.range + ' m']];
     for (const [a, v] of rows) t += `<tr><td>${a}</td><td>${typeof v === 'number' ? fmt(v) : v}</td></tr>`;
     t += '</table>';
+    const sc = setCounts(me.equip);
+    const sets = Object.entries(sc).filter(([, k]) => k >= 2);
+    if (sets.length) {
+      t += '<div class="sep"></div><div class="set-active">';
+      for (const [sid, k] of sets) {
+        const S = SETS[sid];
+        const act = Object.entries(S.bonus).filter(([tier]) => k >= +tier).map(([, b]) => bonusText(b)).join(', ');
+        t += `<div><b style="color:#2f9a22">✦ ${esc(S.name)} ${k}/${S.items.length}</b><br><small>${act}</small></div>`;
+      }
+      t += '</div>';
+    }
     st.innerHTML = t;
     st.querySelectorAll('.plus').forEach((btn) => btn.addEventListener('click', () => { this.g.send({ t: 'stat', k: btn.dataset.k }); this.g.sound.play('click'); }));
     b.appendChild(st);

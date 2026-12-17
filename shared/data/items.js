@@ -78,6 +78,20 @@ A('silberring', 'ring', 'Silberring', 12, { str: 2, vit: 2, dex: 2, int: 2 }, { 
 A('goldring', 'ring', 'Goldring', 20, { crit: 3, hp: 80 }, { c: '#ffd45a' }, 2600);
 A('seelenring', 'ring', 'Seelenring', 22, { str: 4, vit: 4, dex: 4, int: 4 }, { c: '#9b4dd6' }, 5000);
 
+// ---------- Set-Teile (nur als Beute) ----------
+const SETD = 'Set-Teil. Nur als Beute zu finden.';
+A('puschelkapuze', 'head', 'Puschelkapuze', 3, { def: 2, hp: 10 }, { h: 'beanie', c: '#ffd84a', c2: '#ffffff' }, 90, { desc: SETD });
+A('flauschweste', 'body', 'Flauschweste', 3, { def: 5, hp: 15 }, { s: 'vest', c: '#ffe38a', c2: '#fff6dc' }, 120, { desc: SETD });
+A('puschelpantoffeln', 'feet', 'Puschelpantoffeln', 3, { def: 2, dex: 1 }, { c: '#ffd84a' }, 80, { desc: SETD });
+A('wolfsmaske', 'head', 'Wolfsmaske', 8, { def: 5, dex: 1 }, { h: 'cat', c: '#8e9bb0', c2: '#f1efe8' }, 380, { desc: SETD });
+A('wolfsmantel', 'body', 'Wolfsmantel', 8, { def: 12, hp: 30 }, { s: 'leather', c: '#8e9bb0', c2: '#f1efe8', cape: '#5a6578' }, 480, { desc: SETD });
+A('wolfsstiefel', 'feet', 'Wolfsstiefel', 8, { def: 4, dex: 1 }, { c: '#6a7488' }, 320, { desc: SETD });
+A('wolfszahnring', 'ring', 'Wolfszahnring', 8, { str: 1, dex: 2 }, { c: '#f1efe8' }, 400, { desc: SETD });
+A('irrlichthaube', 'head', 'Irrlichthaube', 16, { def: 11, int: 2, dex: 2 }, { h: 'circlet', c: '#7fe0d0', c2: '#e6fffb' }, 1600, { desc: SETD });
+A('nebelgewand', 'body', 'Nebelgewand', 16, { def: 26, hp: 70, mp: 40 }, { s: 'robe', c: '#3f8a86', c2: '#b8fff4', cape: '#2a5a5a' }, 2000, { desc: SETD });
+A('irrlichtsohlen', 'feet', 'Irrlichtsohlen', 16, { def: 9, dex: 2 }, { c: '#5ab0a8' }, 1400, { desc: SETD });
+A('irrlichtring', 'ring', 'Irrlichtring', 16, { str: 2, int: 3, crit: 1 }, { c: '#7fe0d0' }, 1700, { desc: SETD });
+
 // ---------- Verbrauchsgüter ----------
 U('trank_klein', 'Kleiner Heiltrank', 1, { hp: 90 }, { k: 'potion', c: '#ff4d5e' }, 15, 'Stellt 90 Leben wieder her.');
 U('trank', 'Heiltrank', 10, { hp: 260 }, { k: 'potion', c: '#ff2d4a', big: 1 }, 60, 'Stellt 260 Leben wieder her.');

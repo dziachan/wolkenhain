@@ -4,7 +4,11 @@ Ein kleines Browser-MMORPG im Chibi-Anime-Stil (inspiriert von NosTale und Ragna
 Alle starten als **Vagabund**, leveln durch Monsterjagd und wählen ab **Stufe 15** eine Klasse:
 Krieger, Magier, Waldläufer oder Priester. Der Kern sind die **Gruppen-Dungeons** mit Endbossen.
 
-## Starten
+## Spielen
+
+**Direkt im Browser:** https://dziachan.github.io/wolkenhain/ (Einzelspieler, Spielstand im Browser, mit `?dev` hinten an der Adresse sind die Dev-Befehle aktiv). Jeder Push auf `main` aktualisiert die Seite nach etwa 1–2 Minuten.
+
+## Eigener Server (Mehrspieler)
 
 ```bash
 npm install

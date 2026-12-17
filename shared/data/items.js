@@ -126,16 +126,16 @@ I.schutzrolle = { id: 'schutzrolle', name: 'Schutzrolle', slot: 'etc', lvl: 1, i
 export const ITEMS = I;
 
 export const WEAPON_TYPES = {
-  fist: { name: 'Faust', range: 1.9, interval: 1.2, ranged: false, magic: false },
-  club: { name: 'Knüppel', range: 2.0, interval: 1.3, ranged: false, magic: false },
-  sword: { name: 'Schwert', range: 2.1, interval: 1.15, ranged: false, magic: false },
-  staff: { name: 'Stab', range: 10, interval: 1.6, ranged: true, magic: true, proj: 'magic' },
-  bow: { name: 'Bogen', range: 12, interval: 1.35, ranged: true, magic: false, proj: 'arrow' },
-  scepter: { name: 'Zepter', range: 9, interval: 1.5, ranged: true, magic: true, proj: 'holy' },
+  fist: { name: 'Faust', range: 1.9, interval: 0.9, ranged: false, magic: false },
+  club: { name: 'Knüppel', range: 2.0, interval: 0.95, ranged: false, magic: false },
+  sword: { name: 'Schwert', range: 2.1, interval: 0.85, ranged: false, magic: false },
+  staff: { name: 'Stab', range: 10, interval: 1.2, ranged: true, magic: true, proj: 'magic' },
+  bow: { name: 'Bogen', range: 12, interval: 1.0, ranged: true, magic: false, proj: 'arrow' },
+  scepter: { name: 'Zepter', range: 9, interval: 1.1, ranged: true, magic: true, proj: 'holy' },
 };
 
 // Mögliche Zusatzwerte bei magischen/seltenen/epischen Gegenständen
-export const BONUS_POOL = ['str', 'vit', 'dex', 'int', 'hp', 'mp', 'crit', 'def'];
+export const BONUS_POOL = ['str', 'vit', 'dex', 'int', 'hp', 'mp', 'crit', 'def', 'aspd', 'critdmg', 'atk', 'matk'];
 
 export function canUseItem(def, char) {
   if (!def) return false;

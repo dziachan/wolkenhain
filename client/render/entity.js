@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { renderChibi, FW, FH } from './chibi.js';
 import { makeAvatar, avatarsReady, riderY } from './avatar.js';
 import { Mount } from './mount.js';
+import { Mob3D } from './mob3d.js';
 import { renderMob } from './monsters.js';
 import { itemIcon } from './icons.js';
 import { blobTexture } from './textures.js';
@@ -430,12 +431,43 @@ export class MobEnt extends SpriteEnt {
       this.group.add(this.aura);
     }
     if (this.def.kind === 'wisp') { this.glow = glowSprite('#9fe8ff', 2.2, 0.45); this.glow.position.y = 1.1; this.group.add(this.glow); }
+    // 3D-Monster, sobald die 3D-Figuren geladen sind (sonst bleibt das Sprite)
+    if (avatarsReady()) {
+      this.m3 = new Mob3D(this.def);
+      this.group.add(this.m3.root);
+      this.sprite.visible = false;
+      this.yaw3 = this.f;
+    }
   }
+  // Treffer: Aufblitzen, Rückstoß weg vom Angreifer, bei Krit stärker
+  hitFrom(src, crit, mine) {
+    if (!this.m3) return;
+    this.m3.flash(crit ? 140 : 90);
+    if (mine) this.m3.freezeUntil = performance.now() + (crit ? 110 : 55);   // kurzes Einfrieren = Wucht
+    if (src) this.m3.knock(this.rx - src.rx, this.rz - src.rz, (crit ? 0.6 : 0.3) / (this.def.scale || 1));
+  }
+  play(anim, dur) { super.play(anim, dur); if (this.m3 && anim === 'attack') this.m3.attack(); }
   frameCanvas(view, anim, fr) {
     if (anim === 'sit') anim = 'idle';
     return renderMob(this.def, view, anim, fr);
   }
   update(dt, now) {
+    if (this.m3) {
+      this.animT += dt;
+      this.yaw3 += angDiff(this.f, this.yaw3) * Math.min(1, dt * 10);
+      this.m3.update(dt, this.dead ? 'dead' : 'live', this.moving && !this.dead, this.yaw3, now);
+      this.ry = this.game.heightAt(this.rx, this.rz);
+      this.group.position.set(this.rx, this.ry, this.rz);
+      this.shadow.position.y = 0.04;
+      if (this.dead) {
+        this.deadT = (this.deadT || 0) + dt;
+        this.shadow.material.opacity = 0.55 * Math.max(0, 1 - Math.max(0, this.deadT - 1.1) * 3);
+        if (this.aura) this.aura.visible = false;
+        if (this.glow) this.glow.visible = false;
+      } else { this.deadT = 0; this.shadow.material.opacity = 0.55; if (this.aura) this.aura.visible = true; if (this.glow) this.glow.visible = true; }
+      if (this.aura) this.aura.material.opacity = 0.22 + Math.sin(now / 300) * 0.08;
+      return;
+    }
     super.update(dt, now);
     if (this.dead) {
       this.deadT = (this.deadT || 0) + dt;
@@ -452,7 +484,7 @@ export class MobEnt extends SpriteEnt {
       this.mat.color.setRGB(b, b, b);
     }
   }
-  headY() { return (this.def.boss ? 1.75 : 1.5) * this.scale + 0.25; }
+  headY() { return this.m3 ? this.m3.height * this.scale + 0.35 : (this.def.boss ? 1.75 : 1.5) * this.scale + 0.25; }
 }
 
 // ------------------------------------------------------------------ Bodenbeute

@@ -383,3 +383,7 @@ input:focus { border-color: var(--sky2); box-shadow: 0 0 0 3px #6cc4ff55; }
 .tt-set .bon { margin-top: 1px; }
 .wl.drop.set { background: rgba(40, 140, 40, .85); }
 .set-active { font-size: 12px; display: flex; flex-direction: column; gap: 4px; }
+.ftxt .pop { display: inline-block; animation: dmgpop .22s ease-out; }
+.ftxt.dmg.crit .pop { animation: dmgpop .3s cubic-bezier(.2, 1.8, .4, 1); }
+.ftxt.dmg.crit small { display: block; font-size: 12px; letter-spacing: 1px; color: #fff3a0; text-align: center; margin-bottom: -4px; }
+@keyframes dmgpop { 0% { transform: scale(1.9); } 100% { transform: scale(1); } }

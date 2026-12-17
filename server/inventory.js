@@ -76,6 +76,9 @@ export function rollBonus(def, r) {
     else if (stat === 'mp') v = 8 + Math.round(L * 2 * (0.7 + Math.random() * 0.6));
     else if (stat === 'crit') v = 1 + Math.floor(Math.random() * 3);
     else if (stat === 'def') v = 1 + Math.round(L / 4 + Math.random() * 2);
+    else if (stat === 'critdmg') v = 5 + Math.floor(Math.random() * 6) + Math.floor(L / 3);
+    else if (stat === 'aspd') v = 2 + Math.floor(Math.random() * 3) + Math.floor(L / 8);
+    else if (stat === 'atk' || stat === 'matk') v = 2 + Math.round(L * 0.6 * (0.7 + Math.random() * 0.6));
     else v = 1 + Math.floor(L / 7 + Math.random() * 2);
     b[stat] = v;
   }

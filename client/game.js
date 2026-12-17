@@ -110,8 +110,22 @@ export class Game {
       if (!e) return;
       e.st |= ST_DEAD;
       e.hp = 0;
-      if (e.k === 'm') { this.sound.play(e.def.boss ? 'bossdie' : 'die'); this.fx.stars(e.rx, (e.ry || 0) + 0.8, e.rz, 8); }
-      if (this.target === e && e.k === 'm') { this.intent = null; setTimeout(() => { if (this.target === e) this.setTarget(null); }, 600); }
+      if (e.k === 'm') {
+        this.sound.play(e.def.boss ? 'bossdie' : 'die');
+        const sz = e.def.scale || 1;
+        setTimeout(() => this.fx.pop(e.rx, (e.ry || 0) + 0.6 * sz, e.rz, e.def.c, sz), 1100);
+        this.fx.stars(e.rx, (e.ry || 0) + 0.8, e.rz, 5);
+        if (this.me && Math.hypot(e.rx - this.me.rx, e.rz - this.me.rz) < 22) this.fx.orbs(e.rx, (e.ry || 0) + 1, e.rz, this.me, e.def.boss ? 30 : 7);
+      }
+      if (this.target === e && e.k === 'm') {
+        this.intent = null;
+        // Weiter grinden: nächstes Monster in der Nähe automatisch angreifen
+        setTimeout(() => {
+          if (this.target !== e || this.intent || this.path || !this.isAlive()) { if (this.target === e) this.setTarget(null); return; }
+          const next = this.nearestMob(7);
+          if (next) this.attack(next); else this.setTarget(null);
+        }, 350);
+      }
     });
     on('rev', (m) => { const e = this.ents.get(m.id); if (e) { e.st &= ~ST_DEAD; e.hp = m.hp; this.fx.pillar(e.rx, e.rz, '#fff6b0', 6, 1.4); } });
     on('dead', (m) => { this.path = null; this.intent = null; this.hud.death(m); this.sound.play('death'); });
@@ -231,6 +245,7 @@ export class Game {
     if (m.ab) { this.fx.text(d, 'Absorbiert', 'missn', { static: true }); }
     this.fx.dmg(d, m.v, m.c, mine, m.dot);
     d.hurt();
+    if (d.hitFrom && !m.dot) d.hitFrom(s, m.c, mine);
     if (!m.dot) {
       if (s && s.k === 'p' && !m.k) this.fx.burst(d.rx, (d.ry || 0) + 0.9, d.rz, m.c ? '#ffe066' : '#ffffff', m.c ? 12 : 6, 3, 0.45, 0.3);
       if (m.c) { this.fx.stars(d.rx, (d.ry || 0) + 1, d.rz, 6); if (mine) this.s3d.shake = Math.max(this.s3d.shake, 0.35); }

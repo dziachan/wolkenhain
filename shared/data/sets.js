@@ -57,7 +57,7 @@ export function setBonusTotal(equip) {
 }
 
 export const BONUS_NAMES = {
-  crit: (v) => `+${v} % Kritisch`, aspd: (v) => `+${v} % Angriffstempo`, dmgPct: (v) => `+${v} % Angriff & Magie`,
+  crit: (v) => `+${v} % Kritisch`, critdmg: (v) => `+${v} % Krit-Schaden`, aspd: (v) => `+${v} % Angriffstempo`, dmgPct: (v) => `+${v} % Angriff & Magie`,
   atk: (v) => `+${v} Angriff`, matk: (v) => `+${v} Magie`, hp: (v) => `+${v} Leben`, mp: (v) => `+${v} Mana`, def: (v) => `+${v} Verteidigung`,
   str: (v) => `+${v} Stärke`, vit: (v) => `+${v} Ausdauer`, dex: (v) => `+${v} Geschick`, int: (v) => `+${v} Intelligenz`,
 };

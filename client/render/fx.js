@@ -68,6 +68,7 @@ export class FX {
     this.decals = [];
     this.texts = [];
     this.lines = [];
+    this.homing = [];
     this.layer = game.fxLayer;
     teleTex ||= tex(telegraphTexture());
     starTex ||= tex(starTexture());
@@ -95,6 +96,21 @@ export class FX {
       const a = Math.random() * Math.PI * 2, v = sp * (0.4 + Math.random() * 0.6);
       this.particle({ x, y, z, c, vx: Math.cos(a) * v, vz: Math.sin(a) * v, vy: up * (1 + Math.random() * 2), g: -6, s: size, s1: 0.05, life: life * (0.7 + Math.random() * 0.6) });
     }
+  }
+  // Erfahrungs-Kügelchen fliegen vom besiegten Monster zum Spieler
+  orbs(x, y, z, target, n = 8, c = '#9ff0ff') {
+    for (let k = 0; k < n; k++) {
+      const s = this.particle({ x, y, z, c, s: 0.45, life: 99 });
+      const a = Math.random() * Math.PI * 2;
+      this.homing.push({ s, t: -k * 0.03, dur: 0.55 + Math.random() * 0.25, x, y, z, cx: x + Math.cos(a) * 2.2, cy: y + 1.5 + Math.random() * 1.5, cz: z + Math.sin(a) * 2.2, target });
+    }
+  }
+  // Monster platzt beim Tod: Sterne, Funken, Ring
+  pop(x, y, z, c, size = 1) {
+    this.burst(x, y, z, c, 14, 4 * size, 0.6 * size, 0.55);
+    this.burst(x, y, z, '#ffffff', 8, 3 * size, 0.4, 0.4);
+    this.stars(x, y, z, 8);
+    this.ring(x, z, c, 0.3, 2.2 * size, 0.35);
   }
   stars(x, y, z, n = 6) {
     for (let k = 0; k < n; k++) {
@@ -169,7 +185,7 @@ export class FX {
   }
   dmg(ent, v, crit, mine, dot) {
     const cls = crit ? 'crit' : mine ? 'mine' : ent === this.game.me ? 'taken' : 'other';
-    this.text(ent, crit ? `${v}<i>!</i>` : String(v), 'dmg ' + cls + (dot ? ' dot' : ''), { life: crit ? 1.3 : 1.0 });
+    this.text(ent, crit ? `<span class="pop"><small>KRITISCH</small>${v}<i>!</i></span>` : `<span class="pop">${v}</span>`, 'dmg ' + cls + (dot ? ' dot' : ''), { life: crit ? 1.3 : 1.0 });
   }
   heal(ent, v) { this.text(ent, '+' + v, 'healn', { static: true, rise: 50 }); }
   miss(ent) { this.text(ent, 'Verfehlt', 'missn', { static: true }); }
@@ -293,6 +309,20 @@ export class FX {
   // ---------------------------------------------------------------- Update
   update(dt) {
     const cam = this.game.s3d.camera;
+    for (let i = this.homing.length - 1; i >= 0; i--) {
+      const h = this.homing[i];
+      h.t += dt;
+      if (h.t < 0) continue;
+      const k = Math.min(1, h.t / h.dur), e = k * k;
+      const T = h.target, tx = T.rx, ty = (T.ry || 0) + 1.4, tz = T.rz;
+      const q = 1 - e;
+      h.s.position.set(q * q * h.x + 2 * q * e * h.cx + e * e * tx, q * q * h.y + 2 * q * e * h.cy + e * e * ty, q * q * h.z + 2 * q * e * h.cz + e * e * tz);
+      if (k >= 1) {
+        const p = this.parts.find((x) => x.s === h.s); if (p) p.t = p.life;
+        this.burst(tx, ty, tz, '#cff8ff', 3, 1.5, 0.3, 0.25);
+        this.homing.splice(i, 1);
+      }
+    }
     for (let i = this.parts.length - 1; i >= 0; i--) {
       const p = this.parts[i];
       p.t += dt;
@@ -372,6 +402,7 @@ export class FX {
   }
 
   clear() {
+    this.homing = [];
     for (const p of this.parts) this.scene.remove(p.s);
     for (const p of this.projs) { this.scene.remove(p.sp); if (p.core) this.scene.remove(p.core); }
     for (const d of this.decals) this.scene.remove(d.m);

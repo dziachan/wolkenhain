@@ -87,7 +87,7 @@ const GRAD = (() => {
 })();
 
 const matCache = new Map();
-function toon(color, o = {}) {
+export function toon(color, o = {}) {
   const key = color + '|' + (o.emissive || '') + '|' + (o.double ? 1 : 0);
   let m = matCache.get(key);
   if (!m) {

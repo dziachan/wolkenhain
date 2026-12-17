@@ -9,7 +9,7 @@ export const XP_RATE = 1.0;
 
 export const mobXp = (L) => Math.round(5 * Math.pow(L, 1.35) + 5);
 export const xpToNext = (L) => (L >= MAX_LEVEL ? Infinity : Math.round(mobXp(L) * (5 + L * 1.4)));
-export const mobHp = (L) => Math.round(40 + L * 20 + L * L * 0.8);
+export const mobHp = (L) => Math.round(32 + L * 15 + L * L * 0.65);
 export const mobAtk = (L) => Math.round(6 + L * 4.2 + L * L * 0.12);
 export const mobDef = (L) => Math.round(L * 2);
 
@@ -47,7 +47,7 @@ export function mitigate(dmg, def) {
 // Abgeleitete Werte eines Charakters inkl. Ausrüstung und Buffs.
 export function computeStats(c, buffs = []) {
   const cls = CLASSES[c.cls] || CLASSES.vagabund;
-  const g = { atk: 0, matk: 0, def: 0, hp: 0, mp: 0, str: 0, vit: 0, dex: 0, int: 0, crit: 0, aspd: 0, heal: 0 };
+  const g = { atk: 0, matk: 0, def: 0, hp: 0, mp: 0, str: 0, vit: 0, dex: 0, int: 0, crit: 0, aspd: 0, heal: 0, critdmg: 0 };
   for (const slot of EQUIP_SLOTS) {
     const inst = c.equip?.[slot];
     if (!inst) continue;
@@ -81,6 +81,7 @@ export function computeStats(c, buffs = []) {
     def: Math.round((g.def + VIT + Math.floor(L / 2)) * (1 + defPct)),
     crit: Math.min(60, 3 + DEX * 0.3 + g.crit + critB),
     heal: g.heal,
+    critDmg: 1.8 + (g.critdmg || 0) / 100,
     interval: W.interval * (1 - Math.min(0.45, DEX * 0.008 + g.aspd / 100)),
     range: W.range,
     wtype,

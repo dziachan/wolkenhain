@@ -6,7 +6,7 @@ function mob(id, name, lvl, kind, c, c2, opt = {}) {
     id, name, lvl, kind, c, c2,
     aggro: false, scale: 1, speed: 3.6, range: 1.6, interval: 1.9,
     hpMul: 1, atkMul: 1, defMul: 1, xpMul: 1,
-    drops: [], gold: [lvl, lvl * 3], respawn: 14,
+    drops: [], gold: [lvl, lvl * 3], respawn: 8,
     ...opt,
   };
 }

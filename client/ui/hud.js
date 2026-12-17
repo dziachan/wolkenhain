@@ -689,7 +689,7 @@ export class HUD {
     let t = `<div class="sep"></div><div style="display:flex;justify-content:space-between"><span>Statuspunkte</span><b style="color:${me.fsp ? '#e07a10' : 'inherit'}">${me.fsp} frei</b></div><table>`;
     for (const k of STAT_KEYS) t += `<tr title="${STAT_HELP[k]}"><td>${STAT_NAMES[k]}</td><td>${me.stats[k]}${d[k] !== me.stats[k] ? ` <small style="color:#3a8ee6">(${d[k]})</small>` : ''}</td><td style="width:26px">${me.fsp > 0 ? `<button class="btn small plus" data-k="${k}">+</button>` : ''}</td></tr>`;
     t += '</table><div class="sep"></div><table class="derived">';
-    const rows = [['Leben', d.maxHp], ['Mana', d.maxMp], ['Angriff', d.atk], ['Magie', d.matk], ['Verteidigung', d.def], ['Kritisch', d.crit.toFixed(1) + ' %'], ['Angriffstempo', (1 / d.interval).toFixed(2) + ' /s'], ['Reichweite', d.range + ' m']];
+    const rows = [['Leben', d.maxHp], ['Mana', d.maxMp], ['Angriff', d.atk], ['Magie', d.matk], ['Verteidigung', d.def], ['Kritisch', d.crit.toFixed(1) + ' %'], ['Krit-Schaden', Math.round((d.critDmg || 1.8) * 100) + ' %'], ['Angriffstempo', (1 / d.interval).toFixed(2) + ' /s'], ['Reichweite', d.range + ' m']];
     for (const [a, v] of rows) t += `<tr><td>${a}</td><td>${typeof v === 'number' ? fmt(v) : v}</td></tr>`;
     t += '</table>';
     const sc = setCounts(me.equip);

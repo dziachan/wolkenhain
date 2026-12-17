@@ -6,6 +6,8 @@ import { SKILLS, skillValues } from '../shared/data/skills.js';
 import { QUESTS, NPCS } from '../shared/data/npcs.js';
 import { PARTY_SHARE_RANGE, MAX_LEVEL, GCD, CLASS_LEVEL } from '../shared/constants.js';
 import { makeItem } from './inventory.js';
+import { ITEMS } from '../shared/data/items.js';
+import { SET_OF } from '../shared/data/sets.js';
 
 const rnd = Math.random;
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -15,14 +17,14 @@ export function physDamage(p, mob, mult) {
   const miss = rnd() < missChance(p.level, p.s.hitBonus, mob.level);
   const crit = !miss && rnd() * 100 < p.s.crit;
   let d = p.s.atk * mult * (0.9 + rnd() * 0.2);
-  if (crit) d *= 1.6;
+  if (crit) d *= p.s.critDmg || 1.8;
   return { d: mitigate(d, mob.defv), crit, miss };
 }
 
 export function magicDamage(p, mob, mult) {
-  const crit = rnd() * 100 < p.s.crit * 0.6;
+  const crit = rnd() * 100 < p.s.crit * 0.85;
   let d = p.s.matk * mult * (0.92 + rnd() * 0.16);
-  if (crit) d *= 1.5;
+  if (crit) d *= p.s.critDmg || 1.8;
   return { d: mitigate(d, mob.defv * 0.5), crit, miss: false };
 }
 
@@ -181,7 +183,10 @@ export function killMob(mob, killer) {
   // Beute auf den Boden
   const luck = mob.def.boss ? 0.6 : mob.def.elite ? 0.25 : 0;
   for (const [id, ch] of mob.def.drops) {
-    if (rnd() < ch) {
+    // normale Ausrüstung fällt doppelt so oft (Set-Teile bleiben selten)
+    const d = ITEMS[id];
+    const mul = d && d.slot && ['weapon', 'head', 'body', 'feet', 'ring'].includes(d.slot) && !SET_OF[id] ? 2 : 1;
+    if (rnd() < ch * mul) {
       const it = makeItem(id, luck, mob.def.boss ? 1 : 0);
       if (!it) continue;
       const a = rnd() * Math.PI * 2, r = 0.4 + rnd() * 1.2;

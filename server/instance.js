@@ -41,8 +41,9 @@ export class Instance {
         }
       }
     } else {
+      // mehr Monster pro Gebiet: ständig etwas zu tun
       for (const sp of this.map.spawns)
-        for (let k = 0; k < sp.n; k++) {
+        for (let k = 0; k < Math.round(sp.n * 1.5); k++) {
           const [x, z] = this.randomIn(sp);
           const m = new Mob(sp.mob, x, z, this);
           m.area = sp;

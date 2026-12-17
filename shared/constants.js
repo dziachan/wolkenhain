@@ -3,7 +3,7 @@
 export const TICK_MS = 50;          // Server-Simulation 20 Hz
 export const SNAP_MS = 100;         // Positions-Snapshots 10 Hz
 export const VIEW_RADIUS = 44;      // Sichtweite für Interest-Management
-export const PLAYER_SPEED = 5.4;    // Einheiten pro Sekunde
+export const PLAYER_SPEED = 6.2;    // Einheiten pro Sekunde
 export const MAX_LEVEL = 30;
 export const CLASS_LEVEL = 15;      // ab hier Klassenwahl
 export const PARTY_MAX = 5;
@@ -28,7 +28,7 @@ export const RARITY = [
 export const STAT_NAMES = {
   str: 'Stärke', vit: 'Ausdauer', dex: 'Geschick', int: 'Intelligenz',
   atk: 'Angriff', matk: 'Magie', def: 'Verteidigung', hp: 'Leben', mp: 'Mana',
-  crit: 'Krit. %', aspd: 'Tempo %', heal: 'Heilkraft',
+  crit: 'Krit. %', aspd: 'Tempo %', heal: 'Heilkraft', critdmg: 'Krit-Schaden %',
 };
 
 // Zustands-Bits in Snapshots

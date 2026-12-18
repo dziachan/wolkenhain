@@ -464,8 +464,8 @@ export class WorldView {
       return Math.min(hs.w / 2 / Math.max(1e-4, Math.abs(lx)), hs.d / 2 / Math.max(1e-4, Math.abs(lz)));
     };
     const find = (x, z) => houses.find((q) => Math.abs(q.x - x) < 0.01 && Math.abs(q.z - z) < 0.01);
-    const FLAG = ['#c8584a', '#e0b44a', '#5a8ab0', '#f0e6d0', '#6a9a5a', '#c87a9a'];
-    const CLOTH = ['#f4efe4', '#e8e2d4', '#c8d8e4', '#ecd0cc', '#e8dcb0', '#b8c8a8'];
+    const FLAG = ['#ee5a4a', '#ffc845', '#4a9ae0', '#fff6e6', '#5cc06a', '#ff8ab8'];
+    const CLOTH = ['#ffffff', '#f6f2e8', '#cde4f6', '#ffd8d4', '#fff0b8', '#d4ecc4'];
     const pos = [], col = [], ropes = [];
     const tc = new THREE.Color();
     const quad = (a, b, c, d, color) => { tc.set(color); for (const q of [a, b, c, a, c, d]) { pos.push(q.x, q.y, q.z); col.push(tc.r, tc.g, tc.b); } };
@@ -535,7 +535,7 @@ export class WorldView {
     const r = mulberry32(2024);
     const pick = (a) => a[Math.floor(r() * a.length)];
     const HAIR = ['#5a3a24', '#2a2a2a', '#c8a060', '#8a4a2a', '#d8d0c0', '#6a3a2a'];
-    const CLOTH = [['#c97a5a', '#efe2c8'], ['#6886a0', '#efe2c8'], ['#93a06a', '#f0e6d0'], ['#b8806a', '#5a4636'], ['#e0c890', '#7a5236'], ['#a86a8a', '#f2ead8'], ['#7a9a8a', '#d8c8a0']];
+    const CLOTH = [['#e0785a', '#fff4dc'], ['#5a98d0', '#fff4dc'], ['#9cc05a', '#fff8ea'], ['#f0a060', '#6a4a36'], ['#f4d070', '#8a5e3c'], ['#e88ab0', '#fff8ec'], ['#6ab8a8', '#f4e8c8']];
     for (let k = 0; k < 7; k++) {
       const [c, c2] = pick(CLOTH);
       const g = r() < 0.5 ? 'f' : 'm';

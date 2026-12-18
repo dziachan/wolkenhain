@@ -166,8 +166,8 @@ function buildOverworld() {
   // ---- Stadt: kleiner Platz, dicht bebaut, verwinkelt (Ghibli-artig) ----
   add({ t: 'fountain', x: TOWN.x, z: TOWN.z, block: 3.2 });
   const NPC_SPOTS = [[85, 141], [115, 141], [88, 160], [112, 160], [100, 162], [95, 124], [100, 137.5], [120, 150], [100, 144]];
-  const WALLS = ['#e8c9a0', '#d9a07a', '#c97a5a', '#ead9b4', '#d8b46a', '#b8806a', '#e2b890'];
-  const ROOFS = ['#b8583a', '#a04a36', '#c07040', '#7a5a4a', '#5a7a6a'];
+  const WALLS = ['#f6e8cc', '#f4d2b2', '#eeb898', '#fbf2e0', '#f6dc96', '#f2c4b4', '#fce2c2'];
+  const ROOFS = ['#d8693f', '#cc5a3c', '#e8844a', '#d27050', '#4f98b0'];
   const houses = [];
   const hrnd = mulberry32(777);
   const fits = (x, z, w, d) => {
@@ -185,7 +185,7 @@ function buildOverworld() {
     const rot = Math.atan2(TOWN.x - x, TOWN.z - z) + (hrnd() - 0.5) * 0.25;   // Tür zum Platz
     const v = houses.length;
     houses.push({ t: 'house', x, z, w, d, rot, v, floors: 1 + Math.floor(hrnd() * 2.4), wall: WALLS[v % WALLS.length], roof: ROOFS[Math.floor(hrnd() * ROOFS.length)],
-      tower: hrnd() < 0.2, balcony: hrnd() < 0.6, vines: hrnd() < 0.7, awning: hrnd() < 0.5 ? ['#a8443a', '#3f6a8a', '#c8a040', '#5a8a5a'][v % 4] : null });
+      tower: hrnd() < 0.2, balcony: hrnd() < 0.6, vines: hrnd() < 0.7, awning: hrnd() < 0.5 ? ['#e0584a', '#4a90c8', '#f0bc40', '#5cb06a'][v % 4] : null });
   }
   for (const h of houses) { deco.push(h); m.blockRect(h.x, h.z, h.w, h.d, h.rot); }
   m.houses = houses;

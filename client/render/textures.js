@@ -130,7 +130,7 @@ export function paintOverworldGround(map) {
   for (let k = 0; k < 420; k++) {
     const a = rnd() * 6.28, r = Math.sqrt(rnd()) * 27, f = 1 - r / 29;
     ell(ctx, tx + Math.cos(a) * P(r), tz + Math.sin(a) * P(r), P(1.5 + rnd() * 3.5 * f + 1), P(1 + rnd() * 2.5 * f + 0.8), rnd() * 3);
-    fill(ctx, rnd() < 0.7 ? `rgba(184,160,118,${0.3 * f + 0.08})` : `rgba(150,124,88,${0.25 * f + 0.05})`);
+    fill(ctx, rnd() < 0.7 ? `rgba(222,204,162,${0.3 * f + 0.08})` : `rgba(196,174,128,${0.22 * f + 0.05})`);
   }
   // Pflaster franst zum Stadtrand hin aus (einzelne Steine statt harter Kreisscheiben)
   const keepAt = (px, pz) => Math.max(0, Math.min(1, (25 - Math.hypot(px / PX - TOWN.x, pz / PX - TOWN.z)) / 7));
@@ -145,7 +145,7 @@ export function paintOverworldGround(map) {
       }
     ctx.restore();
   };
-  const STONE = ['#c9b89a', '#bba98a', '#d4c4a6', '#b49e84'];
+  const STONE = ['#ece0c6', '#e2d4b6', '#f4ead4', '#dccaa8'];
   // Gassen entlang der Wege innerhalb der Stadt
   for (const path of PATHS) for (let i = 0; i < path.length - 1; i++) {
     const [x1, z1] = path[i], [x2, z2] = path[i + 1];
@@ -154,7 +154,7 @@ export function paintOverworldGround(map) {
       const x = x1 + (x2 - x1) * t / L, z = z1 + (z2 - z1) * t / L;
       const dT = Math.hypot(x - TOWN.x, z - TOWN.z);
       if (dT > 26) continue;
-      circ(ctx, P(x), P(z), P(3.1)); fill(ctx, `rgba(160,140,110,${Math.min(1, (26 - dT) / 8)})`);
+      circ(ctx, P(x), P(z), P(3.1)); fill(ctx, `rgba(206,190,160,${Math.min(1, (26 - dT) / 8)})`);
     }
   }
   for (const path of PATHS) for (let i = 0; i < path.length - 1; i++) {
@@ -166,19 +166,19 @@ export function paintOverworldGround(map) {
       cobble(P(x), P(z), P(2.7), STONE, true);
     }
   }
-  circ(ctx, tx, tz, P(12.4)); fill(ctx, 'rgba(120,100,76,0.5)');
-  circ(ctx, tx, tz, P(11.8)); fill(ctx, '#b8a68a');
+  circ(ctx, tx, tz, P(12.4)); fill(ctx, 'rgba(176,156,122,0.5)');
+  circ(ctx, tx, tz, P(11.8)); fill(ctx, '#d6c6a6');
   cobble(tx, tz, P(11.8), STONE);
   // Ring aus größeren Steinen und Rosette um den Brunnen
   for (let k = 0; k < 48; k++) {
     const a = (k / 48) * Math.PI * 2;
     rrect(ctx, tx + Math.cos(a) * P(11.3) - 6, tz + Math.sin(a) * P(11.3) - 6, 12, 12, 4);
-    fill(ctx, '#9a8a70');
+    fill(ctx, '#c4b090');
   }
   for (let ring = 0; ring < 3; ring++) for (let k = 0; k < 24 + ring * 8; k++) {
     const a = (k / (24 + ring * 8)) * Math.PI * 2, r = P(4.2 + ring * 1.3);
     rrect(ctx, tx + Math.cos(a) * r - 5, tz + Math.sin(a) * r - 5, 10, 10, 3);
-    fill(ctx, ring % 2 ? '#c29a6a' : '#d8c6a4');
+    fill(ctx, ring % 2 ? '#e8a878' : '#f6ead2');
   }
   // inneres Muster um den Brunnen
 
@@ -360,7 +360,7 @@ export function stuccoTexture(color, seed = 1) {
   for (let k = 0; k < 90; k++) {
     const x = rnd() * S, y = rnd() * S, r = 8 + rnd() * 34, q = 0.4 + rnd() * 0.6, a = rnd() * 3, light = rnd() < 0.5;
     ctx.globalAlpha = 0.1 + rnd() * 0.12;
-    wrap(x, y, (X, Y) => { ell(ctx, X, Y, r, r * q, a); fill(ctx, shade(color, light ? 0.22 : -0.14)); });
+    wrap(x, y, (X, Y) => { ell(ctx, X, Y, r, r * q, a); fill(ctx, shade(color, light ? 0.28 : -0.07)); });
   }
   ctx.globalAlpha = 1;
   // Regenspuren
@@ -368,12 +368,12 @@ export function stuccoTexture(color, seed = 1) {
     const x = rnd() * S, y = rnd() * S, L = 20 + rnd() * 70, w = 2 + rnd() * 5;
     wrap(x, y, (X, Y) => {
       const g = ctx.createLinearGradient(0, Y, 0, Y + L);
-      g.addColorStop(0, 'rgba(70,50,40,0.1)'); g.addColorStop(1, 'rgba(70,50,40,0)');
+      g.addColorStop(0, 'rgba(110,80,60,0.05)'); g.addColorStop(1, 'rgba(110,80,60,0)');
       ctx.fillStyle = g; ctx.fillRect(X - w / 2, Y, w, L);
     });
   }
   // abgeplatzter Putz mit Ziegeln darunter
-  for (let k = 0; k < 5; k++) {
+  for (let k = 0; k < 2; k++) {
     const x = 20 + rnd() * (S - 40), y = 20 + rnd() * (S - 40), R = 9 + rnd() * 13;
     const pts = [];
     for (let i = 0; i < 9; i++) { const a = (i / 9) * Math.PI * 2; const r = R * (0.6 + rnd() * 0.5); pts.push([x + Math.cos(a) * r * 1.4, y + Math.sin(a) * r * 0.8]); }

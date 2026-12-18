@@ -325,10 +325,10 @@ export function crystalClusterGeo() {
 // Verputzte Häuser mit 1–3 Etagen, Rundbogenfenstern, Läden, Blumenkästen, Balkon, Terrasse,
 // Turm, Ranken und Terrakottadach. Drei Meshes: Putz (Textur), Dach (Ziegeltextur), Details (Vertexfarben).
 export const FLOOR_H = 2.7;
-const STONE = '#e6d8bc', WOOD = '#7a5236', WOOD_D = '#4e3320', IRON = '#3d3836';
-const SHUTTERS = ['#6f9480', '#6886a0', '#93a06a', '#a8735a', '#7e94a8', '#b0925a'];
-const FLOWERS = ['#c84e4a', '#de7a8a', '#f2ead8', '#d8704e', '#b86ab0'];
-const LEAF = ['#5d8a4a', '#4a7a42', '#6e9a52'];
+const STONE = '#f4ecd8', WOOD = '#8a5e3c', WOOD_D = '#5a3c26', IRON = '#3d3836';
+const SHUTTERS = ['#5fae8c', '#4f90c8', '#9cc05a', '#e07e5a', '#6aa8d8', '#e8b84a'];
+const FLOWERS = ['#ee4e4e', '#ff8ab0', '#fff8ec', '#ffa040', '#cc7ae0'];
+const LEAF = ['#6aa84e', '#58984a', '#82b85a'];
 
 function archShape(w, h, y0 = 0, path = false) {
   const s = path ? new THREE.Path() : new THREE.Shape();
@@ -463,7 +463,7 @@ export function makeHouse(h, mats) {
   const windowAt = (Mw, x, yb, w = 0.78, hh = 1.2, opts = {}) => {
     const L = [];
     L.push(part(archGeo(w, hh, 0.1, 0.12), STONE, { x, y: yb, grad: 0.15 }));
-    L.push(part(archGeo(w, hh, 0.03), '#5d6a80', { x, y: yb, z: 0.005, dark: '#2c3242' }));
+    L.push(part(archGeo(w, hh, 0.03), '#8ab4d8', { x, y: yb, z: 0.005, dark: '#4a6488' }));
     L.push(part(box(0.05, hh - 0.05, 0.03), WOOD_D, { x, y: yb + hh / 2, z: 0.04 }));
     L.push(part(box(w, 0.05, 0.03), WOOD_D, { x, y: yb + hh * 0.58, z: 0.04 }));
     if (opts.shutters ?? rnd() < 0.55) {
@@ -519,7 +519,7 @@ export function makeHouse(h, mats) {
   };
 
   // Sockel
-  det.push(part(box(h.w + 0.12, 1.0, h.d + 0.12), '#b5a58a', { y: -0.25, dark: '#8f8170' }));
+  det.push(part(box(h.w + 0.12, 1.0, h.d + 0.12), '#d8ccb2', { y: -0.25, dark: '#b0a28a' }));
   for (let i = 0; i < n; i++) {
     const R = rects[i], y0 = i * FLOOR_H, W = R.x1 - R.x0, D = R.z1 - R.z0, cx = (R.x0 + R.x1) / 2, cz = (R.z0 + R.z1) / 2;
     const ybot = i === 0 ? -0.7 : y0;
@@ -531,7 +531,7 @@ export function makeHouse(h, mats) {
       const P = rects[i - 1];
       const tx0 = R.x0 > P.x0 + 0.1 ? P.x0 : R.x1, tx1 = R.x0 > P.x0 + 0.1 ? R.x0 : P.x1, tw = tx1 - tx0, tcx = (tx0 + tx1) / 2;
       const outer = R.x0 > P.x0 + 0.1 ? P.x0 : P.x1;
-      det.push(part(box(tw, 0.06, D - 0.2), '#c47a56', { x: tcx, y: y0 + 0.11, z: cz, grad: 0.05 }));
+      det.push(part(box(tw, 0.06, D - 0.2), '#e09070', { x: tcx, y: y0 + 0.11, z: cz, grad: 0.05 }));
       walls.push(stuccoBox(tw, 0.55, 0.2, tcx, y0 + 0.36, P.z1 - 0.1), stuccoBox(tw, 0.55, 0.2, tcx, y0 + 0.36, P.z0 + 0.1), stuccoBox(0.2, 0.55, D, outer + (outer === P.x0 ? 0.1 : -0.1), y0 + 0.36, cz));
       det.push(part(box(tw + 0.06, 0.07, 0.3), STONE, { x: tcx, y: y0 + 0.66, z: P.z1 - 0.1 }), part(box(tw + 0.06, 0.07, 0.3), STONE, { x: tcx, y: y0 + 0.66, z: P.z0 + 0.1 }));
       det.push(part(box(0.3, 0.07, D), STONE, { x: outer + (outer === P.x0 ? 0.1 : -0.1), y: y0 + 0.66, z: cz }));
@@ -568,7 +568,7 @@ export function makeHouse(h, mats) {
       if (balX !== null) {
         const L = [];
         L.push(part(archGeo(0.92, 2.0, 0.1, 0.12), STONE, { x: balX, y: y0 + 0.05, grad: 0.15 }));
-        L.push(part(archGeo(0.92, 2.0, 0.03), '#5d6a80', { x: balX, y: y0 + 0.05, z: 0.005, dark: '#2c3242' }));
+        L.push(part(archGeo(0.92, 2.0, 0.03), '#8ab4d8', { x: balX, y: y0 + 0.05, z: 0.005, dark: '#4a6488' }));
         L.push(part(box(0.05, 1.95, 0.03), WOOD_D, { x: balX, y: y0 + 1.05, z: 0.04 }));
         L.push(part(box(2.1, 0.14, 0.9), STONE, { x: balX, y: y0 - 0.02, z: 0.45 }));
         for (const s of [-0.7, 0.7]) L.push(part(box(0.14, 0.4, 0.6), STONE, { x: balX + s, y: y0 - 0.28, z: 0.3, rx: 0.5 }));

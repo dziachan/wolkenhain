@@ -45,7 +45,7 @@ export class Scene3D {
   initGrade() {
     this.rt = new THREE.WebGLRenderTarget(4, 4, { samples: 4, type: THREE.HalfFloatType });
     this.gradeMat = new THREE.ShaderMaterial({
-      uniforms: { tDiffuse: { value: this.rt.texture }, uRes: { value: new THREE.Vector2(1, 1) }, uSat: { value: 0.86 }, uDark: { value: 0 } },
+      uniforms: { tDiffuse: { value: this.rt.texture }, uRes: { value: new THREE.Vector2(1, 1) }, uSat: { value: 1.0 }, uDark: { value: 0 } },
       vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
       fragmentShader: `uniform sampler2D tDiffuse; uniform vec2 uRes; uniform float uSat; uniform float uDark; varying vec2 vUv;
         float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
@@ -53,11 +53,12 @@ export class Scene3D {
           vec3 lin = texture2D(tDiffuse, vUv).rgb;
           vec3 c = pow(max(lin, 0.0), vec3(1.0 / 2.2));
           float l = dot(c, vec3(0.299, 0.587, 0.114));
-          c = mix(vec3(l), c, uSat);                                  // weniger knallig
-          c *= mix(vec3(1.04, 1.0, 0.9), vec3(1.0), uDark);           // warmes Licht
-          c = mix(mix(vec3(0.08, 0.1, 0.09), vec3(0.03, 0.03, 0.06), uDark), vec3(0.98, 0.96, 0.9), c);   // weiche Tiefen, cremige Lichter
+          c = mix(vec3(l), c, uSat);                                  // Sättigung (Oberwelt: kräftig, aber nicht grell)
+          c *= mix(vec3(1.05, 1.02, 0.96), vec3(1.0), uDark);         // warmes, helles Sonnenlicht
+          c = mix(mix(vec3(0.05, 0.06, 0.07), vec3(0.03, 0.03, 0.06), uDark), vec3(1.0, 0.995, 0.97), c);   // weiche Tiefen, klare Lichter
+          c = mix(c, c * c * (3.0 - 2.0 * c), 0.18 * (1.0 - uDark));   // etwas mehr Kontrast, wirkt frischer
           vec2 q = vUv - 0.5;
-          c *= 1.0 - dot(q, q) * 0.42;                                // Vignette
+          c *= 1.0 - dot(q, q) * mix(0.16, 0.42, uDark);              // Vignette (Höhlen stärker)
           c += (hash(floor(vUv * uRes)) - 0.5) * 0.028;               // Papierkorn
           gl_FragColor = linearToOutputTexel(vec4(pow(max(c, 0.0), vec3(2.2)), 1.0));
         }`,
@@ -82,10 +83,10 @@ export class Scene3D {
   setMood(kind) {
     const s = this.scene;
     if (kind === 'overworld') {
-      s.background = new THREE.Color('#c9dccf');
-      s.fog = new THREE.Fog('#d6e0cc', 55, 140);
-      this.hemi.color.set('#fff2dc'); this.hemi.groundColor.set('#7d8a5c'); this.hemi.intensity = 1.75;
-      this.sun.color.set('#ffe2b4'); this.sun.intensity = 2.35;
+      s.background = new THREE.Color('#bfe2f2');
+      s.fog = new THREE.Fog('#e2eedc', 60, 150);
+      this.hemi.color.set('#fff8e6'); this.hemi.groundColor.set('#a6b27a'); this.hemi.intensity = 2.05;
+      this.sun.color.set('#fff2d4'); this.sun.intensity = 2.5;
       if (this.gradeMat) this.gradeMat.uniforms.uDark.value = 0;
       this.sun.castShadow = true;
     } else if (kind === 'cave') {

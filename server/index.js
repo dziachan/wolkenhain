@@ -23,6 +23,7 @@ const ROUTES = [
 ];
 const server = http.createServer((req, res) => {
   let url = decodeURIComponent((req.url || '/').split('?')[0]);
+  if (url === '/health') { res.writeHead(200, { 'Content-Type': 'text/plain' }); res.end('ok'); return; }
   if (url === '/' || url === '/index.html') { res.writeHead(302, { Location: '/client/' }); res.end(); return; }
   if (url.endsWith('/')) url += 'index.html';
   for (const [prefix, dir] of ROUTES) {

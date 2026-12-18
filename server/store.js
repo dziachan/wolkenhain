@@ -5,7 +5,8 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const DIR = path.join(ROOT, 'data', 'accounts');
+// DATA_DIR: dauerhafter Speicher beim Hoster (z. B. Railway-Volume unter /data)
+const DIR = process.env.DATA_DIR ? path.join(process.env.DATA_DIR, 'accounts') : path.join(ROOT, 'data', 'accounts');
 fs.mkdirSync(DIR, { recursive: true });
 
 const fileFor = (name) => path.join(DIR, encodeURIComponent(name.toLowerCase()) + '.json');

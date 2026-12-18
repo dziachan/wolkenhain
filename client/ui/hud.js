@@ -475,7 +475,13 @@ export class HUD {
   }
   setZoneName(name, sub) { this.mini.querySelector('.zone').innerHTML = `${esc(name)}${sub ? `<small>${esc(sub)}</small>` : ''}`; }
   hurtFlash() { this.flash.classList.remove('on'); void this.flash.offsetWidth; this.flash.classList.add('on'); }
-  fps(n, ping, q) { this.fpsEl.textContent = (n ? `${n} FPS` : '') + (ping ? ` · ${Math.round(ping)} ms` : '') + (q ? ` · Grafik: ${q}` : ''); }
+  fps(n, ping, q, d) {
+    let t = (n ? `${n} FPS` : '') + (ping ? ` · ${Math.round(ping)} ms` : '') + (q ? ` · Grafik: ${q}` : '');
+    // Hänger der letzten Minute: Netz (Server/Internet) oder Bild (eigener Rechner)
+    if (d && (d.net || d.frame)) t += ` · Hänger/Min: Netz ${d.net}, Bild ${d.frame}`;
+    if (d && d.maxPing > 400) t += ` · Ping-Spitze ${Math.round(d.maxPing)} ms`;
+    this.fpsEl.textContent = t;
+  }
 
   // ================================================================ Kontextmenü (Spieler)
   ctxMenu(ent, x, y) {

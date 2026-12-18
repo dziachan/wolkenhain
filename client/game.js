@@ -53,6 +53,8 @@ export class Game {
     this.gcdUntil = 0;
     this.serverOffset = 0;
     this.hud = new HUD(this);
+    this.diag = { net: [], frame: [], pings: [], visibleAt: 0 };
+    document.addEventListener('visibilitychange', () => { this.diag.visibleAt = performance.now(); });
     this.bindNet();
     this.bindInput();
     this.lastT = performance.now();
@@ -191,12 +193,17 @@ export class Game {
     on('refined', (m) => this.hud.refineResult(m));
     on('event', (m) => this.hud.event(m));
     on('dclear', (m) => { this.hud.dclear(m); this.sound.play('victory'); });
-    on('pong', (m) => { this.ping = performance.now() - m.ts; });
-    setInterval(() => this.send({ t: 'ping', ts: performance.now() }), 5000);
+    on('pong', (m) => { this.ping = performance.now() - m.ts; this.diag.pings.push([performance.now(), this.ping]); });
+    setInterval(() => this.send({ t: 'ping', ts: performance.now() }), 2000);
   }
 
   onSnap(m) {
     const now = performance.now();
+    // Diagnose: kommt vom Server länger als 0,35 s nichts, zählt das als Netz-Hänger
+    // (nur wenn das Spiel in der Zeit flüssig weiterlief, sonst lag es am eigenen Rechner)
+    const fr = this.diag.fc - (this.diag.snapFc || 0);
+    if (this.lastSnapAt && now - this.lastSnapAt > 350 && fr >= 4 && !document.hidden && now - this.diag.visibleAt > 2000) this.diag.net.push(now);
+    this.lastSnapAt = now; this.diag.snapFc = this.diag.fc;
     if (m.a) for (const d of m.a) {
       let e = this.ents.get(d.id);
       if (e && e.k === d.k && e.apply && d.k === 'p') {
@@ -635,7 +642,10 @@ export class Game {
     requestAnimationFrame(this.loop);
     const tnow = performance.now();
     const dt = Math.min(0.1, (tnow - this.lastT) / 1000);
+    // Diagnose: ein Bild, das länger als 0,25 s braucht, ist ein Hänger im eigenen Rechner
+    if (tnow - this.lastT > 250 && !document.hidden && tnow - this.diag.visibleAt > 2000) this.diag.frame.push(tnow);
     this.lastT = tnow;
+    this.diag.fc = (this.diag.fc || 0) + 1;
     this.t += dt;
     const now = performance.now();
     if (this.map) {
@@ -667,7 +677,10 @@ export class Game {
     this.fpsT += dt;
     if (this.fpsT > 1) {
       const fps = this.frames / this.fpsT;
-      this.hud.fps(Math.round(fps), this.ping, this.s3d.q);
+      const cut = performance.now() - 60000, D = this.diag;
+      D.net = D.net.filter((t) => t > cut); D.frame = D.frame.filter((t) => t > cut); D.pings = D.pings.filter((p) => p[0] > cut);
+      const maxPing = D.pings.reduce((a, p) => Math.max(a, p[1]), 0);
+      this.hud.fps(Math.round(fps), this.ping, this.s3d.q, { net: D.net.length, frame: D.frame.length, maxPing });
       this.autoQuality(fps);
       this.frames = 0; this.fpsT = 0;
     }

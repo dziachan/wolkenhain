@@ -291,11 +291,11 @@ input:focus { border-color: var(--sky2); box-shadow: 0 0 0 3px #6cc4ff55; }
 
 /* Schadenszahlen im RO-Stil */
 .ftxt { position: absolute; left: 0; top: 0; white-space: nowrap; font-weight: 900; will-change: transform, opacity; font-family: 'Arial Black', var(--font); }
-.ftxt.dmg { font-size: 26px; color: #fff; text-shadow: -2px -2px 0 #2a1810, 2px -2px 0 #2a1810, -2px 2px 0 #2a1810, 2px 2px 0 #2a1810, 0 3px 0 #2a1810; letter-spacing: -1px; }
-.ftxt.dmg.mine { color: #fff; font-size: 30px; }
+.ftxt.dmg { font-size: 22px; color: #fff; text-shadow: -2px -2px 0 #2a1810, 2px -2px 0 #2a1810, -2px 2px 0 #2a1810, 2px 2px 0 #2a1810, 0 3px 0 #2a1810; letter-spacing: -1px; }
+.ftxt.dmg.mine { color: #fff; font-size: 24px; }
 .ftxt.dmg.other { color: #e8e0f0; font-size: 17px; opacity: .85; }
 .ftxt.dmg.taken { color: #ff5a6a; }
-.ftxt.dmg.crit { color: #ffe23a; font-size: 44px; text-shadow: -2px -2px 0 #8a3a00, 2px -2px 0 #8a3a00, -2px 2px 0 #8a3a00, 2px 2px 0 #8a3a00, 0 4px 0 #8a3a00, 0 0 12px #ff9a00; }
+.ftxt.dmg.crit { color: #ffe23a; font-size: 32px; text-shadow: -2px -2px 0 #8a3a00, 2px -2px 0 #8a3a00, -2px 2px 0 #8a3a00, 2px 2px 0 #8a3a00, 0 4px 0 #8a3a00, 0 0 12px #ff9a00; }
 .ftxt.dmg.crit i { font-style: normal; color: #ff6a2a; }
 .ftxt.dmg.dot { font-size: 15px; color: #b8ff7a; }
 .ftxt.healn { font-size: 21px; color: #7aff8a; text-shadow: -2px -2px 0 #0a4a1a, 2px -2px 0 #0a4a1a, -2px 2px 0 #0a4a1a, 2px 2px 0 #0a4a1a; }

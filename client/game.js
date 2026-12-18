@@ -260,15 +260,10 @@ export class Game {
     d.hurt();
     if (d.hitFrom && !m.dot) d.hitFrom(s, m.c, mine);
     if (!m.dot) {
-      if (s && s.k === 'p' && !m.k) this.fx.burst(d.rx, (d.ry || 0) + 0.9, d.rz, m.c ? '#ffe066' : '#ffffff', m.c ? 14 : 8, 3.5, 0.5, 0.3);
-      // eigene Treffer: volle Wucht (Aufprall, Funken, Licht, Beben, Trefferstopp bei Monster und Figur)
-      if (mine) {
-        this.fx.impact(d.rx, (d.ry || 0) + Math.min(1.4, d.headY ? d.headY() * 0.4 : 1), d.rz, !!m.c);
-        this.s3d.shake = Math.max(this.s3d.shake, m.c ? 0.55 : 0.2);
-        if (this.me?.avatar) this.me.avatar.freezeUntil = performance.now() + (m.c ? 90 : 45);
-      }
-      if (d === this.me) this.s3d.shake = Math.max(this.s3d.shake, 0.25);
-      if (m.c) { this.fx.stars(d.rx, (d.ry || 0) + 1, d.rz, 8); if (mine) { this.s3d.shake = Math.max(this.s3d.shake, 0.45); this.fx.flash(d.rx, (d.ry || 0) + 1, d.rz, '#ffe066', 3.5, 0.22); this.fx.sparks(d.rx, (d.ry || 0) + 1, d.rz, '#fff0a0', 18, 9); } }
+      if (s && s.k === 'p' && !m.k && !mine) this.fx.burst(d.rx, (d.ry || 0) + 0.9, d.rz, m.c ? '#ffe066' : '#ffffff', m.c ? 8 : 4, 2.5, 0.4, 0.25);
+      // eigene Treffer: kleiner, sauberer Treffereffekt (Funken + kurzer Hieb), kein Bildschirmwackeln
+      if (mine) this.fx.impact(d.rx, (d.ry || 0) + Math.min(1.4, d.headY ? d.headY() * 0.4 : 1), d.rz, !!m.c);
+      if (m.c) this.fx.stars(d.rx, (d.ry || 0) + 1, d.rz, 5);
       if (mine || d === this.me) this.sound.play(m.c ? 'crit' : d === this.me ? 'hurt' : 'hit', mine ? 0.8 : 0.6);
     }
     if (d === this.me) this.hud.hurtFlash();
@@ -281,7 +276,7 @@ export class Game {
     if (d && s !== this.me) s.f = Math.atan2(d.rx - s.rx, d.rz - s.rz);
     s.play('attack', 380);
     if (m.p && d) this.fx.projectile(s, d, m.p, m.tt || 300);
-    else if (d && s.k === 'p') setTimeout(() => this.fx.slash(d.rx, (d.ry || 0) + 0.9, d.rz, '#ffffff', 1.6), 120);
+    else if (d && s.k === 'p' && s !== this.me) setTimeout(() => this.fx.slash(d.rx, (d.ry || 0) + 0.9, d.rz, '#ffffff', 1.3), 120);
     if (m.s === this.myId) this.sound.play(m.p === 'arrow' ? 'bow' : m.p ? 'cast' : 'swing', 0.5);
   }
 

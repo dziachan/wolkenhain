@@ -3,6 +3,8 @@
 // Teile für den Kopf hängen am Kopf-Knochen und werden mit ihm (Chibi-Kopf ×1,45) skaliert.
 import * as THREE from 'three';
 import { part, geo, shadeHex } from './toon.js';
+import { buildOrnateWeapon } from './weapons.js';
+import { framed, poly, mirror, setGem, STEEL } from './ornate.js';
 
 export const HC = new THREE.Vector3(0, 1.7, -0.012);   // Kopfmitte
 export const HR = 0.218;                                // Kopfradius
@@ -98,142 +100,166 @@ export const HAIR_STYLES_3D = ['Rebell', 'Bob', 'Lang', 'Zöpfe', 'Zopf', 'Wild'
 
 const Z = (m, zone) => { m.userData.zone = zone; return m; };
 
-function hairCap(c, k = 1.07, len = 0.62, tilt = -0.5) {
-  const g = geo('hcap' + k + len, () => new THREE.SphereGeometry(HR * k, 32, 18, 0, Math.PI * 2, 0, Math.PI * len));
-  const m = part(g, c, { double: true, ow: 0.006 });
-  m.position.copy(HC);
-  m.rotation.x = tilt;          // Stirn frei, hinten tiefer
-  return Z(m, 'cap');
+// Periodischer Verlauf über den Kopfumfang: Stützstellen [phi, wert] (phi 0 = vorne, PI = hinten)
+function around(points) {
+  const P = points.slice().sort((a, b) => a[0] - b[0]);
+  return (phi) => {
+    phi = ((phi % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+    for (let i = 0; i < P.length; i++) {
+      const a = P[i], b = P[(i + 1) % P.length];
+      const pa = a[0], pb = i + 1 < P.length ? b[0] : b[0] + Math.PI * 2;
+      const x = phi < pa ? phi + Math.PI * 2 : phi;
+      if (x >= pa && x <= pb) { const t = (x - pa) / (pb - pa); const s = (1 - Math.cos(t * Math.PI)) / 2; return a[1] + (b[1] - a[1]) * s; }
+    }
+    return P[0][1];
+  };
 }
-// Pony: breite Strähnen fallen über den Haaransatz bis kurz über die Augen
-function bangs(c, dark, n, len, spread, w, o = {}) {
-  const out = [];
-  for (let i = 0; i < n; i++) {
-    const f = n === 1 ? 0 : i / (n - 1) - 0.5;
-    const phi = f * spread;
-    const root = onHead(o.th ?? 0.72, phi, 1.1);
-    const ow = outward(root);
-    const dir = V(0, -1, 0).addScaledVector(ow, 0.42).add(V(f * (o.part || 0), 0, 0));
-    const jag = o.jag ? ((i * 7) % 3 - 1) * o.jag : 0;
-    const l = len * (1 - Math.abs(f) * (o.taper ?? 0.2)) + jag;
-    out.push(Z(lock(i % 2 && o.alt ? dark : c, root, dir, ow, l, w, w * 0.42, o.curl ?? -0.05, -Math.sign(f) * (o.flare ?? 0.08)), 'bang'));
-  }
-  return out;
-}
-// Seitliche Strähnen vor den Ohren, rahmen das Gesicht
-function sideLocks(c, len, w, curl = -0.15, th = 1.05) {
-  return [1, -1].map((s) => {
-    const root = onHead(th, s * 1.15, 1.08);
-    const ow = outward(root);
-    return Z(lock(c, root, V(0, -1, 0.12).addScaledVector(ow, 0.45), ow, len, w, w * 0.45, curl, 0), 'side');
+// Zacke: 0 zwischen den Spitzen, 1 an der Spitze
+const tooth = (x, sharp) => Math.pow(1 - Math.abs(2 * (x - Math.floor(x)) - 1), sharp);
+
+// Geschlossene Haarmasse (NosTale-Stil): liegt wie ein Helm am Kopf, Ränder gezackt.
+// len(phi): wie weit die Haare reichen (bis 1,35 entlang der Kopfkugel, darüber hängen sie senkrecht),
+// k(phi): Abstand vom Kopf, teeth: Zacken am Rand.
+function hairShell(key, o) {
+  return geo('hshell' + key, () => {
+    const NP = 192, NV = 26, S0 = 1.32, TH = 0.03;
+    const pos = [];
+    const pt = (phi, s, inner) => {
+      const R = HR * o.k(phi) - (inner ? TH : 0);
+      const th = Math.min(s, S0);
+      let x = Math.sin(th) * Math.sin(phi) * R, y = Math.cos(th) * R, z = Math.sin(th) * Math.cos(phi) * R;
+      if (s > S0) {
+        const ex = (s - S0) * HR, fl = 1 + ex * (o.flare ?? 0.6);
+        x *= fl; z *= fl; y -= ex;
+        if (o.curl && o.len(phi) - S0 > 0.15) { const c = Math.min(1, Math.max(0, (s - S0) / (o.len(phi) - S0) - 0.75) * 4); x *= 1 - c * o.curl; z *= 1 - c * o.curl; }
+      }
+      return [x + HC.x, y + HC.y, z + HC.z];
+    };
+    const T = o.teeth || [];
+    const L = (phi) => {
+      let l = o.len(phi);
+      for (const t of T) l += t.amp(phi) * tooth(phi * t.n / (Math.PI * 2) + (t.off || 0), t.sharp || 1.3);
+      return l;
+    };
+    for (const inner of [0, 1]) {
+      for (let j = 0; j <= NV; j++) {
+        const v = j / NV;
+        for (let i = 0; i < NP; i++) {
+          const phi = (i / NP) * Math.PI * 2;
+          const s = L(phi) * v;
+          const p = pt(phi, s, inner && v < 0.97);
+          pos.push(...p);
+        }
+      }
+    }
+    const idx = [];
+    const ring = NP, half = (NV + 1) * NP;
+    for (const [off, flip] of [[0, false], [half, true]]) {
+      for (let j = 0; j < NV; j++) for (let i = 0; i < NP; i++) {
+        const a = off + j * ring + i, b = off + j * ring + (i + 1) % NP, c = a + ring, d = b + ring;
+        if (flip) idx.push(a, b, c, b, d, c); else idx.push(a, c, b, b, c, d);
+      }
+    }
+    // Rand: außen und innen verbinden
+    for (let i = 0; i < NP; i++) {
+      const a = NV * ring + i, b = NV * ring + (i + 1) % NP, c = half + a, d = half + b;
+      idx.push(a, b, c, b, d, c);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    return g;
   });
 }
-// Vorhang aus Strähnen rund um Seiten und Hinterkopf
-function curtain(c, dark, n, len, w, o = {}) {
-  const out = [];
-  const a0 = o.from ?? 1.25, a1 = Math.PI * 2 - a0;
-  for (let i = 0; i < n; i++) {
-    const t = i / (n - 1);
-    const phi = a0 + (a1 - a0) * t;
-    const root = onHead(o.th ?? 0.95, phi, 1.08);
-    const back = Math.cos(phi) < -0.2;
-    const l = len * (back ? o.backMul ?? 1 : 1) * (1 + ((i * 11) % 3 - 1) * 0.06);
-    const ow = outward(root);
-    const dir = V(0, -1, 0).addScaledVector(ow, o.spread ?? 0.55);
-    out.push(Z(lock(i % 2 ? dark : c, root, dir, ow, l, w, w * 0.42, o.curl ?? -0.3, 0), back ? 'back' : 'side'));
-  }
-  return out;
+const shell = (key, c, o, zone = 'cap') => Z(part(hairShell(key, o), c, { ow: 0.007 }), zone);
+// Zwei Lagen: innen länger und dunkler, außen kürzer mit versetzten Zacken -> Tiefe wie bei Anime-Haaren
+function layered(key, c, dark, o) {
+  const outerK = (phi) => o.k(phi) + 0.035;
+  const outerLen = (phi) => o.len(phi) - (o.step ?? 0.16) * (Math.cos(phi) > 0.5 ? 0.35 : 1);
+  const outerTeeth = (o.teeth || []).map((t) => ({ ...t, off: (t.off || 0) + 0.5 }));
+  return [shell(key + 'i', dark, o), shell(key + 'o', c, { ...o, k: outerK, len: outerLen, teeth: outerTeeth })];
 }
-// Strähnen vom Wirbel über den Oberkopf (gibt der Haube Struktur)
-function crownLocks(c, dark, n = 9, o = {}) {
-  const out = [];
-  const whorl = onHead(o.wt ?? 0.25, o.wp ?? Math.PI, 1.06);
-  for (let i = 0; i < n; i++) {
-    const phi = (i / n) * Math.PI * 2;
-    const target = onHead(0.95, phi, 1.09);
-    const dir = target.clone().sub(whorl);
-    const len = dir.length() * 1.05;
-    out.push(Z(lock(i % 2 ? dark : c, whorl, dir, outward(whorl).add(dir.clone().normalize().multiplyScalar(0.2)), len, o.w ?? 0.1, 0.025, -0.55, 0), 'top'));
-  }
-  return out;
-}
-// große, nach hinten gestrichene Stacheln
-function sweep(c, dark, list) {
-  return list.map(([th, ph, len, w, up], i) => {
-    const root = onHead(th, ph, 1.0);
-    const o = outward(root);
-    const dir = V(Math.sin(ph) * 0.5, up, -1).add(o.clone().multiplyScalar(0.4)).normalize();
-    return Z(lock(i % 3 === 2 ? dark : c, root, dir, V(0, 1, 0).add(o.clone().multiplyScalar(0.5)), len, w, w * 0.55, 0.35, 0), 'top');
-  });
-}
+// große Pony-Zacken vorne plus feine Zacken rundum
+const bangTeeth = (front, rest, n = 15) => [
+  { n, amp: around([[0, front], [0.9, front * 0.8], [1.6, rest], [Math.PI, rest], [Math.PI * 2 - 1.6, rest], [Math.PI * 2 - 0.9, front * 0.8]]), sharp: 1.25 },
+  { n: 41, amp: () => 0.05, sharp: 1.6, off: 0.25 },
+];
+// dicke, spitze Strähne (für Zöpfe und Stacheln)
+const chunk = (c, root, dir, out, len, w, th, curl = 0.3, side = 0) => lock(c, root, dir, out, len, w, th, curl, side, { ow: 0.007 });
+// Front/Seite: Kopf ist vorne flacher, deshalb liegt das Haar dort enger an
+const K = (front, side, back) => around([[0, front], [1.3, side], [Math.PI, back], [Math.PI * 2 - 1.3, side]]);
 
 export function buildHair(hs, c, cover = 'none') {
-  const dark = shadeHex(c, -0.18);
+  const dark = shadeHex(c, -0.2);
   const out = [];
+  const amp = (v) => () => v;
   switch (hs) {
-    case 0: { // Rebell: nach hinten gestrichene Stacheln, zackiger Pony
-      out.push(hairCap(c));
-      out.push(...sweep(c, dark, [[0.35, 0, 0.3, 0.1, 0.55], [0.45, 0.6, 0.3, 0.09, 0.35], [0.45, -0.6, 0.3, 0.09, 0.35], [0.65, 1.3, 0.26, 0.085, 0.1], [0.65, -1.3, 0.26, 0.085, 0.1],
-        [0.2, 2.2, 0.3, 0.09, 0.4], [0.2, -2.2, 0.3, 0.09, 0.4], [0.5, 2.6, 0.28, 0.09, 0.05], [0.5, -2.6, 0.28, 0.09, 0.05], [0.8, Math.PI, 0.26, 0.1, -0.35], [0.3, Math.PI, 0.3, 0.1, 0.3]]));
-      out.push(...bangs(c, dark, 7, 0.23, 2.1, 0.085, { jag: 0.04, flare: 0.22, curl: -0.05, alt: true }));
-      out.push(...sideLocks(c, 0.2, 0.05, -0.2));
-      out.push(...curtain(dark, dark, 6, 0.15, 0.08, { from: 2.1, th: 1.05, curl: 0.1, spread: 0.6 }));
+    case 0: { // Rebell: kurze, wilde Zacken, Stacheln nach hinten
+      out.push(...layered('rebell', c, dark, {
+        k: K(1.05, 1.08, 1.13), len: around([[0, 1.22], [0.9, 1.3], [1.5, 1.55], [Math.PI, 1.66], [Math.PI * 2 - 1.5, 1.55], [Math.PI * 2 - 0.9, 1.3]]),
+        teeth: bangTeeth(0.55, 0.34, 11), flare: 0.9,
+      }));
+      for (const [th, ph, len, up] of [[0.35, 0.3, 0.26, 0.9], [0.35, -0.3, 0.26, 0.9], [0.55, 1.0, 0.26, 0.4], [0.55, -1.0, 0.26, 0.4], [0.45, 2.2, 0.3, 0.3], [0.45, -2.2, 0.3, 0.3], [0.4, Math.PI, 0.32, 0.25], [0.2, 2.8, 0.28, 0.6], [0.2, -2.8, 0.28, 0.6]]) {
+        const root = onHead(th, ph, 0.98);
+        const o = outward(root);
+        out.push(Z(chunk(th < 0.4 && Math.cos(ph) > 0 ? c : dark, root, V(Math.sin(ph) * 0.4, up, -1).add(o.clone().multiplyScalar(0.5)), V(0, 1, 0).add(o), len, 0.1, 0.06, 0.35), 'top'));
+      }
       break;
     }
-    case 1: { // Bob: gerader Pony, kinnlang, Spitzen nach innen
-      out.push(hairCap(c, 1.08), ...crownLocks(c, dark, 10));
-      out.push(...bangs(c, dark, 9, 0.21, 2.4, 0.075, { flare: 0.02, curl: -0.1, taper: 0.05, alt: true }));
-      out.push(...curtain(c, dark, 13, 0.27, 0.09, { from: 1.05, th: 0.85, curl: -0.55, spread: 0.6 }));
+    case 1: // Bob: gerader Pony, kinnlang, Spitzen nach innen
+      out.push(...layered('bob', c, dark, {
+        k: K(1.05, 1.1, 1.12), len: around([[0, 1.3], [0.85, 1.4], [1.25, 1.9], [Math.PI, 1.95], [Math.PI * 2 - 1.25, 1.9], [Math.PI * 2 - 0.85, 1.4]]),
+        teeth: bangTeeth(0.22, 0.12, 19), flare: 0.35, curl: 0.25, step: 0.12,
+      }));
       break;
-    }
-    case 2: { // Lang: offen über den Rücken, lange Strähnen rahmen das Gesicht
-      out.push(hairCap(c, 1.08), ...crownLocks(c, dark, 10, { wp: 0.4, wt: 0.3 }));
-      out.push(...bangs(c, dark, 7, 0.23, 2.2, 0.085, { flare: 0.14, curl: -0.08, alt: true, jag: 0.02 }));
-      out.push(...sideLocks(c, 0.42, 0.06, -0.05));
-      out.push(...curtain(c, dark, 12, 0.5, 0.13, { from: 1.4, th: 0.85, curl: -0.42, spread: 0.6, backMul: 1.1 }));
+    case 2: // Lang: über den Rücken, spitze Enden, Strähnen neben dem Gesicht
+      out.push(...layered('lang', c, dark, {
+        k: K(1.05, 1.08, 1.12), len: around([[0, 1.28], [0.8, 1.4], [1.05, 2.6], [Math.PI, 3.6], [Math.PI * 2 - 1.05, 2.6], [Math.PI * 2 - 0.8, 1.4]]),
+        teeth: bangTeeth(0.45, 0.5, 13), flare: 0.18, step: 0.5,
+      }));
       break;
-    }
-    case 3: { // Zöpfe: zwei lange Zöpfe mit Schleifen
-      out.push(hairCap(c, 1.08), ...crownLocks(c, dark, 10));
-      out.push(...bangs(c, dark, 7, 0.21, 2.2, 0.08, { flare: 0.1, alt: true }), ...sideLocks(c, 0.22, 0.055));
-      out.push(...curtain(c, dark, 6, 0.13, 0.08, { from: 2.2, th: 1.0, spread: 0.6 }));
+    case 3: { // Zöpfe: kurz mit zwei dicken Zöpfen und Schleifen
+      out.push(...layered('zoepfe', c, dark, {
+        k: K(1.05, 1.08, 1.1), len: around([[0, 1.28], [0.85, 1.38], [1.3, 1.6], [Math.PI, 1.7], [Math.PI * 2 - 1.3, 1.6], [Math.PI * 2 - 0.85, 1.38]]),
+        teeth: bangTeeth(0.45, 0.22, 13), flare: 0.5,
+      }));
       for (const s of [1, -1]) {
-        const root = onHead(1.0, s * 2.05, 1.12);
-        out.push(Z(lock(c, root, V(s * 0.55, -0.35, -0.3), V(0, -1, 0), 0.6, 0.11, 0.08, 0.75, 0), 'side'));
-        out.push(Z(lock(dark, root.clone().add(V(s * 0.01, -0.01, -0.03)), V(s * 0.6, -0.25, -0.4), V(0, -1, 0), 0.5, 0.075, 0.055, 0.85, 0), 'side'));
+        const root = onHead(0.95, s * 2.0, 1.1);
+        out.push(Z(chunk(c, root, V(s * 0.6, -0.4, -0.25), V(0, -1, 0), 0.62, 0.13, 0.11, 0.7), 'side'));
+        out.push(Z(chunk(dark, root.clone().add(V(s * 0.01, 0, -0.03)), V(s * 0.7, -0.3, -0.35), V(0, -1, 0), 0.5, 0.09, 0.07, 0.85), 'side'));
         const bow = new THREE.Group();
         bow.position.copy(root);
-        for (const k of [1, -1]) { const w = sphere('#e0245e', V(k * 0.05, 0, 0), 0.045, 1.4, 0.8, 0.45); w.rotation.z = k * 0.45; bow.add(w); }
-        bow.add(sphere('#ff6a8a', V(0, 0, 0), 0.025));
+        for (const k of [1, -1]) { const w = sphere('#e0245e', V(k * 0.055, 0, 0), 0.05, 1.4, 0.8, 0.45); w.rotation.z = k * 0.45; bow.add(w); }
+        bow.add(sphere('#ff6a8a', V(0, 0, 0), 0.028));
         bow.lookAt(bow.position.clone().add(V(s, 0.3, -0.2)));
         out.push(Z(bow, 'side'));
       }
       break;
     }
-    case 4: { // Zopf: hoher Pferdeschwanz
-      out.push(hairCap(c, 1.08), ...crownLocks(c, dark, 9, { wt: 0.5 }));
-      out.push(...bangs(c, dark, 7, 0.22, 2.1, 0.085, { flare: 0.2, curl: -0.08, alt: true, jag: 0.025 }), ...sideLocks(c, 0.26, 0.055));
-      out.push(...curtain(c, dark, 6, 0.12, 0.08, { from: 2.2, th: 1.0, spread: 0.6 }));
-      const root = cover === 'full' ? onHead(1.15, Math.PI, 1.06) : onHead(0.55, Math.PI, 1.06);   // unter Hüten tief gebunden
-      out.push(Z(lock(c, root, V(0, -0.25, -1), V(0, -1, 0.2), 0.55, 0.12, 0.11, 0.9, 0), 'back'));
-      out.push(Z(lock(dark, root.clone().add(V(0.04, -0.01, 0)), V(0.12, -0.3, -1), V(0.1, -1, 0.2), 0.46, 0.08, 0.07, 1.0, 0.04), 'back'));
-      out.push(Z(lock(dark, root.clone().add(V(-0.04, -0.01, 0)), V(-0.12, -0.3, -1), V(-0.1, -1, 0.2), 0.44, 0.08, 0.07, 1.0, -0.04), 'back'));
-      const tie = part(geo('ponytie', () => new THREE.TorusGeometry(0.05, 0.02, 8, 16)), '#2b2b3a');
-      tie.position.copy(root).add(V(0, 0.005, -0.03)); tie.rotation.x = 1.3;
+    case 4: { // Zopf: hoher Pferdeschwanz (unter Hüten tief gebunden)
+      out.push(...layered('zopf', c, dark, {
+        k: K(1.05, 1.06, 1.06), len: around([[0, 1.26], [0.9, 1.42], [1.4, 1.58], [Math.PI, 1.56], [Math.PI * 2 - 1.4, 1.58], [Math.PI * 2 - 0.9, 1.42]]),
+        teeth: bangTeeth(0.52, 0.1, 11), flare: 0.4, step: 0.1,
+      }));
+      const root = cover === 'full' ? onHead(1.2, Math.PI, 1.05) : onHead(0.6, Math.PI, 1.07);
+      out.push(Z(chunk(c, root, V(0, -0.25, -1), V(0, -1, 0.2), 0.62, 0.15, 0.13, 0.95), 'back'));
+      out.push(Z(chunk(dark, root.clone().add(V(0.04, -0.01, 0)), V(0.12, -0.35, -1), V(0.1, -1, 0.2), 0.5, 0.1, 0.08, 1.0, 0.04), 'back'));
+      out.push(Z(chunk(dark, root.clone().add(V(-0.04, -0.01, 0)), V(-0.12, -0.35, -1), V(-0.1, -1, 0.2), 0.48, 0.1, 0.08, 1.0, -0.04), 'back'));
+      const tie = part(geo('ponytie2', () => new THREE.TorusGeometry(0.06, 0.022, 8, 16)), '#2b2b3a');
+      tie.position.copy(root).add(V(0, 0.0, -0.03)); tie.lookAt(root.clone().add(V(0, -0.25, -1)));
       out.push(Z(tie, 'back'));
       break;
     }
-    case 5: { // Wild: zerzauste Lagen in alle Richtungen
-      out.push(hairCap(c, 1.08));
-      for (let i = 0; i < 16; i++) {
-        const th = 0.25 + (i % 4) * 0.25, ph = (i / 16) * Math.PI * 2 + (i % 2) * 0.2;
-        if (Math.cos(ph) > 0.5 && th > 0.5) continue;
-        const root = onHead(th, ph, 1.02);
-        const o = outward(root);
-        out.push(Z(lock(i % 3 ? c : dark, root, o.clone().add(V(0, -1.3, -0.3)), o, 0.15 + (i % 3) * 0.03, 0.085, 0.04, 0.3, (i % 2 ? 1 : -1) * 0.12), th < 0.55 ? 'top' : Math.cos(ph) < 0 ? 'back' : 'side'));
+    case 5: { // Wild: große, unregelmäßige Zacken in alle Richtungen
+      out.push(...layered('wild', c, dark, {
+        k: K(1.06, 1.12, 1.16), len: around([[0, 1.25], [0.9, 1.42], [1.5, 1.7], [Math.PI, 1.8], [Math.PI * 2 - 1.5, 1.7], [Math.PI * 2 - 0.9, 1.42]]),
+        teeth: [{ n: 11, amp: around([[0, 0.4], [1.3, 0.48], [Math.PI, 0.55], [Math.PI * 2 - 1.3, 0.48]]), sharp: 1.0 }, { n: 31, amp: amp(0.1), sharp: 1.5, off: 0.3 }], flare: 1.3, step: 0.2,
+      }));
+      for (const [th, ph, len] of [[0.3, 0.5, 0.2], [0.3, -0.6, 0.2], [0.5, 1.8, 0.22], [0.5, -1.8, 0.22], [0.4, Math.PI, 0.24], [0.2, 2.6, 0.2]]) {
+        const root = onHead(th, ph, 0.98), o = outward(root);
+        out.push(Z(chunk(dark, root, o.clone().add(V(0, 0.2, -0.4)), V(0, 1, 0), len, 0.09, 0.05, 0.4), 'top'));
       }
-      out.push(...bangs(c, dark, 7, 0.22, 2.2, 0.085, { flare: 0.32, curl: -0.1, jag: 0.04, alt: true }));
-      out.push(...sideLocks(c, 0.2, 0.055, 0.25));
       break;
     }
   }
@@ -397,6 +423,7 @@ export function buildBoots(F, cls) {
     out[k + 'Foot'].push(foot);
     out[k + 'Foot'].push(box(shadeHex(c, -0.4), 0.15, 0.02, 0.3, V(s * 0.205, 0.01, 0.06), { ow: 0.004 }));
   }
+  ornBoots(F, out, F.tier || 0);
   return out;
 }
 
@@ -490,11 +517,137 @@ export function buildArmor(B, out, cls) {
       break;
     }
   }
+  if (B.tier) ornament(B, out, B.tier, cls);
   if (B.deco) setDeco(B.deco, out, c, c2);
   if (B.cape) {
-    const m = cape(B.cape, c2, B.s === 'plate' ? 1.05 : 0.95, B.s === 'plate' ? 0.38 : 0.34);
+    const len = B.s === 'plate' ? 1.05 : 0.95, fl = B.s === 'plate' ? 0.38 : 0.34;
+    const m = cape(B.cape, c2, len, fl);
+    // ab Prunkstufe 1: goldener Saum (Futter schaut unten heraus) und Wappen auf dem Rücken
+    if (B.tier) {
+      const lining = cape(B.tier >= 2 ? GOLD : shadeHex(B.cape, 0.35), c2, len + 0.05, fl - 0.008);
+      lining.position.set(0, -0.025, 0.006);
+      lining.scale.set(0.985, 1, 0.985);
+      m.add(lining);
+      if (B.tier >= 2) {
+        const em = framed('capeemb', mirror(poly([[0, 0.13], [0.06, 0.08], [0.12, 0.12], [0.09, 0.0], [0.11, -0.06], [0.04, -0.05], [0, -0.14]])), { frame: GOLD, fill: c2, depth: 0.02, w: 0.01, glow: B.tier >= 3 ? c2 : undefined, bend: 0.3 });
+        em.position.set(0, 0.12, -0.27);
+        em.rotation.y = Math.PI;
+        em.rotation.x = 0.12;
+        m.add(em);
+      }
+    }
     S2.push(m);
     out.cape = m;
+  }
+}
+
+// ------------------------------------------------------------------ Prunk-Rüstung (Stufe 1–3)
+// Teile aus Rahmen+Einlage: Schulterpanzer, Brustplatte mit Emblem, Beinschienen-Platten, Armschienen, Kniepanzer.
+const BASIS = (x, y, z) => new THREE.Matrix4().makeBasis(x, y, z);
+// flache Platte (Form in XY) so ausrichten: Form-Oben -> up, Flächennormale -> face
+function orient(obj, up, face) {
+  const y = up.clone().normalize(), z = face.clone().normalize();
+  const x = y.clone().cross(z).normalize();
+  obj.quaternion.setFromRotationMatrix(BASIS(x, y, z.crossVectors(x, y)));
+  return obj;
+}
+const SHIELD = mirror(poly([[0, 0.1], ['q', 0.1, 0.1, 0.12, 0.0], ['q', 0.1, -0.07, 0, -0.11]]));
+const SHIELD_SPIKY = mirror(poly([[0, 0.11], [0.05, 0.1], [0.07, 0.16], [0.09, 0.08], [0.15, 0.1], [0.12, 0.0], [0.17, -0.04], [0.09, -0.07], [0, -0.12]]));
+const CLAW = poly([[0, 0], [0.03, 0.05], [0.02, 0.18], [0.09, 0.07], [0.06, 0.0]]);
+
+function ornPauldron(s, t, P) {
+  const g = new THREE.Group();
+  const base = V(s * 0.2, 1.39, -0.035);
+  const layers = t >= 3 ? 3 : t >= 2 ? 2 : 1;
+  for (let i = layers - 1; i >= 0; i--) {
+    const sc = 1.25 - i * 0.18 + (t >= 3 ? 0.2 : 0);
+    const plate = framed('pl' + (t >= 2 ? 'S' : 'R') + i, t >= 2 && i === 0 ? SHIELD_SPIKY : SHIELD, { frame: P.frame, fill: i === 0 ? P.fill : P.fill2, rim: t >= 2 && i === 0 ? P.rim : null, glow: P.glow, rimGlow: P.glow, depth: 0.022, w: 0.012, bend: 0.13 });
+    plate.scale.setScalar(sc);
+    const pos = base.clone().add(V(s * (0.02 + i * 0.03), -i * 0.045, 0));
+    plate.position.copy(pos);
+    orient(plate, V(s, -0.35 - i * 0.25, 0), V(s * (0.45 + i * 0.25), 1, 0));
+    g.add(plate);
+  }
+  const gm = setGem(P.gem, 0.022 + t * 0.004, P.frame);
+  gm.position.copy(base).add(V(s * 0.07, 0.035 + t * 0.008, 0.0));
+  orient(gm, V(0, 0, 1), V(s * 0.6, 1, 0));
+  g.add(gm);
+  if (t >= 2) for (const [dz, len] of t >= 3 ? [[-0.07, 1.25], [0, 1.6], [0.07, 1.25]] : [[-0.05, 1], [0.05, 1]]) {
+    const cl = framed('claw', CLAW, { frame: P.frame, fill: P.fill, depth: 0.018, w: 0.008 });
+    cl.scale.setScalar(len);
+    cl.position.copy(base).add(V(s * 0.08, 0.04, dz));
+    orient(cl, V(s * 0.9, 0.9, dz * 4), V(0, 0, 1));
+    cl.scale.x *= s;
+    g.add(cl);
+  }
+  return g;
+}
+const BREAST = mirror(poly([[0, 0.17], [0.1, 0.16], ['q', 0.16, 0.12, 0.15, 0.02], [0.12, -0.08], [0.06, -0.15], [0, -0.17]]));
+const EMBLEMS = {
+  wing: mirror(poly([[0, 0.06], [0.03, 0.03], [0.1, 0.07], [0.08, 0.02], [0.11, 0.0], [0.06, -0.01], [0.03, -0.05], [0, -0.07]])),
+  diamond: mirror(poly([[0, 0.07], [0.05, 0], [0, -0.07]])),
+  crest: mirror(poly([[0, 0.07], [0.04, 0.06], [0.06, 0.08], [0.06, 0.0], ['q', 0.05, -0.05, 0, -0.08]])),
+};
+const TASSET = mirror(poly([[0, 0.05], [0.07, 0.05], [0.07, -0.08], [0.03, -0.14], [0, -0.16]]));
+const FIN = poly([[0, 0], [0.04, 0.02], [0.12, 0.12], [0.06, 0.01], [0.05, -0.05], [0, -0.04]]);
+
+export function ornament(B, out, t, cls) {
+  const c = B.c, c2 = B.c2 || shadeHex(c, -0.3);
+  const metal = B.s === 'robe' || B.s === 'vestment' || t >= 2 ? GOLD : B.s === 'leather' || B.s === 'vest' ? '#b8894a' : STEEL;
+  const P = { frame: metal, fill: c, fill2: shadeHex(c, -0.25), rim: shadeHex(c, 0.35), emb: c2, gem: B.gem || (B.s === 'plate' ? '#e0303a' : c2), glow: t >= 3 ? c2 : undefined };
+  if (B.s === 'plate' || B.s === 'leather' || B.s === 'jacket') { P.fill = t >= 2 ? c2 : c; P.fill2 = shadeHex(P.fill, -0.3); P.rim = shadeHex(P.fill, 0.4); P.emb = t >= 2 ? c : c2; }
+  // Schulterpanzer ersetzen die einfachen
+  out.LeftArm.length = 0; out.RightArm.length = 0;
+  const big = B.s === 'plate' || B.s === 'jacket' || t >= 2;
+  if (B.s !== 'vest' || t >= 2) for (const s of [1, -1]) (s > 0 ? out.LeftArm : out.RightArm).push(ornPauldron(s, big ? t : Math.min(t, 1), P));
+  // Brustplatte mit Emblem (nicht bei Roben unter Stufe 2)
+  if (B.s === 'plate' || B.s === 'leather' || B.s === 'jacket' || t >= 2) {
+    const bp = framed('breast' + B.s, BREAST, { frame: metal, fill: B.s === 'plate' ? c : P.fill2, rim: t >= 2 ? (B.s === 'plate' ? P.fill : P.rim) : null, depth: 0.02, w: 0.011, bend: 0.21 });
+    bp.position.set(0, 1.25, 0.15);
+    bp.scale.set(t >= 3 ? 1.1 : 1, 1, 1);
+    out.Spine1.push(bp);
+    const em = framed('emb' + (t >= 3 ? 'wing' : t >= 2 ? 'crest' : 'diamond'), EMBLEMS[t >= 3 ? 'wing' : t >= 2 ? 'crest' : 'diamond'], { frame: GOLD, fill: P.emb, depth: 0.03, w: 0.008, glow: P.glow });
+    em.position.set(0, 1.27, 0.19);
+    em.scale.setScalar(t >= 3 ? 1.15 : 1.0);
+    out.Spine1.push(em);
+    const g2 = setGem(P.gem, 0.022, GOLD); g2.position.set(0, 1.27, 0.21); out.Spine1.push(g2);
+  }
+  // Beinplatten (Tassets) vorne und seitlich
+  if (B.s === 'plate' || B.s === 'leather' || B.s === 'jacket' || t >= 2) {
+    const n = t >= 3 ? 5 : 3;
+    for (let i = 0; i < n; i++) {
+      const a = (i - (n - 1) / 2) * 0.55;
+      const ts = framed('tasset', TASSET, { frame: metal, fill: i % 2 ? P.fill2 : P.fill, depth: 0.016, w: 0.01, bend: 0.25 });
+      ts.position.set(Math.sin(a) * 0.2, 0.93, Math.cos(a) * 0.17 - 0.01);
+      ts.rotation.y = a;
+      ts.rotation.x = -0.12;
+      ts.scale.setScalar(t >= 3 ? 1.25 : 1.1);
+      out.Hips.push(ts);
+    }
+  }
+  // Armschienen mit Flosse
+  for (const s of [1, -1]) {
+    const arr = s > 0 ? out.LeftForeArm : out.RightForeArm;
+    const fin = framed('fin', FIN, { frame: metal, fill: P.fill, depth: 0.016, w: 0.009 });
+    fin.position.set(s * 0.39, 1.04, -0.04);
+    orient(fin, V(s * 0.6, 0.6, -0.4), V(0, 0, 1));
+    fin.scale.set(s * (t >= 3 ? 1.5 : 1.1), t >= 3 ? 1.5 : 1.1, 1);
+    arr.push(fin);
+  }
+}
+// Kniepanzer für Stiefel ab Stufe 1
+export function ornBoots(F, out, t) {
+  if (!t) return;
+  const metal = t >= 2 ? GOLD : STEEL;
+  for (const s of [1, -1]) {
+    const k = s > 0 ? 'Left' : 'Right';
+    const kp = framed('knee' + (t >= 2 ? 's' : 'r'), t >= 2 ? SHIELD_SPIKY : SHIELD, { frame: metal, fill: F.c2 || F.c, depth: 0.018, w: 0.011, bend: 0.1 });
+    kp.scale.setScalar(t >= 3 ? 0.85 : 0.7);
+    kp.position.set(s * 0.15, 0.53, 0.085);
+    out[k + 'Leg'].push(kp);
+    const cuff = framed('cuff', mirror(poly([[0, 0.03], [0.1, 0.035], [0.11, -0.02], [0, -0.03]])), { frame: metal, fill: F.c, depth: 0.014, bend: 0.1 });
+    cuff.position.set(s * 0.18, 0.4, 0.09);
+    out[k + 'Leg'].push(cuff);
   }
 }
 
@@ -566,6 +719,8 @@ function flat(shapeFn, key, th = 0.02, bevel = 0.006) {
 
 export function buildWeapon(W) {
   if (!W) return null;
+  const orn = buildOrnateWeapon(W);
+  if (orn) { orn.userData.w = W.w; return orn; }
   const s = W.size || 1;
   const c = W.c, c2 = W.c2 || '#7a5232';
   const g = new THREE.Group();

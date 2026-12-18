@@ -3,7 +3,7 @@ import { computeStats, mobStats } from '../shared/formulas.js';
 import { ITEMS } from '../shared/data/items.js';
 import { MOBS, CHAMPS } from '../shared/data/mobs.js';
 import { ST_SIT, ST_DEAD, ST_CAST, ST_COMBAT, PLAYER_SPEED, INVENTORY_SIZE } from '../shared/constants.js';
-import { completeSet } from '../shared/data/sets.js';
+import { completeSet, SET_OF } from '../shared/data/sets.js';
 import { MOUNTS, MOUNT_SPEED } from '../shared/data/mounts.js';
 
 let NEXT_ID = 1;
@@ -66,7 +66,14 @@ export class Player {
   }
   look() {
     const e = this.c.equip;
-    const lk = (slot) => (e[slot] ? ITEMS[e[slot].id]?.look || null : null);
+    // Prunkstufe 0–3 nach Stufe, Seltenheit, Set und Unikat (mehr Rahmen, Stacheln, Leuchten)
+    const lk = (slot) => {
+      const it = e[slot], d = it && ITEMS[it.id];
+      if (!d?.look) return null;
+      let t = d.lvl < 6 ? 0 : d.lvl < 12 ? 1 : d.lvl < 18 ? 2 : 3;
+      if (d.uniq || SET_OF[it.id] || it.r >= 3) t = Math.min(3, t + 1);
+      return t ? { ...d.look, tier: t } : d.look;
+    };
     return { ...this.c.look, body: lk('body'), head: lk('head'), weapon: lk('weapon'), feet: lk('feet'), cls: this.c.cls, r: e.weapon?.r || 0, wu: e.weapon?.u | 0, bu: e.body?.u | 0, mount: this.c.riding ? this.c.mount : null, set: completeSet(e) };
   }
   state() {

@@ -28,7 +28,7 @@ export const NPCS = {
   elara: {
     name: 'Meisterin Elara', title: 'Klassenmeisterin', kind: 'chibi', classMaster: true,
     look: { hs: 2, hc: '#e8ecff', ec: '#9a6cff', sk: '#fff0e6', g: 'f',
-      body: { s: 'vestment', c: '#4a3d8f', c2: '#ffd700', cape: '#2e2560' }, head: { h: 'circlet', c: '#ffd700', c2: '#c08cff' }, feet: { c: '#2e2560' },
+      body: { s: 'vestment', c: '#4a3d8f', c2: '#ffd700', cape: '#2e2560', tier: 3 }, head: { h: 'circlet', c: '#ffd700', c2: '#c08cff' }, feet: { c: '#2e2560' },
       weapon: { w: 'staff', c: '#e8e8f5', c2: '#c08cff', glow: '#e0c8ff' } },
     greet: 'Jeder Weg beginnt als Vagabund. Komm zu mir, wenn du Stufe 15 erreicht hast — dann wählst du deine Bestimmung.',
   },
@@ -41,7 +41,7 @@ export const NPCS = {
   wache: {
     name: 'Wache Konrad', title: 'Stadtwache', kind: 'chibi',
     look: { hs: 0, hc: '#2a2a2a', ec: '#5a3a24', sk: '#e8b890', g: 'm',
-      body: { s: 'plate', c: '#b8c2cc', c2: '#2e5fa8' }, head: { h: 'helm', c: '#bcc6d0', c2: '#2e5fa8' }, feet: { c: '#5a6570' },
+      body: { s: 'plate', c: '#b8c2cc', c2: '#2e5fa8', tier: 2 }, head: { h: 'helm', c: '#bcc6d0', c2: '#2e5fa8' }, feet: { c: '#5a6570' },
       weapon: { w: 'sword', c: '#eef4fb', c2: '#2e5fa8', size: 1 } },
     greet: 'Nördlich liegt das Nebelmoor. Geh da erst hin, wenn du stark genug bist! Die Gruft dort... brr.',
   },

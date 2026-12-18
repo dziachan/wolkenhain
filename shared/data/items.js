@@ -118,13 +118,13 @@ function L(id, slot, name, lvl, stats, look, fx, extra = {}) {
 }
 L('koenigsflaum', 'head', 'Krone des Flauschkönigs', 4, { def: 4, hp: 50, crit: 3 }, { h: 'crown', c: '#ffe38a', c2: '#ff8fb1' }, { ls: 3 }, { lore: 'Weich wie eine Wolke, eitel wie ein König.' });
 L('borkenherz', 'body', 'Borkenherz', 8, { def: 18, hp: 70, vit: 3 }, { s: 'leather', c: '#6b4a2a', c2: '#7cc95a', cape: '#3d6b2a', deco: 'sporen' }, { thorns: 25 }, { lore: 'Die Rinde der Alten Borke. Wer zuschlägt, splittert.' });
-L('graufang', 'weapon', 'Graufangs Biss', 11, { atk: 34, crit: 4 }, { w: 'sword', st: 'thorn', c: '#cfd6e0', c2: '#4a4a5a', glow: '#bfe0ff', size: 1.1 }, { rush: 8, exec: 20 }, { lore: 'Ein Reißzahn, so lang wie ein Unterarm.' });
+L('graufang', 'weapon', 'Graufangs Biss', 11, { atk: 34, crit: 4 }, { w: 'sword', st: 'fang', c: '#cfd6e0', c2: '#4a4a5a', glow: '#bfe0ff', size: 1.1 }, { rush: 8, exec: 20 }, { lore: 'Ein Reißzahn, so lang wie ein Unterarm.' });
 L('fuerstenring', 'ring', 'Ring des Kieselfürsten', 13, { str: 3, dex: 3, critdmg: 25 }, { c: '#ff7a4a' }, { boom: 30 }, { lore: 'Funkt, wenn man ihn gegen Stein schlägt. Und gegen Köpfe.' });
 L('morchelhut', 'head', 'Morchels Kronhut', 14, { def: 14, hp: 90, str: 3, int: 3 }, { h: 'mushroom', c: '#d94848', c2: '#ffe066' }, { ls: 4, rush: 6 }, { lore: 'Riecht nach Waldboden und Macht.' });
-L('irrlichtstab', 'weapon', 'Irrlichtstab', 19, { matk: 72, mp: 80 }, { w: 'staff', st: 'moon', c: '#7fe0d0', c2: '#e9fffb', glow: '#9fffe8' }, { mana: 3, chain: 15 }, { cls: ['magier'], lore: 'Die Irrlichtmutter lebt darin weiter.' });
-L('wolkenreisser', 'weapon', 'Wolkenreißer', 20, { atk: 70, dex: 6 }, { w: 'bow', st: 'storm', c: '#e8f4ff', c2: '#5ab4ff', glow: '#bfe8ff' }, { chain: 20, rush: 6 }, { cls: ['waldlaeufer'], lore: 'Jeder Schuss zerreißt den Himmel.' });
-L('morgenroete', 'weapon', 'Morgenröte', 20, { matk: 66, heal: 40 }, { w: 'scepter', st: 'sun', c: '#ffb36b', c2: '#ff5a7a', glow: '#ffd0a0' }, { ls: 3, mana: 3 }, { cls: ['priester'], lore: 'Leuchtet auch in der tiefsten Gruft.' });
-L('varkhklinge', 'weapon', 'Varkhs Seelenklinge', 23, { atk: 80, crit: 8 }, { w: 'sword', st: 'rune', c: '#c08cff', c2: '#3a1f5a', glow: '#d39bff', size: 1.3 }, { ls: 6, boom: 35 }, { lore: 'Der Knochenkönig wollte sie nie hergeben.' });
+L('irrlichtstab', 'weapon', 'Irrlichtstab', 19, { matk: 72, mp: 80 }, { w: 'staff', st: 'wisp', c: '#7fe0d0', c2: '#e9fffb', glow: '#9fffe8' }, { mana: 3, chain: 15 }, { cls: ['magier'], lore: 'Die Irrlichtmutter lebt darin weiter.' });
+L('wolkenreisser', 'weapon', 'Wolkenreißer', 20, { atk: 70, dex: 6 }, { w: 'bow', st: 'cloud', c: '#e8f4ff', c2: '#5ab4ff', glow: '#bfe8ff' }, { chain: 20, rush: 6 }, { cls: ['waldlaeufer'], lore: 'Jeder Schuss zerreißt den Himmel.' });
+L('morgenroete', 'weapon', 'Morgenröte', 20, { matk: 66, heal: 40 }, { w: 'scepter', st: 'dawn', c: '#ffb36b', c2: '#ff5a7a', glow: '#ffd0a0' }, { ls: 3, mana: 3 }, { cls: ['priester'], lore: 'Leuchtet auch in der tiefsten Gruft.' });
+L('varkhklinge', 'weapon', 'Varkhs Seelenklinge', 23, { atk: 80, crit: 8 }, { w: 'sword', st: 'soul', c: '#c08cff', c2: '#3a1f5a', glow: '#d39bff', size: 1.0 }, { ls: 6, boom: 35 }, { lore: 'Der Knochenkönig wollte sie nie hergeben.' });
 L('golemfaust', 'weapon', 'Golemfaust', 24, { atk: 85, hp: 120 }, { w: 'club', c: '#8d8a80', c2: '#6fd3ff', glow: '#6fd3ff' }, { boom: 50, exec: 25 }, { lore: 'Herausgebrochen aus dem Uralten Golem. Schwer. Sehr schwer.' });
 
 // ---------- Verbrauchsgüter ----------

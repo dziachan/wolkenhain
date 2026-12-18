@@ -36,13 +36,45 @@ export class Scene3D {
     this.sunOffset = new THREE.Vector3(-22, 40, 16);
 
     this.raycaster = new THREE.Raycaster();
+    this.initGrade();
     this.resize();
     window.addEventListener('resize', () => this.resize());
+  }
+
+  // Farbgebung wie gemalt (Ghibli-artig): weniger Sättigung, warmes Licht, weiche Schatten, Papierkorn, Vignette
+  initGrade() {
+    this.rt = new THREE.WebGLRenderTarget(4, 4, { samples: 4, type: THREE.HalfFloatType });
+    this.gradeMat = new THREE.ShaderMaterial({
+      uniforms: { tDiffuse: { value: this.rt.texture }, uRes: { value: new THREE.Vector2(1, 1) }, uSat: { value: 0.86 }, uDark: { value: 0 } },
+      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+      fragmentShader: `uniform sampler2D tDiffuse; uniform vec2 uRes; uniform float uSat; uniform float uDark; varying vec2 vUv;
+        float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+        void main(){
+          vec3 lin = texture2D(tDiffuse, vUv).rgb;
+          vec3 c = pow(max(lin, 0.0), vec3(1.0 / 2.2));
+          float l = dot(c, vec3(0.299, 0.587, 0.114));
+          c = mix(vec3(l), c, uSat);                                  // weniger knallig
+          c *= mix(vec3(1.04, 1.0, 0.9), vec3(1.0), uDark);           // warmes Licht
+          c = mix(mix(vec3(0.08, 0.1, 0.09), vec3(0.03, 0.03, 0.06), uDark), vec3(0.98, 0.96, 0.9), c);   // weiche Tiefen, cremige Lichter
+          vec2 q = vUv - 0.5;
+          c *= 1.0 - dot(q, q) * 0.42;                                // Vignette
+          c += (hash(floor(vUv * uRes)) - 0.5) * 0.028;               // Papierkorn
+          gl_FragColor = linearToOutputTexel(vec4(pow(max(c, 0.0), vec3(2.2)), 1.0));
+        }`,
+      depthTest: false, depthWrite: false,
+    });
+    this.gradeScene = new THREE.Scene();
+    this.gradeCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.gradeMat);
+    quad.frustumCulled = false;
+    this.gradeScene.add(quad);
   }
 
   resize() {
     const w = window.innerWidth, h = window.innerHeight;
     this.renderer.setSize(w, h);
+    const pr = this.renderer.getPixelRatio();
+    if (this.rt) { this.rt.setSize(Math.round(w * pr), Math.round(h * pr)); this.gradeMat.uniforms.uRes.value.set(w * pr, h * pr); }
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
   }
@@ -50,18 +82,21 @@ export class Scene3D {
   setMood(kind) {
     const s = this.scene;
     if (kind === 'overworld') {
-      s.background = new THREE.Color('#9ad8ff');
-      s.fog = new THREE.Fog('#bfe8ff', 70, 150);
-      this.hemi.color.set('#eaf7ff'); this.hemi.groundColor.set('#86a65e'); this.hemi.intensity = 1.9;
-      this.sun.color.set('#fff0d8'); this.sun.intensity = 2.5;
+      s.background = new THREE.Color('#c9dccf');
+      s.fog = new THREE.Fog('#d6e0cc', 55, 140);
+      this.hemi.color.set('#fff2dc'); this.hemi.groundColor.set('#7d8a5c'); this.hemi.intensity = 1.75;
+      this.sun.color.set('#ffe2b4'); this.sun.intensity = 2.35;
+      if (this.gradeMat) this.gradeMat.uniforms.uDark.value = 0;
       this.sun.castShadow = true;
     } else if (kind === 'cave') {
+      if (this.gradeMat) this.gradeMat.uniforms.uDark.value = 1;
       s.background = new THREE.Color('#06040a');
       s.fog = new THREE.Fog('#06040a', 26, 60);
       this.hemi.color.set('#9ab8ff'); this.hemi.groundColor.set('#3a2a3a'); this.hemi.intensity = 0.85;
       this.sun.color.set('#a8c8ff'); this.sun.intensity = 0.45;
       this.sun.castShadow = false;
     } else if (kind === 'crypt') {
+      if (this.gradeMat) this.gradeMat.uniforms.uDark.value = 1;
       s.background = new THREE.Color('#07050c');
       s.fog = new THREE.Fog('#07050c', 26, 60);
       this.hemi.color.set('#b8a8ff'); this.hemi.groundColor.set('#2a2038'); this.hemi.intensity = 0.8;
@@ -114,6 +149,10 @@ export class Scene3D {
   }
 
   render() {
-    this.renderer.render(this.scene, this.camera);
+    const r = this.renderer;
+    r.setRenderTarget(this.rt);
+    r.render(this.scene, this.camera);
+    r.setRenderTarget(null);
+    r.render(this.gradeScene, this.gradeCam);
   }
 }

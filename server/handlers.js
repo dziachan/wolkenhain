@@ -57,7 +57,7 @@ function enterDungeon(p, dId) {
   p.target = null;
   moveToInstance(p, inst, D.start[0] + (Math.random() - 0.5) * 2, D.start[1] + (Math.random() - 0.5) * 2);
   const n = inst.dungeon.size;
-  sysMsg(p, `Du betrittst die ${D.name}. Empfohlene Stufe ${D.rec}. Monster angepasst für ${n} Spieler${n > 1 ? '' : ' (solo)'}. Viel Glück!`);
+  sysMsg(p, `Du betrittst die ${D.name}. Empfohlene Stufe ${D.rec}. Monster angepasst für ${n} Spieler${n > 1 ? '' : ' (solo)'}. Der Endboss ist für Gruppen gedacht — nehmt euch in Acht!`);
 }
 
 export function leaveDungeon(p, toTown = false) {

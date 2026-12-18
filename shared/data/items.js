@@ -24,6 +24,7 @@ W('dornenklinge', 'Dornenklinge', 12, 'sword', { atk: 33, crit: 3 }, { c: '#9be3
 W('ritterschwert', 'Ritterschwert', 15, 'sword', { atk: 38, hp: 40 }, { c: '#f2f6fa', c2: '#c0392b', size: 1.1 }, 1400, { cls: KRIEGER });
 W('runenklinge', 'Runenklinge', 20, 'sword', { atk: 52, hp: 80 }, { c: '#bfe6ff', c2: '#2e5fa8', size: 1.18, glow: '#7fd4ff' }, 3200, { cls: KRIEGER });
 W('drachenzahn', 'Drachenzahn', 22, 'sword', { atk: 68, hp: 150, str: 4 }, { c: '#ffb36b', c2: '#7a1f1f', size: 1.3, glow: '#ff7a3a' }, 6000, { cls: KRIEGER });
+W('schlachtaxt', 'Schlachtaxt', 18, 'sword', { atk: 50, str: 3 }, { c: '#8a96a4', c2: '#c0392b', size: 1.2 }, 2400, { cls: KRIEGER });
 W('lehrlingsstab', 'Lehrlingsstab', 15, 'staff', { matk: 42, mp: 30 }, { c: '#8b5a2b', c2: '#ff7a3a' }, 1400, { cls: MAGIER });
 W('mondstab', 'Mondstab', 20, 'staff', { matk: 58, mp: 60 }, { c: '#e8e8f5', c2: '#9ad1ff', glow: '#bfe4ff' }, 3200, { cls: MAGIER });
 W('sternenstab', 'Sternenstab', 22, 'staff', { matk: 78, int: 5 }, { c: '#3b2a6b', c2: '#ffe066', glow: '#fff3a0' }, 6000, { cls: MAGIER });
@@ -36,7 +37,7 @@ W('sonnenzepter', 'Sonnenzepter', 22, 'scepter', { matk: 66, heal: 38 }, { c: '#
 
 // Eigene Form je Waffe für die 3D-Figur (client/render/gear.js)
 const WEAPON_STYLE = {
-  kurzschwert: 'short', eisenschwert: 'broad', dornenklinge: 'thorn', ritterschwert: 'knight', runenklinge: 'rune', drachenzahn: 'dragon',
+  schlachtaxt: 'waraxe', kurzschwert: 'short', eisenschwert: 'broad', dornenklinge: 'thorn', ritterschwert: 'knight', runenklinge: 'rune', drachenzahn: 'dragon',
   lehrlingsstab: 'apprentice', mondstab: 'moon', sternenstab: 'star',
   jagdbogen: 'hunt', elfenbogen: 'elf', sturmbogen: 'storm',
   gebetszepter: 'prayer', lichtzepter: 'light', sonnenzepter: 'sun',
@@ -125,6 +126,8 @@ L('irrlichtstab', 'weapon', 'Irrlichtstab', 19, { matk: 72, mp: 80 }, { w: 'staf
 L('wolkenreisser', 'weapon', 'Wolkenreißer', 20, { atk: 70, dex: 6 }, { w: 'bow', st: 'cloud', c: '#e8f4ff', c2: '#5ab4ff', glow: '#bfe8ff' }, { chain: 20, rush: 6 }, { cls: ['waldlaeufer'], lore: 'Jeder Schuss zerreißt den Himmel.' });
 L('morgenroete', 'weapon', 'Morgenröte', 20, { matk: 66, heal: 40 }, { w: 'scepter', st: 'dawn', c: '#ffb36b', c2: '#ff5a7a', glow: '#ffd0a0' }, { ls: 3, mana: 3 }, { cls: ['priester'], lore: 'Leuchtet auch in der tiefsten Gruft.' });
 L('varkhklinge', 'weapon', 'Varkhs Seelenklinge', 23, { atk: 80, crit: 8 }, { w: 'sword', st: 'soul', c: '#c08cff', c2: '#3a1f5a', glow: '#d39bff', size: 1.0 }, { ls: 6, boom: 35 }, { lore: 'Der Knochenkönig wollte sie nie hergeben.' });
+L('wurzelspalter', 'weapon', 'Wurzelspalter', 14, { atk: 42, str: 4 }, { w: 'sword', st: 'axe', c: '#8a1a1a', c2: '#ffd26b', glow: '#ff8a4a', size: 1.25 }, { boom: 30, rush: 6 }, { cls: KRIEGER, lore: 'Morchels Axt. Spaltet Wurzeln, Panzer und Ausreden.' });
+L('blutmondsense', 'weapon', 'Blutmond-Sense', 23, { atk: 84, crit: 6, critdmg: 20 }, { w: 'sword', st: 'scythe', c: '#7a0e1a', c2: '#ff3a4a', glow: '#ff4a5a', size: 1.3 }, { ls: 5, exec: 25 }, { lore: 'Varkhs zweite Waffe. Mäht Knochen wie Weizen.' });
 L('golemfaust', 'weapon', 'Golemfaust', 24, { atk: 85, hp: 120 }, { w: 'club', c: '#8d8a80', c2: '#6fd3ff', glow: '#6fd3ff' }, { boom: 50, exec: 25 }, { lore: 'Herausgebrochen aus dem Uralten Golem. Schwer. Sehr schwer.' });
 
 // ---------- Verbrauchsgüter ----------

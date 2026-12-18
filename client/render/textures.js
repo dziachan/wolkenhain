@@ -15,9 +15,11 @@ export function paintOverworldGround(map) {
   const low = makeCanvas(LR, LR);
   const lctx = low.getContext('2d');
   const img = lctx.createImageData(LR, LR);
-  const meadow = [124, 207, 74], meadowL = [158, 227, 92], forest = [79, 160, 58], forestD = [58, 124, 46];
-  const hillG = [156, 199, 90], rock = [190, 178, 150], moor = [96, 126, 92], moorD = [72, 100, 92], moorP = [112, 108, 128];
-  const sand = [240, 217, 150], lakebed = [70, 150, 170];
+  // gedämpfte, gemalte Töne (Salbeigrün, Ocker, Moos) statt Neon
+  const meadow = [112, 158, 78], meadowL = [164, 178, 96], forest = [74, 118, 62], forestD = [50, 88, 54];
+  const hillG = [150, 160, 98], rock = [176, 164, 138], moor = [92, 108, 88], moorD = [66, 84, 80], moorP = [108, 100, 116];
+  const sand = [222, 200, 150], lakebed = [74, 132, 140];
+  const ochre = [196, 170, 92], earth = [128, 112, 72];
   for (let j = 0; j < LR; j++)
     for (let i = 0; i < LR; i++) {
       const x = (i + 0.5) * (200 / LR), z = (j + 0.5) * (200 / LR);
@@ -26,8 +28,11 @@ export function paintOverworldGround(map) {
       const mix3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
       let col = [0, 0, 0];
       const add = (cc, k) => { col[0] += cc[0] * k; col[1] += cc[1] * k; col[2] += cc[2] * k; };
-      add(mix3(meadow, meadowL, smoothstep(0.35, 0.75, n1)), w.meadow);
-      add(mix3(forestD, forest, smoothstep(0.3, 0.7, n1)), w.forest);
+      // Wiese mit Flecken aus gelbem Gras und dunklerem Klee
+      const patch = fbm(x / 16, z / 16, 57, 3);
+      add(mix3(mix3(meadow, meadowL, smoothstep(0.35, 0.75, n1)), ochre, smoothstep(0.58, 0.72, patch) * 0.55), w.meadow);
+      add(mix3([0, 0, 0], earth, 0), 0);
+      add(mix3(mix3(forestD, forest, smoothstep(0.3, 0.7, n1)), earth, smoothstep(0.62, 0.75, fbm(x / 6, z / 6, 61, 2)) * 0.45), w.forest);
       add(mix3(hillG, rock, smoothstep(0.5, 0.68, fbm(x / 7, z / 7, 44, 3))), w.hills);
       add(mix3(mix3(moorD, moor, n1), moorP, smoothstep(0.6, 0.8, n2) * 0.6), w.moor);
       const dl = Math.hypot(x - LAKE.x, z - LAKE.z);
@@ -59,13 +64,13 @@ export function paintOverworldGround(map) {
     if (Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r + 2) continue;
     if (w.meadow + w.forest > 0.5) {
       if (r < 0.55) {
-        ctx.strokeStyle = rnd() < 0.5 ? 'rgba(60,130,40,0.5)' : 'rgba(190,240,120,0.45)';
+        ctx.strokeStyle = rnd() < 0.5 ? 'rgba(58,96,44,0.45)' : 'rgba(196,206,128,0.4)';
         ctx.lineWidth = 1.4;
         ctx.beginPath();
         for (let b = 0; b < 3; b++) { ctx.moveTo(px + b * 2 - 2, pz); ctx.lineTo(px + b * 2 - 3 + rnd() * 2, pz - 4 - rnd() * 4); }
         ctx.stroke();
       } else if (r < 0.66 && w.meadow > 0.5) {
-        const cols = ['#ffffff', '#fff27a', '#ffb3d0', '#c8a0ff', '#ffffff'];
+        const cols = ['#f4f0e2', '#ecd98a', '#e8b8c0', '#b8a8d8', '#f4f0e2'];
         const col = cols[Math.floor(rnd() * cols.length)];
         for (let p = 0; p < 5; p++) { const a = (p / 5) * 6.28; circ(ctx, px + Math.cos(a) * 1.8, pz + Math.sin(a) * 1.8, 1.4); fill(ctx, col); }
         circ(ctx, px, pz, 1.2); fill(ctx, '#ffcf3a');
@@ -104,10 +109,10 @@ export function paintOverworldGround(map) {
       ctx.stroke();
     }
   };
-  strokePaths(6.4, 'rgba(160,140,70,0.25)');
-  strokePaths(5.4, 'rgba(196,160,90,0.55)');
-  strokePaths(4.6, '#e2be78');
-  strokePaths(3.2, '#ecca86');
+  strokePaths(6.6, 'rgba(120,110,70,0.28)');
+  strokePaths(5.4, 'rgba(176,148,96,0.55)');
+  strokePaths(4.6, '#c9ab7c');
+  strokePaths(3.2, '#d6ba8c');
   for (const path of PATHS)
     for (let i = 0; i < path.length - 1; i++) {
       const [x1, z1] = path[i], [x2, z2] = path[i + 1];
@@ -115,36 +120,67 @@ export function paintOverworldGround(map) {
       for (let k = 0; k < L * 1.4; k++) {
         const t = rnd();
         const x = x1 + (x2 - x1) * t + (rnd() - 0.5) * 4, z = z1 + (z2 - z1) * t + (rnd() - 0.5) * 4;
-        ell(ctx, P(x), P(z), 1.2 + rnd() * 2, 1 + rnd(), rnd() * 3); fill(ctx, rnd() < 0.5 ? 'rgba(170,130,70,0.6)' : 'rgba(250,230,180,0.7)');
+        ell(ctx, P(x), P(z), 1.2 + rnd() * 2, 1 + rnd(), rnd() * 3); fill(ctx, rnd() < 0.5 ? 'rgba(150,118,74,0.6)' : 'rgba(234,218,184,0.65)');
       }
     }
 
   // 4) Stadtplatz mit Pflastersteinen
   const tx = P(TOWN.x), tz = P(TOWN.z);
-  circ(ctx, tx, tz, P(17.2)); fill(ctx, 'rgba(150,130,100,0.5)');
-  circ(ctx, tx, tz, P(16.4)); fill(ctx, '#bfb19a');
-  ctx.save();
-  circ(ctx, tx, tz, P(16.4)); ctx.clip();
-  const st = P(1.25);
-  for (let y = tz - P(17); y < tz + P(17); y += st)
-    for (let x = tx - P(17) + ((Math.round((y - tz) / st) & 1) * st) / 2; x < tx + P(17); x += st) {
-      const v = rnd();
-      rrect(ctx, x + 1, y + 1, st - 2 + rnd() * 1.5, st - 2.5 + rnd(), 4);
-      fill(ctx, v < 0.33 ? '#d6ccb6' : v < 0.66 ? '#cbbfa6' : '#e0d6c2');
+  // Stadtboden: gestampfte Erde mit Pflaster-Gassen, kleiner Platz in der Mitte
+  for (let k = 0; k < 420; k++) {
+    const a = rnd() * 6.28, r = Math.sqrt(rnd()) * 27, f = 1 - r / 29;
+    ell(ctx, tx + Math.cos(a) * P(r), tz + Math.sin(a) * P(r), P(1.5 + rnd() * 3.5 * f + 1), P(1 + rnd() * 2.5 * f + 0.8), rnd() * 3);
+    fill(ctx, rnd() < 0.7 ? `rgba(184,160,118,${0.3 * f + 0.08})` : `rgba(150,124,88,${0.25 * f + 0.05})`);
+  }
+  // Pflaster franst zum Stadtrand hin aus (einzelne Steine statt harter Kreisscheiben)
+  const keepAt = (px, pz) => Math.max(0, Math.min(1, (25 - Math.hypot(px / PX - TOWN.x, pz / PX - TOWN.z)) / 7));
+  const cobble = (cx, cz, R, cols, fade = false) => {
+    ctx.save(); circ(ctx, cx, cz, R); ctx.clip();
+    const st = P(1.0);
+    for (let y = cz - R; y < cz + R; y += st)
+      for (let x = cx - R + ((Math.round((y - cz) / st) & 1) * st) / 2; x < cx + R; x += st) {
+        if (fade && rnd() > keepAt(x, y)) continue;
+        rrect(ctx, x + 1, y + 1, st - 2 + rnd() * 1.5, st - 2.5 + rnd(), 4);
+        fill(ctx, cols[Math.floor(rnd() * cols.length)]);
+      }
+    ctx.restore();
+  };
+  const STONE = ['#c9b89a', '#bba98a', '#d4c4a6', '#b49e84'];
+  // Gassen entlang der Wege innerhalb der Stadt
+  for (const path of PATHS) for (let i = 0; i < path.length - 1; i++) {
+    const [x1, z1] = path[i], [x2, z2] = path[i + 1];
+    const L = Math.hypot(x2 - x1, z2 - z1);
+    for (let t = 0; t <= L; t += 1.6) {
+      const x = x1 + (x2 - x1) * t / L, z = z1 + (z2 - z1) * t / L;
+      const dT = Math.hypot(x - TOWN.x, z - TOWN.z);
+      if (dT > 26) continue;
+      circ(ctx, P(x), P(z), P(3.1)); fill(ctx, `rgba(160,140,110,${Math.min(1, (26 - dT) / 8)})`);
     }
-  ctx.restore();
-  for (let k = 0; k < 64; k++) {
-    const a = (k / 64) * Math.PI * 2;
-    rrect(ctx, tx + Math.cos(a) * P(16) - 6, tz + Math.sin(a) * P(16) - 6, 12, 12, 4);
-    fill(ctx, '#a89a82');
+  }
+  for (const path of PATHS) for (let i = 0; i < path.length - 1; i++) {
+    const [x1, z1] = path[i], [x2, z2] = path[i + 1];
+    const L = Math.hypot(x2 - x1, z2 - z1);
+    for (let t = 0; t <= L; t += 2.2) {
+      const x = x1 + (x2 - x1) * t / L, z = z1 + (z2 - z1) * t / L;
+      if (Math.hypot(x - TOWN.x, z - TOWN.z) > 25) continue;
+      cobble(P(x), P(z), P(2.7), STONE, true);
+    }
+  }
+  circ(ctx, tx, tz, P(12.4)); fill(ctx, 'rgba(120,100,76,0.5)');
+  circ(ctx, tx, tz, P(11.8)); fill(ctx, '#b8a68a');
+  cobble(tx, tz, P(11.8), STONE);
+  // Ring aus größeren Steinen und Rosette um den Brunnen
+  for (let k = 0; k < 48; k++) {
+    const a = (k / 48) * Math.PI * 2;
+    rrect(ctx, tx + Math.cos(a) * P(11.3) - 6, tz + Math.sin(a) * P(11.3) - 6, 12, 12, 4);
+    fill(ctx, '#9a8a70');
+  }
+  for (let ring = 0; ring < 3; ring++) for (let k = 0; k < 24 + ring * 8; k++) {
+    const a = (k / (24 + ring * 8)) * Math.PI * 2, r = P(4.2 + ring * 1.3);
+    rrect(ctx, tx + Math.cos(a) * r - 5, tz + Math.sin(a) * r - 5, 10, 10, 3);
+    fill(ctx, ring % 2 ? '#c29a6a' : '#d8c6a4');
   }
   // inneres Muster um den Brunnen
-  circ(ctx, tx, tz, P(6.5)); ctx.lineWidth = 6; ctx.strokeStyle = '#a89a82'; ctx.stroke();
-  for (let k = 0; k < 8; k++) {
-    const a = (k / 8) * Math.PI * 2;
-    ctx.beginPath(); ctx.moveTo(tx + Math.cos(a) * P(6.5), tz + Math.sin(a) * P(6.5)); ctx.lineTo(tx + Math.cos(a) * P(15.5), tz + Math.sin(a) * P(15.5));
-    ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(160,145,120,0.8)'; ctx.stroke();
-  }
 
   // 5) Blumenwiesen-Flecken und Feldchen in der Nähe der Stadt
   for (let k = 0; k < 40; k++) {
@@ -309,6 +345,73 @@ export function roofTexture(color) {
     for (let x = (y / 14) % 2 ? -8 : 0; x < 128; x += 16) {
       rrect(ctx, x + 1, y, 14, 16, [0, 0, 7, 7]);
       fill(ctx, vgrad(ctx, y, y + 16, shade(color, 0.15), shade(color, -0.15)));
+    }
+  return c;
+}
+
+// Ghibli-Putz: warme Grundfarbe, weiche Flecken, abgeplatzter Putz mit Ziegeln, Regenspuren (kachelbar, 4 m)
+export function stuccoTexture(color, seed = 1) {
+  const S = 256;
+  const c = makeCanvas(S, S);
+  const ctx = c.getContext('2d');
+  const rnd = mulberry32(91 + seed);
+  ctx.fillStyle = color; ctx.fillRect(0, 0, S, S);
+  const wrap = (x, y, fn) => { for (const ox of [-S, 0, S]) for (const oy of [-S, 0, S]) fn(x + ox, y + oy); };
+  for (let k = 0; k < 90; k++) {
+    const x = rnd() * S, y = rnd() * S, r = 8 + rnd() * 34, q = 0.4 + rnd() * 0.6, a = rnd() * 3, light = rnd() < 0.5;
+    ctx.globalAlpha = 0.1 + rnd() * 0.12;
+    wrap(x, y, (X, Y) => { ell(ctx, X, Y, r, r * q, a); fill(ctx, shade(color, light ? 0.22 : -0.14)); });
+  }
+  ctx.globalAlpha = 1;
+  // Regenspuren
+  for (let k = 0; k < 26; k++) {
+    const x = rnd() * S, y = rnd() * S, L = 20 + rnd() * 70, w = 2 + rnd() * 5;
+    wrap(x, y, (X, Y) => {
+      const g = ctx.createLinearGradient(0, Y, 0, Y + L);
+      g.addColorStop(0, 'rgba(70,50,40,0.1)'); g.addColorStop(1, 'rgba(70,50,40,0)');
+      ctx.fillStyle = g; ctx.fillRect(X - w / 2, Y, w, L);
+    });
+  }
+  // abgeplatzter Putz mit Ziegeln darunter
+  for (let k = 0; k < 5; k++) {
+    const x = 20 + rnd() * (S - 40), y = 20 + rnd() * (S - 40), R = 9 + rnd() * 13;
+    const pts = [];
+    for (let i = 0; i < 9; i++) { const a = (i / 9) * Math.PI * 2; const r = R * (0.6 + rnd() * 0.5); pts.push([x + Math.cos(a) * r * 1.4, y + Math.sin(a) * r * 0.8]); }
+    const path = () => { ctx.beginPath(); pts.forEach(([px, py], i) => (i ? ctx.lineTo(px, py) : ctx.moveTo(px, py))); ctx.closePath(); };
+    ctx.save(); ctx.translate(1.5, 2); path(); ctx.fillStyle = shade(color, -0.28); ctx.fill(); ctx.restore();
+    path(); ctx.fillStyle = '#9a6650'; ctx.fill();
+    ctx.save(); path(); ctx.clip();
+    for (let yy = y - R; yy < y + R; yy += 6)
+      for (let xx = x - R * 1.5 + ((Math.round(yy) / 6) % 2) * 6; xx < x + R * 1.5; xx += 12) {
+        rrect(ctx, xx + 1, yy + 1, 10, 4.5, 1.5); fill(ctx, ['#b8735a', '#a86650', '#c4846a', '#b07060'][Math.floor(rnd() * 4)]);
+      }
+    ctx.restore();
+    ctx.save(); ctx.translate(-1, -1); path(); ctx.strokeStyle = shade(color, 0.3); ctx.lineWidth = 1.2; ctx.stroke(); ctx.restore();
+  }
+  // Haarrisse und Sprenkel
+  ctx.strokeStyle = shade(color, -0.35); ctx.lineWidth = 0.8; ctx.globalAlpha = 0.5;
+  for (let k = 0; k < 6; k++) { ctx.beginPath(); let x = rnd() * S, y = rnd() * S; ctx.moveTo(x, y); for (let i = 0; i < 4; i++) { x += (rnd() - 0.5) * 14; y += 4 + rnd() * 8; ctx.lineTo(x, y); } ctx.stroke(); }
+  ctx.globalAlpha = 1;
+  for (let k = 0; k < 500; k++) { const x = rnd() * S, y = rnd() * S; ctx.fillStyle = rnd() < 0.5 ? 'rgba(255,250,235,0.25)' : 'rgba(80,60,40,0.12)'; ctx.fillRect(x, y, 1.5, 1.5); }
+  return c;
+}
+
+// Mönch-und-Nonne-Ziegel (2 m pro Kachel); Reihen überlappen von oben nach unten
+export function tileTexture(color, seed = 1) {
+  const S = 128, cw = 16, rh = 16;
+  const c = makeCanvas(S, S);
+  const ctx = c.getContext('2d');
+  const rnd = mulberry32(51 + seed);
+  ctx.fillStyle = shade(color, -0.45); ctx.fillRect(0, 0, S, S);
+  for (let y = S; y > -rh; y -= rh)
+    for (let x = 0; x < S; x += cw) {
+      const g = ctx.createLinearGradient(x, 0, x + cw, 0);
+      const tint = (rnd() - 0.5) * 0.22;
+      const base = tint > 0 ? shade(color, tint) : shade(color, tint);
+      g.addColorStop(0, shade(base, -0.32)); g.addColorStop(0.42, shade(base, 0.16)); g.addColorStop(0.7, base); g.addColorStop(1, shade(base, -0.38));
+      rrect(ctx, x + 0.5, y - 2, cw - 1, rh + 3, [2, 2, 7, 7]); ctx.fillStyle = g; ctx.fill();
+      if (rnd() < 0.12) { rrect(ctx, x + 2, y + 4, cw - 4, rh - 6, 5); fill(ctx, 'rgba(118,132,86,0.35)'); }
+      ctx.fillStyle = 'rgba(40,20,10,0.3)'; ctx.fillRect(x + 2, y + rh, cw - 4, 1.5);
     }
   return c;
 }

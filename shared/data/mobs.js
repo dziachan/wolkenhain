@@ -59,7 +59,7 @@ mob('schattenwolf', 'Schattenwolf', 20, 'wolf', '#4a3d6b', '#c9a0ff', {
 });
 mob('steingolem', 'Steingolem', 23, 'golem', '#8d8a80', '#6fd3ff', {
   speed: 2.6, hpMul: 1.5, defMul: 1.4, interval: 2.4, atkMul: 1.25, scale: 1.25,
-  drops: [['golemkern', 0.5], ['runenklinge', 0.008], ['mondstab', 0.008], ['elfenbogen', 0.008], ['lichtzepter', 0.008], ['trank_gross', 0.1]],
+  drops: [['golemkern', 0.5], ['schlachtaxt', 0.006], ['runenklinge', 0.008], ['mondstab', 0.008], ['elfenbogen', 0.008], ['lichtzepter', 0.008], ['trank_gross', 0.1]],
 });
 
 // ---------- Dungeon 1: Wurzelhöhle ----------
@@ -79,12 +79,12 @@ mob('sporling', 'Sporling', 11, 'shroom', '#c9a0ff', '#f7ecff', {
   aggro: true, hpMul: 0.6, atkMul: 0.8, scale: 0.72, speed: 4.4, respawn: 0, xpMul: 0.3, gold: [0, 0],
 });
 mob('dornenmutter', 'Dornenmutter', 13, 'sprout', '#a04a7a', '#ffd0e8', {
-  aggro: true, boss: 'mini', hpMul: 9, atkMul: 1.45, scale: 2.1, speed: 3, interval: 1.8, respawn: 0, xpMul: 6,
+  aggro: true, boss: 'mini', hpMul: 12, atkMul: 1.55, scale: 2.1, speed: 3, interval: 1.8, respawn: 0, xpMul: 6,
   gold: [80, 140], glow: '#ff8fd0',
   drops: [['sporenmantel', 0.35], ['pilzring', 0.25], ['koenigsspore', 0.5], ['trank', 0.6], ['myzelhut', 0.01], ['sporenmantel', 0.006]],
 });
 mob('pilzkoenig', 'Pilzkönig Morchel', 14, 'shroomking', '#d94848', '#fff3dc', {
-  aggro: true, boss: 'final', hpMul: 22, atkMul: 1.6, scale: 3.1, speed: 3.2, range: 2.6, interval: 2.0, respawn: 0,
+  aggro: true, boss: 'final', hpMul: 34, atkMul: 1.85, defMul: 1.1, scale: 3.1, speed: 3.2, range: 2.6, interval: 2.0, respawn: 0,
   xpMul: 18, gold: [250, 400], glow: '#ffd26b',
   drops: [], // Persönliche Beute über die Schatztruhe
 });
@@ -100,18 +100,18 @@ mob('gruftspinne', 'Gruftspinne', 20, 'spider', '#3b2f52', '#b06cff', {
 });
 mob('geisterritter', 'Geisterritter', 21, 'skeleton', '#bfe4ff', '#2e5fa8', {
   aggro: true, elite: true, armored: true, hpMul: 3, atkMul: 1.3, defMul: 1.5, scale: 1.25, respawn: 0, glow: '#8fd8ff',
-  drops: [['seelenkristall', 0.15], ['trank_gross', 0.15], ['schattenmantel', 0.008], ['knochenkrone', 0.003]],
+  drops: [['seelenkristall', 0.15], ['trank_gross', 0.15], ['schattenmantel', 0.008], ['knochenkrone', 0.003], ['schlachtaxt', 0.01]],
 });
 mob('knochenbrut', 'Knochenbrut', 20, 'skeleton', '#d9d2bf', '#6a3a8a', {
   aggro: true, hpMul: 0.6, atkMul: 0.8, scale: 0.78, speed: 4.4, respawn: 0, xpMul: 0.3, gold: [0, 0],
 });
 mob('ossar', 'Gruftwächter Ossar', 21, 'skeleton', '#ded5bd', '#7a1f3a', {
-  aggro: true, boss: 'mini', armored: true, hpMul: 10, atkMul: 1.5, defMul: 1.3, scale: 2.0, speed: 3.2, respawn: 0,
+  aggro: true, boss: 'mini', armored: true, hpMul: 13, atkMul: 1.6, defMul: 1.3, scale: 2.0, speed: 3.2, respawn: 0,
   xpMul: 6, gold: [150, 260], glow: '#ff6a8a',
   drops: [['schattenstiefel', 0.3], ['goldring', 0.25], ['seelenkristall', 0.6], ['trank_gross', 0.6], ['schattenstiefel', 0.006]],
 });
 mob('knochenkoenig', 'Knochenkönig Varkh', 23, 'boneking', '#ece6d4', '#7d3fc0', {
-  aggro: true, boss: 'final', hpMul: 26, atkMul: 1.75, defMul: 1.2, scale: 3.3, speed: 3.4, range: 2.8, interval: 2.1, respawn: 0,
+  aggro: true, boss: 'final', hpMul: 40, atkMul: 2.0, defMul: 1.25, scale: 3.3, speed: 3.4, range: 2.8, interval: 2.1, respawn: 0,
   xpMul: 20, gold: [600, 900], glow: '#c08cff',
   drops: [],
 });
@@ -132,7 +132,8 @@ mob('golemherz', 'Uralter Golem', 25, 'golem', '#6a675e', '#ff7a3a', { ...RARE, 
   drops: [['golemfaust', 0.3], ['morgenroete', 0.15], ['sturmharnisch', 0.1], ['sturmhelm', 0.1]] });
 // Boss-Unikate
 M.pilzkoenig.drops.push(['morchelhut', 0.15]);
-M.knochenkoenig.drops.push(['varkhklinge', 0.12]);
+M.knochenkoenig.drops.push(['varkhklinge', 0.12], ['blutmondsense', 0.1]);
+M.pilzkoenig.drops.push(['wurzelspalter', 0.15]);
 
 // Champions: zufällig verstärkte Monster in der Oberwelt (Vorsilbe, Aura, bessere Beute)
 export const CHAMPS = {

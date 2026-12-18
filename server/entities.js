@@ -104,6 +104,11 @@ export const DUNGEON_SCALE = [
   { hp: 0.84, atk: 0.92 },
   { hp: 1, atk: 1 },
 ];
+// Bosse schrumpfen für kleine Gruppen viel weniger: der Endboss ist eine Gruppenaufgabe
+export const BOSS_SCALE = {
+  final: [{ hp: 0.55, atk: 0.88 }, { hp: 0.7, atk: 0.92 }, { hp: 0.84, atk: 0.96 }, { hp: 0.93, atk: 0.98 }, { hp: 1, atk: 1 }],
+  mini: [{ hp: 0.5, atk: 0.8 }, { hp: 0.64, atk: 0.86 }, { hp: 0.78, atk: 0.91 }, { hp: 0.9, atk: 0.96 }, { hp: 1, atk: 1 }],
+};
 
 export class Mob {
   constructor(defId, x, z, inst) {
@@ -117,7 +122,8 @@ export class Mob {
     this.home = { x, z };
     const st = mobStats(this.def);
     // Dungeons sind auf 5 Spieler ausgelegt; kleinere Gruppen bekommen schwächere Monster.
-    const sc = DUNGEON_SCALE[(inst?.dungeon?.size || 5) - 1];
+    const gi = (inst?.dungeon?.size || 5) - 1;
+    const sc = (BOSS_SCALE[this.def.boss] || DUNGEON_SCALE)[gi];
     this.base = { hp: Math.round(st.maxHp * sc.hp), atk: Math.round(st.atk * sc.atk), xp: st.xp };
     this.defv = st.def;
     this.level = this.def.lvl;

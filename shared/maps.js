@@ -163,47 +163,69 @@ function buildOverworld() {
   const deco = m.decor;
   const add = (o) => { deco.push(o); if (o.block) m.block(o.x, o.z, o.block); };
 
-  // ---- Stadt ----
+  // ---- Stadt: kleiner Platz, dicht bebaut, verwinkelt (Ghibli-artig) ----
   add({ t: 'fountain', x: TOWN.x, z: TOWN.z, block: 3.2 });
-  const houses = [
-    [79, 133, 9, 7, '#d0453b'], [121, 133, 9, 7, '#3f7fd6'], [76, 159, 8, 7, '#8a5fc0'],
-    [124, 161, 8, 7, '#e0883a'], [86, 174, 7.5, 6, '#3f9a6a'], [114, 174, 7.5, 6, '#d0453b'],
-  ];
-  houses.forEach(([x, z, w, d, roof], k) => {
-    const rot = Math.atan2(TOWN.x - x, TOWN.z - z); // Tür zeigt zum Platz
-    deco.push({ t: 'house', x, z, w, d, rot, roof, v: k });
-    m.blockRect(x, z, w, d, rot);
-  });
+  const NPC_SPOTS = [[85, 141], [115, 141], [88, 160], [112, 160], [100, 162], [95, 124], [100, 137.5], [120, 150], [100, 144]];
+  const WALLS = ['#e8c9a0', '#d9a07a', '#c97a5a', '#ead9b4', '#d8b46a', '#b8806a', '#e2b890'];
+  const ROOFS = ['#b8583a', '#a04a36', '#c07040', '#7a5a4a', '#5a7a6a'];
+  const houses = [];
+  const hrnd = mulberry32(777);
+  const fits = (x, z, w, d) => {
+    const r = Math.hypot(w, d) / 2;
+    if (distToPaths(x, z) < r + 1.4) return false;
+    if (NPC_SPOTS.some(([a, b]) => Math.hypot(a - x, b - z) < r + 2.2)) return false;
+    if (houses.some((h) => Math.hypot(h.x - x, h.z - z) < (r + Math.hypot(h.w, h.d) / 2) * 0.82)) return false;
+    return Math.hypot(x - 70, z - 182) > r + 5;
+  };
+  for (let tries = 0; tries < 900 && houses.length < 16; tries++) {
+    const a = hrnd() * Math.PI * 2, rad = 15 + hrnd() * 11;
+    const x = TOWN.x + Math.cos(a) * rad, z = TOWN.z + Math.sin(a) * rad;
+    const w = 5 + Math.floor(hrnd() * 4), d = 4.5 + Math.floor(hrnd() * 3);
+    if (!fits(x, z, w, d)) continue;
+    const rot = Math.atan2(TOWN.x - x, TOWN.z - z) + (hrnd() - 0.5) * 0.25;   // Tür zum Platz
+    const v = houses.length;
+    houses.push({ t: 'house', x, z, w, d, rot, v, floors: 1 + Math.floor(hrnd() * 2.4), wall: WALLS[v % WALLS.length], roof: ROOFS[Math.floor(hrnd() * ROOFS.length)],
+      tower: hrnd() < 0.2, balcony: hrnd() < 0.6, vines: hrnd() < 0.7, awning: hrnd() < 0.5 ? ['#a8443a', '#3f6a8a', '#c8a040', '#5a8a5a'][v % 4] : null });
+  }
+  for (const h of houses) { deco.push(h); m.blockRect(h.x, h.z, h.w, h.d, h.rot); }
+  m.houses = houses;
   add({ t: 'windmill', x: 70, z: 182, block: 3.2 });
   // Laternen um den Platz
-  for (let k = 0; k < 8; k++) {
-    const a = (k / 8) * Math.PI * 2 + Math.PI / 8;
-    const x = TOWN.x + Math.cos(a) * 15.5, z = TOWN.z + Math.sin(a) * 15.5;
-    if (distToPaths(x, z) < 2.2) continue;
+  for (let k = 0; k < 6; k++) {
+    const a = (k / 6) * Math.PI * 2 + Math.PI / 6;
+    const x = TOWN.x + Math.cos(a) * 11.5, z = TOWN.z + Math.sin(a) * 11.5;
+    if (distToPaths(x, z) < 2.2 || NPC_SPOTS.some(([p, q]) => Math.hypot(p - x, q - z) < 2)) continue;
     add({ t: 'lamp', x, z, block: 0.4 });
   }
-  // Zaun um die Stadt
-  for (let k = 0; k < 120; k++) {
-    const a = (k / 120) * Math.PI * 2;
-    const x = TOWN.x + Math.cos(a) * 27, z = TOWN.z + Math.sin(a) * 27;
-    if (distToPaths(x, z) < 4.2) continue;
-    if (Math.hypot(x - 70, z - 182) < 5) continue;
-    add({ t: 'fence', x, z, rot: a + Math.PI / 2, block: 0.5 });
+  // Wimpelketten zwischen benachbarten Häusern (über die Gassen)
+  m.bunting = [];
+  for (let i = 0; i < houses.length; i++) for (let j = i + 1; j < houses.length; j++) {
+    const A = houses[i], B = houses[j], dd = Math.hypot(A.x - B.x, A.z - B.z);
+    if (dd > 6 && dd < 15 && m.bunting.length < 10 && Math.hypot((A.x + B.x) / 2 - TOWN.x, (A.z + B.z) / 2 - TOWN.z) < 24) m.bunting.push([A.x, A.z, B.x, B.z, 2.6 + A.floors * 1.2]);
   }
-  // Kleinkram: Fässer, Kisten, Blumenbeete, Bänke
+  // Kleinkram: Marktstände, Fässer, Kisten, Topfpflanzen, Bänke
   const props = [
-    ['anvil', 86, 138], ['barrel', 74, 139], ['crate', 73, 141], ['barrel', 127, 139], ['crate', 129, 137],
-    ['bench', 92, 154, 0], ['bench', 108, 154, 0], ['flowerbed', 88, 150], ['flowerbed', 112, 150],
-    ['barrel', 82, 167], ['crate', 119, 168], ['stall', 113, 140, -0.4], ['stall', 87, 159, 1.6],
-    ['flowerbed', 94, 168], ['flowerbed', 106, 168], ['sign', 96, 126, 0],
+    ['anvil', 86, 138], ['barrel', 82, 137], ['crate', 81.5, 139.5], ['stall', 113, 138, -0.4], ['stall', 87, 162, 1.9], ['stall', 116, 163, -2.2],
+    ['bench', 93, 155, 0], ['bench', 107, 155, 0], ['flowerbed', 91, 146], ['flowerbed', 109, 146],
   ];
   for (const [t, x, z, rot] of props)
-    add({ t, x, z, rot: rot ?? rnd() * 6.28, block: t === 'flowerbed' ? 1.2 : t === 'stall' ? 1.4 : t === 'sign' ? 0.4 : 0.7 });
-  for (let k = 0; k < 6; k++) {
-    const a = (k / 6) * Math.PI * 2 + 0.3;
-    const x = TOWN.x + Math.cos(a) * 21, z = TOWN.z + Math.sin(a) * 21;
-    if (distToPaths(x, z) < 4 || houses.some(([hx, hz]) => Math.hypot(hx - x, hz - z) < 7)) continue;
-    add({ t: 'blossom', x, z, s: 0.9 + rnd() * 0.3, r: rnd() * 6.28, block: 0.7 });
+    if (!houses.some((h) => Math.hypot(h.x - x, h.z - z) < Math.hypot(h.w, h.d) / 2 + 0.8)) add({ t, x, z, rot: rot ?? rnd() * 6.28, block: t === 'flowerbed' ? 1.2 : t === 'stall' ? 1.4 : 0.7 });
+  // Topfpflanzen und Fässer an den Hauswänden
+  for (const h of houses) {
+    for (let k = 0; k < 2; k++) {
+      const s = k ? 1 : -1, ca = Math.cos(h.rot), sa = Math.sin(h.rot);
+      const lx = s * (h.w / 2 + 0.6), lz = h.d / 2 - 0.3;
+      const x = h.x + lx * ca + lz * sa, z = h.z - lx * sa + lz * ca;
+      if (distToPaths(x, z) < 1.6 || NPC_SPOTS.some(([p, q]) => Math.hypot(p - x, q - z) < 1.6)) continue;
+      deco.push({ t: rnd() < 0.6 ? 'pot' : 'barrel', x, z, r: rnd() * 6.28, v: Math.floor(rnd() * 3) });
+      m.block(x, z, 0.5);
+    }
+  }
+  for (let k = 0; k < 10; k++) {
+    const a = (k / 10) * Math.PI * 2 + 0.3;
+    const x = TOWN.x + Math.cos(a) * (26 + rnd() * 3), z = TOWN.z + Math.sin(a) * (26 + rnd() * 3);
+    if (distToPaths(x, z) < 4 || houses.some((h) => Math.hypot(h.x - x, h.z - z) < 7)) continue;
+    add({ t: k % 3 ? 'tree' : 'blossom', x, z, s: 0.8 + rnd() * 0.4, r: rnd() * 6.28, v: k % 3, block: 0.7 });
   }
 
   // ---- Dungeon-Eingänge ----
@@ -218,8 +240,8 @@ function buildOverworld() {
   // ---- Natur (zonenabhängig) ----
   const SP = [];
   const spawnDefs = [
-    ['puschel', 100, 184, 13, 8], ['puschel', 70, 160, 10, 6], ['puschel', 132, 128, 9, 5],
-    ['huepfpilz', 72, 135, 11, 7], ['huepfpilz', 126, 186, 10, 6],
+    ['puschel', 102, 187, 10, 8], ['puschel', 62, 165, 10, 6], ['puschel', 136, 124, 9, 5],
+    ['huepfpilz', 64, 131, 10, 7], ['huepfpilz', 128, 188, 9, 6],
     ['blattling', 82, 113, 11, 7], ['blattling', 120, 113, 10, 6],
     ['hornhase', 56, 122, 10, 7], ['hornhase', 62, 100, 9, 5],
     ['wurzelwicht', 42, 96, 10, 8], ['wurzelwicht', 58, 76, 9, 6],
@@ -232,7 +254,7 @@ function buildOverworld() {
     ['schattenwolf', 130, 26, 10, 7], ['schattenwolf', 160, 18, 9, 5],
     ['steingolem', 180, 38, 10, 6],
     // seltene Monster (je eines)
-    ['flauschbart', 106, 178, 5, 1], ['altborke', 50, 86, 5, 1], ['graufang', 30, 100, 5, 1],
+    ['flauschbart', 112, 186, 5, 1], ['altborke', 50, 86, 5, 1], ['graufang', 30, 100, 5, 1],
     ['kieselfuerst', 170, 128, 5, 1], ['irrlichtmutter', 56, 30, 5, 1], ['golemherz', 176, 30, 5, 1],
   ];
   for (const [mob, x, z, r, n] of spawnDefs) { m.spawns.push({ mob, x, z, r, n }); SP.push([x, z, r]); }
@@ -319,27 +341,39 @@ function buildOverworld() {
 // =====================================================================
 export const DUNGEONS = {
   wurzelhoehle: {
-    name: 'Wurzelhöhle', theme: 'cave', w: 100, h: 120, minLevel: 8, rec: '10–14', boss: 'pilzkoenig',
+    name: 'Wurzelhöhle', theme: 'cave', w: 120, h: 120, minLevel: 8, rec: '10–14', boss: 'pilzkoenig',
     entrance: { map: 'welt', x: 30, z: 74 },
     shapes: [
       { e: [50, 106, 9, 7] }, { c: [50, 100, 45, 87, 3.2] },
       { e: [44, 82, 11, 8] }, { c: [41, 76, 30, 62, 3] },
       { e: [28, 56, 10, 9] }, { c: [36, 52, 56, 48, 3] },
+      // Ostflügel: Kristallgrotte und Wurzelhalle (Rundweg zurück zur Mitte)
+      { c: [54, 82, 72, 84, 3] }, { e: [80, 84, 11, 9] }, { c: [84, 76, 92, 64, 3] },
+      { e: [95, 55, 11, 9] }, { c: [86, 52, 74, 47, 3] },
       { e: [65, 46, 12, 9] }, { c: [65, 38, 64, 30, 3.2] },
-      { e: [64, 24, 10, 7] }, { c: [56, 22, 46, 20, 3.4] },
-      { e: [33, 17, 15, 12] },
+      { e: [64, 24, 10, 7] },
+      // Sporenkammer (Seitenhöhle hinter der Dornenmutter)
+      { c: [73, 23, 90, 23, 3] }, { e: [99, 24, 11, 9] },
+      { c: [56, 22, 46, 20, 3.4] },
+      // große Thronhöhle des Pilzkönigs
+      { e: [31, 17, 17, 13] },
     ],
     start: [50, 104], exit: [50, 110.5],
     packs: [
       [['leuchtpilz', 40, 81], ['leuchtpilz', 47, 80], ['moosschaber', 43, 85]],
       [['wurzelwaechter', 30, 52], ['moosschaber', 33, 55]],
-      [['leuchtpilz', 22, 59], ['leuchtpilz', 25, 62]],
+      [['leuchtpilz', 22, 59], ['leuchtpilz', 25, 62], ['moosschaber', 20, 55]],
+      [['leuchtpilz', 77, 81], ['moosschaber', 82, 87], ['leuchtpilz', 84, 81]],
+      [['wurzelwaechter', 76, 88], ['moosschaber', 73, 85]],
+      [['wurzelwaechter', 92, 53], ['wurzelwaechter', 98, 58], ['leuchtpilz', 95, 51]],
       [['leuchtpilz', 60, 44], ['leuchtpilz', 63, 48], ['moosschaber', 58, 48]],
       [['wurzelwaechter', 71, 44], ['moosschaber', 74, 48]],
+      [['leuchtpilz', 95, 21], ['leuchtpilz', 101, 28], ['moosschaber', 97, 25], ['wurzelwaechter', 103, 21]],
       [['dornenmutter', 64, 21], ['sporling', 59, 24], ['sporling', 69, 24]],
       [['pilzkoenig', 31, 13]],
     ],
-    lights: [[50, 102, '#7fd8ff'], [44, 82, '#8fffb0'], [28, 56, '#c08cff'], [65, 46, '#7fd8ff'], [64, 24, '#ff8fd0'], [33, 17, '#ffd26b'], [22, 22, '#8fd8ff'], [44, 22, '#8fd8ff']],
+    lights: [[50, 102, '#7fd8ff'], [44, 82, '#8fffb0'], [28, 56, '#c08cff'], [80, 84, '#8fffb0'], [95, 55, '#7fd8ff'], [65, 46, '#7fd8ff'], [64, 24, '#ff8fd0'], [99, 24, '#c08cff'],
+      [33, 17, '#ffd26b'], [20, 22, '#8fd8ff'], [44, 22, '#8fd8ff'], [20, 9, '#ffd26b'], [42, 9, '#ffd26b']],
   },
   gruft: {
     name: 'Gruft von Nachtfels', theme: 'crypt', w: 100, h: 116, minLevel: 17, rec: '18–24', boss: 'knochenkoenig',
@@ -347,18 +381,26 @@ export const DUNGEONS = {
     rects: [
       [43, 100, 57, 112], [48, 86, 52, 100], [36, 70, 64, 86], [22, 76, 36, 80],
       [10, 54, 26, 84], [16, 42, 20, 54], [10, 26, 40, 42], [40, 32, 56, 36], [56, 8, 94, 46],
+      // Beinhaus (West) und Kapelle (Ost) mit zweitem Zugang zur Thronhalle
+      [26, 103, 43, 107], [6, 92, 26, 112],
+      [64, 76, 74, 80], [74, 56, 96, 90], [83, 46, 87, 56],
     ],
     pillars: [[42, 74], [58, 74], [42, 82], [58, 82], [14, 60], [22, 60], [14, 78], [22, 78],
-      [62, 14], [88, 14], [62, 40], [88, 40], [68, 27], [82, 27]],
+      [62, 14], [88, 14], [62, 40], [88, 40], [68, 27], [82, 27],
+      [10, 96], [22, 96], [10, 108], [22, 108], [78, 61], [92, 61], [78, 85], [92, 85]],
     start: [50, 105], exit: [50, 109.5],
     packs: [
       [['gruftwicht', 46, 77], ['gruftwicht', 54, 77], ['gruftspinne', 50, 80]],
+      [['gruftwicht', 13, 101], ['gruftwicht', 18, 106], ['gruftspinne', 16, 99], ['gruftspinne', 20, 103]],
       [['geisterritter', 18, 66], ['gruftspinne', 21, 69]],
       [['gruftwicht', 15, 74], ['gruftwicht', 20, 72], ['gruftspinne', 18, 70]],
+      [['geisterritter', 82, 69], ['gruftwicht', 86, 73], ['gruftwicht', 80, 75]],
+      [['geisterritter', 88, 81], ['gruftspinne', 84, 86], ['gruftspinne', 90, 77]],
       [['ossar', 25, 31], ['gruftwicht', 20, 35], ['gruftwicht', 30, 35]],
       [['knochenkoenig', 75, 17]],
     ],
-    lights: [[50, 104, '#ffb35a'], [50, 78, '#c08cff'], [18, 70, '#ffb35a'], [25, 34, '#ff6a8a'], [75, 27, '#c08cff'], [60, 10, '#c08cff'], [90, 10, '#c08cff'], [60, 44, '#ffb35a'], [90, 44, '#ffb35a']],
+    lights: [[50, 104, '#ffb35a'], [50, 78, '#c08cff'], [18, 70, '#ffb35a'], [25, 34, '#ff6a8a'], [75, 27, '#c08cff'], [60, 10, '#c08cff'], [90, 10, '#c08cff'], [60, 44, '#ffb35a'], [90, 44, '#ffb35a'],
+      [16, 102, '#ff6a8a'], [85, 73, '#c08cff'], [85, 52, '#ffb35a']],
   },
 };
 

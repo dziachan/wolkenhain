@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { part, geo, shadeHex } from './toon.js';
 import { buildOrnateWeapon } from './weapons.js';
-import { framed, poly, mirror, setGem, STEEL } from './ornate.js';
+import { framed, poly, mirror, setGem, gem, STEEL, GOLD_D } from './ornate.js';
 
 export const HC = new THREE.Vector3(0, 1.7, -0.012);   // Kopfmitte
 export const HR = 0.218;                                // Kopfradius
@@ -568,11 +568,27 @@ function ornPauldron(s, t, P) {
     orient(plate, V(s, -0.35 - i * 0.25, 0), V(s * (0.45 + i * 0.25), 1, 0));
     g.add(plate);
   }
+  if (P.lion) {
+    // Löwenkopf auf dem Schulterpanzer: Mähne aus Zacken, goldenes Gesicht, glühende Augen
+    const lion = new THREE.Group();
+    const mane = framed('lmane', poly(Array.from({ length: 18 }, (_, i) => { const a = (i / 18) * Math.PI * 2, r = i % 2 ? 0.062 : 0.092; return [Math.cos(a) * r, Math.sin(a) * r * 1.05]; })), { frame: GOLD, fill: P.fill, rim: P.rim, depth: 0.02, w: 0.01, bend: 0.1 });
+    lion.add(mane);
+    const face = framed('lface', mirror(poly([[0, 0.052], [0.03, 0.05], [0.046, 0.022], [0.042, -0.012], ['q', 0.03, -0.05, 0, -0.06]])), { frame: GOLD_D, fill: '#e8b04a', depth: 0.03, w: 0.008 });
+    face.position.z = 0.012; lion.add(face);
+    for (const e of [1, -1]) { const ey = gem(P.gem, 0.011); ey.position.set(e * 0.019, 0.016, 0.05); lion.add(ey); }
+    const nose = framed('lnose', mirror(poly([[0, 0.012], [0.016, 0.008], [0, -0.014]])), { frame: '#3a1a10', fill: '#5a2a18', depth: 0.02, w: 0.004 });
+    nose.position.set(0, -0.012, 0.045); lion.add(nose);
+    for (const e of [1, -1]) { const ear = framed('lear', mirror(poly([[0, 0.03], [0.02, 0.0], [0, -0.005]])), { frame: GOLD, fill: P.fill2, depth: 0.02, w: 0.006 }); ear.position.set(e * 0.04, 0.05, 0.02); ear.rotation.z = -e * 0.5; lion.add(ear); }
+    lion.position.copy(base).add(V(s * 0.1, 0.0, 0.05));
+    orient(lion, V(-s * 0.3, 0.5, 1), V(s * 0.55, 0.75, 0.35));
+    lion.scale.setScalar(t >= 3 ? 1.6 : 1.3);
+    g.add(lion);
+  }
   const gm = setGem(P.gem, 0.022 + t * 0.004, P.frame);
   gm.position.copy(base).add(V(s * 0.07, 0.035 + t * 0.008, 0.0));
   orient(gm, V(0, 0, 1), V(s * 0.6, 1, 0));
   g.add(gm);
-  if (t >= 2) for (const [dz, len] of t >= 3 ? [[-0.07, 1.25], [0, 1.6], [0.07, 1.25]] : [[-0.05, 1], [0.05, 1]]) {
+  if (t >= 2 && !P.lion) for (const [dz, len] of t >= 3 ? [[-0.07, 1.25], [0, 1.6], [0.07, 1.25]] : [[-0.05, 1], [0.05, 1]]) {
     const cl = framed('claw', CLAW, { frame: P.frame, fill: P.fill, depth: 0.018, w: 0.008 });
     cl.scale.setScalar(len);
     cl.position.copy(base).add(V(s * 0.08, 0.04, dz));
@@ -589,6 +605,8 @@ const EMBLEMS = {
   crest: mirror(poly([[0, 0.07], [0.04, 0.06], [0.06, 0.08], [0.06, 0.0], ['q', 0.05, -0.05, 0, -0.08]])),
 };
 const TASSET = mirror(poly([[0, 0.05], [0.07, 0.05], [0.07, -0.08], [0.03, -0.14], [0, -0.16]]));
+const TABARD = mirror(poly([[0, 0.04], [0.075, 0.04], [0.08, -0.22], [0.05, -0.3], [0, -0.36]]));
+const TAIL = poly([[0, 0.04], [0.1, 0.04], [0.11, -0.24], [0.075, -0.4], [0.04, -0.31], [0, -0.33]]);
 const FIN = poly([[0, 0], [0.04, 0.02], [0.12, 0.12], [0.06, 0.01], [0.05, -0.05], [0, -0.04]]);
 
 export function ornament(B, out, t, cls) {
@@ -596,6 +614,7 @@ export function ornament(B, out, t, cls) {
   const metal = B.s === 'robe' || B.s === 'vestment' || t >= 2 ? GOLD : B.s === 'leather' || B.s === 'vest' ? '#b8894a' : STEEL;
   const P = { frame: metal, fill: c, fill2: shadeHex(c, -0.25), rim: shadeHex(c, 0.35), emb: c2, gem: B.gem || (B.s === 'plate' ? '#e0303a' : c2), glow: t >= 3 ? c2 : undefined };
   if (B.s === 'plate' || B.s === 'leather' || B.s === 'jacket') { P.fill = t >= 2 ? c2 : c; P.fill2 = shadeHex(P.fill, -0.3); P.rim = shadeHex(P.fill, 0.4); P.emb = t >= 2 ? c : c2; }
+  P.lion = B.lion || (t >= 3 && (B.s === 'plate' || B.s === 'jacket'));
   // Schulterpanzer ersetzen die einfachen
   out.LeftArm.length = 0; out.RightArm.length = 0;
   const big = B.s === 'plate' || B.s === 'jacket' || t >= 2;
@@ -623,6 +642,21 @@ export function ornament(B, out, t, cls) {
       ts.rotation.x = -0.12;
       ts.scale.setScalar(t >= 3 ? 1.25 : 1.1);
       out.Hips.push(ts);
+    }
+  }
+  // Wappenrock vorne und (ohne Umhang) Rockschöße hinten: lange NosTale-Silhouette
+  if (t >= 2 && (B.s === 'plate' || B.s === 'jacket' || B.s === 'leather')) {
+    const tab = framed('tabard', TABARD, { frame: metal, fill: P.fill, rim: t >= 3 ? P.rim : null, glow: P.glow, rimGlow: P.glow, depth: 0.016, w: 0.012, bend: 0.22 });
+    tab.position.set(0, 0.9, 0.165);
+    tab.rotation.x = -0.1;
+    out.Hips.push(tab);
+    const te = setGem(P.gem, 0.02, GOLD); te.position.set(0, 0.86, 0.19); out.Hips.push(te);
+    if (!B.cape) for (const s of [1, -1]) {
+      const tl = framed('tail', TAIL, { frame: metal, fill: P.fill2, rim: t >= 3 ? P.fill : null, depth: 0.016, w: 0.011, bend: 0.18 });
+      tl.position.set(s * 0.085, 0.93, -0.17);
+      tl.rotation.set(0.16, Math.PI, 0);
+      tl.scale.x = s;
+      out.Hips.push(tl);
     }
   }
   // Armschienen mit Flosse

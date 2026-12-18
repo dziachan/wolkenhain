@@ -40,7 +40,17 @@ function equipIcon(ctx, def) {
   const L = def.look || {};
   switch (def.slot) {
     case 'weapon':
-      if (L.w === 'sword') drawSwordIcon(ctx, L);
+      if (L.st === 'axe' || L.st === 'waraxe') {
+        ctx.save(); ctx.translate(32, 33); ctx.rotate(Math.PI / 4);
+        rrect(ctx, -2.5, -24, 5, 50, 2); fill(ctx, '#3a2420');
+        for (const s of L.st === 'waraxe' ? [1, -1] : [1]) { ctx.beginPath(); ctx.moveTo(2 * s, -20); ctx.quadraticCurveTo(22 * s, -26, 20 * s, -6); ctx.quadraticCurveTo(14 * s, -10, 2 * s, -6); ctx.closePath(); fill(ctx, vgrad(ctx, -26, -6, shade(L.c, 0.35), shade(L.c, -0.25))); stroke(ctx, '#f2c14c', 1.6); }
+        if (L.glow) { ctx.shadowColor = L.glow; ctx.shadowBlur = 8; } circ(ctx, 0, -13, 3.5); fill(ctx, L.c2); ctx.restore();
+      } else if (L.st === 'scythe') {
+        ctx.save(); ctx.translate(32, 34); ctx.rotate(Math.PI / 6);
+        rrect(ctx, -2, -24, 4, 50, 2); fill(ctx, '#2a1418');
+        ctx.beginPath(); ctx.moveTo(0, -24); ctx.quadraticCurveTo(-18, -30, -26, -12); ctx.quadraticCurveTo(-16, -20, 0, -18); ctx.closePath();
+        if (L.glow) { ctx.shadowColor = L.glow; ctx.shadowBlur = 8; } fill(ctx, vgrad(ctx, -30, -12, shade(L.c, 0.4), L.c)); stroke(ctx, '#f2c14c', 1.4); ctx.restore();
+      } else if (L.w === 'sword') drawSwordIcon(ctx, L);
       else if (L.w === 'club') { ctx.save(); ctx.translate(32, 34); ctx.rotate(Math.PI / 4); ctx.beginPath(); ctx.moveTo(-3, 22); ctx.lineTo(-7, -18); ctx.quadraticCurveTo(0, -26, 7, -18); ctx.lineTo(3, 22); ctx.closePath(); fill(ctx, vgrad(ctx, -24, 22, shade(L.c, 0.2), shade(L.c, -0.2))); ctx.restore(); }
       else if (L.w === 'staff') { ctx.save(); ctx.translate(32, 34); ctx.rotate(Math.PI / 5); rrect(ctx, -2.5, -16, 5, 42, 2); fill(ctx, L.c); ctx.shadowColor = L.glow || L.c2; ctx.shadowBlur = 10; circ(ctx, 0, -20, 8); fill(ctx, rgrad(ctx, 0, -20, 8, shade(L.c2, 0.6), L.c2, -2, -23)); ctx.restore(); }
       else if (L.w === 'bow') { ctx.save(); ctx.translate(32, 32); ctx.rotate(Math.PI / 4); ctx.beginPath(); ctx.moveTo(0, -26); ctx.quadraticCurveTo(-20, 0, 0, 26); stroke(ctx, L.c, 5); ctx.beginPath(); ctx.moveTo(0, -25); ctx.lineTo(0, 25); stroke(ctx, '#f6f0e0', 1.4); rrect(ctx, -11, -4, 5, 8, 2); fill(ctx, L.c2); ctx.restore(); }

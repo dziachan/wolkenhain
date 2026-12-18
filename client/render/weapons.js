@@ -56,6 +56,8 @@ function shaft(g, len, col, band, y0 = 0) {
 // gebogenes Horn (Sichel) als Rahmen+Einlage
 const HORN = (r, a0, a1, w) => { const pts = []; for (let i = 0; i <= 10; i++) { const a = a0 + (a1 - a0) * i / 10; pts.push([Math.cos(a) * r, Math.sin(a) * r]); } for (let i = 10; i >= 0; i--) { const a = a0 + (a1 - a0) * i / 10; const rr = r - w * Math.sin((i / 10) * Math.PI) - 0.004; pts.push([Math.cos(a) * rr, Math.sin(a) * rr]); } return pts; };
 
+// Stab mittig greifen: alles so weit absenken, dass die Hand etwa in der Mitte des Schafts liegt
+const mid = (g, dy = 0.45) => { for (const c of g.children) c.position.y -= dy; return g; };
 function staffHead(g, y, o) {
   const top = new THREE.Group(); top.position.y = y; top.scale.setScalar(o.scale || 1.5); g.add(top);
   // zwei Sichelhörner umrahmen die Kugel
@@ -81,6 +83,46 @@ function bow(W, o) {
   return g;
 }
 
+// ------------------------------------------------------------------ Riesenäxte und Sensen (Zweihand-Optik)
+// Axtblatt (rechte Seite, Schaft bei x=0): breiter Halbmond mit Zacken
+const AXE_BLADE = poly([[0.03, 0.09], ['q', 0.11, 0.12, 0.2, 0.3], [0.25, 0.24], ['q', 0.4, 0.04, 0.26, -0.26], [0.22, -0.32], ['q', 0.1, -0.13, 0.03, -0.09]]);
+const AXE_BACK = poly([[0.03, 0.09], [0.1, 0.12], [0.24, 0.05], [0.17, 0.0], [0.24, -0.05], [0.1, -0.12], [0.03, -0.09]]);
+function axe(W, o) {
+  const g = new THREE.Group();
+  const s = (W.size || 1.2) * 0.95;
+  // langer Schaft: Griff unten, Kopf oben
+  g.add(at(part(geo('axshaft', () => new THREE.CylinderGeometry(0.024, 0.028, 1.25, 10)), o.shaft), 0, 0.3, 0));
+  for (const y of [-0.28, 0.0, 0.55]) { const r = part(geo('axband', () => new THREE.CylinderGeometry(0.034, 0.034, 0.05, 10)), o.frame); r.position.y = y; g.add(r); }
+  put(g, framed('axpom', mirror(poly([[0, 0.05], [0.04, 0.0], [0, -0.07]])), { frame: o.frame, fill: o.fill, depth: 0.05, w: 0.01 }), 0, -0.34);
+  const head = new THREE.Group(); head.position.y = 0.78; head.scale.setScalar(s); g.add(head);
+  const bl = framed('axblade', AXE_BLADE, { frame: o.frame, fill: o.fill, rim: o.rim, rimGlow: o.glow, depth: 0.03, w: 0.016 });
+  head.add(bl);
+  const bk = framed('axback', AXE_BACK, { frame: o.frame, fill: o.fill2, depth: 0.03, w: 0.012 });
+  bk.scale.x = -1; head.add(bk);
+  if (o.double) { const b2 = framed('axblade', AXE_BLADE, { frame: o.frame, fill: o.fill, rim: o.rim, rimGlow: o.glow, depth: 0.03, w: 0.016 }); b2.scale.set(-0.9, 0.9, 0.9); head.remove(bk); head.add(b2); }
+  // Dorn oben und Zierplatte am Kopf
+  put(head, framed('axspike', mirror(poly([[0, 0.3], [0.04, 0.12], [0.05, 0.0]])), { frame: o.frame, fill: o.fill2, depth: 0.04, w: 0.01 }), 0, 0.12);
+  put(head, framed('axcore', mirror(poly([[0, 0.12], [0.06, 0.06], [0.06, -0.08], [0, -0.13]])), { frame: o.frame, fill: o.fill2, depth: 0.06, w: 0.012 }), 0, 0);
+  put(head, setGem(o.gem, 0.03, o.frame), 0, 0.0, 0.04);
+  return g;
+}
+const SCYTHE_BLADE = poly([[0.0, 0.05], ['q', 0.35, 0.16, 0.72, -0.12], ['q', 0.5, 0.02, 0.24, 0.0], [0.1, -0.06], [0.0, -0.05]]);
+function scythe(W, o) {
+  const g = new THREE.Group();
+  const s = W.size || 1.25;
+  g.add(at(part(geo('scshaft', () => new THREE.CylinderGeometry(0.022, 0.026, 1.7, 10)), o.shaft), 0, 0.35, 0));
+  for (const y of [-0.45, 0.05, 0.75]) { const r = part(geo('scband', () => new THREE.CylinderGeometry(0.032, 0.032, 0.05, 10)), o.frame); r.position.y = y; g.add(r); }
+  put(g, framed('scpom', mirror(poly([[0, 0.05], [0.05, 0.0], [0, -0.12]])), { frame: o.frame, fill: o.fill2, depth: 0.05, w: 0.01 }), 0, -0.53);
+  const head = new THREE.Group(); head.position.y = 1.17; head.scale.setScalar(s); g.add(head);
+  head.add(framed('scblade', SCYTHE_BLADE, { frame: o.frame, fill: o.fill, rim: o.rim, glow: o.glow, rimGlow: o.glow, depth: 0.025, w: 0.016 }));
+  // gezackter Gegenhaken und Schädel-/Juwelfassung
+  const hook = framed('schook', poly([[0, 0.04], [-0.14, 0.1], [-0.1, 0.03], [-0.18, -0.02], [-0.06, -0.03], [0, -0.04]]), { frame: o.frame, fill: o.fill2, depth: 0.03, w: 0.01 });
+  head.add(hook);
+  put(head, framed('sccrest', mirror(poly([[0, 0.14], [0.05, 0.08], [0.07, -0.04], [0, -0.1]])), { frame: o.frame, fill: o.fill2, depth: 0.06, w: 0.012 }), 0, 0.0);
+  put(head, setGem(o.gem, 0.03, o.frame), 0, 0.02, 0.04);
+  return mid(g, 0.15);
+}
+
 // ------------------------------------------------------------------ Katalog: jede Waffe einzeln
 export function buildOrnateWeapon(W) {
   const st = W.st || W.w;
@@ -101,12 +143,15 @@ export function buildOrnateWeapon(W) {
     case 'rune': return sword(W, { len: 0.92, blade: 'rune', guard: 'horn', frame: '#1c2440', guardFill: c2, edge: '#8aa0c8', fill: '#20283c', rim: glow || c, rimGlow: glow || c, gem: glow || c, gripCol: '#121828' });
     case 'dragon': return sword(W, { len: 1.05, blade: 'dragon', guard: 'spike', frame: '#3a0e0e', guardFill: GOLD_D, edge: GOLD, fill: '#7a1010', rim: glow || '#ff7a3a', rimGlow: glow || '#ff7a3a', gem: '#ff5a2a', gripCol: '#2a0a0a', bw: 0.016 });
     case 'fang': return sword(W, { len: 0.85, blade: 'fang', guard: 'horn', frame: '#4a4a5a', guardFill: '#2a2a34', edge: '#f4f6fa', fill: '#c8d0dc', rim: glow, rimGlow: glow, gem: '#bfe0ff' });
+    case 'axe': return axe(W, { shaft: '#2a1418', frame: GOLD, fill: c, fill2: '#1a0e12', rim: glow || c2, glow, gem: c2 });
+    case 'waraxe': return axe(W, { shaft: '#3a2a20', frame: STEEL, fill: c, fill2: shadeHex(c, -0.4), rim: null, glow: null, gem: c2, double: true });
+    case 'scythe': return scythe(W, { shaft: '#1a0e14', frame: GOLD, fill: c, fill2: '#1a0e12', rim: c2, glow, gem: c2 });
     case 'soul': return sword(W, { len: 1.05, blade: 'soul', guard: 'wing', frame: DARKM, guardFill: '#3a1f5a', edge: '#d8b8ff', fill: '#2a1240', rim: glow || '#d39bff', rimGlow: glow || '#d39bff', gem: '#c08cff', gripCol: '#1a0a2a' });
     // Stäbe
-    case 'apprentice': case 'staff': { const g = new THREE.Group(); shaft(g, 1.45, c, shadeHex(c, -0.3)); staffHead(g, 1.12, { frame: shadeHex(c, -0.15), fill: shadeHex(c, 0.2), orb: c2, horn: 'a', hornW: 0.05 }); return g; }
-    case 'moon': { const g = new THREE.Group(); shaft(g, 1.5, c, '#9ad1ff'); staffHead(g, 1.18, { frame: '#e8eef8', fill: '#9ad1ff', orb: c2, horn: 'm', hornGlow: glow, spike: true }); return g; }
-    case 'star': { const g = new THREE.Group(); shaft(g, 1.55, '#2a1a4a', GOLD); const top = staffHead(g, 1.2, { frame: GOLD, fill: '#3b2a6b', orb: c2, horn: 's', hornW: 0.08, spike: true }); const star = framed('wstar', poly(Array.from({ length: 10 }, (_, i) => { const a = (i / 10) * Math.PI * 2 + Math.PI / 2, r = i % 2 ? 0.05 : 0.12; return [Math.cos(a) * r, Math.sin(a) * r]; })), { frame: GOLD, fill: c2, glow: glow || c2, depth: 0.03, w: 0.012 }); star.position.y = 0.3; top.add(star); return g; }
-    case 'wisp': { const g = new THREE.Group(); shaft(g, 1.55, '#2a5a5a', '#e9fffb'); const top = staffHead(g, 1.2, { frame: '#e9fffb', fill: '#3f8a86', orb: '#9fffe8', horn: 'w', hornW: 0.09, hornGlow: '#9fffe8', spike: true }); for (let k = 0; k < 3; k++) put(top, gem('#9fffe8', 0.025), Math.cos(k * 2.1) * 0.24, 0.05 + k * 0.07, Math.sin(k * 2.1) * 0.06); return g; }
+    case 'apprentice': case 'staff': { const g = new THREE.Group(); shaft(g, 1.45, c, shadeHex(c, -0.3)); staffHead(g, 1.12, { frame: shadeHex(c, -0.15), fill: shadeHex(c, 0.2), orb: c2, horn: 'a', hornW: 0.05 }); return mid(g); }
+    case 'moon': { const g = new THREE.Group(); shaft(g, 1.5, c, '#9ad1ff'); staffHead(g, 1.18, { frame: '#e8eef8', fill: '#9ad1ff', orb: c2, horn: 'm', hornGlow: glow, spike: true }); return mid(g); }
+    case 'star': { const g = new THREE.Group(); shaft(g, 1.55, '#2a1a4a', GOLD); const top = staffHead(g, 1.2, { frame: GOLD, fill: '#3b2a6b', orb: c2, horn: 's', hornW: 0.08, spike: true }); const star = framed('wstar', poly(Array.from({ length: 10 }, (_, i) => { const a = (i / 10) * Math.PI * 2 + Math.PI / 2, r = i % 2 ? 0.05 : 0.12; return [Math.cos(a) * r, Math.sin(a) * r]; })), { frame: GOLD, fill: c2, glow: glow || c2, depth: 0.03, w: 0.012 }); star.position.y = 0.3; top.add(star); return mid(g); }
+    case 'wisp': { const g = new THREE.Group(); shaft(g, 1.55, '#2a5a5a', '#e9fffb'); const top = staffHead(g, 1.2, { frame: '#e9fffb', fill: '#3f8a86', orb: '#9fffe8', horn: 'w', hornW: 0.09, hornGlow: '#9fffe8', spike: true }); for (let k = 0; k < 3; k++) put(top, gem('#9fffe8', 0.025), Math.cos(k * 2.1) * 0.24, 0.05 + k * 0.07, Math.sin(k * 2.1) * 0.06); return mid(g); }
     // Bögen
     case 'hunt': case 'bow': return bow(W, { key: 'h', half: 0.55, frame: '#6b4226', fill: c, gem: null });
     case 'elf': return bow(W, { key: 'e', half: 0.62, frame: GOLD, fill: c, rim: c2, gem: '#7cff8a' });

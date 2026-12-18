@@ -1,9 +1,10 @@
 // Baut die 3D-Darstellung einer Karte: Boden, Wasser, Requisiten, Gras, Licht, Partikel.
 import * as THREE from 'three';
 import { mulberry32, fbm } from '../../shared/rng.js';
-import { distToPaths, TOWN, LAKE, zoneWeights } from '../../shared/maps.js';
+import { distToPaths, TOWN, LAKE, PATHS, zoneWeights } from '../../shared/maps.js';
 import * as P from './props.js';
-import { paintOverworldGround, paintDungeonFloor, wallTexture, houseWallTexture, roofTexture, glowTexture } from './textures.js';
+import { paintOverworldGround, paintDungeonFloor, wallTexture, stuccoTexture, tileTexture, glowTexture } from './textures.js';
+import { makeAvatar, avatarsReady } from './avatar.js';
 import { makeCanvas } from './paint.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { OUTLINE } from './toon.js';
@@ -48,16 +49,18 @@ function grassTexture() {
   const c = makeCanvas(64, 64);
   const ctx = c.getContext('2d');
   const r = mulberry32(3);
-  for (let k = 0; k < 9; k++) {
-    const x = 8 + r() * 48;
-    const g = ctx.createLinearGradient(0, 64, 0, 10);
-    g.addColorStop(0, '#3f8a2e');
-    g.addColorStop(1, '#a8ec6a');
+  // weiche, breite Halme mit hellen Spitzen (gemalter Wiesen-Look statt dunkler Stacheln)
+  for (let k = 0; k < 12; k++) {
+    const x = 6 + r() * 52, top = 6 + r() * 20;
+    const g = ctx.createLinearGradient(0, 64, 0, top);
+    g.addColorStop(0, '#5a8442');
+    g.addColorStop(0.55, '#8fae5a');
+    g.addColorStop(1, k % 4 === 0 ? '#e0d890' : '#c8d488');
     ctx.fillStyle = g;
     ctx.beginPath();
-    ctx.moveTo(x - 3, 64);
-    ctx.quadraticCurveTo(x + (r() - 0.5) * 10, 34, x + (r() - 0.5) * 16, 8 + r() * 14);
-    ctx.quadraticCurveTo(x + 2, 40, x + 3, 64);
+    ctx.moveTo(x - 4, 64);
+    ctx.quadraticCurveTo(x + (r() - 0.5) * 10, 34, x + (r() - 0.5) * 18, top);
+    ctx.quadraticCurveTo(x + 3, 40, x + 4, 64);
     ctx.fill();
   }
   return c;
@@ -187,7 +190,7 @@ function addOutlines(root) {
   for (const o of list) {
     if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
     const r = o.geometry.boundingSphere.radius;
-    const w = r > 4 ? 0.07 : r > 1.5 ? 0.045 : 0.03;
+    const w = o.userData.olw ?? (r > 4 ? 0.07 : r > 1.5 ? 0.045 : 0.03);
     const og = outlineGeo(o.geometry);
     let ol;
     if (o.isInstancedMesh) {
@@ -312,7 +315,7 @@ export class WorldView {
     const geoFor = {
       tree: P.treeGeo, pine: P.pineGeo, blossom: P.blossomGeo, deadtree: P.deadTreeGeo, rock: P.rockGeo, bush: P.bushGeo,
       bigshroom: P.bigShroomGeo, reed: P.reedGeo, fence: P.fenceGeo, lamp: P.lampGeo, barrel: P.barrelGeo, crate: P.crateGeo,
-      bench: P.benchGeo, anvil: P.anvilGeo, flowerbed: P.flowerbedGeo, stall: P.stallGeo, sign: P.signGeo, ruin: P.ruinGeo,
+      bench: P.benchGeo, anvil: P.anvilGeo, flowerbed: P.flowerbedGeo, stall: P.stallGeo, sign: P.signGeo, ruin: P.ruinGeo, pot: P.potGeo,
       glowshroom: null, crystal: null,
     };
     for (const [key, items] of Object.entries(byType)) {
@@ -337,14 +340,8 @@ export class WorldView {
       g.position.set(l.x, h(l.x, l.z) + 2.75, l.z);
       this.group.add(g);
     }
-    // Häuser
-    for (const hs of map.decor.filter((d) => d.t === 'house')) {
-      const tex = { front: canvasTex(houseWallTexture(true, hs.v)), side: canvasTex(houseWallTexture(false, hs.v)), roof: canvasTex(roofTexture(hs.roof), true) };
-      const house = P.makeHouse(hs, tex);
-      house.position.y = h(hs.x, hs.z);
-      // Tür zeigt zum Platz: Vorderseite (+Z der Box) in Blickrichtung
-      this.group.add(house);
-    }
+    // Häuser (Ghibli: Putz, Terrakotta, Ranken) + Rauch, Türlaternen, Wimpel und Wäscheleinen
+    this.buildTown(h);
     // Brunnen
     for (const f of map.decor.filter((d) => d.t === 'fountain')) {
       const m = new THREE.Mesh(P.fountainGeo(), this.propMat);
@@ -390,9 +387,11 @@ export class WorldView {
     // Gras & Blumen (nur Optik)
     const rnd = mulberry32(777);
     const grass = [], flowers = [[], [], [], []];
-    for (let k = 0; k < 16000; k++) {
+    for (let k = 0; k < 21000; k++) {
       const x = 6 + rnd() * 188, z = 6 + rnd() * 188;
-      if (Math.hypot(x - TOWN.x, z - TOWN.z) < 17.5 || Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r + 1) continue;
+      if (Math.hypot(x - TOWN.x, z - TOWN.z) < 12.5 || Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r + 1) continue;
+      if ((this.map.houses || []).some((hs) => Math.hypot(hs.x - x, hs.z - z) < Math.hypot(hs.w, hs.d) / 2 + 0.3)) continue;
+      if (Math.hypot(x - TOWN.x, z - TOWN.z) < 24 && rnd() < 0.6) continue;
       if (distToPaths(x, z) < 2.2) continue;
       const zw = zoneWeights(x, z);
       if (zw.hills > 0.6 && rnd() < 0.6) continue;
@@ -407,6 +406,235 @@ export class WorldView {
       const fm = windMaterial(canvasTex(flowerTexture(col)));
       this.windMats.push(fm);
       this.addInstanced(flowers[i], crossQuad(0.55, 0.6), { mat: fm, shadow: false });
+    });
+  }
+
+  // ---------------------------------------------------------------- Stadt-Leben
+  buildTown(h) {
+    const map = this.map;
+    const houses = map.houses || map.decor.filter((d) => d.t === 'house');
+    const wallMats = new Map(), roofMats = new Map();
+    const grad = toonGradient();
+    const wallMat = (c) => {
+      if (!wallMats.has(c)) wallMats.set(c, new THREE.MeshToonMaterial({ map: canvasTex(stuccoTexture(c, wallMats.size), true), gradientMap: grad }));
+      return wallMats.get(c);
+    };
+    const roofMat = (c) => {
+      if (!roofMats.has(c)) roofMats.set(c, new THREE.MeshToonMaterial({ map: canvasTex(tileTexture(c, roofMats.size), true), gradientMap: grad }));
+      return roofMats.get(c);
+    };
+    const chimneys = [];
+    for (const hs of houses) {
+      const house = P.makeHouse(hs, { wall: wallMat(hs.wall || '#e8c9a0'), roof: roofMat(hs.roof || '#b8583a'), detail: this.propMat });
+      house.position.y = h(hs.x, hs.z);
+      house.updateMatrix();
+      this.group.add(house);
+      chimneys.push(house.userData.chimney.clone().applyMatrix4(house.matrix));
+      for (const l of house.userData.lamps) {
+        const g = glowSprite('#ffd89a', 1.5, 0.55);
+        g.position.copy(l).applyMatrix4(house.matrix);
+        this.group.add(g);
+      }
+    }
+    // Rauch aus den Schornsteinen: weiche Wölkchen steigen auf und verwehen
+    const puffTex = glowTex('#f4efe6');
+    const puffs = [];
+    chimneys.forEach((c, ci) => {
+      if (ci % 3 === 2) return;
+      for (let k = 0; k < 5; k++) {
+        const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: puffTex, transparent: true, depthWrite: false, opacity: 0, color: '#ece6dc' }));
+        s.userData.noSee = true;
+        this.group.add(s);
+        puffs.push({ s, c, ph: k / 5 + ci * 0.13 });
+      }
+    });
+    this.animated.push((dt, t) => {
+      for (const p of puffs) {
+        const u = ((t * 0.22 + p.ph) % 1 + 1) % 1;
+        p.s.position.set(p.c.x + u * 1.6 + Math.sin(t + p.ph * 9) * 0.15, p.c.y + u * 3.2, p.c.z + u * 0.6);
+        p.s.scale.setScalar(0.7 + u * 1.9);
+        p.s.material.opacity = 0.55 * Math.sin(Math.PI * u) * (1 - u * 0.4);
+      }
+    });
+    // Wimpelketten und Wäscheleinen zwischen den Häusern
+    const FH = P.FLOOR_H;
+    const exitT = (hs, dx, dz) => {
+      const c = Math.cos(hs.rot), s = Math.sin(hs.rot);
+      const lx = dx * c - dz * s, lz = dx * s + dz * c;
+      return Math.min(hs.w / 2 / Math.max(1e-4, Math.abs(lx)), hs.d / 2 / Math.max(1e-4, Math.abs(lz)));
+    };
+    const find = (x, z) => houses.find((q) => Math.abs(q.x - x) < 0.01 && Math.abs(q.z - z) < 0.01);
+    const FLAG = ['#c8584a', '#e0b44a', '#5a8ab0', '#f0e6d0', '#6a9a5a', '#c87a9a'];
+    const CLOTH = ['#f4efe4', '#e8e2d4', '#c8d8e4', '#ecd0cc', '#e8dcb0', '#b8c8a8'];
+    const pos = [], col = [], ropes = [];
+    const tc = new THREE.Color();
+    const quad = (a, b, c, d, color) => { tc.set(color); for (const q of [a, b, c, a, c, d]) { pos.push(q.x, q.y, q.z); col.push(tc.r, tc.g, tc.b); } };
+    (map.bunting || []).forEach(([x1, z1, x2, z2], li) => {
+      const A = find(x1, z1), B = find(x2, z2);
+      if (!A || !B) return;
+      const L = Math.hypot(x2 - x1, z2 - z1), dx = (x2 - x1) / L, dz = (z2 - z1) / L;
+      const ta = exitT(A, dx, dz), tb = exitT(B, -dx, -dz);
+      if (L - ta - tb < 2) return;
+      const y = Math.min(A.floors, B.floors) * FH - 0.45;
+      const a = new THREE.Vector3(x1 + dx * ta, h(A.x, A.z) + y, z1 + dz * ta), b = new THREE.Vector3(x2 - dx * tb, h(B.x, B.z) + y, z2 - dz * tb);
+      const span = a.distanceTo(b), sag = 0.25 + span * 0.06;
+      const at = (u) => a.clone().lerp(b, u).add(new THREE.Vector3(0, -sag * 4 * u * (1 - u), 0));
+      const pts = []; for (let k = 0; k <= 16; k++) pts.push(at(k / 16));
+      ropes.push(new THREE.CatmullRomCurve3(pts));
+      const side = new THREE.Vector3(dx, 0, dz);
+      const laundry = li % 3 === 1;
+      const r = mulberry32(400 + li);
+      for (let u = 0.08; u < 0.93;) {
+        const p = at(u);
+        if (laundry) {
+          const w = 0.4 + r() * 0.4, hh = 0.45 + r() * 0.5, du = w / span;
+          const q = at(Math.min(0.95, u + du));
+          const c = CLOTH[Math.floor(r() * CLOTH.length)];
+          quad(p, q, q.clone().add(new THREE.Vector3(0, -hh, 0)), p.clone().add(new THREE.Vector3(0, -hh * (0.9 + r() * 0.15), 0)), c);
+          u += du + (0.15 + r() * 0.3) / span;
+        } else {
+          const du = 0.34 / span;
+          const q = at(Math.min(0.95, u + du));
+          const tip = p.clone().lerp(q, 0.5).add(new THREE.Vector3(0, -0.42, 0));
+          tc.set(FLAG[Math.floor(u * span * 2.6) % FLAG.length]);
+          for (const v of [p, q, tip]) { pos.push(v.x, v.y, v.z); col.push(tc.r, tc.g, tc.b); }
+          u += du + 0.16 / span;
+        }
+      }
+      void side;
+    });
+    if (pos.length) {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+      g.computeVertexNormals();
+      const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+      m.userData.noOutline = true;
+      this.group.add(m);
+      const ropeMat = new THREE.MeshLambertMaterial({ color: '#5a4636' });
+      for (const c of ropes) { const r = new THREE.Mesh(new THREE.TubeGeometry(c, 20, 0.018, 4), ropeMat); r.userData.noOutline = true; this.group.add(r); }
+    }
+    this.buildCritters(h);
+    this.villagers = [];
+    this.villagerSpots = this.townWaypoints();
+  }
+
+  // Wegpunkte für Dorfbewohner: Ring um den Brunnen + Gassen
+  townWaypoints() {
+    const map = this.map, pts = [];
+    for (let k = 0; k < 10; k++) { const a = (k / 10) * Math.PI * 2; pts.push([TOWN.x + Math.cos(a) * 6.5, TOWN.z + Math.sin(a) * 6.5]); }
+    for (const path of PATHS) for (let i = 0; i < path.length - 1; i++) {
+      const [x1, z1] = path[i], [x2, z2] = path[i + 1], L = Math.hypot(x2 - x1, z2 - z1);
+      for (let t = 0; t <= L; t += 4) { const x = x1 + ((x2 - x1) * t) / L, z = z1 + ((z2 - z1) * t) / L; if (Math.hypot(x - TOWN.x, z - TOWN.z) < 27) pts.push([x, z]); }
+    }
+    return pts.filter(([x, z]) => map.walkable(x, z));
+  }
+
+  spawnVillagers() {
+    if (!this.villagerSpots || this.villagers.length || !avatarsReady()) return;
+    const r = mulberry32(2024);
+    const pick = (a) => a[Math.floor(r() * a.length)];
+    const HAIR = ['#5a3a24', '#2a2a2a', '#c8a060', '#8a4a2a', '#d8d0c0', '#6a3a2a'];
+    const CLOTH = [['#c97a5a', '#efe2c8'], ['#6886a0', '#efe2c8'], ['#93a06a', '#f0e6d0'], ['#b8806a', '#5a4636'], ['#e0c890', '#7a5236'], ['#a86a8a', '#f2ead8'], ['#7a9a8a', '#d8c8a0']];
+    for (let k = 0; k < 7; k++) {
+      const [c, c2] = pick(CLOTH);
+      const g = r() < 0.5 ? 'f' : 'm';
+      const look = { hs: Math.floor(r() * 6), hc: pick(HAIR), ec: pick(['#5a3a24', '#3a6a9a', '#4a7a4a']), sk: pick(['#f2c9a0', '#e8b890', '#ffe0c8', '#d8a07a']), g,
+        body: { s: g === 'f' && r() < 0.6 ? 'robe' : pick(['shirt', 'vest']), c, c2 }, feet: { c: '#5a3a24' } };
+      if (r() < 0.45) look.head = { h: pick(['straw', 'beanie', 'cap', 'flower']), c: pick(['#e8d090', '#c97a5a', '#6886a0']), c2: '#f2ead8' };
+      const av = makeAvatar(look);
+      if (!av) return;
+      const [x, z] = pick(this.villagerSpots);
+      av.root.scale.setScalar(0.9);
+      this.group.add(av.root);
+      this.villagers.push({ av, x, z, tx: x, tz: z, wait: r() * 3, yaw: 0, r: mulberry32(77 + k) });
+    }
+  }
+
+  updateVillagers(dt) {
+    if (!this.villagers) return;
+    if (!this.villagers.length) { this.spawnVillagers(); return; }
+    const map = this.map;
+    for (const v of this.villagers) {
+      const dx = v.tx - v.x, dz = v.tz - v.z, d = Math.hypot(dx, dz);
+      if (d < 0.2) {
+        v.wait -= dt;
+        v.av.setBase('idle');
+        if (v.wait <= 0) {
+          // nächstes Ziel: erreichbarer Wegpunkt in der Nähe
+          const opts = this.villagerSpots.filter(([x, z]) => { const e = Math.hypot(x - v.x, z - v.z); return e > 2 && e < 10 && map.los(v.x, v.z, x, z); });
+          if (opts.length) { const [x, z] = opts[Math.floor(v.r() * opts.length)]; v.tx = x; v.tz = z; }
+          v.wait = 1.5 + v.r() * 5;
+        }
+      } else {
+        const sp = 1.7;
+        v.x += (dx / d) * Math.min(d, sp * dt); v.z += (dz / d) * Math.min(d, sp * dt);
+        const want = Math.atan2(dx, dz);
+        let diff = want - v.yaw; diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+        v.yaw += diff * Math.min(1, dt * 8);
+        v.av.setBase('walk');
+      }
+      v.av.root.position.set(v.x, map.heightAt(v.x, v.z), v.z);
+      v.av.root.rotation.y = v.yaw;
+      v.av.update(dt);
+    }
+  }
+
+  // Tauben über den Dächern, Schmetterlinge über den Wiesen
+  buildCritters(h) {
+    const birdMat = new THREE.MeshToonMaterial({ color: '#f2eee6', gradientMap: toonGradient() });
+    const wingGeo = new THREE.BufferGeometry();
+    wingGeo.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0.12, 0, 0, -0.14, 0.55, 0, -0.05], 3));
+    wingGeo.computeVertexNormals();
+    const bodyGeo = new THREE.SphereGeometry(0.13, 8, 6); bodyGeo.scale(1, 0.8, 2.1);
+    const birds = [];
+    for (let k = 0; k < 9; k++) {
+      const g = new THREE.Group();
+      g.add(new THREE.Mesh(bodyGeo, birdMat));
+      const wl = new THREE.Mesh(wingGeo, new THREE.MeshToonMaterial({ color: '#e6e0d6', gradientMap: toonGradient(), side: THREE.DoubleSide }));
+      const wr = wl.clone(); wr.scale.x = -1;
+      g.add(wl, wr);
+      g.traverse((o) => { o.userData.noSee = true; o.userData.noOutline = true; });
+      this.group.add(g);
+      g.scale.setScalar(0.75);
+      birds.push({ g, wl, wr, a: (k / 9) * Math.PI * 2 + (k % 3) * 0.2, r: 12 + (k % 3) * 3, y: 10.5 + (k % 4) * 0.6, sp: 0.22 + (k % 3) * 0.03, ph: k });
+    }
+    const flyMats = ['#f4e6a0', '#f2eee6', '#e8b070', '#c8d8f0'].map((c) => new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide }));
+    const fwGeo = new THREE.CircleGeometry(0.1, 6); fwGeo.translate(0.1, 0, 0);
+    const flies = [];
+    const r = mulberry32(55);
+    for (let k = 0; k < 16; k++) {
+      const a = r() * Math.PI * 2, d = 20 + r() * 40;
+      const ax = TOWN.x + Math.cos(a) * d, az = TOWN.z + Math.sin(a) * d * 0.8;
+      if (zoneWeights(ax, az).meadow < 0.4) continue;
+      const g = new THREE.Group();
+      const m = flyMats[k % flyMats.length];
+      const l = new THREE.Mesh(fwGeo, m), rr = new THREE.Mesh(fwGeo, m); rr.scale.x = -1;
+      l.rotation.x = rr.rotation.x = -Math.PI / 2;
+      const wl = new THREE.Group(), wr = new THREE.Group(); wl.add(l); wr.add(rr);
+      g.add(wl, wr);
+      g.traverse((o) => { o.userData.noSee = true; o.userData.noOutline = true; });
+      this.group.add(g);
+      flies.push({ g, wl, wr, ax, az, ph: r() * 10 });
+    }
+    this.animated.push((dt, t) => {
+      for (const b of birds) {
+        b.a += dt * b.sp;
+        const x = TOWN.x + Math.cos(b.a) * b.r, z = TOWN.z + Math.sin(b.a) * b.r * 0.8;
+        b.g.position.set(x, b.y + Math.sin(t * 0.7 + b.ph) * 0.8, z);
+        b.g.rotation.y = Math.atan2(-Math.sin(b.a), Math.cos(b.a) * 0.8);
+        b.g.rotation.z = -0.25;
+        const f = Math.sin(t * 9 + b.ph) * 0.6 * (0.5 + 0.5 * Math.sin(t * 0.5 + b.ph));
+        b.wl.rotation.z = f; b.wr.rotation.z = -f;
+      }
+      for (const f of flies) {
+        const u = t * 0.35 + f.ph;
+        const x = f.ax + Math.sin(u) * 2.5 + Math.sin(u * 2.3) * 0.8, z = f.az + Math.cos(u * 0.8) * 2.2;
+        f.g.position.set(x, h(x, z) + 0.8 + Math.sin(u * 3.1) * 0.35, z);
+        f.g.rotation.y = u;
+        const fl = Math.sin(t * 16 + f.ph) * 0.9;
+        f.wl.rotation.z = fl; f.wr.rotation.z = -fl;
+      }
     });
   }
 
@@ -506,6 +734,7 @@ export class WorldView {
   update(dt, t, focus) {
     if (focus) SEE.uFocus.value.set(focus.x, focus.y + 1.0, focus.z);
     for (const fn of this.animated) fn(dt, t);
+    this.updateVillagers(dt);
     for (const m of this.windMats) if (m.userData.shader) m.userData.shader.uniforms.uTime.value = t;
     if (this.waterMat) this.waterMat.uniforms.uTime.value = t;
     for (const l of this.lights) l.L.intensity = l.base * (0.85 + Math.sin(t * 7 + l.ph) * 0.08 + Math.sin(t * 13 + l.ph) * 0.05);

@@ -6,7 +6,11 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // DATA_DIR: dauerhafter Speicher beim Hoster (z. B. Railway-Volume unter /data)
-const DIR = process.env.DATA_DIR ? path.join(process.env.DATA_DIR, 'accounts') : path.join(ROOT, 'data', 'accounts');
+// Railway setzt RAILWAY_VOLUME_MOUNT_PATH, sobald ein Volume angehängt ist – dann immer dorthin speichern
+const BASE = process.env.RAILWAY_VOLUME_MOUNT_PATH || process.env.DATA_DIR;
+const DIR = BASE ? path.join(BASE, 'accounts') : path.join(ROOT, 'data', 'accounts');
+// Läuft der Server bei einem Hoster ohne dauerhaften Speicher, gehen Spielstände bei jedem Update verloren
+export const PERSISTENT = !process.env.RAILWAY_ENVIRONMENT || !!process.env.RAILWAY_VOLUME_MOUNT_PATH;
 fs.mkdirSync(DIR, { recursive: true });
 
 const fileFor = (name) => path.join(DIR, encodeURIComponent(name.toLowerCase()) + '.json');

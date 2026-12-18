@@ -23,7 +23,7 @@ const ROUTES = [
 ];
 const server = http.createServer((req, res) => {
   let url = decodeURIComponent((req.url || '/').split('?')[0]);
-  if (url === '/health') { res.writeHead(200, { 'Content-Type': 'text/plain' }); res.end('ok'); return; }
+  if (url === '/health') { res.writeHead(200, { 'Content-Type': 'text/plain' }); res.end(store.PERSISTENT ? 'ok' : 'ok · ACHTUNG: kein dauerhafter Speicher (Volume fehlt)'); return; }
   if (url === '/' || url === '/index.html') { res.writeHead(302, { Location: '/client/' }); res.end(); return; }
   if (url.endsWith('/')) url += 'index.html';
   for (const [prefix, dir] of ROUTES) {
@@ -63,6 +63,7 @@ process.on('SIGTERM', shutdown);
 server.listen(PORT, '0.0.0.0', () => {
   const ips = Object.values(os.networkInterfaces()).flat().filter((i) => i && i.family === 'IPv4' && !i.internal).map((i) => i.address);
   console.log(`\n☁  Wolkenhain Online läuft!`);
+  if (!store.PERSISTENT) console.log('   ACHTUNG: Kein Volume angehängt – Spielstände gehen beim nächsten Update verloren!');
   console.log(`   Lokal:     http://localhost:${PORT}`);
   for (const ip of ips) console.log(`   Im Netzwerk: http://${ip}:${PORT}`);
   if (G.dev) console.log('   DEV-Modus: /level, /gold, /item, /xp, /heal aktiv');

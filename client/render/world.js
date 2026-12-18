@@ -234,26 +234,36 @@ export class WorldView {
     return this.map.heightAt(x, z);
   }
 
-  addInstanced(items, geo, { mat = this.propMat, shadow = true, receive = true, yOff = 0, colorVar = 0 } = {}) {
-    if (!items.length) return null;
+  // Viele gleiche Objekte (Bäume, Gras …) in 32-m-Kacheln aufteilen: so zeichnet die Grafikkarte nur,
+  // was die Kamera (und die Schattenkamera) wirklich sieht, statt immer die ganze Karte.
+  addInstanced(items, geo, opts = {}) {
+    if (!items.length) return [];
+    if (items.length < 40) return [this.addInstancedChunk(items, geo, opts, 0)];
+    const tiles = new Map();
+    items.forEach((o, i) => { const k = Math.floor(o.x / 32) * 1000 + Math.floor(o.z / 32); if (!tiles.has(k)) tiles.set(k, []); tiles.get(k).push([o, i]); });
+    return [...tiles.values()].map((list) => this.addInstancedChunk(list.map((e) => e[0]), geo, opts, list.map((e) => e[1])));
+  }
+  addInstancedChunk(items, geo, { mat = this.propMat, shadow = true, receive = true, yOff = 0, colorVar = 0 } = {}, idx = 0) {
     const mesh = new THREE.InstancedMesh(geo, mat, items.length);
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), s = new THREE.Vector3(), p = new THREE.Vector3();
-    items.forEach((o, i) => {
+    items.forEach((o, j) => {
+      const i = Array.isArray(idx) ? idx[j] : j;
       e.set(0, o.r ?? o.rot ?? 0, 0);
       q.setFromEuler(e);
       const sc = o.s || 1;
       s.set(sc, sc, sc);
       p.set(o.x, this.map.heightAt(o.x, o.z) + yOff + (o.y || 0), o.z);
       m.compose(p, q, s);
-      mesh.setMatrixAt(i, m);
+      mesh.setMatrixAt(j, m);
       if (colorVar) {
         const c = new THREE.Color().setHSL(0, 0, 1 - colorVar / 2 + ((i * 7919) % 100) / 100 * colorVar);
-        mesh.setColorAt(i, c);
+        mesh.setColorAt(j, c);
       }
     });
     mesh.castShadow = shadow;
     mesh.receiveShadow = receive;
     mesh.instanceMatrix.needsUpdate = true;
+    mesh.computeBoundingSphere();
     this.group.add(mesh);
     return mesh;
   }
@@ -402,10 +412,11 @@ export class WorldView {
     const gm = windMaterial(canvasTex(grassTexture()));
     this.windMats.push(gm);
     const gmesh = this.addInstanced(grass, crossQuad(0.9, 0.7), { mat: gm, shadow: false, colorVar: 0.35 });
+    this.grassMeshes = [...gmesh];
     ['#ffffff', '#ffe066', '#ff9ac0', '#c8a0ff'].forEach((col, i) => {
       const fm = windMaterial(canvasTex(flowerTexture(col)));
       this.windMats.push(fm);
-      this.addInstanced(flowers[i], crossQuad(0.55, 0.6), { mat: fm, shadow: false });
+      this.grassMeshes.push(...this.addInstanced(flowers[i], crossQuad(0.55, 0.6), { mat: fm, shadow: false }));
     });
   }
 
@@ -551,11 +562,21 @@ export class WorldView {
     }
   }
 
+  // Grafikstufe: weniger Gras und Dorfbewohner auf schwächeren Rechnern
+  setQuality(q) {
+    this.q = q;
+    const k = q === 'hoch' ? 1 : q === 'mittel' ? 0.55 : 0.25;
+    for (const m of this.grassMeshes || []) if (m) { m.userData.full ??= m.count; m.count = Math.floor(m.userData.full * k); }
+    this.villagerMax = q === 'hoch' ? 7 : q === 'mittel' ? 4 : 2;
+    (this.villagers || []).forEach((v, i) => { v.av.root.visible = i < this.villagerMax; });
+  }
+
   updateVillagers(dt) {
     if (!this.villagers) return;
-    if (!this.villagers.length) { this.spawnVillagers(); return; }
+    if (!this.villagers.length) { this.spawnVillagers(); this.setQuality(this.q || 'mittel'); return; }
     const map = this.map;
-    for (const v of this.villagers) {
+    for (const [i, v] of this.villagers.entries()) {
+      if (i >= (this.villagerMax ?? 7)) continue;
       const dx = v.tx - v.x, dz = v.tz - v.z, d = Math.hypot(dx, dz);
       if (d < 0.2) {
         v.wait -= dt;

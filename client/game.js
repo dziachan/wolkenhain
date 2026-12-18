@@ -16,7 +16,8 @@ import { MOBS, CHAMPS } from '../shared/data/mobs.js';
 import { NPCS } from '../shared/data/npcs.js';
 import { PLAYER_SPEED, PICKUP_RANGE, ST_SIT, ST_DEAD } from '../shared/constants.js';
 
-const INTERP_MS = 110;
+// Puffer für flüssige Bewegung anderer: online etwas größer, damit Netz-Schwankungen nicht ruckeln
+const INTERP_MS = /\.github\.io$/.test(location.hostname) || /[?&]lokal\b/.test(location.search) ? 110 : 220;
 const ZONE_NAMES = Object.fromEntries(Object.entries(ZONES).map(([k, v]) => [k, [v.name, v.lvl]]));
 
 export class Game {
@@ -80,6 +81,8 @@ export class Game {
       if (this.world) this.world.dispose();
       this.map = getMap(m.map);
       this.world = new WorldView(this.s3d, this.map);
+      this.world.setQuality(this.s3d.q);
+      this.s3d.onQuality = (q) => this.world && this.world.setQuality(q);
     }
     this.dungeon = m.dungeon;
     this.px = m.x; this.pz = m.z;
@@ -662,7 +665,42 @@ export class Game {
     }
     this.frames++;
     this.fpsT += dt;
-    if (this.fpsT > 1) { this.hud.fps(Math.round(this.frames / this.fpsT), this.ping); this.frames = 0; this.fpsT = 0; }
+    if (this.fpsT > 1) {
+      const fps = this.frames / this.fpsT;
+      this.hud.fps(Math.round(fps), this.ping, this.s3d.q);
+      this.autoQuality(fps);
+      this.frames = 0; this.fpsT = 0;
+    }
+  }
+
+  // Automatische Grafikstufe in den ersten Minuten: ruckelt es, wird sie gesenkt; läuft es locker, angehoben.
+  // Sobald man selbst eine Stufe wählt (Klick auf die FPS-Anzeige), bleibt die eigene Wahl.
+  autoQuality(fps) {
+    if (!this.world || localStorage.getItem('wh-gfx-manual') || document.hidden) return;
+    this.aq ||= { t0: performance.now(), win: [] };
+    const age = (performance.now() - this.aq.t0) / 1000;
+    if (age < 4 || age > 180) return;
+    this.aq.win.push(fps);
+    if (this.aq.win.length < 4) return;
+    const avg = this.aq.win.reduce((a, b) => a + b, 0) / this.aq.win.length;
+    this.aq.win = [];
+    const order = ['niedrig', 'mittel', 'hoch'], i = order.indexOf(this.s3d.q);
+    let next = null;
+    if (avg < 32 && i > 0) next = order[i - 1];
+    else if (avg > 57 && i < 2 && !this.aq.downed) next = order[i + 1];
+    if (!next) return;
+    if (order.indexOf(next) < i) this.aq.downed = true;
+    this.s3d.setQuality(next);
+    localStorage.setItem('wh-gfx', next);
+  }
+
+  cycleQuality() {
+    const order = ['hoch', 'mittel', 'niedrig'];
+    const q = order[(order.indexOf(this.s3d.q) + 1) % 3];
+    this.s3d.setQuality(q);
+    localStorage.setItem('wh-gfx', q);
+    localStorage.setItem('wh-gfx-manual', '1');
+    this.hud.fps(0, this.ping, q);
   }
 
   updateLabels() {

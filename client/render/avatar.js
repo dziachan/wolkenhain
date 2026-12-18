@@ -297,6 +297,7 @@ const _q = new THREE.Quaternion(), _e = new THREE.Euler();
 // Weiche Teile (Torso, Rock, Tassen, Brustplatte) werden zu SkinnedMeshes am Körperskelett. Jeder Punkt
 // übernimmt die Gewichte der nächstgelegenen Körperpunkte – so läuft die Rüstung mit und nichts scheint durch.
 let bodyIdx = null;
+const ckey = (a, b, c) => (a + 512) * 1048576 + (b + 512) * 1024 + (c + 512);   // Zahl statt Text: viel schneller
 function bodyIndex() {
   if (bodyIdx) return bodyIdx;
   let mesh = null;
@@ -312,7 +313,7 @@ function bodyIndex() {
     acc.set(0, 0, 0);
     for (let k = 0; k < 4; k++) { const w = sw.getComponent(i, k); if (w > 0) acc.addScaledVector(t.copy(v).applyMatrix4(BB[si.getComponent(i, k)]), w); }
     P[i * 3] = acc.x; P[i * 3 + 1] = acc.y; P[i * 3 + 2] = acc.z;
-    const key = `${Math.floor(acc.x / CELL)},${Math.floor(acc.y / CELL)},${Math.floor(acc.z / CELL)}`;
+    const key = ckey(Math.floor(acc.x / CELL), Math.floor(acc.y / CELL), Math.floor(acc.z / CELL));
     let a = grid.get(key); if (!a) grid.set(key, (a = [])); a.push(i);
   }
   bodyIdx = { P, si, sw, BB, grid, CELL };
@@ -325,7 +326,7 @@ function weightsAt(I, X) {
   for (let r = 1; r <= 6 && cand.length < 6; r++) {
     cand = [];
     for (let a = -r; a <= r; a++) for (let b = -r; b <= r; b++) for (let c = -r; c <= r; c++) {
-      const L = I.grid.get(`${cx + a},${cy + b},${cz + c}`);
+      const L = I.grid.get(ckey(cx + a, cy + b, cz + c));
       if (L) for (const i of L) cand.push(i);
     }
   }
@@ -339,20 +340,36 @@ function weightsAt(I, X) {
   const sum = top.reduce((s0, e) => s0 + e[1], 0) || 1;
   return top.map(([b, w]) => [b, w / sum]);
 }
+// Gewichte und Rücktransformation je 1,5-cm-Zelle zwischenspeichern: Rüstungspunkte liegen dicht beieinander
+const cellCache = new Map();
+function cellSkin(I, X) {
+  const Q = 0.004, k = ckey(Math.floor(X.x / Q), Math.floor(X.y / Q), Math.floor(X.z / Q));
+  let c = cellCache.get(k);
+  if (!c) {
+    const W = weightsAt(I, X), S = new THREE.Matrix4();
+    S.elements.fill(0);
+    for (const [b, w] of W) { const e = I.BB[b].elements; for (let q = 0; q < 16; q++) S.elements[q] += e[q] * w; }
+    const Si = S.clone().invert();
+    c = { W, Si, N: new THREE.Matrix3().getNormalMatrix(Si) };
+    cellCache.set(k, c);
+  }
+  return c;
+}
+// Fertige mitverformte Geometrien werden zwischen allen Figuren geteilt (gleiches Teil, gleiche Lage)
+const skinGeoCache = new Map();
 function skinGeometry(src, M, I) {
   const pos = src.attributes.position, nor = src.attributes.normal, n = pos.count;
   const P = new Float32Array(n * 3), N = new Float32Array(n * 3), SI = new Uint16Array(n * 4), SW = new Float32Array(n * 4);
   const nm = new THREE.Matrix3().getNormalMatrix(M), n3 = new THREE.Matrix3();
-  const X = new THREE.Vector3(), Nv = new THREE.Vector3(), S = new THREE.Matrix4(), Si = new THREE.Matrix4();
+  const X = new THREE.Vector3(), Nv = new THREE.Vector3();
+  void n3;
   for (let i = 0; i < n; i++) {
     X.fromBufferAttribute(pos, i).applyMatrix4(M);
-    const W = weightsAt(I, X);
-    S.elements.fill(0);
-    W.forEach(([b, w], k) => { const e = I.BB[b].elements; for (let q = 0; q < 16; q++) S.elements[q] += e[q] * w; SI[i * 4 + k] = b; SW[i * 4 + k] = w; });
-    Si.copy(S).invert();
-    X.applyMatrix4(Si);
+    const C = cellSkin(I, X);
+    C.W.forEach(([b, w], k) => { SI[i * 4 + k] = b; SW[i * 4 + k] = w; });
+    X.applyMatrix4(C.Si);
     P[i * 3] = X.x; P[i * 3 + 1] = X.y; P[i * 3 + 2] = X.z;
-    if (nor) { Nv.fromBufferAttribute(nor, i).applyMatrix3(nm).applyMatrix3(n3.getNormalMatrix(Si)).normalize(); N[i * 3] = Nv.x; N[i * 3 + 1] = Nv.y; N[i * 3 + 2] = Nv.z; }
+    if (nor) { Nv.fromBufferAttribute(nor, i).applyMatrix3(nm).applyMatrix3(C.N).normalize(); N[i * 3] = Nv.x; N[i * 3 + 1] = Nv.y; N[i * 3 + 2] = Nv.z; }
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(P, 3));
@@ -362,7 +379,6 @@ function skinGeometry(src, M, I) {
   g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(SW, 4));
   if (src.index) g.setIndex(src.index);
   for (const gr of src.groups) g.addGroup(gr.start, gr.count, gr.materialIndex);
-  g.userData.own = true;
   return g;
 }
 
@@ -429,8 +445,9 @@ export class Avatar {
     const I = bodyIndex(), body = this.mesh, cache = new Map();
     for (const m of meshes) {
       const key = m.geometry.uuid + '|' + m.matrixWorld.elements.map((e) => e.toFixed(4)).join(',');
-      let g = cache.get(key);
-      if (!g) cache.set(key, (g = skinGeometry(m.geometry, m.matrixWorld, I)));
+      let g = cache.get(key) || skinGeoCache.get(key);
+      if (!g) { g = skinGeometry(m.geometry, m.matrixWorld, I); if (skinGeoCache.size < 3000) skinGeoCache.set(key, g); }
+      cache.set(key, g);
       const sm = new THREE.SkinnedMesh(g, m.material);
       sm.castShadow = m.castShadow;
       sm.frustumCulled = false;
@@ -447,7 +464,7 @@ export class Avatar {
     const key = JSON.stringify([L.hs, L.hc, L.ec, L.sk, L.head, L.body, L.feet, L.weapon, L.cls, L.wu | 0, L.bu | 0, L.set || '']);
     if (key === this.lookKey) return;
     this.lookKey = key;
-    for (const o of this.attached) { o.removeFromParent(); freeGlow(o); if (o.isSkinnedMesh && o.geometry.userData.own) o.geometry.dispose(); }
+    for (const o of this.attached) { o.removeFromParent(); freeGlow(o); }
     this.attached = [];
     this.cape = this.scarf = null;
     this.wGlow = this.bGlow = null;

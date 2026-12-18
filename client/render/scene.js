@@ -5,8 +5,11 @@ const ZOOM_MIN = 10, ZOOM_MAX = 46;
 
 export class Scene3D {
   constructor(container) {
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    // Kantenglättung passiert im Zwischenbild (MSAA je Grafikstufe), nicht im Fenster selbst
+    this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+    // Grafikstufe: hoch / mittel / niedrig (gespeichert; ohne Wahl automatisch nach Bildrate)
+    this.q = localStorage.getItem('wh-gfx') || 'mittel';
+    this.renderer.setPixelRatio(Scene3D.PR[this.q]());
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -26,7 +29,7 @@ export class Scene3D {
     this.scene.add(this.hemi);
     this.sun = new THREE.DirectionalLight(0xfff0d8, 2.4);
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(2048, 2048);
+    this.sun.shadow.mapSize.setScalar(this.q === 'hoch' ? 2048 : 1024);
     const sc = this.sun.shadow.camera;
     sc.left = -34; sc.right = 34; sc.top = 34; sc.bottom = -34; sc.near = 1; sc.far = 120;
     this.sun.shadow.bias = -0.0006;
@@ -43,7 +46,7 @@ export class Scene3D {
 
   // Farbgebung wie gemalt (Ghibli-artig): weniger Sättigung, warmes Licht, weiche Schatten, Papierkorn, Vignette
   initGrade() {
-    this.rt = new THREE.WebGLRenderTarget(4, 4, { samples: 4, type: THREE.HalfFloatType });
+    this.rt = new THREE.WebGLRenderTarget(4, 4, { samples: Scene3D.MSAA[this.q], type: THREE.HalfFloatType });
     this.gradeMat = new THREE.ShaderMaterial({
       uniforms: { tDiffuse: { value: this.rt.texture }, uRes: { value: new THREE.Vector2(1, 1) }, uSat: { value: 1.0 }, uDark: { value: 0 } },
       vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
@@ -82,13 +85,14 @@ export class Scene3D {
 
   setMood(kind) {
     const s = this.scene;
+    this.mood = kind;
     if (kind === 'overworld') {
       s.background = new THREE.Color('#bfe2f2');
       s.fog = new THREE.Fog('#e2eedc', 60, 150);
       this.hemi.color.set('#fff8e6'); this.hemi.groundColor.set('#a6b27a'); this.hemi.intensity = 2.05;
       this.sun.color.set('#fff2d4'); this.sun.intensity = 2.5;
       if (this.gradeMat) this.gradeMat.uniforms.uDark.value = 0;
-      this.sun.castShadow = true;
+      this.sun.castShadow = this.q !== 'niedrig';
     } else if (kind === 'cave') {
       if (this.gradeMat) this.gradeMat.uniforms.uDark.value = 1;
       s.background = new THREE.Color('#06040a');
@@ -104,6 +108,22 @@ export class Scene3D {
       this.sun.color.set('#c8b8ff'); this.sun.intensity = 0.4;
       this.sun.castShadow = false;
     }
+  }
+
+  // Grafikstufe umschalten: Auflösung, Kantenglättung, Schatten (Gras/Bewohner regelt die Welt)
+  setQuality(q) {
+    if (!Scene3D.PR[q] || q === this.q) return;
+    this.q = q;
+    this.renderer.setPixelRatio(Scene3D.PR[q]());
+    const old = this.rt;
+    this.rt = new THREE.WebGLRenderTarget(4, 4, { samples: Scene3D.MSAA[q], type: THREE.HalfFloatType });
+    this.gradeMat.uniforms.tDiffuse.value = this.rt.texture;
+    old.dispose();
+    const big = q === 'hoch' ? 2048 : 1024;
+    if (this.sun.shadow.mapSize.x !== big) { this.sun.shadow.mapSize.set(big, big); if (this.sun.shadow.map) { this.sun.shadow.map.dispose(); this.sun.shadow.map = null; } }
+    this.sun.castShadow = this.mood === 'overworld' && q !== 'niedrig';
+    this.resize();
+    if (this.onQuality) this.onQuality(q);
   }
 
   zoom(k) { this.distTarget = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, this.distTarget * k)); }
@@ -157,3 +177,6 @@ export class Scene3D {
     r.render(this.gradeScene, this.gradeCam);
   }
 }
+// Pixeldichte und Kantenglättung je Grafikstufe
+Scene3D.PR = { hoch: () => Math.min(window.devicePixelRatio, 2), mittel: () => Math.min(window.devicePixelRatio, 1.25), niedrig: () => Math.min(window.devicePixelRatio, 1) * 0.85 };
+Scene3D.MSAA = { hoch: 4, mittel: 2, niedrig: 0 };

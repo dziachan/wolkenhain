@@ -156,6 +156,8 @@ export class HUD {
     this.notes = h('div', 'notes');
     R.appendChild(this.notes);
     this.fpsEl = h('div', 'fps');
+    this.fpsEl.title = 'Klicken: Grafikstufe wechseln (hoch / mittel / niedrig)';
+    this.fpsEl.onclick = () => game.cycleQuality();
     R.appendChild(this.fpsEl);
     this.tip = h('div', 'tooltip hidden');
     document.body.appendChild(this.tip);
@@ -473,7 +475,7 @@ export class HUD {
   }
   setZoneName(name, sub) { this.mini.querySelector('.zone').innerHTML = `${esc(name)}${sub ? `<small>${esc(sub)}</small>` : ''}`; }
   hurtFlash() { this.flash.classList.remove('on'); void this.flash.offsetWidth; this.flash.classList.add('on'); }
-  fps(n, ping) { this.fpsEl.textContent = `${n} FPS` + (ping ? ` · ${Math.round(ping)} ms` : ''); }
+  fps(n, ping, q) { this.fpsEl.textContent = (n ? `${n} FPS` : '') + (ping ? ` · ${Math.round(ping)} ms` : '') + (q ? ` · Grafik: ${q}` : ''); }
 
   // ================================================================ Kontextmenü (Spieler)
   ctxMenu(ent, x, y) {

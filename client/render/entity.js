@@ -470,9 +470,9 @@ export class MobEnt extends SpriteEnt {
   // Treffer: Aufblitzen, Rückstoß weg vom Angreifer, bei Krit stärker
   hitFrom(src, crit, mine) {
     if (!this.m3) return;
-    this.m3.flash(crit ? 140 : 90);
-    if (mine) this.m3.freezeUntil = performance.now() + (crit ? 110 : 55);   // kurzes Einfrieren = Wucht
-    if (src) this.m3.knock(this.rx - src.rx, this.rz - src.rz, (crit ? 0.6 : 0.3) / (this.def.scale || 1));
+    this.m3.flash(crit ? 170 : 110);
+    if (mine) this.m3.freezeUntil = performance.now() + (crit ? 130 : 70);   // kurzes Einfrieren = Wucht
+    if (src) this.m3.knock(this.rx - src.rx, this.rz - src.rz, (crit ? 0.95 : 0.5) / Math.sqrt(this.def.scale || 1));
   }
   play(anim, dur) { super.play(anim, dur); if (this.m3 && anim === 'attack') this.m3.attack(); }
   frameCanvas(view, anim, fr) {

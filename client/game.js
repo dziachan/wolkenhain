@@ -260,7 +260,14 @@ export class Game {
     d.hurt();
     if (d.hitFrom && !m.dot) d.hitFrom(s, m.c, mine);
     if (!m.dot) {
-      if (s && s.k === 'p' && !m.k) this.fx.burst(d.rx, (d.ry || 0) + 0.9, d.rz, m.c ? '#ffe066' : '#ffffff', m.c ? 12 : 6, 3, 0.45, 0.3);
+      if (s && s.k === 'p' && !m.k) this.fx.burst(d.rx, (d.ry || 0) + 0.9, d.rz, m.c ? '#ffe066' : '#ffffff', m.c ? 14 : 8, 3.5, 0.5, 0.3);
+      // eigene Treffer: volle Wucht (Aufprall, Funken, Licht, Beben, Trefferstopp bei Monster und Figur)
+      if (mine) {
+        this.fx.impact(d.rx, (d.ry || 0) + Math.min(1.4, d.headY ? d.headY() * 0.4 : 1), d.rz, !!m.c);
+        this.s3d.shake = Math.max(this.s3d.shake, m.c ? 0.55 : 0.2);
+        if (this.me?.avatar) this.me.avatar.freezeUntil = performance.now() + (m.c ? 90 : 45);
+      }
+      if (d === this.me) this.s3d.shake = Math.max(this.s3d.shake, 0.25);
       if (m.c) { this.fx.stars(d.rx, (d.ry || 0) + 1, d.rz, 8); if (mine) { this.s3d.shake = Math.max(this.s3d.shake, 0.45); this.fx.flash(d.rx, (d.ry || 0) + 1, d.rz, '#ffe066', 3.5, 0.22); this.fx.sparks(d.rx, (d.ry || 0) + 1, d.rz, '#fff0a0', 18, 9); } }
       if (mine || d === this.me) this.sound.play(m.c ? 'crit' : d === this.me ? 'hurt' : 'hit', mine ? 0.8 : 0.6);
     }

@@ -236,6 +236,17 @@ export class FX {
     requestAnimationFrame(() => { el.style.transition = `opacity ${ms}ms ease-out`; el.style.opacity = 0; });
     setTimeout(() => el.remove(), ms + 60);
   }
+  // Treffer-Wucht: Aufprallstern, Doppelhieb, Funken, Lichtblitz, kleiner Bodenring
+  impact(x, y, z, crit = false, c = '#ffffff') {
+    const S = crit ? 1.6 : 1;
+    this.particle({ map: starTex, x, y, z, s: 0.6 * S, s1: 2.6 * S, life: 0.16, tint: crit ? '#ffe066' : '#ffffff', rot: Math.random() * 6, normal: true });
+    this.particle({ x, y, z, c: crit ? '#ffd23a' : c, s: 1.2 * S, s1: 3.2 * S, life: 0.14 });
+    this.slash(x, y, z, crit ? '#ffe066' : '#ffffff', 2.6 * S);
+    setTimeout(() => this.slash(x, y + 0.1, z, crit ? '#ff9a3a' : '#bfe4ff', 2.2 * S), 45);
+    this.sparks(x, y, z, crit ? '#fff0a0' : '#ffffff', crit ? 26 : 12, crit ? 11 : 8);
+    this.flash(x, y, z, crit ? '#ffd23a' : '#fff4dc', crit ? 4.5 : 2.4, crit ? 0.24 : 0.14);
+    this.ring(x, z, crit ? '#ffd23a' : '#ffffff', 0.2, crit ? 2.6 : 1.5, 0.25);
+  }
   shakeCam(v) { this.game.s3d.shake = Math.max(this.game.s3d.shake, v); }
 
   // ---------------------------------------------------------------- Schrift (HTML)

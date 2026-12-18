@@ -578,6 +578,7 @@ export class Avatar {
   }
 
   update(dt) {
+    if (performance.now() < (this.freezeUntil || 0)) dt = 0;   // Trefferstopp: Bewegung friert kurz ein
     if (this.shot && performance.now() >= this.shot.end) {
       this.shot = null;
       this.cur && this.cur.fadeOut(0.2);

@@ -326,6 +326,7 @@ input:focus { border-color: var(--sky2); box-shadow: 0 0 0 3px #6cc4ff55; }
 
 /* Einzelspieler-Hinweis auf dem Login */
 .local-box { margin-top: 6px; border-top: 1px dashed #d9b98a; padding-top: 8px; }
+.online-btn { display: block; text-align: center; text-decoration: none; margin: 4px 0 10px; background: linear-gradient(#7fd0ff, #3f8fd6); color: #fff; }
 .local-btns { display: flex; gap: 6px; justify-content: center; margin-top: 6px; }
 
 /* ---------- Veredeln ---------- */

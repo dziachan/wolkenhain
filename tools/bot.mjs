@@ -19,7 +19,7 @@ export class Bot {
   }
   connect() {
     return new Promise((res, rej) => {
-      this.ws = new WebSocket(`ws://localhost:${this.port}/ws`);
+      this.ws = new WebSocket(process.env.WH_URL || `ws://localhost:${this.port}/ws`);   // WH_URL: z. B. wss://…/ws für den Online-Server
       this.ws.on('open', () => this.send({ t: 'auth', name: this.name, pass: 'test123' }));
       this.ws.on('error', rej);
       this.ws.on('message', (d) => {

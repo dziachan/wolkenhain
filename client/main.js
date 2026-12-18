@@ -1,5 +1,5 @@
 // Einstieg: Login, Charaktererstellung, Spielstart.
-import { Net, LOCAL } from './net.js';
+import { Net, LOCAL, ONLINE_URL } from './net.js';
 import { renderChibi, HAIR_STYLES, FS } from './render/chibi.js';
 import { ITEMS } from '../shared/data/items.js';
 import { loadAvatars, avatarsReady, makeAvatar, renderAvatarImage, HAIR_STYLES_3D } from './render/avatar.js';
@@ -22,6 +22,7 @@ $('l-name').value = localStorage.getItem('wh-name') || '';
 // Einzelspieler: Spielstand als Datei sichern / laden (z. B. Arbeit <-> Zuhause)
 if (LOCAL) {
   $('l-local').classList.remove('hidden');
+  $('l-online').href = ONLINE_URL;
   $('l-export').onclick = async () => {
     const { exportSaves } = await import('./local.js');
     const data = exportSaves();

@@ -75,6 +75,10 @@ export class FX {
     arrowTex ||= makeArrowTex();
     rockTex ||= makeRockTex();
     slashTex ||= makeSlashTex();
+    // ein festes Effektlicht (kein Hinzufügen/Entfernen zur Laufzeit -> keine Shader-Neuübersetzung)
+    this.light = new THREE.PointLight('#ffffff', 0, 18, 1.6);
+    this.light.userData = { t: 1, life: 1, max: 0 };
+    this.scene.add(this.light);
   }
 
   // ---------------------------------------------------------------- Partikel
@@ -91,7 +95,10 @@ export class FX {
     this.parts.push({ s, vx: o.vx || 0, vy: o.vy || 0, vz: o.vz || 0, g: o.g || 0, life: o.life || 0.6, t: 0, s0: o.s || 1, s1: o.s1 ?? (o.s || 1), a0: o.a ?? 1, spin: o.spin || 0, drag: o.drag || 0 });
     return s;
   }
+  // Partikelmenge je Grafikstufe (schwache Rechner bekommen weniger, aber nie langweilige Effekte)
+  get q() { const g = this.game.s3d.q; return g === 'niedrig' ? 0.4 : g === 'mittel' ? 0.75 : 1; }
   burst(x, y, z, c, n = 10, sp = 3, size = 0.5, life = 0.5, up = 1) {
+    n = Math.max(2, Math.round(n * this.q));
     for (let k = 0; k < n; k++) {
       const a = Math.random() * Math.PI * 2, v = sp * (0.4 + Math.random() * 0.6);
       this.particle({ x, y, z, c, vx: Math.cos(a) * v, vz: Math.sin(a) * v, vy: up * (1 + Math.random() * 2), g: -6, s: size, s1: 0.05, life: life * (0.7 + Math.random() * 0.6) });
@@ -119,6 +126,7 @@ export class FX {
     }
   }
   sparkleUp(x, y, z, c, n = 14, r = 0.8) {
+    n = Math.max(2, Math.round(n * this.q));
     for (let k = 0; k < n; k++) {
       const a = Math.random() * Math.PI * 2, d = Math.random() * r;
       this.particle({ x: x + Math.cos(a) * d, y: y + Math.random() * 0.6, z: z + Math.sin(a) * d, c, vy: 1.5 + Math.random() * 2, s: 0.35, s1: 0.05, life: 0.9 + Math.random() * 0.5 });
@@ -172,6 +180,63 @@ export class FX {
     this.decals.push({ m, t: 0, life, kind: 'fade' });
     for (const p of pts) this.particle({ x: p.x, y: p.y, z: p.z, c, s: 0.6, s1: 0.1, life: 0.3 });
   }
+
+  // ---------------------------------------------------------------- Große Effekt-Bausteine
+  // Lichtblitz: riesiger, kurzer Leuchtball + echtes Licht, das die Umgebung kurz anstrahlt
+  flash(x, y, z, c, size = 4, life = 0.28) {
+    this.particle({ x, y, z, c, s: size * 0.4, s1: size, life });
+    this.particle({ x, y, z, c: '#ffffff', s: size * 0.25, s1: size * 0.55, life: life * 0.7 });
+    const L = this.light;
+    if (L) { L.color.set(c); L.position.set(x, y + 1.5, z); L.userData.t = 0; L.userData.life = life * 1.6; L.userData.max = 40 + size * 12; L.intensity = L.userData.max; }
+  }
+  // Druckwelle: mehrere Ringe nacheinander, außen schneller
+  shock(x, z, c, r, n = 3, step = 90, y = 0.15) {
+    for (let k = 0; k < n; k++) setTimeout(() => this.ring(x, z, k % 2 ? '#ffffff' : c, 0.3, r * (1 + k * 0.35), 0.45 + k * 0.1, y + k * 0.03), k * step);
+  }
+  // Brocken, die durch die Luft fliegen
+  debris(x, y, z, n = 14, sp = 6) {
+    n = Math.max(3, Math.round(n * this.q));
+    for (let k = 0; k < n; k++) {
+      const a = Math.random() * Math.PI * 2, v = sp * (0.4 + Math.random() * 0.8);
+      this.particle({ map: rockTex, x, y, z, vx: Math.cos(a) * v, vz: Math.sin(a) * v, vy: 4 + Math.random() * 7, g: -22, s: 0.25 + Math.random() * 0.35, s1: 0.15, life: 0.8 + Math.random() * 0.4, normal: true, spin: (Math.random() - 0.5) * 20 });
+    }
+  }
+  // Funkenregen: schnelle, kleine Lichtpunkte
+  sparks(x, y, z, c, n = 24, sp = 9) {
+    n = Math.max(4, Math.round(n * this.q));
+    for (let k = 0; k < n; k++) {
+      const a = Math.random() * Math.PI * 2, b = (Math.random() - 0.3) * 1.4, v = sp * (0.5 + Math.random() * 0.7);
+      this.particle({ x, y, z, c, vx: Math.cos(a) * Math.cos(b) * v, vz: Math.sin(a) * Math.cos(b) * v, vy: Math.sin(b) * v + 2, g: -14, s: 0.22, s1: 0.03, life: 0.35 + Math.random() * 0.35, drag: 2 });
+    }
+  }
+  // Spirale aus Lichtpunkten, die nach oben steigt
+  spiral(x, y, z, c, n = 30, r = 1.2, h = 5) {
+    n = Math.max(6, Math.round(n * this.q));
+    for (let k = 0; k < n; k++) {
+      const a = (k / n) * Math.PI * 6, d = r * (1 - (k / n) * 0.5);
+      setTimeout(() => this.particle({ x: x + Math.cos(a) * d, y: y + (k / n) * 0.6, z: z + Math.sin(a) * d, c, vy: h * (0.7 + Math.random() * 0.5), vx: -Math.sin(a) * 1.5, vz: Math.cos(a) * 1.5, s: 0.45, s1: 0.05, life: 0.9 }), k * 12);
+    }
+  }
+  // Brandfleck / Abdruck am Boden, der langsam verblasst
+  scorch(x, z, r, c = '#2a1408', life = 3) {
+    const m = new THREE.Mesh(new THREE.CircleGeometry(1, 32), new THREE.MeshBasicMaterial({ map: glowTex('#ffffff'), color: c, transparent: true, opacity: 0.55, depthWrite: false }));
+    m.rotation.x = -Math.PI / 2;
+    m.position.set(x, this.game.heightAt(x, z) + 0.06, z);
+    m.scale.setScalar(r);
+    this.scene.add(m);
+    this.decals.push({ m, t: 0, life, kind: 'fade0', a0: 0.55 });
+  }
+  // ganzer Bildschirm blitzt kurz in einer Farbe auf
+  screenFlash(c, a = 0.35, ms = 220) {
+    const el = document.createElement('div');
+    el.className = 'screen-flash';
+    el.style.background = c;
+    el.style.opacity = a;
+    document.body.appendChild(el);
+    requestAnimationFrame(() => { el.style.transition = `opacity ${ms}ms ease-out`; el.style.opacity = 0; });
+    setTimeout(() => el.remove(), ms + 60);
+  }
+  shakeCam(v) { this.game.s3d.shake = Math.max(this.game.s3d.shake, v); }
 
   // ---------------------------------------------------------------- Schrift (HTML)
   text(ent, html, cls, o = {}) {
@@ -251,47 +316,167 @@ export class FX {
     if (!def || !src) return;
     const y = (src.ry || 0);
     const col = def.icon?.c || '#ffffff';
+    const T = dst || src, ty = (T.ry || 0) + 1;
+    const later = (ms, fn) => setTimeout(fn, ms);
     switch (def.fx) {
-      case 'slash': if (dst) { this.slash(dst.rx, (dst.ry || 0) + 1, dst.rz, col, 2.6); this.stars(dst.rx, (dst.ry || 0) + 1, dst.rz, 5); } break;
-      case 'whirl': this.ring(src.rx, src.rz, col, 0.5, def.radius || 3.3, 0.4, 0.5); for (let k = 0; k < 3; k++) setTimeout(() => this.slash(src.rx, y + 1, src.rz, col, 3.4), k * 80); break;
-      case 'quake': this.ring(src.rx, src.rz, '#d6a05a', 0.5, def.radius || 4, 0.5); this.burst(src.rx, y + 0.3, src.rz, '#c8a070', 24, 5, 0.7, 0.6); this.game.s3d.shake = 0.8; break;
-      case 'heal': this.sparkleUp(src.rx, y, src.rz, '#9affb8'); this.rune(src.rx, src.rz, '#9affb8', 1.4, 0.8); break;
-      case 'buff': this.pillar(src.rx, src.rz, col, 4, 0.9, 0.9); this.sparkleUp(src.rx, y, src.rz, col, 10); break;
-      case 'taunt': if (dst) this.shout(dst, '!', 'taunt'); this.ring(src.rx, src.rz, '#ff5a4a', 0.3, 2, 0.4); break;
-      case 'wall': case 'shield': this.pillar(src.rx, src.rz, '#8fd8ff', 3, 1, 1); break;
-      case 'frost': case 'frostnova': this.ring(src.rx, src.rz, '#8fe8ff', 0.5, def.radius || 4, 0.6); this.burst(src.rx, y + 0.4, src.rz, '#cff6ff', 26, 6, 0.6, 0.7, 0.5); break;
-      case 'barrier': this.pillar(src.rx, src.rz, '#8fb8ff', 3, 1, 1.1); break;
-      case 'leap': this.burst(src.rx, y + 0.3, src.rz, '#e8e0d0', 10, 3, 0.6, 0.4); break;
-      case 'eye': case 'aim': this.pillar(src.rx, src.rz, '#9affb8', 3, 0.8, 0.8); break;
-      case 'bless': this.pillar(dst ? dst.rx : src.rx, dst ? dst.rz : src.rz, '#ffe066', 4, 1, 0.9); break;
-      case 'healcircle': this.rune(src.rx, src.rz, '#9affb8', def.radius || 8, 1.0); this.sparkleUp(src.rx, y, src.rz, '#9affb8', 30, def.radius || 8); break;
-      case 'revive': if (dst) { this.pillar(dst.rx, dst.rz, '#fff6b0', 7, 1.5, 1.2); this.sparkleUp(dst.rx, dst.ry || 0, dst.rz, '#fff6b0', 24); } break;
-      case 'shout': this.ring(src.rx, src.rz, '#ff9a4a', 0.5, 6, 0.6, 0.4); break;
+      case 'slash':   // drei gekreuzte Riesenhiebe, Blitz, Funken, Stoß
+        if (dst) {
+          for (let k = 0; k < 3; k++) later(k * 55, () => this.slash(dst.rx, ty, dst.rz, k === 1 ? '#ffffff' : col, 3.6 + k * 0.6));
+          this.flash(dst.rx, ty, dst.rz, col, 4.5);
+          this.sparks(dst.rx, ty, dst.rz, col, 30, 10);
+          this.stars(dst.rx, ty, dst.rz, 8);
+          this.shock(dst.rx, dst.rz, col, 2.6, 2, 70);
+          this.shakeCam(0.35);
+        }
+        break;
+      case 'whirl':   // Klingensturm: sechs Hiebe im Kreis, Staubwelle, Funkenkreis
+        for (let k = 0; k < 6; k++) later(k * 60, () => { const a = k * 1.05; this.slash(src.rx + Math.cos(a) * 1.4, y + 1, src.rz + Math.sin(a) * 1.4, k % 2 ? '#ffffff' : col, 4.2); });
+        this.shock(src.rx, src.rz, col, def.radius || 3.3, 3, 80);
+        this.burst(src.rx, y + 0.3, src.rz, '#e8d8b8', 30, 7, 0.9, 0.6, 0.4);
+        this.sparks(src.rx, y + 1, src.rz, col, 40, 12);
+        this.flash(src.rx, y + 1, src.rz, col, 5);
+        this.shakeCam(0.5);
+        break;
+      case 'quake':   // Erdbeben: Bodenrisse, Felsbrocken, drei Druckwellen, Blitz, starkes Beben
+        this.flash(src.rx, y + 0.5, src.rz, '#ffb060', 6);
+        this.shock(src.rx, src.rz, '#d6a05a', def.radius || 4, 4, 110);
+        this.debris(src.rx, y + 0.3, src.rz, 26, 8);
+        this.burst(src.rx, y + 0.3, src.rz, '#c8a070', 50, 7, 1.1, 0.8, 0.6);
+        this.scorch(src.rx, src.rz, (def.radius || 4) * 0.9, '#3a2410', 3.5);
+        this.screenFlash('#ffd8a0', 0.25);
+        this.shakeCam(1.3);
+        break;
+      case 'heal':    // Heilsäule mit aufsteigender Spirale
+        this.pillar(T.rx, T.rz, '#9affb8', 7, 1.2, 1.1);
+        this.rune(T.rx, T.rz, '#9affb8', 2.2, 1.2);
+        this.spiral(T.rx, T.ry || 0, T.rz, '#b8ffd0', 40, 1.3, 5);
+        this.sparkleUp(T.rx, T.ry || 0, T.rz, '#ffffff', 25, 1.2);
+        this.flash(T.rx, ty, T.rz, '#9affb8', 4);
+        break;
+      case 'buff':    // Machtsäule: hoher Lichtstrahl, doppelte Rune, Druckwelle, Spirale
+        this.pillar(src.rx, src.rz, col, 11, 1.4, 1.2);
+        this.pillar(src.rx, src.rz, '#ffffff', 9, 0.8, 0.55);
+        this.rune(src.rx, src.rz, col, 3, 1.4);
+        this.shock(src.rx, src.rz, col, 4, 3, 100);
+        this.spiral(src.rx, y, src.rz, col, 40, 1.4, 6);
+        this.flash(src.rx, y + 1.2, src.rz, col, 6);
+        this.screenFlash(col, 0.18);
+        this.shakeCam(0.4);
+        break;
+      case 'taunt':
+        if (dst) this.shout(dst, '!!', 'taunt');
+        this.shock(src.rx, src.rz, '#ff3a2a', 5, 4, 80);
+        this.flash(src.rx, y + 1.2, src.rz, '#ff4a3a', 5);
+        this.sparks(src.rx, y + 1.2, src.rz, '#ff6a4a', 30, 8);
+        this.shakeCam(0.5);
+        break;
+      case 'wall': case 'shield': case 'barrier':   // Schutzkuppel aus Licht
+        this.pillar(src.rx, src.rz, '#8fd8ff', 4, 1.4, 1.5);
+        this.pillar(src.rx, src.rz, '#ffffff', 6, 0.9, 0.8);
+        this.rune(src.rx, src.rz, '#8fd8ff', 3, 1.4);
+        this.shock(src.rx, src.rz, '#8fd8ff', 3.5, 2, 120);
+        this.sparkleUp(src.rx, y, src.rz, '#cfefff', 40, 1.6);
+        this.flash(src.rx, y + 1, src.rz, '#8fd8ff', 5);
+        break;
+      case 'frost': case 'frostnova':   // Eisexplosion: Splitter, Schnee, Frostringe, blauer Blitz
+        this.flash(src.rx, y + 0.8, src.rz, '#8fe8ff', 7);
+        this.shock(src.rx, src.rz, '#8fe8ff', def.radius || 4, 4, 90);
+        this.burst(src.rx, y + 0.4, src.rz, '#cff6ff', 70, 9, 0.7, 0.9, 0.6);
+        for (let k = 0; k < Math.round(18 * this.q); k++) { const a = Math.random() * 6.28, v = 6 + Math.random() * 6; this.particle({ map: starTex, x: src.rx, y: y + 0.8, z: src.rz, vx: Math.cos(a) * v, vz: Math.sin(a) * v, vy: 2 + Math.random() * 4, g: -10, s: 0.7, s1: 0.2, life: 0.7, normal: true, tint: '#bff0ff', spin: 8 }); }
+        this.scorch(src.rx, src.rz, (def.radius || 4) * 0.9, '#bfefff', 2.5);
+        this.screenFlash('#bff0ff', 0.25);
+        this.shakeCam(0.7);
+        break;
+      case 'leap':
+        this.shock(src.rx, src.rz, '#e8e0d0', 3, 3, 70);
+        this.debris(src.rx, y + 0.2, src.rz, 14, 6);
+        this.burst(src.rx, y + 0.3, src.rz, '#e8e0d0', 30, 6, 0.8, 0.5, 0.3);
+        this.flash(src.rx, y + 0.5, src.rz, '#9fe0ff', 4);
+        this.shakeCam(0.6);
+        break;
+      case 'eye': case 'aim':
+        this.pillar(src.rx, src.rz, '#ffd45a', 7, 1, 0.8);
+        this.rune(src.rx, src.rz, '#ffd45a', 2.4, 1.1);
+        this.spiral(src.rx, y, src.rz, '#fff0a0', 30, 1, 5);
+        this.flash(src.rx, y + 1.5, src.rz, '#ffd45a', 4);
+        break;
+      case 'bless':
+        this.pillar(T.rx, T.rz, '#ffe066', 12, 1.4, 1.2);
+        this.rune(T.rx, T.rz, '#ffe066', 3, 1.4);
+        this.spiral(T.rx, T.ry || 0, T.rz, '#fff6b0', 50, 1.5, 6);
+        this.flash(T.rx, ty, T.rz, '#ffe066', 6);
+        this.screenFlash('#fff0a0', 0.18);
+        break;
+      case 'healcircle': {
+        const R = def.radius || 8;
+        this.rune(src.rx, src.rz, '#9affb8', R, 1.4);
+        this.rune(src.rx, src.rz, '#ffffff', R * 0.6, 1.2);
+        for (let k = 0; k < 6; k++) { const a = (k / 6) * 6.28; later(k * 60, () => this.pillar(src.rx + Math.cos(a) * R * 0.75, src.rz + Math.sin(a) * R * 0.75, '#9affb8', 6, 1, 0.5)); }
+        this.sparkleUp(src.rx, y, src.rz, '#9affb8', 70, R);
+        this.flash(src.rx, y + 1, src.rz, '#9affb8', 7);
+        this.screenFlash('#c8ffd8', 0.2);
+        break;
+      }
+      case 'revive':
+        if (dst) {
+          this.pillar(dst.rx, dst.rz, '#fff6b0', 16, 2.2, 1.6);
+          this.pillar(dst.rx, dst.rz, '#ffffff', 14, 1.6, 0.7);
+          this.rune(dst.rx, dst.rz, '#fff6b0', 3.5, 2);
+          this.spiral(dst.rx, dst.ry || 0, dst.rz, '#ffffff', 60, 1.8, 7);
+          this.flash(dst.rx, (dst.ry || 0) + 2, dst.rz, '#fff6b0', 9, 0.5);
+          this.screenFlash('#fffbe0', 0.4, 400);
+        }
+        break;
+      case 'shout':
+        this.shock(src.rx, src.rz, '#ff9a4a', 7, 4, 90);
+        this.flash(src.rx, y + 1.4, src.rz, '#ff9a4a', 5);
+        this.sparks(src.rx, y + 1.4, src.rz, '#ffcf8a', 30, 10);
+        this.shakeCam(0.6);
+        break;
       default:
-        if (def.type === 'self' || def.type === 'aoeSelf') this.sparkleUp(src.rx, y, src.rz, col, 10);
+        if (def.type === 'self' || def.type === 'aoeSelf') { this.sparkleUp(src.rx, y, src.rz, col, 30); this.flash(src.rx, y + 1, src.rz, col, 4); this.shock(src.rx, src.rz, col, 3, 2); }
+        else if (dst) { this.flash(dst.rx, ty, dst.rz, col, 4); this.sparks(dst.rx, ty, dst.rz, col, 20); }
     }
   }
   groundFx(fx, x, z, r, w) {
     const h = this.game.heightAt(x, z);
     if (fx === 'meteor') {
-      const sp = this.particle({ x: x - 6, y: h + 16, z: z - 4, c: '#ff8a2a', s: 3, life: 0.45, vx: 13, vy: -35, vz: 9 });
+      // riesiger Feuerball mit Schweif stürzt herab, dann Explosion mit Feuerwelle, Brocken und Krater
+      const fall = 520, sx = x - 9, sy = h + 24, sz = z - 6;
+      const ball = this.particle({ x: sx, y: sy, z: sz, c: '#ff8a2a', s: 4.5, life: fall / 1000, vx: 9 / (fall / 1000), vy: -24 / (fall / 1000), vz: 6 / (fall / 1000) });
+      const core = this.particle({ x: sx, y: sy, z: sz, c: '#fff0c0', s: 2, life: fall / 1000, vx: 9 / (fall / 1000), vy: -24 / (fall / 1000), vz: 6 / (fall / 1000) });
+      void ball; void core;
+      for (let k = 0; k < 14; k++) setTimeout(() => { const t = k / 14; this.particle({ x: sx + 9 * t, y: sy - 24 * t, z: sz + 6 * t, c: k % 2 ? '#ff5a1a' : '#ffb35a', s: 3 - t, s1: 0.2, life: 0.5, vy: 1 }); }, k * (fall / 14));
+      this.rune(x, z, '#ff8a2a', r * 1.1, fall / 1000 + 0.2);
       setTimeout(() => {
-        this.ring(x, z, '#ff8a2a', 0.5, r * 1.2, 0.6);
-        this.burst(x, h + 0.5, z, '#ffb35a', 30, r * 1.6, 1.0, 0.7, 1.4);
-        this.game.s3d.shake = Math.max(this.game.s3d.shake, 0.6);
-      }, 420);
+        this.flash(x, h + 1.5, z, '#ffb35a', 12, 0.45);
+        this.screenFlash('#ffcf8a', 0.5, 320);
+        this.shock(x, z, '#ff8a2a', r * 1.5, 5, 80);
+        this.burst(x, h + 0.5, z, '#ffb35a', 90, r * 2.4, 1.3, 0.9, 1.6);
+        this.burst(x, h + 0.5, z, '#ff4a1a', 40, r * 1.6, 1.6, 1.1, 0.8);
+        this.sparks(x, h + 1, z, '#fff0a0', 60, 16);
+        this.debris(x, h + 0.3, z, 30, 11);
+        this.scorch(x, z, r * 1.2, '#1a0a04', 6);
+        this.pillar(x, z, '#ff8a2a', 10, 0.7, r * 0.6);
+        this.shakeCam(1.6);
+      }, fall);
     } else if (fx === 'rain') {
-      for (let k = 0; k < 14; k++) {
+      const n = Math.round(34 * this.q);
+      for (let k = 0; k < n; k++) {
         const a = Math.random() * 6.28, d = Math.random() * r;
         const px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d;
         setTimeout(() => {
-          this.particle({ map: arrowTex, x: px, y: h + 8, z: pz, vy: -26, s: 1.2, life: 0.3, normal: true, rot: -Math.PI / 2 });
-          setTimeout(() => this.burst(px, h + 0.2, pz, '#e8d7b0', 3, 2, 0.4, 0.3), 290);
-        }, Math.random() * 300);
+          this.particle({ map: arrowTex, x: px, y: h + 10, z: pz, vy: -34, s: 1.5, life: 0.3, normal: true, rot: -Math.PI / 2 });
+          this.particle({ x: px, y: h + 10, z: pz, c: '#fff0c0', vy: -34, s: 0.5, s1: 0.1, life: 0.3 });
+          setTimeout(() => { this.burst(px, h + 0.2, pz, '#e8d7b0', 6, 3, 0.5, 0.35); this.ring(px, pz, '#fff0c0', 0.1, 0.9, 0.3); }, 290);
+        }, Math.random() * 450);
       }
-      this.ring(x, z, '#e8d7b0', r * 0.9, r, 0.35);
+      this.rune(x, z, '#e8d7b0', r, 0.9);
+      this.shock(x, z, '#fff0c0', r, 2, 200);
+      setTimeout(() => this.shakeCam(0.5), 300);
     } else {
-      this.ring(x, z, '#ffffff', 0.3, r || 3, 0.4);
+      this.shock(x, z, '#ffffff', r || 3, 2);
+      this.flash(x, h + 1, z, '#ffffff', 4);
     }
   }
   levelUp(ent) {
@@ -309,6 +494,8 @@ export class FX {
   // ---------------------------------------------------------------- Update
   update(dt) {
     const cam = this.game.s3d.camera;
+    const L = this.light;
+    if (L && L.intensity > 0) { L.userData.t += dt; const k = L.userData.t / L.userData.life; L.intensity = k >= 1 ? 0 : L.userData.max * (1 - k) * (1 - k); }
     for (let i = this.homing.length - 1; i >= 0; i--) {
       const h = this.homing[i];
       h.t += dt;
@@ -354,7 +541,9 @@ export class FX {
         this.scene.remove(p.sp); p.sp.material.dispose();
         if (p.core) { this.scene.remove(p.core); p.core.material.dispose(); }
         this.parts = this.parts.filter((q) => q.s !== p.sp && q.s !== p.core);
-        this.burst(x, y, z, p.P.c === '#ffffff' ? '#ffe8a0' : p.P.c, 8, 2.5, 0.5, 0.35);
+        const hc = p.P.c === '#ffffff' ? '#ffe8a0' : p.P.c;
+        this.burst(x, y, z, hc, 14, 4, 0.6, 0.4);
+        if (!p.P.arrow && !p.P.rock) { this.flash(x, y, z, hc, 3, 0.2); this.ring(x, z, hc, 0.2, 1.6, 0.3, (y - this.game.heightAt(x, z)) * 0 + 0.15); }
         if (p.onHit) p.onHit();
         this.projs.splice(i, 1);
       }
@@ -378,6 +567,7 @@ export class FX {
       }
       else if (d.kind === 'pillar') { d.m.material.opacity = k < 0.2 ? k / 0.2 : 1 - (k - 0.2) / 0.8; d.m.scale.set(1 - k * 0.4, 1 + k * 0.3, 1 - k * 0.4); d.m.rotation.y += dt * 2; }
       else if (d.kind === 'fade') d.m.material.opacity = 1 - k;
+      else if (d.kind === 'fade0') d.m.material.opacity = d.a0 * (k < 0.7 ? 1 : 1 - (k - 0.7) / 0.3);
       else if (d.kind === 'tele') {
         if (d.sh === 'line') d.fill.scale.set(1, k, 1);
         else d.fill.scale.setScalar(Math.max(0.01, k));
@@ -406,6 +596,7 @@ export class FX {
     for (const p of this.parts) this.scene.remove(p.s);
     for (const p of this.projs) { this.scene.remove(p.sp); if (p.core) this.scene.remove(p.core); }
     for (const d of this.decals) this.scene.remove(d.m);
+    if (this.light) this.light.intensity = 0;
     for (const t of this.texts) t.el.remove();
     this.parts = []; this.projs = []; this.decals = []; this.texts = [];
   }

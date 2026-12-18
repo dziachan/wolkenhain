@@ -184,6 +184,8 @@ export class Game {
     on('err', (m) => { this.hud.err(m.msg); this.sound.play('error'); });
     on('pty', (m) => { this.party = m.id ? m : null; this.hud.setParty(this.party); });
     on('pinv', (m) => { this.hud.invite(m); this.sound.play('whisper'); });
+    on('treq', (m) => { this.hud.tradeRequest(m); this.sound.play('whisper'); });
+    on('trade', (m) => this.hud.trade(m));
     on('dlg', (m) => { this.hud.dialog(m); this.sound.play('open'); });
     on('shop', (m) => { this.hud.shop(m); this.sound.play('open'); });
     on('quests', (m) => { this.hud.questDialog(m); this.sound.play('open'); });
@@ -259,7 +261,7 @@ export class Game {
     if (d.hitFrom && !m.dot) d.hitFrom(s, m.c, mine);
     if (!m.dot) {
       if (s && s.k === 'p' && !m.k) this.fx.burst(d.rx, (d.ry || 0) + 0.9, d.rz, m.c ? '#ffe066' : '#ffffff', m.c ? 12 : 6, 3, 0.45, 0.3);
-      if (m.c) { this.fx.stars(d.rx, (d.ry || 0) + 1, d.rz, 6); if (mine) this.s3d.shake = Math.max(this.s3d.shake, 0.35); }
+      if (m.c) { this.fx.stars(d.rx, (d.ry || 0) + 1, d.rz, 8); if (mine) { this.s3d.shake = Math.max(this.s3d.shake, 0.45); this.fx.flash(d.rx, (d.ry || 0) + 1, d.rz, '#ffe066', 3.5, 0.22); this.fx.sparks(d.rx, (d.ry || 0) + 1, d.rz, '#fff0a0', 18, 9); } }
       if (mine || d === this.me) this.sound.play(m.c ? 'crit' : d === this.me ? 'hurt' : 'hit', mine ? 0.8 : 0.6);
     }
     if (d === this.me) this.hud.hurtFlash();

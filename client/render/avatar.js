@@ -638,6 +638,35 @@ function stillRenderer() {
   return still;
 }
 
+// Waffe als Symbol (echtes 3D-Modell statt gezeichnetem Platzhalter), schräg gestellt und eingepasst
+const wIconCache = new Map();
+export function renderWeaponIcon(W, size = 96) {
+  const key = JSON.stringify(W) + size;
+  if (wIconCache.has(key)) return wIconCache.get(key);
+  const S = stillRenderer();
+  const g = buildWeapon(W);
+  if (!g) return null;
+  const holder = new THREE.Group();
+  holder.add(g);
+  g.rotation.set(0, 0.35, -Math.PI / 4);
+  holder.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(holder), c = box.getCenter(new THREE.Vector3()), sz = box.getSize(new THREE.Vector3());
+  g.position.sub(c);
+  S.scene.add(holder);
+  const R = Math.max(sz.x, sz.y) * 0.56;
+  const cam = new THREE.OrthographicCamera(-R, R, R, -R, 0.01, 20);
+  cam.position.set(0, 0, 5); cam.lookAt(0, 0, 0);
+  S.r.setSize(size, size, false);
+  S.r.setClearColor(0x000000, 0);
+  S.r.render(S.scene, cam);
+  S.scene.remove(holder);
+  const out = document.createElement('canvas');
+  out.width = out.height = size;
+  out.getContext('2d').drawImage(S.r.domElement, 0, 0, size, size);
+  wIconCache.set(key, out);
+  return out;
+}
+
 // Figur als Bild: mode 'full' (ganzer Körper) oder 'portrait' (Kopf)
 export function renderAvatarImage(look, w, h, opts = {}) {
   if (!base) return null;

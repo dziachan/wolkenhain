@@ -8,6 +8,7 @@ import { ACH } from '../shared/data/achievements.js';
 import { completeSet, SET_OF } from '../shared/data/sets.js';
 import { addItem, removeItem, freeSlots, makeItem, sellPrice, isEquip, countItem } from './inventory.js';
 import * as party from './party.js';
+import * as trade from './trade.js';
 import { ITEMS, canUseItem } from '../shared/data/items.js';
 import { MOUNTS, MOUNT_LEVEL, MOUNT_PRICE } from '../shared/data/mounts.js';
 import { REFINE_MAX, REFINE_CHANCE, REFINE_STONES, REFINE_SAFE, refineGold } from '../shared/data/refine.js';
@@ -456,12 +457,13 @@ function chat(p, raw) {
       return;
     }
     case 'einladen': case 'invite': case 'inv': return party.invite(p, rest[0]);
+    case 'handeln': case 'handel': case 'trade': return trade.request(p, rest[0]);
     case 'verlassen': case 'leave': return party.leave(p);
     case 'kick': return party.kick(p, rest[0]);
     case 'sitzen': case 'sit': p.sit = !p.sit; return;
     case 'wer': case 'who': return sysMsg(p, `Online (${G.players.size}): ` + [...G.players.values()].map((o) => `${o.name} (${o.c.level})`).join(', '));
     case 'hilfe': case 'help':
-      sysMsg(p, 'Befehle: /g Text (Gruppe) · /r Text (Welt) · /w Name Text (Flüstern) · /einladen Name · /verlassen · /wer · /sitzen');
+      sysMsg(p, 'Befehle: /g Text (Gruppe) · /r Text (Welt) · /w Name Text (Flüstern) · /einladen Name · /handeln Name · /verlassen · /wer · /sitzen');
       if (G.dev) sysMsg(p, 'Dev: /level N · /gold N · /item id [anzahl] · /heal · /xp N · /dungeon id · /tp x z · /toeten (Ziel) · /champ · /invasion');
       return;
   }
@@ -592,6 +594,15 @@ export function handle(p, m) {
       p.dirtyMe = true;
       return;
     }
+    case 'sort': {
+      // Ausrüstung (nach Platz, Qualität, Stufe), dann Tränke, dann Beute; Lücken ans Ende
+      const ORDER = { weapon: 0, head: 1, body: 2, feet: 3, ring: 4, use: 5, etc: 6 };
+      const key = (it) => { const d = ITEMS[it.id] || {}; return [ORDER[d.slot] ?? 7, -(d.uniq ? 9 : it.r || 0), -(d.lvl || 0), d.name || it.id]; };
+      const items = p.c.inv.filter(Boolean).sort((x, y) => { const a = key(x), b = key(y); for (let i = 0; i < 4; i++) if (a[i] !== b[i]) return a[i] < b[i] ? -1 : 1; return 0; });
+      p.c.inv = [...items, ...new Array(INVENTORY_SIZE - items.length).fill(null)];
+      p.dirtyMe = true;
+      return;
+    }
     case 'trash': if (num(m.slot) && p.c.inv[m.slot | 0]) { p.c.inv[m.slot | 0] = null; p.dirtyMe = true; } return;
     case 'buy': {
       const n = inst.npcs.get(m.id);
@@ -682,6 +693,7 @@ export function handle(p, m) {
       p.dirtyMe = true;
       return;
     }
+    case 'trade': return trade.action(p, m);
     case 'party': {
       if (m.a === 'invite') return party.invite(p, m.name);
       if (m.a === 'accept') return party.accept(p, m.fid);

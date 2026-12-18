@@ -4,6 +4,7 @@
 // Ein "sock" braucht nur readyState (1 = offen) und send(string).
 import { G, sendAll } from './game.js';
 import { applyRestore } from './restore.js';
+import * as trade from './trade.js';
 import { Instance } from './instance.js';
 import { Player } from './entities.js';
 import { handle, meData } from './handlers.js';
@@ -42,6 +43,7 @@ export function createCore(store, { log = console.log } = {}) {
 
   function logout(p) {
     if (!G.players.has(p.id)) return;
+    trade.cancel(p, `${p.name} ist offline gegangen – Handel abgebrochen.`);
     if (p.party) leaveParty(p);
     saveChar(p);
     if (p.inst) p.inst.removePlayer(p);
@@ -91,6 +93,7 @@ export function createCore(store, { log = console.log } = {}) {
 
   function close(sock) { if (sock.player) logout(sock.player); }
 
+  G.save = saveChar;   // z. B. direkt nach einem Handel speichern
   function saveAll() { for (const p of G.players.values()) saveChar(p); }
 
   let last = Date.now(), lastSnap = 0, lastParty = 0, lastSave = Date.now();

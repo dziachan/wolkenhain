@@ -9,7 +9,7 @@ import { itemStats, computeStats, estimateDps } from '../../shared/formulas.js';
 import { zoneAt, TOWN } from '../../shared/maps.js';
 import { itemIcon, skillIcon } from '../render/icons.js';
 import { renderChibi, renderPortrait } from '../render/chibi.js';
-import { avatarsReady, renderAvatarImage } from '../render/avatar.js';
+import { avatarsReady, renderAvatarImage, renderWeaponIcon } from '../render/avatar.js';
 import { SETS, SET_OF, SET_COLOR, setCounts, bonusText } from '../../shared/data/sets.js';
 import { effectText, TALENT_TIERS } from '../../shared/data/effects.js';
 import { ACHIEVEMENTS } from '../../shared/data/achievements.js';
@@ -212,6 +212,7 @@ export class HUD {
     delete this.wins[id];
     this.hideTip();
     if (id === 'shop' || id === 'dlg' || id === 'qdlg') this.shopNpc = null;
+    if (id === 'trade' && this.tradeData && !this.tradeClosing) this.g.send({ t: 'trade', a: 'cancel' });
     return true;
   }
   toggle(id) {
@@ -490,6 +491,7 @@ export class HUD {
     m.innerHTML = `<div class="ctx-title">${esc(ent.name)} · Lv ${ent.lvl}</div>`;
     const add = (label, fn) => { const b = h('button', '', label); b.addEventListener('click', () => { fn(); this.closeCtx(); }); m.appendChild(b); };
     add('👥 In Gruppe einladen', () => this.g.send({ t: 'party', a: 'invite', name: ent.name }));
+    add('🤝 Handeln', () => this.g.send({ t: 'trade', a: 'req', name: ent.name }));
     add('💬 Flüstern', () => { this.chatIn.value = `/w ${ent.name} `; this.chatIn.focus(); });
     add('🎯 Als Ziel wählen', () => this.g.setTarget(ent));
     if (this.g.party && this.g.party.leader === this.g.myId && this.g.party.m.some((p) => p.id === ent.id)) add('🚪 Aus Gruppe werfen', () => this.g.send({ t: 'party', a: 'kick', name: ent.name }));
@@ -528,6 +530,75 @@ export class HUD {
     clearTimeout(this.invT);
     this.invT = setTimeout(() => this.close('pinv'), 30000);
   }
+  // ================================================================ Handel
+  tradeRequest(m) {
+    this.close('treq');
+    const w = this.window('treq', '🤝 Handelsanfrage', innerWidth / 2 - 170, innerHeight * 0.3);
+    w.classList.add('popup-win');
+    const b = w.querySelector('.wbody');
+    b.innerHTML = `<p style="text-align:center"><b>${esc(m.from)}</b> möchte mit dir handeln.</p><div class="row" style="display:flex;gap:8px;justify-content:center"><button class="btn green">Handeln</button><button class="btn red">Ablehnen</button></div>`;
+    const [yes, no] = b.querySelectorAll('button');
+    yes.addEventListener('click', () => { this.g.send({ t: 'trade', a: 'accept', fid: m.fid }); this.close('treq'); });
+    no.addEventListener('click', () => { this.g.send({ t: 'trade', a: 'decline', fid: m.fid }); this.close('treq'); });
+    clearTimeout(this.treqT);
+    this.treqT = setTimeout(() => this.close('treq'), 30000);
+  }
+  trade(m) {
+    if (m.closed) {
+      this.tradeClosing = true; this.close('trade'); this.tradeClosing = false;
+      this.tradeData = null;
+      if (m.msg) this.note(m.msg);
+      if (this.wins.inv) this.renderInv();
+      return;
+    }
+    this.tradeData = m;
+    const w = this.window('trade', `🤝 Handel mit ${esc(m.partner)}`, innerWidth / 2 - 300, 110);
+    w.classList.add('trade-win');
+    const b = w.querySelector('.wbody');
+    const goldFocus = document.activeElement?.classList?.contains('tgold');
+    b.innerHTML = '';
+    const col = (title, offer, mine) => {
+      const c = h('div', 'trade-col' + (offer.ok ? ' ready' : ''));
+      c.appendChild(h('div', 'trade-head', `${title} ${offer.ok ? '<span class="tok">✔ bereit</span>' : '<span class="twait">… wählt noch</span>'}`));
+      const grid = h('div', 'trade-grid');
+      for (let i = 0; i < 8; i++) {
+        const e = offer.items[i];
+        const it = mine ? e?.it : e;
+        const s = this.slotEl(it || null, '', { equipped: true });
+        if (it) {
+          this.tipOn(s, () => this.itemTip(it, { hint: mine ? 'Klick: zurücknehmen' : '' }));
+          if (mine) s.addEventListener('click', () => this.g.send({ t: 'trade', a: 'rm', slot: e.slot }));
+        } else if (mine && i === offer.items.length) s.appendChild(h('span', 'lbl', '＋'));
+        if (mine) this.dropTarget(s, (d) => { if (d.startsWith('inv:')) this.g.send({ t: 'trade', a: 'add', slot: +d.slice(4) }); });
+        grid.appendChild(s);
+      }
+      c.appendChild(grid);
+      if (mine) {
+        const g = h('div', 'trade-gold', `💰 <input class="tgold" type="number" min="0" max="${this.me?.gold || 0}" value="${offer.gold}"> Gold <small>(du hast ${fmt(this.me?.gold || 0)})</small>`);
+        const inp = g.querySelector('input');
+        inp.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') inp.blur(); });
+        inp.addEventListener('change', () => this.g.send({ t: 'trade', a: 'gold', n: +inp.value || 0 }));
+        c.appendChild(g);
+      } else c.appendChild(h('div', 'trade-gold', `💰 <b>${fmt(offer.gold)}</b> Gold`));
+      return c;
+    };
+    const row = h('div', 'trade-row');
+    row.append(col('Du gibst', m.mine, true), col(`${esc(m.partner)} gibt`, m.theirs, false));
+    b.appendChild(row);
+    const btns = h('div', 'trade-btns');
+    const ok = h('button', 'btn green' + (m.mine.ok ? ' off' : ''), m.mine.ok ? '✔ Bereit – warte auf Partner' : '✔ Handel bestätigen');
+    ok.disabled = !!m.mine.ok;
+    ok.addEventListener('click', () => this.g.send({ t: 'trade', a: 'ok' }));
+    const no = h('button', 'btn red', 'Abbrechen');
+    no.addEventListener('click', () => this.close('trade'));
+    btns.append(ok, no);
+    b.appendChild(btns);
+    b.appendChild(h('div', 'inv-legend', 'Gegenstände per Rechtsklick im Inventar (oder Ziehen) hinzufügen. Ändert jemand etwas, muss neu bestätigt werden. Getauscht wird erst, wenn beide bestätigen.'));
+    if (goldFocus) b.querySelector('.tgold').focus();
+    if (!this.wins.inv) this.renderInv(true);
+    else this.renderInv();
+  }
+
   renderParty(open) {
     const w = this.window('party', '👥 Gruppe', innerWidth - 600, 120);
     const b = w.querySelector('.wbody');
@@ -629,26 +700,65 @@ export class HUD {
   }
 
   // ================================================================ Inventar
-  slotEl(it, cls = '') {
+  slotEl(it, cls = '', opts = {}) {
     const s = h('div', 'slot ' + cls + (it && it.r ? ' rar' + it.r : '') + (it && SET_OF[it.id] ? ' setitem' : ''));
     if (it) {
-      s.appendChild(canvasCopy(itemIcon(it.id)));
+      const def = ITEMS[it.id];
+      // Waffen zeigen ihr echtes 3D-Modell, alles andere das gezeichnete Symbol
+      let icon = null;
+      if (def?.slot === 'weapon') { try { icon = renderWeaponIcon(def.look, 96); } catch { icon = null; } }
+      const cv = canvasCopy(icon || itemIcon(it.id), icon ? 96 : undefined, icon ? 96 : undefined);
+      s.appendChild(cv);
       if (it.n > 1) s.appendChild(h('span', 'cnt', it.n));
       if (it.u) { const u = h('span', 'up', '+' + it.u); u.style.color = refineColor(it.u); s.appendChild(u); s.classList.add('glow' + Math.min(3, Math.ceil(it.u / 3))); }
-      const def = ITEMS[it.id];
-      if (def && this.me && ((def.lvl || 1) > this.me.lvl || (def.cls && !def.cls.includes(this.me.cls)))) s.classList.add('cant');
+      if (def && this.me && ((def.lvl || 1) > this.me.lvl || (def.cls && !def.cls.includes(this.me.cls)))) {
+        s.classList.add('cant');
+        s.appendChild(h('span', 'req', (def.lvl || 1) > this.me.lvl ? 'Lv' + def.lvl : '✕'));
+      } else if (!opts.equipped && this.isUpgrade(it)) s.appendChild(h('span', 'better', '▲'));
     }
     return s;
+  }
+  // Wäre dieses Teil besser als das angelegte? (Schaden/Sek, bei Gleichstand Verteidigung und Leben)
+  isUpgrade(it) {
+    const def = ITEMS[it.id], me = this.me;
+    if (!def || !EQUIP_SLOTS.includes(def.slot) || !me?.equip) return false;
+    const cur = me.equip[def.slot];
+    if (!cur) return true;
+    const d = this.dpsWith(def.slot, it);
+    if (d && d[1] > d[0] * 1.01) return true;
+    if (d && d[1] < d[0] * 0.99) return false;
+    const val = (x) => { const st = itemStats(x); return (st.def || 0) * 2 + (st.hp || 0) / 5 + (st.mp || 0) / 10 + (st.heal || 0); };
+    return val(it) > val(cur) + 0.5;
+  }
+  // Kategorie für die Filter im Inventar
+  invCat(it) {
+    const d = ITEMS[it.id];
+    return !d ? 'etc' : EQUIP_SLOTS.includes(d.slot) ? 'equip' : d.slot === 'use' ? 'use' : 'etc';
   }
   renderInv(open) {
     const w = this.window('inv', '🎒 Inventar', innerWidth - 400, 230);
     const b = w.querySelector('.wbody');
     b.innerHTML = '';
+    // Filter und Sortieren
+    const F = this.invFilter || 'all';
+    const bar = h('div', 'inv-bar');
+    for (const [k, label] of [['all', 'Alle'], ['equip', '⚔ Ausrüstung'], ['use', '🧪 Tränke'], ['etc', '📦 Beute']]) {
+      const t = h('button', 'inv-tab' + (F === k ? ' on' : ''), label);
+      t.addEventListener('click', () => { this.invFilter = k; this.renderInv(); });
+      bar.appendChild(t);
+    }
+    const sortB = h('button', 'inv-tab sort', '⇅ Sortieren');
+    sortB.title = 'Ausrüstung nach Platz und Qualität, dann Tränke, dann Beute';
+    sortB.addEventListener('click', () => this.g.send({ t: 'sort' }));
+    bar.appendChild(sortB);
+    b.appendChild(bar);
     const grid = h('div', 'inv-grid');
     const inv = this.me?.inv || [];
     for (let i = 0; i < INVENTORY_SIZE; i++) {
       const it = inv[i];
       const s = this.slotEl(it);
+      if (it && F !== 'all' && this.invCat(it) !== F) s.classList.add('dim');
+      if (it && this.tradeData?.mine?.items?.some((e) => e.slot === i)) s.classList.add('offered');
       s.draggable = !!it;
       s.addEventListener('dragstart', (e) => { e.dataTransfer.setData('text/plain', 'inv:' + i); this.hideTip(); });
       this.dropTarget(s, (d) => {
@@ -658,6 +768,7 @@ export class HUD {
       if (it) {
         const def = ITEMS[it.id];
         const act = () => {
+          if (this.wins.trade && this.tradeData) return this.g.send({ t: 'trade', a: 'add', slot: i });
           if (this.wins.refine && EQUIP_SLOTS.includes(def.slot)) { this.refineSel = 's:' + i; this.refineMsg = null; return this.renderRefine(); }
           if (this.wins.shop) return this.sellAsk(i, it);
           if (def.slot === 'use') this.g.useItemId(it.id);
@@ -670,6 +781,7 @@ export class HUD {
       grid.appendChild(s);
     }
     b.appendChild(grid);
+    b.appendChild(h('div', 'inv-legend', '<span class="lg-better">▲</span> besser als angelegt · <span class="lg-req">Lv</span> Stufe zu niedrig · Rechtsklick: anlegen/benutzen'));
     const g = h('div', 'gold', `<span>💰 <b>${fmt(this.me?.gold || 0)}</b> Gold</span><span class="trash" title="Gegenstand hierher ziehen zum Wegwerfen">🗑️</span>`);
     this.dropTarget(g.querySelector('.trash'), (d) => {
       if (!d.startsWith('inv:')) return;
@@ -694,7 +806,7 @@ export class HUD {
     const left = h('div', 'equip-col'), right = h('div', 'equip-col');
     const mk = (slot) => {
       const it = me.equip[slot];
-      const s = this.slotEl(it);
+      const s = this.slotEl(it, '', { equipped: true });
       if (!it) s.appendChild(h('span', 'lbl', SLOT_NAMES[slot]));
       s.draggable = !!it;
       s.addEventListener('dragstart', (e) => { e.dataTransfer.setData('text/plain', 'eq:' + slot); this.hideTip(); });
@@ -716,6 +828,22 @@ export class HUD {
     mid.appendChild(h('div', '', `<b>${esc(me.name)}</b> · Lv ${me.lvl} ${CLASSES[me.cls].name}`));
     body.append(left, mid, right);
     b.appendChild(body);
+    // Angelegte Teile auf einen Blick: Name in Qualitätsfarbe, Veredelung, wichtigste Werte
+    const list = h('div', 'equip-list');
+    const SHORT = { atk: 'ANG', matk: 'MAG', def: 'VER', hp: 'LP', mp: 'MP', str: 'STÄ', vit: 'AUS', dex: 'GES', int: 'INT', crit: 'KRIT', critdmg: 'KRIT-SCH', heal: 'HEIL', aspd: 'TEMPO' };
+    for (const slot of ['weapon', 'head', 'body', 'feet', 'ring']) {
+      const it = me.equip[slot];
+      const row = h('div', 'eq-row' + (it ? '' : ' empty'));
+      if (it) {
+        const def = ITEMS[it.id], st = itemStats(it);
+        const col = def.uniq ? RARITY[4].color : RARITY[it.r || 0].color;
+        const main = Object.entries(st).filter(([, v]) => v).slice(0, 3).map(([k, v]) => `${SHORT[k] || k} ${v}`).join(' · ');
+        row.innerHTML = `<span class="eq-slot">${SLOT_NAMES[slot]}</span><span class="eq-name" style="color:${col}">${esc(def.name)}${it.u ? ` <b style="color:${refineColor(it.u)}">+${it.u}</b>` : ''}${SET_OF[it.id] ? ' <small class="eq-set">Set</small>' : ''}</span><span class="eq-st">${main}</span>`;
+        this.tipOn(row, () => this.itemTip(it, { equipped: true }));
+      } else row.innerHTML = `<span class="eq-slot">${SLOT_NAMES[slot]}</span><span class="eq-name">— leer —</span><span class="eq-st"></span>`;
+      list.appendChild(row);
+    }
+    b.appendChild(list);
     // Werte
     const d = me.d;
     const st = h('div', 'stats');

@@ -427,6 +427,17 @@ export function buildBoots(F, cls) {
   return out;
 }
 
+// Oberteile aus Blender (tools/blender/armor.py), am Körper angepasst: Stil -> { main, trim, metal }
+let ARMOR = null;
+export function setArmorModels(m) { ARMOR = m; }
+function shellOr(s, c, c2, metal, fallback) {
+  const M = ARMOR && ARMOR[s];
+  if (!M) return fallback();
+  const out = [];
+  for (const [role, col] of [['main', c], ['trim', c2], ['metal', metal]]) if (M[role]) out.push(part(M[role], col, { ow: 0.005 }));
+  return out;
+}
+
 export function buildArmor(B, out, cls) {
   // out: { Spine1, Spine2, Hips, LeftArm, RightArm, LeftForeArm, RightForeArm }
   if (!B) return;
@@ -435,7 +446,7 @@ export function buildArmor(B, out, cls) {
   const S1 = out.Spine1, S2 = out.Spine2, H = out.Hips;
   switch (B.s) {
     case 'shirt': {   // Vagabund: Tunika, Strickgürtel, langer Schal
-      S1.push(lathe('tunic', TORSO.slice(0, 6), c));
+      S1.push(...shellOr('shirt', c, c2, GOLD, () => [lathe('tunic', TORSO.slice(0, 6), c)]));
       S1.push(...belt('#6b4226', '#c9a46a'));
       H.push(skirt('tunic', 1.0, 0.76, 0.178, 0.22, c, 0.5));
       const scarf = B.scarf || '#c0392b';
@@ -446,7 +457,7 @@ export function buildArmor(B, out, cls) {
       break;
     }
     case 'vest': {   // Lederweste mit Kreuzgurt und einer Schulterplatte
-      S1.push(lathe('vest', TORSO.slice(0, 6), c), ...belt(shadeHex(c, -0.35), '#c9a46a'));
+      S1.push(...shellOr('vest', c, shadeHex(c2, -0.1), '#c9a46a', () => [lathe('vest', TORSO.slice(0, 6), c)]), ...belt(shadeHex(c, -0.35), '#c9a46a'));
       const strap = box(shadeHex(c, -0.4), 0.035, 0.5, 0.02, V(0, 1.2, 0.155)); strap.rotation.z = 0.7; S1.push(strap);
       out.LeftArm.push(pauldron(1, shadeHex(c, -0.1), 0.085, { trim: '#c9a46a' }));
       out.LeftForeArm.push(bracer(1, shadeHex(c, -0.2), '#c9a46a'));
@@ -454,8 +465,7 @@ export function buildArmor(B, out, cls) {
       break;
     }
     case 'jacket': {   // langer Mantel: hoher Kragen, geteilte Schöße, Schnallen
-      S1.push(lathe('torso', TORSO, c));
-      for (const y of [1.08, 1.18, 1.28]) S1.push(box(acc, 0.05, 0.025, 0.02, V(0.03, y, 0.15)));
+      S1.push(...shellOr('jacket', c, c2, acc, () => [lathe('torso', TORSO, c), ...[1.08, 1.18, 1.28].map((y) => box(acc, 0.05, 0.025, 0.02, V(0.03, y, 0.15)))]));
       S1.push(...belt(shadeHex(c2, -0.5), SILVER));
       S2.push(collar(c2, 0.11, 0.06, { open: true }));
       H.push(skirt('coat', 1.0, 0.42, 0.18, 0.28, c, 0.7));
@@ -465,10 +475,8 @@ export function buildArmor(B, out, cls) {
       break;
     }
     case 'plate': {   // schwere Platte: gezackte Schulterpanzer, Brustplatte mit Juwel, Tasset
-      S1.push(lathe('plate', TORSO, c));
-      S1.push(lathe('breast', [[1.12, 0.168], [1.22, 0.19], [1.32, 0.194], [1.38, 0.165]], shadeHex(c, 0.1), 0.9, 0.0));
-      S1.push(trim(acc, 1.12, 0.168, 0.013), trim(acc, 1.38, 0.165, 0.012));
-      S1.push(sphere(c2, V(0, 1.27, 0.185), 0.035, 1, 1.2, 0.5, { emissive: c2 }));
+      S1.push(...shellOr('plate', c, c2, acc, () => [lathe('plate', TORSO, c), lathe('breast', [[1.12, 0.168], [1.22, 0.19], [1.32, 0.194], [1.38, 0.165]], shadeHex(c, 0.1), 0.9, 0.0), trim(acc, 1.12, 0.168, 0.013), trim(acc, 1.38, 0.165, 0.012)]));
+      S1.push(sphere(c2, V(0, 1.27, 0.2), 0.035, 1, 1.2, 0.5, { emissive: c2 }));
       S1.push(...belt(DARK, acc, 1.0, 0.18));
       S2.push(collar(shadeHex(c, -0.15), 0.08, 0.035));
       for (const k of [-1, 0, 1]) { const f = box(shadeHex(c, -0.08), 0.13, 0.22, 0.03, V(k * 0.13, 0.86, 0.15 - Math.abs(k) * 0.03)); f.rotation.y = k * 0.5; f.rotation.x = -0.15; H.push(f); }
@@ -479,7 +487,7 @@ export function buildArmor(B, out, cls) {
       break;
     }
     case 'robe': {   // Magier: Robe mit Schulterkragen, Schärpe und schwebendem Runenstein
-      S1.push(lathe('torso', TORSO, c), trim(acc, 1.38, 0.165, 0.012));
+      S1.push(...shellOr('robe', c, acc, acc, () => [lathe('torso', TORSO, c), trim(acc, 1.38, 0.165, 0.012)]));
       S1.push(...belt(c2, acc, 1.02));
       const sash = box(c2, 0.06, 0.45, 0.012, V(0.08, 0.8, 0.19)); sash.rotation.z = 0.12; H.push(sash);
       S2.push(collar(shadeHex(c, -0.2), 0.16, 0.09, { open: true }));
@@ -490,7 +498,7 @@ export function buildArmor(B, out, cls) {
       break;
     }
     case 'gi': {   // Faustkämpfer: Kampfanzug mit gekreuztem Kragen, dickem Gurt mit langen Enden, Bandagen, ein großer Schulterpanzer
-      S1.push(lathe('torso', TORSO, c));
+      S1.push(...shellOr('gi', c, c2, GOLD, () => [lathe('torso', TORSO, c)]));
       for (const sx of [1, -1]) { const v = box(c2, 0.05, 0.34, 0.022, V(sx * 0.05, 1.25, 0.168)); v.rotation.z = sx * 0.5; v.rotation.x = -0.12; S1.push(v); }
       const obi = shadeHex(c, 0).toLowerCase() < '#666666' ? c2 : DARK;
       S1.push(trim(obi, 1.0, 0.186, 0.038));
@@ -502,7 +510,7 @@ export function buildArmor(B, out, cls) {
       break;
     }
     case 'leather': {   // Waldläufer: Lederharnisch, Halbumhang, Köcher, Armschienen
-      S1.push(lathe('torso', TORSO, c), lathe('chest', [[1.08, 0.163], [1.2, 0.17], [1.33, 0.186], [1.37, 0.165]], c2, 0.87));
+      S1.push(...shellOr('leather', c, c2, '#c9a46a', () => [lathe('torso', TORSO, c), lathe('chest', [[1.08, 0.163], [1.2, 0.17], [1.33, 0.186], [1.37, 0.165]], c2, 0.87)]));
       const strap = box('#5a3a22', 0.04, 0.55, 0.02, V(0, 1.2, 0.165)); strap.rotation.z = -0.65; S1.push(strap);
       S1.push(...belt('#5a3a22', '#c9a46a'));
       H.push(skirt('flaps', 1.0, 0.7, 0.18, 0.24, c, 0.9));
@@ -515,7 +523,7 @@ export function buildArmor(B, out, cls) {
       break;
     }
     case 'vestment': {   // Priester: lange Robe, goldene Stola, Flügel-Schultern
-      S1.push(lathe('torso', TORSO, c), trim(acc, 1.38, 0.165, 0.012));
+      S1.push(...shellOr('vestment', c, acc, acc, () => [lathe('torso', TORSO, c), trim(acc, 1.38, 0.165, 0.012)]));
       S1.push(...belt(acc, '#ffffff', 1.02));
       S2.push(collar(c, 0.13, 0.07, { open: true }));
       H.push(skirt('robe', 1.0, 0.04, 0.18, 0.38, c, 0.35), trim(acc, 0.06, 0.375, 0.018), trim(acc, 0.2, 0.36, 0.01));

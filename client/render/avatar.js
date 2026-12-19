@@ -7,7 +7,7 @@ import { SET_AURA } from '../../shared/data/sets.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { GRAD, toon, outlineMat, geo, part, shadeHex } from './toon.js';
-import { buildHair, buildHat, hatCover, buildArmor, buildWeapon, buildShield, buildBoots, HAIR_STYLES_3D } from './gear.js';
+import { buildHair, buildHat, hatCover, buildArmor, buildWeapon, buildShield, buildBoots, HAIR_STYLES_3D, setArmorModels } from './gear.js';
 import { setWeaponModels } from './weapons.js';
 
 export { toon, geo, part, HAIR_STYLES_3D };
@@ -40,6 +40,7 @@ let loading = null;
 const ANIMS_URL = new URL('../../assets/models/spieler/anims.json', import.meta.url).href;
 const HAIR_URL = new URL('../../assets/models/spieler/hair.glb', import.meta.url).href;
 const WEAPONS_URL = new URL('../../assets/models/spieler/waffen.glb', import.meta.url).href;
+const ARMOR_URL = new URL('../../assets/models/spieler/ruestung.glb', import.meta.url).href;
 // Frisuren aus Blender (tools/blender/hair.py): Teile <stil>_top / _low / _acc… / _band… / _sp…
 let HAIR = null;
 const hairMats = new Map();
@@ -103,7 +104,13 @@ export function loadAvatars() {
       w.scene.traverse((o) => { if (!o.isMesh) return; const g = dequant(o.geometry.clone()).applyMatrix4(o.matrixWorld); g.__keep = true; const glow = o.name.endsWith('_g'); const k = glow ? o.name.slice(0, -2) : o.name; (M[k] ||= {})[glow ? 'glow' : 'body'] = g; });
       setWeaponModels(M);
     }).catch((e) => console.warn('Waffen', e));
-    loading = Promise.all([new GLTFLoader().loadAsync(MODEL_URL), extra, hair, weapons]).then(([g, ex]) => {
+    const armor = new GLTFLoader().loadAsync(ARMOR_URL).then((r) => {
+      const M = {};
+      r.scene.updateMatrixWorld(true);
+      r.scene.traverse((o) => { if (!o.isMesh) return; const [st, role] = o.name.split('__'); const g = dequant(o.geometry.clone()).applyMatrix4(o.matrixWorld); g.__keep = true; (M[st] ||= {})[role] = g; });
+      setArmorModels(M);
+    }).catch((e) => console.warn('Rüstungen', e));
+    loading = Promise.all([new GLTFLoader().loadAsync(MODEL_URL), extra, hair, weapons, armor]).then(([g, ex]) => {
       base = prepare(g);
       for (const [k, j] of Object.entries(ex || {})) {
         try { const c = THREE.AnimationClip.parse(j); c.uuid = THREE.MathUtils.generateUUID(); base.clips[k] = c; }   // eigene ID, sonst verwechselt der Mixer die Clips

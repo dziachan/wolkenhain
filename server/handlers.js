@@ -523,6 +523,31 @@ function chat(p, raw) {
   sysMsg(p, 'Unbekannter Befehl. /hilfe');
 }
 
+// ---------------------------------------------------------------- Garderobe (nur Testmodus)
+// Beliebige Ausrüstung direkt anziehen (ohne Stufe/Klasse), Klasse und Stufe wechseln – zum Anschauen
+function devWear(p, m) {
+  if (!G.dev) return;
+  if (m.cls !== undefined) {
+    if (!CLASSES[m.cls]) return;
+    p.c.cls = m.cls;
+  }
+  if (m.lvl !== undefined) { p.c.level = Math.max(1, Math.min(MAX_LEVEL, m.lvl | 0)); p.c.xp = 0; p.inst.near(p, { t: 'lvl', id: p.id, lvl: p.c.level }, 60); }
+  const put = (id) => {
+    const def = ITEMS[id];
+    if (!def || !isEquip(def)) return;
+    const it = makeItem(id, 0, Math.max(0, Math.min(4, m.r | 0)));
+    it.u = Math.max(0, Math.min(10, m.u | 0));
+    p.c.equip[def.slot] = it;
+  };
+  if (typeof m.id === 'string') put(m.id);
+  if (Array.isArray(m.ids)) for (const id of m.ids.slice(0, 8)) put(id);
+  if (m.off && EQUIP_SLOTS.includes(m.off)) p.c.equip[m.off] = null;
+  if (m.u !== undefined && !m.id && !m.ids) for (const s of EQUIP_SLOTS) if (p.c.equip[s]) p.c.equip[s].u = Math.max(0, Math.min(10, m.u | 0));
+  p.recalc(); p.hp = p.s.maxHp; p.mp = p.s.maxMp;
+  p.version++; p.dirtyMe = true;
+  p.inst.near(p, { t: 'fx', fx: 'equip', id: p.id });
+}
+
 // ---------------------------------------------------------------- Dispatcher
 export function handle(p, m) {
   const now = G.now;
@@ -557,6 +582,7 @@ export function handle(p, m) {
       return;
     }
     case 'skill': setRiding(p, false); return useSkill(p, m.k, m.id, m.x, m.z);
+    case 'devwear': return devWear(p, m);
     case 'mount':
       if (!p.c.mounts?.length) return p.send({ t: 'err', msg: `Noch kein Reittier – ab Stufe ${MOUNT_LEVEL} bei Stallmeisterin Hanni` });
       if (p.casting) return;

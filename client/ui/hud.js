@@ -115,6 +115,7 @@ export class HUD {
     // Menüknöpfe
     this.menu = h('div', 'menu-buttons panel');
     const btns = [['inv', '🎒', 'I', 'Inventar'], ['char', '🧍', 'C', 'Charakter'], ['skills', '✨', 'K', 'Fertigkeiten'], ['quests', '📜', 'L', 'Aufträge'], ['party', '👥', 'P', 'Gruppe'], ['mount', '🐴', 'R', 'Reittier auf-/absteigen'], ['coll', '🏆', 'O', 'Sammlung & Erfolge'], ['help', '❔', 'H', 'Hilfe']];
+    if (this.g.dev) btns.unshift(['dev', '👗', 'G', 'Garderobe (Testmodus): alles anziehen']);
     this.menuBtn = {};
     for (const [id, ic, key, tip] of btns) {
       const b = h('button', '', `${ic}<small>${key}</small>`);
@@ -227,6 +228,7 @@ export class HUD {
       case 'party': return this.renderParty(true);
       case 'help': return this.renderHelp();
       case 'coll': return this.renderColl(true);
+      case 'dev': return this.renderDev();
     }
   }
   closeTop() {
@@ -237,7 +239,7 @@ export class HUD {
     return false;
   }
   hotkey(k) {
-    const map = { i: 'inv', b: 'inv', c: 'char', k: 'skills', l: 'quests', p: 'party', h: 'help', o: 'coll' };
+    const map = { i: 'inv', b: 'inv', c: 'char', k: 'skills', l: 'quests', p: 'party', h: 'help', o: 'coll', ...(this.g.dev ? { g: 'dev' } : {}) };
     if (map[k]) { this.toggle(map[k]); return true; }
     return false;
   }
@@ -1162,6 +1164,66 @@ export class HUD {
   }
 
   // ================================================================ Sammlung & Erfolge
+  // ================================================================ Garderobe (nur Testmodus)
+  // Jede Ausrüstung sofort anziehen, ohne Stufe/Klasse – um Mid- und Endgame anzuschauen
+  renderDev() {
+    const me = this.me;
+    if (!me) return;
+    const w = this.window('dev', '👗 Garderobe (Testmodus)', 20, 70);
+    const b = w.querySelector('.wbody');
+    b.innerHTML = '';
+    const st = this.devState ||= { tab: 'weapon', u: 0, r: 0 };
+    const send = (m) => this.g.send({ t: 'devwear', ...m });
+    const row = (label) => { const r = h('div', 'dev-row', `<b>${label}</b>`); b.appendChild(r); return r; };
+    const btn = (r, text, on, fn) => { const x = h('button', 'btn small' + (on ? ' blue' : ''), text); x.addEventListener('click', fn); r.appendChild(x); return x; };
+    let r = row('Klasse');
+    for (const c of ['vagabund', ...CLASS_ORDER]) btn(r, CLASSES[c].name, me.cls === c, () => send({ cls: c }));
+    r = row('Stufe');
+    for (const L of [1, 5, 10, 15, 20, 25, 30]) btn(r, String(L), me.lvl === L, () => send({ lvl: L }));
+    r = row('Veredelung');
+    const sl = h('input'); sl.type = 'range'; sl.min = 0; sl.max = 10; sl.value = st.u; sl.style.width = '160px';
+    const sv = h('span', 'dev-val', '+' + st.u);
+    sl.addEventListener('input', () => { sv.textContent = '+' + sl.value; });
+    sl.addEventListener('change', () => { st.u = +sl.value; send({ u: st.u }); });
+    r.appendChild(sl); r.appendChild(sv);
+    r = row('Seltenheit');
+    RARITY.forEach((R, i) => { const x = btn(r, R.name, st.r === i, () => { st.r = i; this.renderDev(); }); x.style.color = R.color; });
+    const tabs = h('div', 'coll-tabs');
+    for (const [id, name] of [['weapon', 'Waffen'], ['head', 'Kopf'], ['body', 'Körper'], ['feet', 'Füße'], ['ring', 'Ringe'], ['sets', 'Sets']]) {
+      const t = h('button', 'btn small' + (st.tab === id ? ' blue' : ''), name);
+      t.addEventListener('click', () => { st.tab = id; this.renderDev(); });
+      tabs.appendChild(t);
+    }
+    b.appendChild(tabs);
+    const box = h('div', 'dev-grid');
+    if (st.tab === 'sets') {
+      for (const [sid, S] of Object.entries(SETS)) {
+        const e = h('div', 'dev-set', `<b>${esc(S.name)}</b><small>Stufe ${S.lvl} · ${S.items.length} Teile</small>`);
+        const x = h('button', 'btn small green', 'anziehen');
+        x.addEventListener('click', () => send({ ids: S.items, u: st.u, r: st.r }));
+        e.appendChild(x);
+        box.appendChild(e);
+      }
+      box.classList.add('sets');
+    } else {
+      const list = Object.values(ITEMS).filter((d) => d.slot === st.tab).sort((a, c) => (a.lvl || 0) - (c.lvl || 0));
+      const off = h('div', 'dev-item', '<div class="slot"></div><small>ausziehen</small>');
+      off.addEventListener('click', () => send({ off: st.tab }));
+      box.appendChild(off);
+      for (const d of list) {
+        const e = h('div', 'dev-item' + (me.equip?.[st.tab]?.id === d.id ? ' on' : ''));
+        const sl2 = this.slotEl({ id: d.id, r: d.uniq ? 4 : st.r, u: st.u }, '', { equipped: true });
+        sl2.classList.remove('cant'); sl2.querySelector('.req')?.remove();
+        e.appendChild(sl2);
+        e.appendChild(h('small', '', `${esc(d.name)}<br>Lv ${d.lvl || 1}${d.cls ? ' · ' + d.cls.map((c) => CLASSES[c]?.name || c).join('/') : ''}${SET_OF[d.id] ? ' · Set' : ''}${d.uniq ? ' · Legendär' : ''}`));
+        e.addEventListener('click', () => send({ id: d.id, u: st.u, r: st.r }));
+        this.tipOn(e, () => this.itemTip({ id: d.id, r: d.uniq ? 4 : st.r, u: st.u }));
+        box.appendChild(e);
+      }
+    }
+    b.appendChild(box);
+  }
+
   renderColl(open) {
     const me = this.me;
     if (!me) return;

@@ -464,3 +464,16 @@ input:focus { border-color: var(--sky2); box-shadow: 0 0 0 3px #6cc4ff55; }
 .trade-btns { display: flex; gap: 8px; justify-content: center; margin-top: 8px; }
 .trade-btns .btn.off { opacity: .6; }
 .screen-flash { position: fixed; inset: 0; pointer-events: none; z-index: 50; mix-blend-mode: screen; }
+
+/* Garderobe (Testmodus) */
+.dev-row { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; margin-bottom: 6px; max-width: 560px; }
+.dev-row > b { width: 82px; font-size: 12px; }
+.dev-val { font-weight: 700; min-width: 30px; }
+.dev-grid { width: 560px; max-height: 380px; overflow: auto; display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.dev-grid.sets { grid-template-columns: repeat(2, 1fr); }
+.dev-item { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 5px 3px; border-radius: 10px; cursor: pointer; text-align: center; }
+.dev-item:hover { background: rgba(255, 230, 160, 0.35); }
+.dev-item.on { background: rgba(120, 200, 120, 0.35); }
+.dev-item small { font-size: 10.5px; line-height: 1.2; }
+.dev-set { display: flex; flex-direction: column; gap: 3px; padding: 6px 8px; border-radius: 10px; background: rgba(255, 255, 255, 0.4); }
+.dev-set small { font-size: 11px; opacity: 0.8; }

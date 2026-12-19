@@ -287,7 +287,8 @@ export class Game {
     const d = m.d ? this.ents.get(m.d) : null;
     if (s.castRune) { s.castRune.t = s.castRune.life; s.castRune = null; }
     if (m.s === this.myId) this.hud.castEnd(false);
-    s.play(def.proj || def.magic || def.type === 'ally' || def.type === 'party' ? 'cast' : 'attack', 420);
+    const castAnim = def.proj || def.magic || def.type === 'ally' || def.type === 'party';
+    s.play(castAnim ? 'cast' : 'attack', 420, def.proj && def.magic ? 'castp' : castAnim ? 'cast' : 'skill');
     if (d && s !== this.me) s.f = Math.atan2(d.rx - s.rx, d.rz - s.rz);
     if (!def.cast) this.fx.shout(s, def.name + '!!', 'skill');
     // Geschosse je Fertigkeit: Kettenblitz als echter Blitz, Heiliges Licht als Strahl vom Himmel, Pfeile mit Leuchtspur
@@ -781,7 +782,7 @@ export class Game {
 }
 
 const now = () => performance.now();
-const CLS_ICON = { krieger: '🛡 ', magier: '✦ ', waldlaeufer: '➶ ', priester: '✚ ' };
+const CLS_ICON = { krieger: '🛡 ', faust: '✊ ', magier: '✦ ', waldlaeufer: '➶ ', priester: '✚ ' };
 
 function mobColor(pl, ml) {
   const d = ml - pl;

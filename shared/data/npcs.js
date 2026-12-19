@@ -71,10 +71,10 @@ export const NPCS = {
 };
 
 export const TELEPORTS = [
-  { id: 'stadt', name: 'Wolkenhain (Stadt)', map: 'welt', x: 100, z: 146 },
-  { id: 'wald', name: 'Flüsterwald · Wurzelhöhle', map: 'welt', x: 30, z: 76 },
-  { id: 'huegel', name: 'Kieselhügel', map: 'welt', x: 150, z: 112 },
-  { id: 'moor', name: 'Nebelmoor · Gruft', map: 'welt', x: 100, z: 30 },
+  { id: 'stadt', name: 'Wolkenhain (Stadt)', map: 'welt', x: 160, z: 234.5 },
+  { id: 'wald', name: 'Flüsterwald · Wurzelhöhle', map: 'welt', x: 48, z: 116 },
+  { id: 'huegel', name: 'Kieselhügel', map: 'welt', x: 240, z: 179 },
+  { id: 'moor', name: 'Nebelmoor · Gruft', map: 'welt', x: 160, z: 40 },
 ];
 
 // Aufträge: bewusst klein. Die echte Belohnung ist das Leveln selbst.
@@ -96,7 +96,7 @@ export const QUESTS = {
   q_kraut: { name: 'Leuchtkraut', lvl: 3, giver: 'lotte', type: 'gather', gather: 'kraut', n: 5, xp: 110, gold: 50, items: [['trank_klein', 6]],
     text: 'Für meine Heiltränke brauche ich Leuchtkraut. Es wächst auf den Sonnenwiesen und glitzert ein bisschen. Pflück mir 5!',
     done: 'Wunderbar frisch! Davon braue ich gleich eine neue Ladung – ein paar sind für dich.' },
-  q_see: { name: 'Späher am See', lvl: 4, giver: 'wache', type: 'explore', at: { x: 151, z: 170, r: 15 }, where: 'den Glitzersee östlich der Stadt', xp: 120, gold: 40, items: [['heimkehr', 1]],
+  q_see: { name: 'Späher am See', lvl: 4, giver: 'wache', type: 'explore', at: { x: 241.6, z: 272, r: 21 }, where: 'den Glitzersee östlich der Stadt', xp: 120, gold: 40, items: [['heimkehr', 1]],
     text: 'Am See im Osten sollen seltsame Lichter gesehen worden sein. Lauf hin und sieh nach, dann erstatte mir Bericht!',
     done: 'Nur Glühwürmchen, sagst du? Gut. Ein Späher mit klarem Blick – das gefällt mir.' },
   // ---- Flüsterwald ----
@@ -110,7 +110,7 @@ export const QUESTS = {
   q_holz: { name: 'Gutes Holz', lvl: 7, giver: 'bruno', type: 'bring', item: 'wurzelholz', n: 8, xp: 380, gold: 100, items: [['funkelstein', 2]],
     text: 'Für Griffe brauche ich zähes Wurzelholz. Die Wurzelwichte im Wald haben welches. Bring mir 8 Stück!',
     done: 'Prima Holz! Hier, zwei Funkelsteine. Damit kann ich dir was veredeln.' },
-  q_spuren: { name: 'Spuren im Wald', lvl: 8, giver: 'wache', type: 'explore', at: { x: 30, z: 76, r: 9 }, where: 'den Höhleneingang im Westen des Flüsterwalds', after: 'q_see', xp: 450, gold: 80, items: [['trank', 2]],
+  q_spuren: { name: 'Spuren im Wald', lvl: 8, giver: 'wache', type: 'explore', at: { x: 48, z: 114, r: 10 }, where: 'den Höhleneingang im Westen des Flüsterwalds', after: 'q_see', xp: 450, gold: 80, items: [['trank', 2]],
     text: 'Aus dem Flüsterwald kommen Pilzsporen bis in die Stadt. Irgendwo im Westen soll eine Höhle sein. Find den Eingang!',
     done: 'Eine Höhle voller Pilze... da steckt bestimmt der Pilzkönig dahinter. Sag Tobi Bescheid!' },
   q_wolf: { name: 'Wolfsgeheul', lvl: 9, kill: 'waldwolf', n: 10, xp: 700, gold: 160, items: [['trank', 3]],
@@ -133,7 +133,7 @@ export const QUESTS = {
     text: 'Bald bist du Stufe 15! Geh zu Meisterin Elara und frag sie, welche Klasse zu dir passt.',
     done: 'Du kommst gut voran. Bei Stufe 15 wählst du deinen Weg. Überleg dir gut, ob du lieber vorne stehst, zauberst, schießt oder heilst.' },
   // ---- Nebelmoor ----
-  q_moorweg: { name: 'Der Weg ins Moor', lvl: 15, giver: 'wache', type: 'explore', at: { x: 100, z: 26, r: 9 }, where: 'das Tor der Gruft von Nachtfels im Norden', after: 'q_spuren', xp: 1800, gold: 250, items: [['trank_gross', 2]],
+  q_moorweg: { name: 'Der Weg ins Moor', lvl: 15, giver: 'wache', type: 'explore', at: { x: 160, z: 36, r: 10 }, where: 'das Tor der Gruft von Nachtfels im Norden', after: 'q_spuren', xp: 1800, gold: 250, items: [['trank_gross', 2]],
     text: 'Im Norden, mitten im Nebelmoor, liegt die Gruft von Nachtfels. Find das Tor, aber geh noch nicht hinein!',
     done: 'Du warst am Tor? Dann ist es wahr... der Knochenkönig erwacht. Wir brauchen Helden.' },
   q_geist: { name: 'Lichter im Moor', lvl: 16, kill: 'moorgeist', n: 12, xp: 2600, gold: 400, items: [['mana', 4]],

@@ -60,6 +60,45 @@ sk('k_schrei', {
   desc: (v) => `Erhöht den Angriff der Gruppe 60 Sek. lang um ${pct(v.buff.atkPct)}.`,
 });
 
+// Großschwert-Fertigkeiten (Schaden statt Bedrohung)
+sk('k_klingensturm', {
+  name: 'Klingensturm', cls: 'krieger', req: 18, type: 'aoeSelf', radius: 4.4, cd: 9, mp: [16, 2],
+  dmg: [2.0, 0.28], fx: 'whirl', icon: { k: 'whirl', c: '#ff7a3a' },
+  desc: (v) => `Wirbelt mit der Klinge herum: ${pct(v.dmg)} Schaden an allen Gegnern im Umkreis. Mit Großschwert die stärkste Flächenattacke.`,
+});
+sk('k_spalter', {
+  name: 'Spaltschlag', cls: 'krieger', req: 21, type: 'melee', cd: 7, mp: [12, 2],
+  dmg: [3.0, 0.38], fx: 'slash', icon: { k: 'slash', c: '#ff5a3a' },
+  desc: (v) => `Ein vernichtender Schlag von oben: ${pct(v.dmg)} Schaden.`,
+});
+
+// ---------- Faustkämpfer ----------
+sk('f_serie', {
+  name: 'Schlagserie', cls: 'faust', req: 15, type: 'melee', cd: 4, mp: [7, 1],
+  dmg: [2.0, 0.26], fx: 'slash', icon: { k: 'slash', c: '#ff8a3a' },
+  desc: (v) => `Eine blitzschnelle Serie von Faustschlägen: ${pct(v.dmg)} Schaden.`,
+});
+sk('f_haken', {
+  name: 'Aufwärtshaken', cls: 'faust', req: 15, type: 'melee', cd: 8, mp: [9, 1],
+  dmg: [1.7, 0.22], stun: 1.3, fx: 'slash', icon: { k: 'shield', c: '#ffcf5a' },
+  desc: (v) => `Schleudert den Gegner mit einem Haken hoch: ${pct(v.dmg)} Schaden und 1,3 Sek. betäubt.`,
+});
+sk('f_beben', {
+  name: 'Bebenfaust', cls: 'faust', req: 17, type: 'aoeSelf', radius: 3.8, cd: 9, mp: [14, 2],
+  dmg: [1.45, 0.18], slow: 0.35, slowDur: 2.5, fx: 'quake', icon: { k: 'quake', c: '#ff9a4a' },
+  desc: (v) => `Schlägt mit beiden Fäusten auf den Boden: ${pct(v.dmg)} Schaden im Umkreis und verlangsamt.`,
+});
+sk('f_rausch', {
+  name: 'Kampfrausch', cls: 'faust', req: 20, type: 'self', cd: 40, mp: [12, 1],
+  buff: { dur: 15, atkPct: [0.12, 0.03], crit: [8, 2] }, fx: 'buff', icon: { k: 'shout', c: '#ff5a3a' },
+  desc: (v) => `15 Sek. lang ${pct(v.buff.atkPct)} mehr Angriff und +${v.buff.crit} % Krit.`,
+});
+sk('f_tornado', {
+  name: 'Wirbelfaust', cls: 'faust', req: 23, type: 'aoeSelf', radius: 4.6, cd: 12, mp: [20, 2],
+  dmg: [2.2, 0.3], fx: 'whirl', icon: { k: 'whirl', c: '#ffb020' },
+  desc: (v) => `Dreht sich wie ein Tornado mit ausgestreckten Fäusten: ${pct(v.dmg)} Schaden an allen Gegnern ringsum.`,
+});
+
 // ---------- Magier ----------
 sk('m_feuerball', {
   name: 'Feuerball', cls: 'magier', req: 15, type: 'target', range: 12, cast: 1.1, cd: 2.5, mp: [10, 2],

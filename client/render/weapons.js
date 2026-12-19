@@ -26,6 +26,7 @@ const BLADES = {
   rune: (L) => mirror(poly([[0.045, 0], [0.1, 0.05], [0.06, 0.1], [0.055, L * 0.5], ['q', 0.07, L * 0.75, 0.05, L * 0.88], [0, L]])),
   dragon: (L) => poly([[-0.05, 0], [-0.08, L * 0.3], ['q', -0.12, L * 0.75, 0.0, L], ['q', 0.03, L * 0.8, 0.06, L * 0.7], [0.1, L * 0.62], [0.06, L * 0.55], [0.11, L * 0.45], [0.065, L * 0.38], [0.12, L * 0.28], [0.06, L * 0.2], [0.09, L * 0.1], [0.05, 0]]),
   fang: (L) => poly([[-0.05, 0], ['q', -0.09, L * 0.6, 0.02, L], ['q', 0.0, L * 0.6, 0.09, L * 0.35], [0.06, L * 0.25], [0.08, L * 0.12], [0.05, 0]]),
+  great: (L) => mirror(poly([[0.075, 0], [0.11, 0.06], [0.1, L * 0.35], [0.105, L * 0.8], [0.04, L * 0.95], [0, L]])),
   soul: (L) => mirror(poly([[0.05, 0], [0.12, 0.04], [0.07, 0.12], [0.08, L * 0.45], [0.11, L * 0.52], [0.075, L * 0.6], ['q', 0.08, L * 0.85, 0, L]])),
 };
 // Parierstangen (rechte Hälfte)
@@ -143,6 +144,21 @@ export function buildOrnateWeapon(W) {
     case 'rune': return sword(W, { len: 0.92, blade: 'rune', guard: 'horn', frame: '#1c2440', guardFill: c2, edge: '#8aa0c8', fill: '#20283c', rim: glow || c, rimGlow: glow || c, gem: glow || c, gripCol: '#121828' });
     case 'dragon': return sword(W, { len: 1.05, blade: 'dragon', guard: 'spike', frame: '#3a0e0e', guardFill: GOLD_D, edge: GOLD, fill: '#7a1010', rim: glow || '#ff7a3a', rimGlow: glow || '#ff7a3a', gem: '#ff5a2a', gripCol: '#2a0a0a', bw: 0.016 });
     case 'fang': return sword(W, { len: 0.85, blade: 'fang', guard: 'horn', frame: '#4a4a5a', guardFill: '#2a2a34', edge: '#f4f6fa', fill: '#c8d0dc', rim: glow, rimGlow: glow, gem: '#bfe0ff' });
+    // Großschwerter: lange, breite Zweihandklinge mit langem Griff
+    case 'greatsword': {
+      const dark = (c || '').toLowerCase() < '#555555';
+      const g = sword(W, { len: 1.35, blade: 'great', guard: 'spike', grip: 0.34, frame: glow ? GOLD : STEEL, guardFill: c2, edge: dark ? '#c8ccd2' : '#f4f8fc', fill: dark ? c : shadeHex(c || '#d8dee6', -0.15), rim: glow || '#ffffff', rimGlow: glow, gem: glow || c2, gripCol: '#2a1a14', bw: 0.018 });
+      return g;
+    }
+    // Schlagring: Handschuh mit Stachelplatte über den Knöcheln (wird an beide Hände gesetzt)
+    case 'knuckle': {
+      const g = new THREE.Group();
+      g.add(at(part(geo('kncuff', () => new THREE.CylinderGeometry(0.058, 0.064, 0.1, 10)), c2), 0, -0.03, 0));
+      g.add(at(part(geo('knband', () => new THREE.CylinderGeometry(0.066, 0.066, 0.025, 10)), GOLD), 0, 0.02, 0));
+      g.add(at(part(geo('knplate', () => new THREE.BoxGeometry(0.11, 0.09, 0.075)), c, { emissive: glow }), 0, 0.075, 0.035));
+      for (let k = 0; k < 4; k++) { const sp = part(geo('knspike', () => new THREE.ConeGeometry(0.014, 0.06, 5)), glow ? glow : '#e8eef4', { emissive: glow }); sp.position.set(-0.042 + k * 0.028, 0.1, 0.085); sp.rotation.x = Math.PI / 2; g.add(sp); }
+      return g;
+    }
     case 'axe': return axe(W, { shaft: '#2a1418', frame: GOLD, fill: c, fill2: '#1a0e12', rim: glow || c2, glow, gem: c2 });
     case 'waraxe': return axe(W, { shaft: '#3a2a20', frame: STEEL, fill: c, fill2: shadeHex(c, -0.4), rim: null, glow: null, gem: c2, double: true });
     case 'scythe': return scythe(W, { shaft: '#1a0e14', frame: GOLD, fill: c, fill2: '#1a0e12', rim: c2, glow, gem: c2 });

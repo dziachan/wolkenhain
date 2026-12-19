@@ -11,7 +11,7 @@ import { handle, meData } from './handlers.js';
 import { sendParty, leave as leaveParty } from './party.js';
 import { validName, newChar, sanitizeLook, LOOK_OPTIONS } from './account.js';
 import { TICK_MS, SNAP_MS } from '../shared/constants.js';
-import { DUNGEONS } from '../shared/maps.js';
+import { DUNGEONS, RESPAWN } from '../shared/maps.js';
 
 export function createCore(store, { log = console.log } = {}) {
   G.overworld = G.overworld || new Instance('welt');
@@ -27,6 +27,9 @@ export function createCore(store, { log = console.log } = {}) {
   }
 
   function enterWorld(sock, acc) {
+    // Welt wurde vergrößert (Version 2): alte Positionen passen nicht mehr -> einmalig in die Stadt setzen
+    const ch = acc.char;
+    if (ch && ch.wv !== 2) { ch.map = 'welt'; ch.x = RESPAWN.x + (Math.random() - 0.5) * 4; ch.z = RESPAWN.z + 2; ch.wv = 2; }
     const p = new Player(sock, acc);
     sock.player = p;
     G.players.set(p.id, p);

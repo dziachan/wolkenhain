@@ -34,10 +34,17 @@ let base = null;
 let loading = null;
 
 // ------------------------------------------------------------------ Laden
+// Zusätzliche Animationen (Auto-Angriffs-Kombos, Großschwert, Faustkämpfer …), aus FBX übertragen (tools/retarget-anims.mjs)
+const ANIMS_URL = new URL('../../assets/models/spieler/anims.json', import.meta.url).href;
 export function loadAvatars() {
   if (!loading) {
-    loading = new GLTFLoader().loadAsync(MODEL_URL).then((g) => {
+    const extra = fetch(ANIMS_URL).then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
+    loading = Promise.all([new GLTFLoader().loadAsync(MODEL_URL), extra]).then(([g, ex]) => {
       base = prepare(g);
+      for (const [k, j] of Object.entries(ex || {})) {
+        try { const c = THREE.AnimationClip.parse(j); c.uuid = THREE.MathUtils.generateUUID(); base.clips[k] = c; }   // eigene ID, sonst verwechselt der Mixer die Clips
+        catch (e) { console.warn('Animation', k, e); }
+      }
       return base;
     }).catch((e) => { console.warn('3D-Figur konnte nicht geladen werden', e); loading = null; throw e; });
   }
@@ -498,6 +505,12 @@ export class Avatar {
       W.position.copy(G.pos); W.rotation.copy(G.rot);
       const bone = this.bones[B_(left ? 'LeftHand' : 'RightHand')];
       bone.add(W); this.attached.push(W);
+      // Schlagringe an beiden Händen
+      if (W.userData.w === 'knuckle') {
+        const W2 = buildWeapon(L.weapon);
+        W2.position.set(-G.pos.x, G.pos.y, G.pos.z); W2.rotation.copy(G.rot);
+        this.bones[B_('LeftHand')].add(W2); this.attached.push(W2);
+      }
       if (L.wu > 0) this.wGlow = weaponGlow(W, Math.min(10, L.wu));
     }
     this.sAura = null;
@@ -511,7 +524,7 @@ export class Avatar {
       this.model.add(this.bGlow.group);
       this.attached.push(this.bGlow.group);
     }
-    if (L.cls === 'krieger') {
+    if (L.cls === 'krieger' && L.weapon?.w !== 'greatsword') {   // mit Großschwert kein Schild
       this.attach('LeftForeArm', buildShield(L.body?.c2 || '#2e5fa8', L.body?.c || '#dde4ec'));
     }
   }
@@ -547,9 +560,17 @@ export class Avatar {
     this._applyBase(0.2, speed);
   }
   baseSpeed(key, speed) { return key === 'run' || key === 'sprint' ? speed : key === 'sit' ? 0 : 1; }
+  // Dauerzustand je nach Waffe: Großschwert und Fäuste haben eigene Haltung, Schwerter laufen mit Waffe
+  baseClip(key) {
+    const w = this.wtype;
+    const pick = (k) => (base.clips[k] ? k : key);
+    if (key === 'idle') return w === 'greatsword' ? pick('gsIdle') : w === 'knuckle' ? pick('punchIdle') : key;
+    if (key === 'run') return w === 'greatsword' ? pick('gsRun') : w === 'sword' || w === 'club' ? pick('runSword') : key;
+    return key;
+  }
   _applyBase(fade, speed = 1) {
     const key = this.baseKey;
-    const a = this.action(key === 'sit' ? 'pickup' : key);
+    const a = this.action(key === 'sit' ? 'pickup' : this.baseClip(key));
     if (!a) return;
     if (key === 'dead') { a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; }
     else a.setLoop(THREE.LoopRepeat, Infinity);
@@ -601,12 +622,25 @@ export class Avatar {
   }
 
   // Angriff passend zur Waffe
+  // Angriffe: Auto-Angriffe laufen als Schlagfolge 1-2-3 (je Waffe eigene Kombo), Fertigkeiten nehmen den
+  // stärksten Schlag, Zauber mit Geschoss eine eigene Wurf-Animation
   attack(kind, dur = 0.7) {
-    if (kind === 'cast') return this.fire('cast', 0.75, { from: 0.4, to: 1.7 });
+    if (kind === 'castp' && base.clips.castSkill) return this.fire('castSkill', 0.85, { from: 0.25, to: 1.55 });
+    if (kind === 'cast' || kind === 'castp') return this.fire('cast', 0.75, { from: 0.4, to: 1.7 });
     const w = this.wtype;
-    if (w === 'bow') this.fire('bow', dur);
-    else if (w === 'staff' || w === 'scepter') this.fire('cast', dur, { from: 0.5, to: 1.6 });
-    else this.fire('melee', dur, { from: 0.25, to: 1.25 });
+    if (w === 'bow') return this.fire('bow', dur);
+    if (w === 'staff' || w === 'scepter') return this.fire('cast', dur, { from: 0.5, to: 1.6 });
+    const seq = w === 'greatsword' ? ['gs1', 'gs2', 'gs3'] : w === 'knuckle' || w === 'fist' ? ['punch1', 'punch2', 'punch3'] : ['sword1', 'sword2', 'sword3'];
+    if (!base.clips[seq[0]]) return this.fire('melee', dur, { from: 0.25, to: 1.25 });
+    const now = performance.now();
+    if (kind === 'skill') this.combo = 2;
+    else this.combo = now - (this.lastHit || 0) < 1800 ? ((this.combo ?? -1) + 1) % 3 : 0;
+    this.lastHit = now;
+    const key = seq[this.combo];
+    const L = base.clips[key].duration;
+    // Schlag in 55–75 % der Originalzeit, Anlauf und Ausklang etwas kürzen
+    const from = L * 0.06, to = L * 0.86;
+    this.fire(key, Math.max(dur, (to - from) / 1.8), { from, to, fade: 0.1 });
   }
   hurt() { this.fire('hurt', 0.4, { soft: true, from: 0.05, to: 0.7 }); }
 

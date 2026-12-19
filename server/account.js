@@ -39,7 +39,7 @@ export function newChar(name, look) {
     equip: { weapon: { id: 'holzknueppel' }, body: { id: 'leinenhemd' }, feet: { id: 'sandalen' }, head: null, ring: null },
     hotbar,
     quests: { active: {}, done: {} },
-    map: 'welt', x: RESPAWN.x + (Math.random() - 0.5) * 4, z: RESPAWN.z + 3 + Math.random() * 2,
+    map: 'welt', x: RESPAWN.x + (Math.random() - 0.5) * 4, z: RESPAWN.z + 3 + Math.random() * 2, wv: 2,
     hp: null, mp: null,
     playtime: 0,
   };

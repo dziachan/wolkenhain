@@ -1,7 +1,7 @@
 // Baut die 3D-Darstellung einer Karte: Boden, Wasser, Requisiten, Gras, Licht, Partikel.
 import * as THREE from 'three';
 import { mulberry32, fbm } from '../../shared/rng.js';
-import { distToPaths, TOWN, LAKE, PATHS, zoneWeights } from '../../shared/maps.js';
+import { distToPaths, TOWN, LAKE, PATHS, WORLD, zoneWeights } from '../../shared/maps.js';
 import * as P from './props.js';
 import { paintOverworldGround, paintDungeonFloor, wallTexture, stuccoTexture, tileTexture, glowTexture } from './textures.js';
 import { makeAvatar, avatarsReady } from './avatar.js';
@@ -273,9 +273,9 @@ export class WorldView {
     const map = this.map;
     this.s3d.setMood('overworld');
     // Boden
-    const geo = new THREE.PlaneGeometry(200, 200, 200, 200);
+    const geo = new THREE.PlaneGeometry(WORLD, WORLD, 256, 256);
     geo.rotateX(-Math.PI / 2);
-    geo.translate(100, 0, 100);
+    geo.translate(WORLD / 2, 0, WORLD / 2);
     const pos = geo.attributes.position;
     for (let i = 0; i < pos.count; i++) pos.setY(i, h(pos.getX(i), pos.getZ(i)));
     geo.computeVertexNormals();
@@ -287,7 +287,7 @@ export class WorldView {
     // Umland
     const outer = new THREE.Mesh(new THREE.PlaneGeometry(900, 900), new THREE.MeshLambertMaterial({ color: '#5a9a48' }));
     outer.rotation.x = -Math.PI / 2;
-    outer.position.set(100, 3.5, 100);
+    outer.position.set(WORLD / 2, 3.5, WORLD / 2);
     outer.userData.noSee = true;
     const hole = new THREE.Mesh(new THREE.PlaneGeometry(900, 900), new THREE.MeshBasicMaterial({ color: '#5a9a48' }));
     hole.visible = false;
@@ -321,7 +321,7 @@ export class WorldView {
 
     // Requisiten nach Typ gruppieren
     const byType = {};
-    for (const d of map.decor) (byType[d.t + (d.v ?? '')] ||= []).push(d);
+    for (const d of map.decor) if (!d.lm) (byType[d.t + (d.v ?? '')] ||= []).push(d);
     const geoFor = {
       tree: P.treeGeo, pine: P.pineGeo, blossom: P.blossomGeo, deadtree: P.deadTreeGeo, rock: P.rockGeo, bush: P.bushGeo,
       bigshroom: P.bigShroomGeo, reed: P.reedGeo, fence: P.fenceGeo, lamp: P.lampGeo, barrel: P.barrelGeo, crate: P.crateGeo,
@@ -331,6 +331,48 @@ export class WorldView {
     for (const [key, items] of Object.entries(byType)) {
       const t = items[0].t, v = items[0].v ?? 0;
       if (geoFor[t]) this.addInstanced(items, geoFor[t](v), { shadow: !['bush', 'reed', 'flowerbed', 'fence'].includes(t), colorVar: ['tree', 'pine', 'bush', 'blossom'].includes(t) ? 0.16 : 0 });
+    }
+    // Sehenswürdigkeiten mit leuchtenden und bewegten Teilen
+    for (const d of map.decor.filter((o) => o.lm)) {
+      const y0 = h(d.x, d.z);
+      const g = new THREE.Group();
+      g.position.set(d.x, y0, d.z);
+      g.rotation.y = d.rot || 0;
+      const geo = P.landmarkGeo(d.t);
+      if (geo) { const m = new THREE.Mesh(geo, this.propMat); m.castShadow = m.receiveShadow = true; g.add(m); }
+      const glow = (col, size, x, y, z, op = 0.8, flame = false) => { const sp = glowSprite(col, size, op); sp.position.set(x, y, z); g.add(sp); if (flame) this.flames.push(sp); return sp; };
+      if (d.t === 'crystalSpire') {
+        const cm = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: '#3a8ac8', emissiveIntensity: 0.9 });
+        const m = new THREE.Mesh(P.crystalSpireGeo(), cm); m.castShadow = true; g.add(m);
+        glow('#8fe8ff', 9, 0, 4, 0, 0.55); glow('#c8a0ff', 5, 2, 2, 1, 0.5);
+      } else if (d.t === 'stoneCircle') {
+        // schwebender Runenstein über dem Altar
+        const rune = new THREE.Mesh(new THREE.OctahedronGeometry(0.7, 0), new THREE.MeshLambertMaterial({ color: '#9fe8ff', emissive: '#3ab8ff', emissiveIntensity: 1 }));
+        g.add(rune); glow('#8fe8ff', 4, 0, 2.6, 0, 0.7);
+        this.animated.push((dt, t) => { rune.position.y = 2.4 + Math.sin(t * 1.4) * 0.3; rune.rotation.y += dt; });
+      } else if (d.t === 'giantTree') {
+        for (let k = 0; k < 6; k++) { const a = k * 1.05; glow('#ffb8d8', 1.6, Math.cos(a) * 4, 11 + (k % 3), Math.sin(a) * 4, 0.6); }
+      } else if (d.t === 'mushgrove') {
+        glow('#ff8ad0', 6, 0, 5, 0, 0.45); glow('#c8a0ff', 3.5, -3.5, 3.2, 2.5, 0.5);
+      } else if (d.t === 'goblinCamp') {
+        glow('#ff9a3a', 3.2, 0, 0.8, 0, 0.9, true); glow('#ffdd6a', 1.6, 0, 1.2, 0, 0.9, true);
+      } else if (d.t === 'ruinedTower') {
+        glow('#c08cff', 7, 0, 6, 0, 0.6);
+        const stones = [];
+        for (let k = 0; k < 6; k++) { const st = new THREE.Mesh(new THREE.DodecahedronGeometry(0.4 + (k % 3) * 0.2, 0), this.propMat); st.castShadow = true; g.add(st); stones.push({ st, a: k * 1.05, r: 2 + (k % 2), y: 9.5 + (k % 3) * 0.8 }); }
+        this.animated.push((dt, t) => { for (const o of stones) { const a = o.a + t * 0.3; o.st.position.set(Math.cos(a) * o.r, o.y + Math.sin(t + o.a) * 0.4, Math.sin(a) * o.r); o.st.rotation.x += dt * 0.5; } });
+      } else if (d.t === 'witchHut') {
+        glow('#7dff6a', 2.6, 3.6, 1.2, -1.6, 0.9, true);
+        glow('#ffd86a', 1.4, 0, 4, 1.7, 0.7);
+      } else if (d.t === 'shrine') {
+        for (const s of [-1, 1]) glow('#ffd86a', 1.6, s * 2.4, 1.45, 0.2, 0.85, true);
+      } else if (d.t === 'jetty') {
+        glow('#ffe9a0', 1.8, 1, 2.5, 6.8, 0.8);
+      } else if (d.t === 'airship') {
+        glow('#ffcf8a', 2, -5.5, 2.2, 0, 0.4);
+      }
+      g.traverse((o) => { if (o.isMesh) o.userData.landmark = true; });
+      this.group.add(g);
     }
     // Kristalle (leuchtend)
     const crystals = map.decor.filter((d) => d.t === 'crystal');
@@ -397,8 +439,8 @@ export class WorldView {
     // Gras & Blumen (nur Optik)
     const rnd = mulberry32(777);
     const grass = [], flowers = [[], [], [], []];
-    for (let k = 0; k < 21000; k++) {
-      const x = 6 + rnd() * 188, z = 6 + rnd() * 188;
+    for (let k = 0; k < 46000; k++) {
+      const x = 6 + rnd() * (WORLD - 12), z = 6 + rnd() * (WORLD - 12);
       if (Math.hypot(x - TOWN.x, z - TOWN.z) < 12.5 || Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r + 1) continue;
       if ((this.map.houses || []).some((hs) => Math.hypot(hs.x - x, hs.z - z) < Math.hypot(hs.w, hs.d) / 2 + 0.3)) continue;
       if (Math.hypot(x - TOWN.x, z - TOWN.z) < 24 && rnd() < 0.6) continue;

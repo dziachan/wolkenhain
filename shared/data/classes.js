@@ -7,10 +7,10 @@ export const CLASSES = {
     desc: 'Ein junger Abenteurer ohne festen Weg. Ab Stufe 15 wählst du deine Klasse.',
   },
   krieger: {
-    name: 'Krieger', role: 'Verteidiger', icon: '🛡️',
+    name: 'Krieger', role: 'Verteidiger oder Großschwert-Kämpfer', icon: '🛡️',
     hpMul: 1.38, mpMul: 0.85, threatMul: 1.9, color: '#e0605a',
-    starter: ['ritterschwert', 'kettenhemd'],
-    desc: 'Steht in der ersten Reihe, zieht die Wut der Gegner auf sich und hält sie fest. Der Tank jeder Gruppe.',
+    starter: ['ritterschwert', 'kettenhemd', 'zweihaender'],
+    desc: 'Mit Schwert und Schild der Tank der Gruppe – oder mit dem Großschwert ein wuchtiger Schadensverteiler mit Wirbelangriffen.',
   },
   magier: {
     name: 'Magier', role: 'Zauber-Schaden', icon: '🔥',
@@ -30,6 +30,13 @@ export const CLASSES = {
     starter: ['gebetszepter', 'novizenornat'],
     desc: 'Heilt und segnet die Gruppe und holt gefallene Freunde zurück. Ohne Priester kein Boss!',
   },
+
+  faust: {
+    name: 'Faustkämpfer', role: 'Nahkampf-Schaden', icon: '👊',
+    hpMul: 1.18, mpMul: 0.9, threatMul: 1.1, color: '#ff8a3a',
+    starter: ['eisenfaeuste', 'kampfanzug'],
+    desc: 'Kämpft mit Schlagringen an beiden Fäusten: blitzschnelle Schlagserien, Aufwärtshaken und Bebenfäuste.',
+  },
 };
 
-export const CLASS_ORDER = ['krieger', 'magier', 'waldlaeufer', 'priester'];
+export const CLASS_ORDER = ['krieger', 'faust', 'magier', 'waldlaeufer', 'priester'];

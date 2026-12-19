@@ -50,7 +50,13 @@ function equipIcon(ctx, def) {
         rrect(ctx, -2, -24, 4, 50, 2); fill(ctx, '#2a1418');
         ctx.beginPath(); ctx.moveTo(0, -24); ctx.quadraticCurveTo(-18, -30, -26, -12); ctx.quadraticCurveTo(-16, -20, 0, -18); ctx.closePath();
         if (L.glow) { ctx.shadowColor = L.glow; ctx.shadowBlur = 8; } fill(ctx, vgrad(ctx, -30, -12, shade(L.c, 0.4), L.c)); stroke(ctx, '#f2c14c', 1.4); ctx.restore();
-      } else if (L.w === 'sword') drawSwordIcon(ctx, L);
+      } else if (L.w === 'knuckle') {
+        ctx.save(); ctx.translate(32, 34);
+        rrect(ctx, -16, -10, 32, 24, 7); fill(ctx, vgrad(ctx, -10, 14, shade(L.c, 0.35), shade(L.c, -0.25))); stroke(ctx, '#2a1a10', 2);
+        rrect(ctx, -12, 12, 24, 12, 4); fill(ctx, L.c2 || '#6a3a2a');
+        for (let k = 0; k < 4; k++) { ctx.beginPath(); ctx.moveTo(-12 + k * 8, -10); ctx.lineTo(-9 + k * 8, -20); ctx.lineTo(-6 + k * 8, -10); ctx.closePath(); fill(ctx, L.glow || '#eef2f6'); }
+        ctx.restore();
+      } else if (L.w === 'sword' || L.w === 'greatsword') drawSwordIcon(ctx, L);
       else if (L.w === 'club') { ctx.save(); ctx.translate(32, 34); ctx.rotate(Math.PI / 4); ctx.beginPath(); ctx.moveTo(-3, 22); ctx.lineTo(-7, -18); ctx.quadraticCurveTo(0, -26, 7, -18); ctx.lineTo(3, 22); ctx.closePath(); fill(ctx, vgrad(ctx, -24, 22, shade(L.c, 0.2), shade(L.c, -0.2))); ctx.restore(); }
       else if (L.w === 'staff') { ctx.save(); ctx.translate(32, 34); ctx.rotate(Math.PI / 5); rrect(ctx, -2.5, -16, 5, 42, 2); fill(ctx, L.c); ctx.shadowColor = L.glow || L.c2; ctx.shadowBlur = 10; circ(ctx, 0, -20, 8); fill(ctx, rgrad(ctx, 0, -20, 8, shade(L.c2, 0.6), L.c2, -2, -23)); ctx.restore(); }
       else if (L.w === 'bow') { ctx.save(); ctx.translate(32, 32); ctx.rotate(Math.PI / 4); ctx.beginPath(); ctx.moveTo(0, -26); ctx.quadraticCurveTo(-20, 0, 0, 26); stroke(ctx, L.c, 5); ctx.beginPath(); ctx.moveTo(0, -25); ctx.lineTo(0, 25); stroke(ctx, '#f6f0e0', 1.4); rrect(ctx, -11, -4, 5, 8, 2); fill(ctx, L.c2); ctx.restore(); }

@@ -14,7 +14,7 @@ function E(id, name, icon, price) {
   I[id] = { id, name, slot: 'etc', lvl: 1, icon, price, stack: 99, desc: 'Kann beim Händler verkauft werden.' };
 }
 
-const KRIEGER = ['krieger'], MAGIER = ['magier'], WALD = ['waldlaeufer'], PRIEST = ['priester'];
+const KRIEGER = ['krieger'], MAGIER = ['magier'], WALD = ['waldlaeufer'], PRIEST = ['priester'], FAUST = ['faust'];
 
 // ---------- Waffen ----------
 W('holzknueppel', 'Holzknüppel', 1, 'club', { atk: 7 }, { c: '#a8733f', c2: '#6e4422' }, 20);
@@ -25,6 +25,14 @@ W('ritterschwert', 'Ritterschwert', 15, 'sword', { atk: 38, hp: 40 }, { c: '#f2f
 W('runenklinge', 'Runenklinge', 20, 'sword', { atk: 52, hp: 80 }, { c: '#bfe6ff', c2: '#2e5fa8', size: 1.18, glow: '#7fd4ff' }, 3200, { cls: KRIEGER });
 W('drachenzahn', 'Drachenzahn', 22, 'sword', { atk: 68, hp: 150, str: 4 }, { c: '#ffb36b', c2: '#7a1f1f', size: 1.3, glow: '#ff7a3a' }, 6000, { cls: KRIEGER });
 W('schlachtaxt', 'Schlachtaxt', 18, 'sword', { atk: 50, str: 3 }, { c: '#8a96a4', c2: '#c0392b', size: 1.2 }, 2400, { cls: KRIEGER });
+// Großschwerter: zweihändig, langsamer, viel mehr Schaden – Krieger als Schadensverteiler statt Tank
+W('zweihaender', 'Zweihänder', 15, 'greatsword', { atk: 52, str: 2 }, { c: '#e0e6ee', c2: '#6a4a2a', size: 1.0 }, 1600, { cls: KRIEGER });
+W('flammenklinge', 'Flammen-Großschwert', 20, 'greatsword', { atk: 74, crit: 4 }, { c: '#ffb36b', c2: '#7a1f1f', glow: '#ff7a3a', size: 1.05 }, 3600, { cls: KRIEGER });
+W('drachenschlaechter', 'Drachenschlächter', 22, 'greatsword', { atk: 94, str: 5, critdmg: 15 }, { c: '#2a1a1a', c2: '#c0303a', glow: '#ff3a3a', size: 1.12 }, 6500, { cls: KRIEGER });
+// Schlagringe für Faustkämpfer (an beiden Händen)
+W('eisenfaeuste', 'Eisenfäuste', 15, 'knuckle', { atk: 33, aspd: 4 }, { c: '#c8ccd2', c2: '#8a3a2a' }, 1400, { cls: FAUST });
+W('tigerfaeuste', 'Tigerpranken', 20, 'knuckle', { atk: 47, crit: 4, aspd: 4 }, { c: '#ffb020', c2: '#2a1a10', glow: '#ffd060' }, 3200, { cls: FAUST });
+W('drachenfaeuste', 'Drachenfäuste', 22, 'knuckle', { atk: 61, str: 4, aspd: 6 }, { c: '#c0303a', c2: '#ffd23a', glow: '#ff5a3a' }, 6000, { cls: FAUST });
 W('lehrlingsstab', 'Lehrlingsstab', 15, 'staff', { matk: 42, mp: 30 }, { c: '#8b5a2b', c2: '#ff7a3a' }, 1400, { cls: MAGIER });
 W('mondstab', 'Mondstab', 20, 'staff', { matk: 58, mp: 60 }, { c: '#e8e8f5', c2: '#9ad1ff', glow: '#bfe4ff' }, 3200, { cls: MAGIER });
 W('sternenstab', 'Sternenstab', 22, 'staff', { matk: 78, int: 5 }, { c: '#3b2a6b', c2: '#ffe066', glow: '#fff3a0' }, 6000, { cls: MAGIER });
@@ -53,6 +61,8 @@ A('kettenhemd', 'body', 'Kettenhemd', 15, { def: 28, hp: 60 }, { s: 'plate', c: 
 A('ritterruestung', 'body', 'Ritterrüstung', 20, { def: 42, hp: 110 }, { s: 'plate', c: '#dde4ec', c2: '#2e5fa8', cape: '#2e5fa8' }, 3200, { cls: KRIEGER });
 A('lehrlingsrobe', 'body', 'Lehrlingsrobe', 15, { def: 15, mp: 40, int: 2 }, { s: 'robe', c: '#5566e0', c2: '#f5d76e' }, 1400, { cls: MAGIER });
 A('sternenrobe', 'body', 'Sternenrobe', 20, { def: 24, mp: 80, int: 4 }, { s: 'robe', c: '#2c2f7a', c2: '#ffd86b', cape: '#1d1f52' }, 3200, { cls: MAGIER });
+A('kampfanzug', 'body', 'Kampfanzug', 15, { def: 20, hp: 50, str: 2 }, { s: 'vest', c: '#e8e0d0', c2: '#c0303a' }, 1400, { cls: FAUST });
+A('meistergi', 'body', 'Meister-Gi', 20, { def: 32, hp: 100, str: 3, dex: 3 }, { s: 'vest', c: '#2a2a3a', c2: '#ffb020', cape: '#c0303a' }, 3200, { cls: FAUST });
 A('jaegerweste', 'body', 'Jägerweste', 15, { def: 22, dex: 2 }, { s: 'leather', c: '#5a8a42', c2: '#d4ad74' }, 1400, { cls: WALD });
 A('waldmantel', 'body', 'Waldmantel', 20, { def: 32, dex: 4 }, { s: 'leather', c: '#2f6b3f', c2: '#e0c07f', cape: '#3d7b32' }, 3200, { cls: WALD });
 A('novizenornat', 'body', 'Novizenornat', 15, { def: 18, mp: 40, heal: 5 }, { s: 'vestment', c: '#ffffff', c2: '#d9a52a' }, 1400, { cls: PRIEST });
@@ -170,6 +180,8 @@ export const WEAPON_TYPES = {
   staff: { name: 'Stab', range: 10, interval: 1.2, ranged: true, magic: true, proj: 'magic' },
   bow: { name: 'Bogen', range: 12, interval: 1.0, ranged: true, magic: false, proj: 'arrow' },
   scepter: { name: 'Zepter', range: 9, interval: 1.1, ranged: true, magic: true, proj: 'holy' },
+  greatsword: { name: 'Großschwert', range: 2.5, interval: 1.15, ranged: false, magic: false },
+  knuckle: { name: 'Schlagring', range: 1.9, interval: 0.62, ranged: false, magic: false },
 };
 
 // Mögliche Zusatzwerte bei magischen/seltenen/epischen Gegenständen

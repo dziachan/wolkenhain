@@ -72,9 +72,16 @@ export class GameMap {
 // =====================================================================
 // OBERWELT
 // =====================================================================
-export const TOWN = { x: 100, z: 150 };
-export const LAKE = { x: 151, z: 170, r: 12.5 };
-export const RESPAWN = { x: 100, z: 144 };
+// Weltgröße: Die Oberwelt ist 1,6-mal so groß wie früher (320 × 320). Gebiete, Wege, Lager und Orte werden
+// mitgestreckt – weite Felder zum Leveln –, die Stadt selbst behält ihre Größe.
+export const WORLD = 320;
+const K = WORLD / 200;
+const S = (v) => v * K;
+export const TOWN = { x: S(100), z: S(150) };
+const T = (x, z) => [x - 100 + TOWN.x, z - 150 + TOWN.z];   // Stadt-Koordinaten (altes Raster) -> Welt
+export const CAVE = [S(30), S(66)], CRYPT = [S(100), S(17)];
+export const LAKE = { x: S(151), z: S(170), r: 16 };
+export const RESPAWN = { x: TOWN.x, z: TOWN.z - 6 };
 
 export const PATHS = [
   [[100, 150], [100, 128], [97, 110], [100, 90], [103, 70], [100, 50], [100, 30], [100, 24]],
@@ -84,7 +91,7 @@ export const PATHS = [
   [[53, 119], [36, 124], [20, 120]],
   [[100, 50], [72, 40], [50, 30]],
   [[100, 50], [130, 36], [165, 30]],
-];
+].map((path) => path.map(([x, z]) => [S(x), S(z)]));
 
 export const ZONES = {
   town: { name: 'Wolkenhain', lvl: '' },
@@ -106,6 +113,7 @@ export function distToPaths(x, z) {
 
 export function zoneAt(x, z) {
   if (Math.hypot(x - TOWN.x, z - TOWN.z) < 25) return 'town';
+  x /= K; z /= K;   // Gebietsgrenzen im alten Raster
   const n = (fbm(x / 26, z / 26, 7, 3) - 0.5) * 26;
   const wx = x + n, wz = z + n * 0.8;
   if (wz < 52) return 'moor';
@@ -116,6 +124,7 @@ export function zoneAt(x, z) {
 
 // Zonengewichte für weiche Übergänge am Boden (Client)
 export function zoneWeights(x, z) {
+  x /= K; z /= K;
   const n = (fbm(x / 26, z / 26, 7, 3) - 0.5) * 26;
   const wx = x + n, wz = z + n * 0.8;
   const moor = 1 - smoothstep(44, 60, wz);
@@ -126,10 +135,10 @@ export function zoneWeights(x, z) {
 }
 
 function overworldHeight(x, z) {
-  const W = 200;
+  const W = WORLD;
   const zw = zoneWeights(x, z);
   const amp = zw.meadow * 1.0 + zw.forest * 1.4 + zw.hills * 2.6 + zw.moor * 0.9;
-  let h = (fbm(x / 22, z / 22, 3, 4) - 0.45) * 2.4 * amp;
+  let h = (fbm(x / (22 * K), z / (22 * K), 3, 4) - 0.45) * 2.8 * amp;
   const d = Math.min(x, z, W - x, W - z);
   if (d < 14) h += Math.pow(14 - d, 1.45) * 0.42;
   const dt = Math.hypot(x - TOWN.x, z - TOWN.z);
@@ -137,12 +146,12 @@ function overworldHeight(x, z) {
   const dp = distToPaths(x, z);
   h *= lerp(0.45, 1, smoothstep(2, 7, dp));
   const dl = Math.hypot(x - LAKE.x, z - LAKE.z);
-  if (dl < 19) h = lerp(-1.7, h, smoothstep(LAKE.r - 3, LAKE.r + 5, dl));
+  if (dl < LAKE.r + 7) h = lerp(-1.7, h, smoothstep(LAKE.r - 3, LAKE.r + 5, dl));
   return h;
 }
 
 function buildOverworld() {
-  const W = 200, H = 200;
+  const W = WORLD, H = WORLD;
   const m = new GameMap('welt', 'Wolkenhain-Tal', W, H);
   m.theme = 'overworld';
   m.heightAt = overworldHeight;
@@ -165,7 +174,8 @@ function buildOverworld() {
 
   // ---- Stadt: kleiner Platz, dicht bebaut, verwinkelt (Ghibli-artig) ----
   add({ t: 'fountain', x: TOWN.x, z: TOWN.z, block: 3.2 });
-  const NPC_SPOTS = [[85, 141], [115, 141], [88, 160], [112, 160], [100, 162], [95, 124], [100, 137.5], [120, 150], [100, 144]];
+  const NPC_SPOTS = [[85, 141], [115, 141], [88, 160], [112, 160], [100, 162], [95, 124], [100, 137.5], [120, 150], [100, 144]].map(([x, z]) => T(x, z));
+  const MILL = T(70, 182);
   const WALLS = ['#f6e8cc', '#f4d2b2', '#eeb898', '#fbf2e0', '#f6dc96', '#f2c4b4', '#fce2c2'];
   const ROOFS = ['#d8693f', '#cc5a3c', '#e8844a', '#d27050', '#4f98b0'];
   const houses = [];
@@ -175,7 +185,7 @@ function buildOverworld() {
     if (distToPaths(x, z) < r + 1.4) return false;
     if (NPC_SPOTS.some(([a, b]) => Math.hypot(a - x, b - z) < r + 2.2)) return false;
     if (houses.some((h) => Math.hypot(h.x - x, h.z - z) < (r + Math.hypot(h.w, h.d) / 2) * 0.82)) return false;
-    return Math.hypot(x - 70, z - 182) > r + 5;
+    return Math.hypot(x - MILL[0], z - MILL[1]) > r + 5;
   };
   for (let tries = 0; tries < 900 && houses.length < 16; tries++) {
     const a = hrnd() * Math.PI * 2, rad = 15 + hrnd() * 11;
@@ -189,7 +199,7 @@ function buildOverworld() {
   }
   for (const h of houses) { deco.push(h); m.blockRect(h.x, h.z, h.w, h.d, h.rot); }
   m.houses = houses;
-  add({ t: 'windmill', x: 70, z: 182, block: 3.2 });
+  add({ t: 'windmill', x: MILL[0], z: MILL[1], block: 3.2 });
   // Laternen um den Platz
   for (let k = 0; k < 6; k++) {
     const a = (k / 6) * Math.PI * 2 + Math.PI / 6;
@@ -208,8 +218,10 @@ function buildOverworld() {
     ['anvil', 86, 138], ['barrel', 82, 137], ['crate', 81.5, 139.5], ['stall', 113, 138, -0.4], ['stall', 87, 162, 1.9], ['stall', 116, 163, -2.2],
     ['bench', 93, 155, 0], ['bench', 107, 155, 0], ['flowerbed', 91, 146], ['flowerbed', 109, 146],
   ];
-  for (const [t, x, z, rot] of props)
+  for (const [t, x0, z0, rot] of props) {
+    const [x, z] = T(x0, z0);
     if (!houses.some((h) => Math.hypot(h.x - x, h.z - z) < Math.hypot(h.w, h.d) / 2 + 0.8)) add({ t, x, z, rot: rot ?? rnd() * 6.28, block: t === 'flowerbed' ? 1.2 : t === 'stall' ? 1.4 : 0.7 });
+  }
   // Topfpflanzen und Fässer an den Hauswänden
   for (const h of houses) {
     for (let k = 0; k < 2; k++) {
@@ -229,13 +241,13 @@ function buildOverworld() {
   }
 
   // ---- Dungeon-Eingänge ----
-  add({ t: 'cave', x: 30, z: 66, block: 0 });
-  for (const [dx, dz, r] of [[-5, 0, 2.6], [5, 0, 2.6], [-3, -3, 3], [3, -3, 3], [0, -4, 3]]) m.block(30 + dx, 66 + dz, r);
-  add({ t: 'cryptgate', x: 100, z: 17, block: 0 });
-  for (const [dx, dz, r] of [[-6, 0, 2.2], [6, 0, 2.2], [0, -4, 4]]) m.block(100 + dx, 17 + dz, r);
+  add({ t: 'cave', x: CAVE[0], z: CAVE[1], block: 0 });
+  for (const [dx, dz, r] of [[-5, 0, 2.6], [5, 0, 2.6], [-3, -3, 3], [3, -3, 3], [0, -4, 3]]) m.block(CAVE[0] + dx, CAVE[1] + dz, r);
+  add({ t: 'cryptgate', x: CRYPT[0], z: CRYPT[1], block: 0 });
+  for (const [dx, dz, r] of [[-6, 0, 2.2], [6, 0, 2.2], [0, -4, 4]]) m.block(CRYPT[0] + dx, CRYPT[1] + dz, r);
   // Ruinen im Moor
   const ruins = [[86, 30], [114, 30], [80, 44], [122, 42], [58, 22], [140, 20], [92, 10], [108, 10]];
-  for (const [x, z] of ruins) add({ t: 'ruin', x, z, s: 0.8 + rnd() * 0.5, r: rnd() * 6.28, v: Math.floor(rnd() * 3), block: 1 });
+  for (const [x0, z0] of ruins) for (const [x, z] of [[S(x0), S(z0)]]) add({ t: 'ruin', x, z, s: 0.8 + rnd() * 0.5, r: rnd() * 6.28, v: Math.floor(rnd() * 3), block: 1 });
 
   // ---- Natur (zonenabhängig) ----
   const SP = [];
@@ -257,13 +269,36 @@ function buildOverworld() {
     ['flauschbart', 112, 186, 5, 1], ['altborke', 50, 86, 5, 1], ['graufang', 30, 100, 5, 1],
     ['kieselfuerst', 170, 128, 5, 1], ['irrlichtmutter', 56, 30, 5, 1], ['golemherz', 176, 30, 5, 1],
   ];
-  for (const [mob, x, z, r, n] of spawnDefs) { m.spawns.push({ mob, x, z, r, n }); SP.push([x, z, r]); }
+  // Lager weiter auseinander: größerer Radius, etwas mehr Monster, aber viel lockerer verteilt
+  for (const [mob, x0, z0, r0, n0] of spawnDefs) {
+    const x = S(x0), z = S(z0), r = n0 > 1 ? r0 * 1.9 : r0 * 1.6, n = n0 > 1 ? Math.round(n0 * 1.45) : 1;
+    m.spawns.push({ mob, x, z, r, n }); SP.push([x, z, r]);
+  }
+  // zusätzliche Lager in den neuen, weiten Gebieten (bereits in Weltkoordinaten)
+  for (const [mob, x, z, r, n] of [['puschel', 160, 284, 12, 8], ['huepfpilz', 206, 246, 12, 7], ['puschel', 45, 290, 18, 10], ['blattling', 230, 240, 18, 8], ['waldwolf', 30, 132, 16, 8], ['hornhase', 30, 245, 18, 9],
+    ['steinkrabbe', 300, 215, 16, 8], ['kobold', 300, 125, 16, 8], ['moorgeist', 20, 55, 18, 9], ['knochenwicht', 115, 25, 16, 8], ['schattenwolf', 300, 20, 14, 7]]) {
+    m.spawns.push({ mob, x, z, r, n }); SP.push([x, z, r]);
+  }
+  // ---- Sehenswürdigkeiten: jede Gegend hat etwas zu entdecken ----
+  m.landmarks = [];
+  for (const [t, x, z, rot, blk, name] of [
+    ['giantTree', 130, 290, 0.4, 5, 'Uralter Weltenbaum'], ['stoneCircle', 255, 300, 0, 1.6, 'Steinkreis der Winde'],
+    ['airship', 185, 215, 0.9, 4.2, 'Abgestürztes Luftschiff'], ['shrine', 35, 200, 1.57, 2.4, 'Vergessener Waldschrein'],
+    ['mushgrove', 50, 190, 0, 2.6, 'Riesenpilzhain'], ['crystalSpire', 290, 180, 0.3, 3.4, 'Kristallnadeln'],
+    ['goblinCamp', 268, 150, -0.5, 1.4, 'Koboldlager'], ['dragonBones', 200, 130, 0.7, 1.8, 'Drachengrab'],
+    ['ruinedTower', 130, 30, 0, 3.6, 'Eingestürzter Magierturm'], ['witchHut', 255, 60, 2.4, 2.6, 'Hütte der Moorhexe'],
+    ['jetty', LAKE.x - LAKE.r - 1, LAKE.z, Math.PI / 2, 0, 'Fischersteg']]) {
+    deco.push({ t, x, z, rot, lm: name });
+    if (blk) { if (t === 'stoneCircle' || t === 'goblinCamp' || t === 'dragonBones') { for (let k = 0; k < 8; k++) { const a = (k / 8) * Math.PI * 2; m.block(x + Math.cos(a) * 5, z + Math.sin(a) * 5, 0.9); } } else m.block(x, z, blk); }
+    m.landmarks.push({ t, x, z, name });
+  }
 
   const keepClear = (x, z) => {
     if (distToPaths(x, z) < 3.4) return true;
+    if (m.landmarks.some((l) => Math.hypot(l.x - x, l.z - z) < (l.t === 'giantTree' ? 12 : 9))) return true;
     if (Math.hypot(x - TOWN.x, z - TOWN.z) < 30) return true;
     if (Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r + 3) return true;
-    if (Math.hypot(x - 30, z - 70) < 9 || Math.hypot(x - 100, z - 20) < 11) return true;
+    if (Math.hypot(x - CAVE[0], z - CAVE[1] - 4) < 9 || Math.hypot(x - CRYPT[0], z - CRYPT[1] - 3) < 11) return true;
     return false;
   };
   for (let gz = 2; gz < H - 2; gz += 3.2)
@@ -306,16 +341,10 @@ function buildOverworld() {
 
   // ---- NPCs ----
   m.npcs = [
-    { npc: 'bruno', x: 85, z: 141, f: 0.9 },
-    { npc: 'mira', x: 115, z: 141, f: -0.9 },
-    { npc: 'lotte', x: 88, z: 160, f: 2.2 },
-    { npc: 'elara', x: 112, z: 160, f: -2.2 },
-    { npc: 'tobi', x: 100, z: 162, f: 3.14 },
-    { npc: 'hanni', x: 120, z: 150, f: -1.57 },
-    { npc: 'wache', x: 95, z: 124, f: 0 },
-    { npc: 'kristall', x: 100, z: 137.5, f: 0 },
-    { npc: 'hoehlenportal', x: 30, z: 70.5, f: 0 },
-    { npc: 'gruftportal', x: 100, z: 21.5, f: 0 },
+    ...[['bruno', 85, 141, 0.9], ['mira', 115, 141, -0.9], ['lotte', 88, 160, 2.2], ['elara', 112, 160, -2.2], ['tobi', 100, 162, 3.14],
+      ['hanni', 120, 150, -1.57], ['wache', 95, 124, 0], ['kristall', 100, 137.5, 0]].map(([npc, x, z, f]) => { const [px, pz] = T(x, z); return { npc, x: px, z: pz, f }; }),
+    { npc: 'hoehlenportal', x: CAVE[0], z: CAVE[1] + 4.5, f: 0 },
+    { npc: 'gruftportal', x: CRYPT[0], z: CRYPT[1] + 4.5, f: 0 },
   ];
   for (const n of m.npcs) if (n.npc !== 'hoehlenportal' && n.npc !== 'gruftportal') m.block(n.x, n.z, n.npc === 'kristall' ? 1.2 : 0.4);
   // Sammelstellen für Aufträge: fest verteilt (gleicher Zufall auf Server und Client)
@@ -324,8 +353,8 @@ function buildOverworld() {
   for (const [gid, G] of Object.entries(GATHER)) {
     let placed = 0;
     for (let tries = 0; placed < G.n && tries < 4000; tries++) {
-      const x = 12 + gr() * 176, z = 12 + gr() * 176;
-      if (zoneAt(x, z) !== G.zone || (G.minZ && z < G.minZ) || !m.walkable(x, z) || distToPaths(x, z) < 3) continue;
+      const x = 12 + gr() * (WORLD - 24), z = 12 + gr() * (WORLD - 24);
+      if (zoneAt(x, z) !== G.zone || (G.minZ && z < S(G.minZ)) || !m.walkable(x, z) || distToPaths(x, z) < 3) continue;
       if (Math.hypot(x - TOWN.x, z - TOWN.z) < 30) continue;
       if (taken.some(([a, b]) => Math.hypot(a - x, b - z) < 9)) continue;
       taken.push([x, z]);
@@ -342,7 +371,7 @@ function buildOverworld() {
 export const DUNGEONS = {
   wurzelhoehle: {
     name: 'Wurzelhöhle', theme: 'cave', w: 120, h: 120, minLevel: 8, rec: '10–14', boss: 'pilzkoenig',
-    entrance: { map: 'welt', x: 30, z: 74 },
+    entrance: { map: 'welt', x: S(30), z: S(66) + 8 },
     shapes: [
       { e: [50, 106, 9, 7] }, { c: [50, 100, 45, 87, 3.2] },
       { e: [44, 82, 11, 8] }, { c: [41, 76, 30, 62, 3] },
@@ -377,7 +406,7 @@ export const DUNGEONS = {
   },
   gruft: {
     name: 'Gruft von Nachtfels', theme: 'crypt', w: 100, h: 116, minLevel: 17, rec: '18–24', boss: 'knochenkoenig',
-    entrance: { map: 'welt', x: 100, z: 26 },
+    entrance: { map: 'welt', x: S(100), z: S(17) + 9 },
     rects: [
       [43, 100, 57, 112], [48, 86, 52, 100], [36, 70, 64, 86], [22, 76, 36, 80],
       [10, 54, 26, 84], [16, 42, 20, 54], [10, 26, 40, 42], [40, 32, 56, 36], [56, 8, 94, 46],

@@ -307,7 +307,7 @@ export class Instance {
       for (const [pid, v] of m.threat) if (v > best) { best = v; t = this.players.get(pid); }
     }
     if (!t && m.def.aggro && m.state !== 'return') {
-      const range = m.def.boss ? 9 : 6.5;
+      const range = m.def.boss ? 9 : 5.5;   // kleinerer Sichtkreis: man zieht nicht gleich das ganze Lager
       let bd = range;
       for (const p of this.players.values()) {
         if (p.dead || p.c.level >= m.level + 10) continue;

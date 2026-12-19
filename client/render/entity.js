@@ -128,7 +128,8 @@ export class Ent {
       }
     }
   }
-  play(anim, dur) { this.action = { anim, until: performance.now() + dur }; this.animT = 0; }
+  // kind (optional): 'attack' Auto-Angriff, 'skill' Fertigkeit, 'cast' Zauber, 'castp' Zauber mit Geschoss
+  play(anim, dur, kind) { this.action = { anim, kind, until: performance.now() + dur }; this.animT = 0; }
   hurt() { this.hurtUntil = performance.now() + 160; }
   headY() { return 2.2; }
   update() {}
@@ -211,7 +212,7 @@ export class SpriteEnt extends Ent {
     if (this.dead) av.setBase('dead');
     else {
       if (this.action && this.action !== this.lastAction && now < this.action.until) {
-        av.attack(this.action.anim === 'cast' ? 'cast' : 'attack', 0.6);
+        av.attack(this.action.kind || (this.action.anim === 'cast' ? 'cast' : 'attack'), 0.6);
       }
       if (now < this.hurtUntil && this.hurtUntil !== this.lastHurt) av.hurt();
       av.setBase(this.mount ? 'idle' : this.st & ST_CAST ? 'cast' : this.st & ST_SIT ? 'sit' : this.moving ? 'run' : 'idle');

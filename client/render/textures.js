@@ -1,17 +1,18 @@
 // Gemalte Canvas-Texturen: Boden, Wände, Häuser, Effekte.
 import { mulberry32, fbm, valueNoise, smoothstep } from '../../shared/rng.js';
-import { PATHS, TOWN, LAKE, zoneWeights } from '../../shared/maps.js';
+import { PATHS, TOWN, LAKE, WORLD, zoneWeights } from '../../shared/maps.js';
 import { shade, mix, makeCanvas, circ, ell, fill, rrect, rgrad, vgrad } from './paint.js';
 
-const PX = 10.24; // Pixel pro Welteinheit (2048 / 200)
+const GS = 2560;              // Kantenlänge der Bodentextur in Pixeln
+const PX = GS / WORLD;        // Pixel pro Welteinheit
 
 // ------------------------------------------------------------ Oberwelt-Boden
 export function paintOverworldGround(map) {
-  const S = 2048;
+  const S = GS;
   const c = makeCanvas(S, S);
   const ctx = c.getContext('2d');
   // 1) Grundfarben in niedriger Auflösung, weich hochskaliert
-  const LR = 400;
+  const LR = 560;
   const low = makeCanvas(LR, LR);
   const lctx = low.getContext('2d');
   const img = lctx.createImageData(LR, LR);
@@ -22,7 +23,7 @@ export function paintOverworldGround(map) {
   const ochre = [196, 170, 92], earth = [128, 112, 72];
   for (let j = 0; j < LR; j++)
     for (let i = 0; i < LR; i++) {
-      const x = (i + 0.5) * (200 / LR), z = (j + 0.5) * (200 / LR);
+      const x = (i + 0.5) * (WORLD / LR), z = (j + 0.5) * (WORLD / LR);
       const w = zoneWeights(x, z);
       const n1 = fbm(x / 9, z / 9, 21, 3), n2 = valueNoise(x / 3.5, z / 3.5, 33);
       const mix3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
@@ -41,7 +42,7 @@ export function paintOverworldGround(map) {
         col = mix3(col, sand, t);
         if (dl < LAKE.r) col = mix3(col, lakebed, smoothstep(LAKE.r, LAKE.r - 3, dl));
       }
-      const edge = Math.min(x, z, 200 - x, 200 - z);
+      const edge = Math.min(x, z, WORLD - x, WORLD - z);
       if (edge < 10) col = mix3(col, [70, 120, 60], smoothstep(10, 4, edge) * 0.5);
       const v = (n2 - 0.5) * 14;
       const k = (j * LR + i) * 4;
@@ -56,8 +57,8 @@ export function paintOverworldGround(map) {
   const P = (v) => v * PX;
 
   // 2) Grasbüschel, Blumen, Kleeblätter, Laub, Steinchen
-  for (let k = 0; k < 26000; k++) {
-    const x = rnd() * 200, z = rnd() * 200;
+  for (let k = 0; k < 62000; k++) {
+    const x = rnd() * WORLD, z = rnd() * WORLD;
     const w = zoneWeights(x, z);
     const r = rnd();
     const px = P(x), pz = P(z);

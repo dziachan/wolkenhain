@@ -95,7 +95,8 @@ export function computeStats(c, buffs = []) {
     maxMp: Math.round((30 + L * 6 + INT * 6) * cls.mpMul + g.mp),
     atk: Math.round((g.atk + L + physMain) * (1 + atkPct)),
     matk: Math.round((g.matk + L + INT * 2.5) * (1 + atkPct)),
-    def: Math.round((g.def + VIT + Math.floor(L / 2)) * (1 + defPct)),
+    // Großschwert: zweihändig, kein Schild – weniger Verteidigung, dafür kein Tank-Bedrohungsbonus
+    def: Math.round((g.def + VIT + Math.floor(L / 2)) * (1 + defPct) * (wtype === 'greatsword' ? 0.8 : 1)),
     crit: Math.min(60, 3 + DEX * 0.3 + g.crit + critB),
     heal: g.heal,
     critDmg: 1.8 + (g.critdmg || 0) / 100,
@@ -107,7 +108,7 @@ export function computeStats(c, buffs = []) {
     magic: W.magic,
     proj: W.proj || null,
     dmgTaken: Math.min(0.8, dmgTaken),
-    threatMul: cls.threatMul,
+    threatMul: wtype === 'greatsword' ? Math.min(cls.threatMul, 1.1) : cls.threatMul,
     hitBonus: DEX,
   };
   return out;

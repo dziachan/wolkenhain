@@ -55,11 +55,11 @@ mob('knochenwicht', 'Knochenwicht', 18, 'skeleton', '#efe9da', '#5a4a6a', {
 });
 mob('schattenwolf', 'Schattenwolf', 20, 'wolf', '#4a3d6b', '#c9a0ff', {
   aggro: true, speed: 4.8, interval: 1.5, glow: '#d8b0ff', leap: true,
-  drops: [['schattenfell', 0.5], ['goldring', 0.01], ['eisenstiefel', 0.02], ['trank_gross', 0.06], ['nebelgewand', 0.006], ['irrlichtring', 0.005]],
+  drops: [['flammenklinge', 0.006], ['tigerfaeuste', 0.008], ['schattenfell', 0.5], ['goldring', 0.01], ['eisenstiefel', 0.02], ['trank_gross', 0.06], ['nebelgewand', 0.006], ['irrlichtring', 0.005]],
 });
 mob('steingolem', 'Steingolem', 23, 'golem', '#8d8a80', '#6fd3ff', {
   speed: 2.6, hpMul: 1.5, defMul: 1.4, interval: 2.4, atkMul: 1.25, scale: 1.25,
-  drops: [['golemkern', 0.5], ['schlachtaxt', 0.006], ['runenklinge', 0.008], ['mondstab', 0.008], ['elfenbogen', 0.008], ['lichtzepter', 0.008], ['trank_gross', 0.1]],
+  drops: [['golemkern', 0.5], ['schlachtaxt', 0.006], ['flammenklinge', 0.006], ['tigerfaeuste', 0.006], ['runenklinge', 0.008], ['mondstab', 0.008], ['elfenbogen', 0.008], ['lichtzepter', 0.008], ['trank_gross', 0.1]],
 });
 
 // ---------- Dungeon 1: Wurzelhöhle ----------

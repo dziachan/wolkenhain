@@ -1390,6 +1390,13 @@ export class HUD {
       else if (e.k === 'p' && e !== g.me) dot(e.rx, e.rz, g.party && g.party.m.some((m) => m.id === e.id) ? '#5aff8a' : '#ffffff', 3);
       else if (e.k === 'c') dot(e.rx, e.rz, '#ffd45a', 4);
     }
+    // Sehenswürdigkeiten als kleine Rauten
+    for (const l of this.map.landmarks || []) {
+      if (Math.abs(l.x - g.px) > R * 1.4 || Math.abs(l.z - g.pz) > R * 1.4) continue;
+      const x = (l.x - g.px) * sc, z = (l.z - g.pz) * sc;
+      ctx.beginPath(); ctx.moveTo(x, z - 5); ctx.lineTo(x + 4, z); ctx.lineTo(x, z + 5); ctx.lineTo(x - 4, z); ctx.closePath();
+      ctx.fillStyle = '#d8a8ff'; ctx.fill(); ctx.strokeStyle = '#3a1a5a'; ctx.lineWidth = 1.2; ctx.stroke();
+    }
     // Erkundungsziele (am Rand, wenn außerhalb)
     for (const t of [...(this.exploreTargets || []), ...(this.eventTarget ? [this.eventTarget] : [])]) {
       let dx = (t.x - g.px) * sc, dz = (t.z - g.pz) * sc;

@@ -76,7 +76,7 @@ const CHEST_LOOT = {
   },
   gruft: {
     cls: {
-      krieger: ['drachenzahn', 'ritterruestung'], magier: ['sternenstab', 'sternenrobe'],
+      krieger: ['drachenzahn', 'ritterruestung', 'drachenschlaechter'], faust: ['drachenfaeuste', 'meistergi'], magier: ['sternenstab', 'sternenrobe'],
       waldlaeufer: ['sturmbogen', 'waldmantel'], priester: ['sonnenzepter', 'lichtornat'], vagabund: ['schattenmantel'],
     },
     pool: ['schattenmantel', 'schattenstiefel', 'seelenring', 'goldring'], rare: ['knochenkrone'],
@@ -143,6 +143,22 @@ const G_NOW = () => G.now;
 // Orte erkunden (bei jeder Bewegung geprüft, nur für aktive Erkundungen)
 export function exploreCheck(p) {
   if (p.inst?.dungeon) return;
+  // Sehenswürdigkeiten entdecken: einmalig Erfahrung und Gold
+  const lms = p.inst?.map?.landmarks;
+  if (lms) {
+    p.c.lm ||= {};
+    for (const l of lms) {
+      if (p.c.lm[l.t] || Math.hypot(p.x - l.x, p.z - l.z) > 13) continue;
+      p.c.lm[l.t] = 1;
+      const n = Object.keys(p.c.lm).length;
+      const xp = Math.round(20 + p.c.level * p.c.level * 2.5);
+      giveXp(p, xp);
+      p.c.gold += 20 + p.c.level * 5;
+      notice(p, `Entdeckt: ${l.name}! (+${xp} EP · ${n}/${lms.length} Orte)`, 'quest');
+      p.inst.near(p, { t: 'fx', fx: 'quest', id: p.id });
+      p.dirtyMe = true;
+    }
+  }
   const act = p.c.quests.active;
   for (const qid in act) {
     const q = QUESTS[qid];

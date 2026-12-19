@@ -20,7 +20,7 @@ assert([...a.ents.values()].some((e) => e.k === 'n'), 'NPCs sichtbar');
 assert([...a.ents.values()].some((e) => e.id !== a.me && e.k === 'p' && e.name === b.name), 'Bot B für A sichtbar');
 
 // Zu den Puscheln laufen und einen besiegen
-await a.walkTo(100, 176, 1);
+await a.walkTo(160, 276, 1);
 await sleep(400);
 let mob = a.nearestMob((e) => e.mob === 'puschel');
 assert(!!mob, 'Puschel in Sichtweite');
@@ -54,12 +54,13 @@ assert(a.me.lvl === 14, 'Stufe 14 gesetzt');
 // Portal ansprechen (Teleport per Kristall)
 const crystal = [...a.ents.values()].find((e) => e.npc === 'kristall');
 for (const bot of [a, b]) {
-  for (let k = 0; k < 6; k++) { await bot.walkTo(100, 141, 0.5); if (Math.hypot(bot.x - 100, bot.z - 141) < 3) break; }
+  await bot.walkTo(167, 250, 1); await bot.walkTo(167, 233, 1);   // am Brunnen vorbei
+  for (let k = 0; k < 6; k++) { await bot.walkTo(160, 231, 0.5); if (Math.hypot(bot.x - 160, bot.z - 231) < 3) break; }
   const cr = [...bot.ents.values()].find((e) => e.npc === 'kristall');
   bot.send({ t: 'npcact', id: cr.id, a: 'tp', dest: 'wald' });
 }
 await sleep(600);
-assert(Math.abs(a.x - 30) < 2 && Math.abs(a.z - 76) < 2, 'Teleport zum Flüsterwald');
+assert(Math.abs(a.x - 48) < 2 && Math.abs(a.z - 116) < 2, 'Teleport zum Flüsterwald');
 for (const bot of [a, b]) {
   let portal;
   for (let k = 0; k < 40 && !portal; k++) { portal = [...bot.ents.values()].find((e) => e.npc === 'hoehlenportal'); if (!portal) await sleep(100); }

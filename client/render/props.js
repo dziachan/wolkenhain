@@ -645,3 +645,120 @@ export const PROP_BUILDERS = {
   fence: fenceGeo, lamp: lampGeo, barrel: barrelGeo, crate: crateGeo, bench: benchGeo, anvil: anvilGeo,
   flowerbed: flowerbedGeo, stall: stallGeo, pot: potGeo, sign: signGeo, ruin: ruinGeo, pillar: pillarGeo, candles: candlesGeo,
 };
+
+// ------------------------------------------------------------ Sehenswürdigkeiten
+// Große Einzelstücke, die man schon von weitem sieht. Leuchtende Teile (Kristalle, Feuer, Runen) setzt world.js dazu.
+const leafBall = (r, c, x, y, z, k, d) => part(ico(r, 2), c, { x, y, z, jitter: r * 0.08, seed: k, dark: d, smooth: true, grad: 0.3 });
+export function landmarkGeo(t) {
+  const P = [];
+  const rnd = mulberry32(t.length * 97);
+  switch (t) {
+    case 'giantTree': {   // Weltenbaum: riesiger Stamm mit Wurzeln, Krone aus Laubbergen, Schaukel
+      P.push(part(cyl(1.6, 2.6, 11, 12), '#7a5232', { y: 5.5, dark: '#4a3018' }));
+      for (let k = 0; k < 7; k++) { const a = (k / 7) * 6.28; P.push(part(cone(0.9, 4, 7), '#6a4628', { x: Math.cos(a) * 2.4, y: 0.8, z: Math.sin(a) * 2.4, rx: Math.sin(a) * 1.2, rz: -Math.cos(a) * 1.2, dark: '#3a2414' })); }
+      for (const [a, l, y] of [[0.5, 5, 9], [2.6, 4.5, 10], [4.4, 5, 8.5]]) P.push(part(cyl(0.35, 0.7, l, 7), '#7a5232', { x: Math.cos(a) * l * 0.4, y: y + 1, z: Math.sin(a) * l * 0.4, rx: Math.sin(a) * 1.0, rz: -Math.cos(a) * 1.0 }));
+      for (const [r, x, y, z] of [[5, 0, 14, 0], [4, 4, 12.5, 1.5], [4, -4, 12.8, -1], [3.6, 1, 13, -4], [3.6, -1.5, 12.5, 4], [3, 3, 16, -1], [3, -3, 15.5, 2]]) P.push(leafBall(r, '#6aa84e', x, y, z, x * 10 + z, '#2f5a30'));
+      for (let k = 0; k < 24; k++) { const a = rnd() * 6.28, d = 3 + rnd() * 3; P.push(part(ico(0.28, 1), '#ff8ab8', { x: Math.cos(a) * d, y: 10.5 + rnd() * 2, z: Math.sin(a) * d, grad: 0.1 })); }
+      for (const s of [-1, 1]) P.push(part(cyl(0.03, 0.03, 4.2, 4), '#d8c8a0', { x: 3.6 + s * 0.5, y: 7.6, z: 0.8 }));
+      P.push(part(box(1.4, 0.12, 0.5), '#a87a48', { x: 3.6, y: 5.5, z: 0.8 }));
+      break;
+    }
+    case 'stoneCircle': {   // Steinkreis: acht Menhire, Decksteine, Altar
+      for (let k = 0; k < 8; k++) { const a = (k / 8) * 6.28, h = 3 + rnd() * 1.4; P.push(part(box(1.1, h, 0.7), '#9a96a8', { x: Math.cos(a) * 5, y: h / 2, z: Math.sin(a) * 5, ry: -a, jitter: 0.25, seed: k, dark: '#5a5668' })); }
+      for (let k = 0; k < 8; k += 2) { const a = (k / 8 + 1 / 16) * 6.28; P.push(part(box(2.4, 0.5, 0.8), '#a8a4b4', { x: Math.cos(a) * 5, y: 4.3, z: Math.sin(a) * 5, ry: -a + Math.PI / 2, jitter: 0.15, seed: 20 + k })); }
+      P.push(part(cyl(1.1, 1.3, 0.8, 8), '#8a8698', { y: 0.4 }));
+      break;
+    }
+    case 'airship': {   // abgestürztes Luftschiff: schiefer Rumpf, gebrochener Mast, eingesunkener Ballon, Kisten
+      P.push(part(new THREE.SphereGeometry(2.2, 12, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), '#8a5a32', { y: 1.6, sx: 3.2, sz: 1.1, rz: 0.18, dark: '#5a3a1e' }));
+      P.push(part(box(12, 0.25, 4.4), '#a87a48', { y: 1.55, rz: 0.18 }));
+      for (let k = -2; k <= 2; k++) P.push(part(box(0.15, 0.6, 4.6), '#6a4224', { x: k * 2.2, y: 1.9 + k * 0.4, rz: 0.18 }));
+      P.push(part(cyl(0.18, 0.24, 5, 6), '#7a5232', { x: -1, y: 4, rz: 0.6 }));
+      P.push(part(cyl(0.16, 0.2, 2.5, 6), '#7a5232', { x: 3.6, y: 0.6, z: 2.4, rz: 1.4 }));
+      P.push(part(new THREE.SphereGeometry(4.5, 14, 10), '#e8c070', { x: 6.5, y: 1.4, z: -1.5, sy: 0.35, rz: -0.25, dark: '#b88a40' }));
+      for (let k = 0; k < 6; k++) P.push(part(box(0.15, 0.1, 3), '#c84a3a', { x: 3 + k * 1.4, y: 2.2 - k * 0.15, z: -1.5, rz: -0.25 }));
+      for (let k = 0; k < 5; k++) P.push(part(box(0.8, 0.8, 0.8), '#c89a5a', { x: -5 + rnd() * 4, y: 0.4, z: 3 + rnd() * 2, ry: rnd() * 3, dark: '#8a5a2a' }));
+      for (let k = 0; k < 3; k++) P.push(part(box(0.25, 2, 0.08), '#5a4a3a', { x: -5.5, y: 2.2, z: 0, rx: (k / 3) * 6.28, rz: 1.57 }));
+      break;
+    }
+    case 'shrine': {   // Waldschrein: Steintreppe, rotes Tor, kleiner Schrein, Steinlaternen
+      for (let k = 0; k < 4; k++) P.push(part(box(4 - k * 0.4, 0.3, 1.2), '#9a9aa0', { y: 0.15 + k * 0.3, z: -k * 1.0 }));
+      for (const s of [-1, 1]) P.push(part(cyl(0.22, 0.26, 4.4, 8), '#c8483a', { x: s * 1.8, y: 2.2, z: 1.6 }));
+      P.push(part(box(5, 0.35, 0.5), '#c8483a', { y: 4.3, z: 1.6 }), part(box(5.6, 0.3, 0.6), '#3a2a2a', { y: 4.6, z: 1.6 }), part(box(4, 0.25, 0.35), '#c8483a', { y: 3.6, z: 1.6 }));
+      P.push(part(box(2.6, 2, 2.2), '#a86a3a', { y: 2.2, z: -4.2 }), part(cone(2.4, 1.4, 4), '#3a5a4a', { y: 3.9, z: -4.2, ry: Math.PI / 4 }));
+      for (const s of [-1, 1]) { P.push(part(cyl(0.18, 0.3, 1.2, 6), '#8a8a90', { x: s * 2.4, y: 0.6, z: 0.2 }), part(box(0.6, 0.5, 0.6), '#9a9aa0', { x: s * 2.4, y: 1.45, z: 0.2 }), part(cone(0.55, 0.4, 4), '#7a7a80', { x: s * 2.4, y: 1.9, z: 0.2, ry: Math.PI / 4 })); }
+      for (let k = 0; k < 8; k++) P.push(leafBall(0.5 + rnd() * 0.3, '#5a8a4a', -3 + rnd() * 6, 0.3, -6 + rnd() * 8, k + 300, '#2a4a24'));
+      break;
+    }
+    case 'mushgrove': {   // Riesenpilze
+      for (const [x, z, h, r, c] of [[0, 0, 6, 3.2, '#d84a5a'], [4, 2, 4.2, 2.2, '#e8a040'], [-3.5, 2.5, 3.6, 2, '#a86ad8'], [1.5, -3.5, 3, 1.6, '#d84a5a']]) {
+        P.push(part(cyl(r * 0.22, r * 0.3, h, 10), '#f4ecd8', { x, y: h / 2, z, dark: '#c8b898' }));
+        P.push(part(new THREE.SphereGeometry(r, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), c, { x, y: h - 0.2, z, sy: 0.6, dark: shade(c, -0.4) }));
+        for (let k = 0; k < 7; k++) { const a = rnd() * 6.28, d = rnd() * r * 0.7; P.push(part(ico(r * 0.12, 1), '#fff6e6', { x: x + Math.cos(a) * d, y: h - 0.2 + r * 0.5, z: z + Math.sin(a) * d })); }
+      }
+      break;
+    }
+    case 'goblinCamp': {   // Koboldlager: Zelte, Feuerstelle, Fahnen, Totem
+      for (const [a, c] of [[0.3, '#b84a3a'], [2.4, '#8a6a3a'], [4.3, '#6a7a3a']]) {
+        const x = Math.cos(a) * 4.5, z = Math.sin(a) * 4.5;
+        P.push(part(cone(1.8, 2.6, 6), c, { x, y: 1.3, z, dark: shade(c, -0.4) }));
+        P.push(part(cyl(0.05, 0.05, 3.2, 4), '#4a3020', { x, y: 1.6, z }));
+      }
+      for (let k = 0; k < 8; k++) { const a = (k / 8) * 6.28; P.push(part(new THREE.DodecahedronGeometry(0.28, 0), '#7a7268', { x: Math.cos(a) * 0.9, y: 0.15, z: Math.sin(a) * 0.9 })); }
+      for (let k = 0; k < 3; k++) P.push(part(cyl(0.1, 0.12, 1.4, 5), '#5a3a20', { y: 0.2, rz: 1.4, ry: k * 1.05 }));
+      for (const [x, z] of [[-2, -5.5], [5.6, 1.5]]) { P.push(part(cyl(0.07, 0.07, 4, 4), '#4a3020', { x, y: 2, z }), part(box(1.2, 0.9, 0.04), '#c8a030', { x: x + 0.6, y: 3.4, z })); }
+      P.push(part(cyl(0.3, 0.35, 3.2, 6), '#7a5a3a', { x: -4.8, y: 1.6, z: 0.8 }), part(box(0.9, 0.7, 0.7), '#c84a3a', { x: -4.8, y: 3, z: 0.8 }));
+      break;
+    }
+    case 'dragonBones': {   // Drachengrab: Wirbelsäule, Rippenbögen, Schädel mit Hörnern
+      const bone = '#ece2c8', bd = '#b8a888';
+      for (let k = 0; k < 14; k++) { const x = -7 + k * 1.1, y = 1 + Math.sin(k / 13 * Math.PI) * 1.5; P.push(part(box(0.7, 0.6, 0.6), bone, { x, y, dark: bd })); }
+      for (let k = 0; k < 7; k++) for (const s of [-1, 1]) {
+        const g = new THREE.TorusGeometry(2.2 - Math.abs(k - 3) * 0.2, 0.14, 5, 10, Math.PI * 0.62);
+        P.push(part(g, bone, { x: -4 + k * 1.2, y: 0.4, z: 0, ry: Math.PI / 2, rz: s > 0 ? 0.3 : Math.PI - 0.3, dark: bd }));
+      }
+      P.push(part(box(2.4, 1.4, 1.6), bone, { x: 8.2, y: 1.2, rz: -0.2, dark: bd }), part(box(1.8, 0.5, 1.3), bone, { x: 8.6, y: 0.4, rz: 0.15 }));
+      for (const s of [-1, 1]) P.push(part(cone(0.3, 2.2, 6), bone, { x: 7.6, y: 2.6, z: s * 0.6, rz: 0.9, rx: s * 0.3 }));
+      for (let k = 0; k < 6; k++) P.push(part(box(0.4, 0.3, 0.3), bone, { x: -8 - k * 0.8, y: 0.3, z: Math.sin(k) * 0.6 }));
+      break;
+    }
+    case 'ruinedTower': {   // eingestürzter Magierturm: halber Turm, Mauerreste, Trümmer
+      const st = '#8a8094', sd = '#4a4458';
+      P.push(part(new THREE.CylinderGeometry(3, 3.4, 9, 12, 1, true, 0, Math.PI * 1.3), st, { y: 4.5, dark: sd }));
+      P.push(part(new THREE.CylinderGeometry(2.6, 3, 9, 12, 1, true, 0, Math.PI * 1.3), shade(st, -0.25), { y: 4.5 }));
+      P.push(part(new THREE.CylinderGeometry(3.1, 3.1, 0.6, 12, 1, false, 0, Math.PI * 1.3), shade(st, 0.1), { y: 9 }));
+      for (let k = 0; k < 14; k++) P.push(part(box(0.8 + rnd(), 0.5 + rnd() * 0.6, 0.8 + rnd()), st, { x: -2 + rnd() * 9, y: 0.3, z: -4 + rnd() * 8, ry: rnd() * 3, jitter: 0.15, seed: k + 400, dark: sd }));
+      P.push(part(box(0.6, 2.2, 3), st, { x: 5, y: 1.1, z: 2, dark: sd }));
+      break;
+    }
+    case 'witchHut': {   // Hexenhütte auf Stelzen, schiefes Dach, Leiter, Kessel, Kürbisse
+      for (const [x, z] of [[-1.5, -1.5], [1.5, -1.5], [-1.5, 1.5], [1.5, 1.5]]) P.push(part(cyl(0.15, 0.2, 2.6, 5), '#4a3a2a', { x, y: 1.3, z }));
+      P.push(part(box(4, 0.25, 4), '#5a4a38', { y: 2.6 }), part(box(3.4, 2.4, 3.2), '#6a5a48', { y: 3.9, rz: 0.04, dark: '#3a2e24' }));
+      P.push(part(cone(3.2, 3, 5), '#3a4a3a', { y: 6.4, rz: 0.2, ry: 0.3, dark: '#1a2a1a' }), part(cone(0.6, 1.4, 5), '#3a4a3a', { x: 0.7, y: 8.2, rz: 0.7 }));
+      for (let k = 0; k < 6; k++) P.push(part(box(0.9, 0.06, 0.12), '#7a5a3a', { x: 2.2, y: 0.3 + k * 0.42, z: 0.4, rz: -0.35 }));
+      P.push(part(new THREE.SphereGeometry(0.8, 10, 6, 0, Math.PI * 2, Math.PI / 2.4, Math.PI / 1.8), '#2a2a2e', { x: 3.6, y: 0.75, z: -1.6 }));
+      for (const [x, z] of [[-3, 2.4], [-3.6, 1.2], [3, 2.6]]) P.push(part(ico(0.45, 1), '#e8822a', { x, y: 0.4, z, sy: 0.8, smooth: true }));
+      break;
+    }
+    case 'jetty': {   // Fischersteg mit Boot und Laterne (zeigt in +Z aufs Wasser)
+      for (let k = 0; k < 12; k++) P.push(part(box(2.2, 0.15, 0.55), k % 2 ? '#a87a48' : '#9a6c3c', { y: 0.35, z: k * 0.6, dark: '#6a4a28' }));
+      for (let k = 0; k < 4; k++) for (const s of [-1, 1]) P.push(part(cyl(0.1, 0.12, 1.6, 5), '#6a4a28', { x: s * 1.05, y: -0.2, z: k * 2.2 }));
+      P.push(part(new THREE.SphereGeometry(1, 10, 6, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), '#8a5a32', { x: 2.4, y: 0.2, z: 5.5, sx: 0.8, sz: 2.2, dark: '#5a3a1e' }));
+      P.push(part(cyl(0.06, 0.06, 2, 4), '#3a3a3a', { x: 1, y: 1.4, z: 6.8 }), part(box(0.3, 0.4, 0.3), '#ffe9a0', { x: 1, y: 2.5, z: 6.8, grad: 0 }));
+      break;
+    }
+    case 'crystalSpire': break;   // eigenes Leuchtmaterial (world.js)
+  }
+  return P.length ? merge(P) : null;
+}
+// Kristallnadeln (eigenes, leuchtendes Material)
+export function crystalSpireGeo() {
+  const P = [];
+  const rnd = mulberry32(77);
+  for (let k = 0; k < 11; k++) {
+    const a = rnd() * 6.28, d = k ? 1 + rnd() * 3.5 : 0, h = k ? 3 + rnd() * 5 : 9;
+    const g = new THREE.CylinderGeometry(0, 0.6 + h * 0.08, h, 6);
+    P.push(part(g, k % 3 ? '#9ae8ff' : '#c8a0ff', { x: Math.cos(a) * d, y: h / 2 - 0.3, z: Math.sin(a) * d, rx: (rnd() - 0.5) * 0.6, rz: (rnd() - 0.5) * 0.6, grad: 0.4 }));
+  }
+  return merge(P);
+}

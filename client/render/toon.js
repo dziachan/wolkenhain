@@ -6,7 +6,7 @@ export const OUTLINE = 0x2a1810;
 
 // ------------------------------------------------------------------ Materialien
 export const GRAD = (() => {
-  const t = new THREE.DataTexture(new Uint8Array([105, 255]), 2, 1, THREE.RedFormat);
+  const t = new THREE.DataTexture(new Uint8Array([110, 190, 255]), 3, 1, THREE.RedFormat);
   t.minFilter = t.magFilter = THREE.NearestFilter;
   t.generateMipmaps = false;
   t.needsUpdate = true;
@@ -20,22 +20,10 @@ export function toon(color, o = {}) {
   if (!m) {
     m = new THREE.MeshToonMaterial({ color, gradientMap: GRAD, side: o.double ? THREE.DoubleSide : THREE.FrontSide });
     if (o.emissive) { m.emissive = new THREE.Color(o.emissive); m.emissiveIntensity = 0.55; }
-    animeRim(m);
     m.__keep = true;
     matCache.set(key, m);
   }
   return m;
-}
-
-// Anime-Glanzkante: heller Rand an der Silhouette (Fresnel), lässt Figuren vor dem Hintergrund leuchten
-export function animeRim(m, k = 0.32) {
-  m.onBeforeCompile = (sh) => {
-    sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `
-      float rimF = 1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0);
-      outgoingLight += (diffuseColor.rgb * 0.6 + vec3(0.4)) * smoothstep(0.55, 0.85, rimF) * ${k.toFixed(2)};
-      #include <opaque_fragment>`);
-  };
-  m.customProgramCacheKey = () => 'rim' + k;
 }
 
 const olCache = new Map();

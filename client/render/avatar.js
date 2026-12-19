@@ -6,7 +6,7 @@ import { refineColor } from '../../shared/data/refine.js';
 import { SET_AURA } from '../../shared/data/sets.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
-import { GRAD, toon, outlineMat, geo, part, shadeHex, animeRim } from './toon.js';
+import { GRAD, toon, outlineMat, geo, part, shadeHex } from './toon.js';
 import { buildHair, buildHat, hatCover, buildArmor, buildWeapon, buildShield, buildBoots, HAIR_STYLES_3D } from './gear.js';
 
 export { toon, geo, part, HAIR_STYLES_3D };
@@ -79,7 +79,6 @@ function prepare(g) {
   const src = mesh.material;
   const mat = new THREE.MeshToonMaterial({ map: src.map || null, color: src.map ? 0xffffff : src.color, gradientMap: GRAD });
   mat.__keep = true;
-  animeRim(mat);
   mesh.geometry.__keep = true;
   let restHipY = 0;
   g.scene.traverse((o) => { if (o.isBone && o.name === 'mixamorigHips') restHipY = o.position.y; });
@@ -283,7 +282,6 @@ function skinMaterial(sk, ec, cl) {
   t.wrapS = base.srcMap.wrapS; t.wrapT = base.srcMap.wrapT;
   m = new THREE.MeshToonMaterial({ map: t, gradientMap: GRAD });
   m.__keep = true;
-  animeRim(m);
   skinCache.set(key, m);
   if (skinCache.size > 24) { const [k0, m0] = skinCache.entries().next().value; skinCache.delete(k0); m0.map.dispose(); m0.dispose(); }
   return m;
@@ -413,7 +411,7 @@ export class Avatar {
         this.mesh = o;
       }
     });
-    const ol = new THREE.SkinnedMesh(this.mesh.geometry, outlineMat(0.006));
+    const ol = new THREE.SkinnedMesh(this.mesh.geometry, outlineMat(0.008));
     ol.bind(this.mesh.skeleton, this.mesh.bindMatrix);
     ol.frustumCulled = false;
     ol.position.copy(this.mesh.position); ol.quaternion.copy(this.mesh.quaternion); ol.scale.copy(this.mesh.scale);

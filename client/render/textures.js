@@ -146,7 +146,7 @@ export function paintOverworldGround(map) {
       }
     ctx.restore();
   };
-  const STONE = ['#d9c7a2', '#cbb690', '#e3d3b2', '#c0aa84', '#d2bc98'];
+  const STONE = ['#ece0c6', '#e2d4b6', '#f4ead4', '#dccaa8'];
   // Gassen entlang der Wege innerhalb der Stadt
   for (const path of PATHS) for (let i = 0; i < path.length - 1; i++) {
     const [x1, z1] = path[i], [x2, z2] = path[i + 1];
@@ -168,18 +168,18 @@ export function paintOverworldGround(map) {
     }
   }
   circ(ctx, tx, tz, P(12.4)); fill(ctx, 'rgba(176,156,122,0.5)');
-  circ(ctx, tx, tz, P(11.8)); fill(ctx, '#b9a37e');
+  circ(ctx, tx, tz, P(11.8)); fill(ctx, '#d6c6a6');
   cobble(tx, tz, P(11.8), STONE);
   // Ring aus größeren Steinen und Rosette um den Brunnen
   for (let k = 0; k < 48; k++) {
     const a = (k / 48) * Math.PI * 2;
     rrect(ctx, tx + Math.cos(a) * P(11.3) - 6, tz + Math.sin(a) * P(11.3) - 6, 12, 12, 4);
-    fill(ctx, '#a99270');
+    fill(ctx, '#c4b090');
   }
   for (let ring = 0; ring < 3; ring++) for (let k = 0; k < 24 + ring * 8; k++) {
     const a = (k / (24 + ring * 8)) * Math.PI * 2, r = P(4.2 + ring * 1.3);
     rrect(ctx, tx + Math.cos(a) * r - 5, tz + Math.sin(a) * r - 5, 10, 10, 3);
-    fill(ctx, ring % 2 ? '#d68e62' : '#eadbbd');
+    fill(ctx, ring % 2 ? '#e8a878' : '#f6ead2');
   }
   // inneres Muster um den Brunnen
 

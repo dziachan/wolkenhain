@@ -264,7 +264,10 @@ export class Game {
       // eigene Treffer: kleiner, sauberer Treffereffekt (Funken + kurzer Hieb), kein Bildschirmwackeln
       if (mine) this.fx.impact(d.rx, (d.ry || 0) + Math.min(1.4, d.headY ? d.headY() * 0.4 : 1), d.rz, !!m.c);
       if (m.c) this.fx.stars(d.rx, (d.ry || 0) + 1, d.rz, 5);
-      if (mine || d === this.me) this.sound.play(m.c ? 'crit' : d === this.me ? 'hurt' : 'hit', mine ? 0.8 : 0.6);
+      // Treffergeräusch passend zur eigenen Waffe (Fäuste dumpf, Klingen scharf), Fertigkeiten haben eigene Klänge
+      if (mine && !m.k) { const w = this.me?.avatar?.wtype; this.sound.play(m.c ? 'crit' : w === 'knuckle' || w === 'fist' ? 'punch' : w === 'greatsword' ? 'heavy' : ['sword', 'club'].includes(w) ? 'slash' : 'hit', 0.85); }
+      else if (d === this.me) this.sound.play('hurt', 0.6);
+      else if (s && s.k === 'p' && !m.k && this.me && Math.hypot(d.rx - this.me.rx, d.rz - this.me.rz) < 14) this.sound.play('hit', 0.25);
     }
     if (d === this.me) this.hud.hurtFlash();
     if (mine && d.k === 'm' && !this.target) this.setTarget(d);
@@ -300,7 +303,12 @@ export class Game {
       }
     }
     this.fx.skillFx(def, s, d, m.x, m.z);
-    this.sound.play(def.magic || def.type === 'ally' || def.type === 'party' ? 'spell' : 'skill', m.s === this.myId ? 0.9 : 0.4);
+    // Klang je Fertigkeit: Heilung/Segen hell, Stärkungen anschwellend, Zauber funkelnd, Nahkampf mit Luftzug (Einschläge kommen aus den Effekten)
+    const sv = m.s === this.myId ? 0.9 : 0.35;
+    if (def.type === 'ally' || def.type === 'party' || def.heal) this.sound.play('holy', sv);
+    else if (def.type === 'self' && def.buff) this.sound.play('power', sv);
+    else if (def.magic) this.sound.play('magic', sv);
+    else this.sound.play('skill', sv);
   }
 
   onFx(m) {

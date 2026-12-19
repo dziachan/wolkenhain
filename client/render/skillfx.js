@@ -133,6 +133,8 @@ const TEX = {
 // ------------------------------------------------------------------ Bausteine
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const later = (ms, fn) => setTimeout(fn, ms);
+// Klang zum Effekt (Einschlag, Beben, Hieb), leiser bei weit entfernten Figuren
+const snd = (fx, name, v = 1, x = null, z = null) => { const me = fx.game.me; const d = me && x !== null ? Math.hypot(x - me.rx, z - me.rz) : 0; if (d < 22) fx.game.sound?.play(name, v * (1 - d / 26)); };
 const add = (fx, obj, life, fn) => { fx.scene.add(obj); fx.decals.push({ m: obj, t: 0, life, kind: 'custom', fn }); return obj; };
 const addMat = (o) => { o.depthWrite = false; o.transparent = true; return o; };
 const glowMat = (c, o = {}) => addMat(new THREE.MeshBasicMaterial({ color: c, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, ...o }));
@@ -379,6 +381,7 @@ const WTEX = {
 // Einschlag-Stern: springt groß auf, steht kurz, schrumpft weg
 function bang(fx, x, y, z, { c = '#ffcf5a', size = 2.4, life = 0.32, delay = 0 } = {}) {
   later(delay, () => {
+    snd(fx, size > 3 ? 'heavy' : 'hit', 0.8, x, z);
     const rot = Math.random() * 6.28;
     const body = new THREE.Sprite(new THREE.SpriteMaterial({ map: WTEX.bang(), color: c, transparent: true, depthWrite: false, depthTest: false, rotation: rot }));
     const core = new THREE.Sprite(new THREE.SpriteMaterial({ map: WTEX.bangCore(), color: '#ffffff', transparent: true, depthWrite: false, depthTest: false, rotation: rot + 0.3 }));
@@ -402,6 +405,7 @@ function focusLines(fx, x, y, z, { c = '#ffffff', size = 5, life = 0.28, delay =
 // feste Sichel mit Leuchtsaum: schwingt einmal durch (vertical: senkrecht zur Kamera)
 function crescent(fx, x, y, z, { yaw = 0, tilt = 0.3, r = 2.6, c = '#ffcf5a', life = 0.34, spin = 1.3, roll = 0, vertical = false, delay = 0, glow = true } = {}) {
   later(delay, () => {
+    snd(fx, 'swing', 0.9, x, z);
     const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = yaw;
     const mk = (blend, op, sc) => {
       const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial({ map: WTEX.crescent(), color: c, transparent: true, depthWrite: false, depthTest: !vertical, side: THREE.DoubleSide, blending: blend, opacity: op }));   // senkrechte Hiebe nicht im Boden abschneiden
@@ -423,6 +427,7 @@ function crescent(fx, x, y, z, { yaw = 0, tilt = 0.3, r = 2.6, c = '#ffcf5a', li
 // Bodenriss (rund) oder langer Spalt (dir = Richtung), bleibt kurz liegen
 function crack(fx, x, z, { r = 3, c = '#ffb04a', life = 2.4, dir = null, len = 8, delay = 0 } = {}) {
   later(delay, () => {
+    snd(fx, 'quake', 1, x, z);
     const line = dir !== null;
     const m = new THREE.Mesh(new THREE.PlaneGeometry(line ? len : 2 * r, line ? len * 0.25 : 2 * r), new THREE.MeshBasicMaterial({ map: line ? WTEX.fissure() : WTEX.crack(), color: c, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
     m.rotation.x = -Math.PI / 2; if (line) m.rotation.z = -dir;
@@ -451,6 +456,7 @@ function swirl(fx, x, y, z, { r = 3, n = 12, c = '#ffffff', up = 1.5, speed = 7,
 // ein Faustschlag-Treffer: Stern, Funken, Licht
 function punchHit(fx, x, y, z, { c = '#ff9a3a', size = 2.2, delay = 0, big = false } = {}) {
   later(delay, () => {
+    snd(fx, big ? 'crit' : 'punch', 0.9, x, z);
     bang(fx, x + (Math.random() - 0.5) * 0.6, y + (Math.random() - 0.3) * 0.6, z + (Math.random() - 0.5) * 0.4, { c, size: big ? size * 1.5 : size });
     fx.sparks(x, y, z, big ? '#fff2c0' : c, big ? 22 : 10, big ? 9 : 6);
     if (big) { fx.flash(x, y, z, c, 4, 0.22); fx.shakeCam(0.55); } else fx.shakeCam(0.18);

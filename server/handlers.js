@@ -3,7 +3,8 @@ import { G, sysMsg, notice, sendAll } from './game.js';
 import { Instance } from './instance.js';
 import { Drop } from './entities.js';
 import * as friends from './friends.js';
-import { useSkill, cancelCast, revivePlayer, giveXp, healPlayer, damageMob, checkAch } from './combat.js';
+import * as board from './board.js';
+import { useSkill, cancelCast, revivePlayer, giveXp, paragonNeed, healPlayer, damageMob, checkAch } from './combat.js';
 import { TALENT_TIERS, TALENTS, talentRespecCost } from '../shared/data/effects.js';
 import { ACH } from '../shared/data/achievements.js';
 import { completeSet, SET_OF } from '../shared/data/sets.js';
@@ -27,7 +28,7 @@ export function meData(p) {
   const c = p.c;
   const now = G.now;
   return {
-    t: 'me', name: c.name, cls: c.cls, lvl: c.level, xp: c.xp, xpn: xpToNext(c.level), gold: c.gold,
+    t: 'me', name: c.name, cls: c.cls, lvl: c.level, xp: c.xp, xpn: xpToNext(c.level), gold: c.gold, par: c.paragon || 0, pxp: c.pxp || 0, pxpn: c.level >= MAX_LEVEL ? paragonNeed(c.paragon || 0) : 0,
     stats: c.stats, d: p.s, fsp: freeStatPoints(c), fkp: freeSkillPoints(c), skills: c.skills,
     inv: c.inv, equip: c.equip, hotbar: c.hotbar, quests: c.quests, look: c.look,
     talents: c.talents, kills: c.kills, ach: c.ach, found: c.found, title: c.title || '', rush: p.rush.until > now ? p.rush.n : 0,
@@ -42,24 +43,31 @@ export function moveToInstance(p, inst, x, z) {
   inst.addPlayer(p, x, z);
 }
 
-function enterDungeon(p, dId) {
+// Dungeon-Stufen: jede geschaffte Stufe schaltet die nächste frei (stärkere Monster, bessere Beute)
+export const DTIER_MAX = 25;
+export const tierInfo = (t) => ({ hp: Math.round(40 * (t - 1)), atk: Math.round(15 * (t - 1)), loot: Math.round(12 * (t - 1)) });
+const unlockedTier = (p, dId) => Math.min(DTIER_MAX, (p.c.dtier?.[dId] || 0) + 1);
+function enterDungeon(p, dId, tier = 1) {
   const D = DUNGEONS[dId];
   if (p.dead) return;
   if (p.c.level < D.minLevel) return notice(p, `${D.name}: Mindeststufe ${D.minLevel}.`, 'warn');
+  tier = Math.max(1, Math.min(unlockedTier(p, dId), tier | 0 || 1));
   let inst = null;
   const owner = p.party ? p.party : p;
   owner.dungeons = owner.dungeons || {};
   const old = owner.dungeons[dId] && G.instances.get(owner.dungeons[dId]);
-  if (old && !(old.dungeon.cleared && old.players.size === 0)) inst = old;
+  if (old && !(old.dungeon.cleared && old.players.size === 0) && (old.dungeon.tier || 1) === tier) inst = old;
+  else if (old && (old.dungeon.tier || 1) !== tier && old.players.size > 0) { inst = old; tier = old.dungeon.tier || 1; sysMsg(p, `Deine Gruppe ist schon in Stufe ${tier} – du kommst nach.`); }
   if (!inst) {
-    inst = new Instance(dId, { partyId: p.party?.id, owner: p.id, size: p.party ? p.party.members.length : 1 });
+    inst = new Instance(dId, { partyId: p.party?.id, owner: p.id, size: p.party ? p.party.members.length : 1, tier });
     owner.dungeons[dId] = inst.id;
     if (p.party) for (const m of p.party.members) if (m !== p) sysMsg(m, `${p.name} hat die ${D.name} betreten. Folge über das Portal!`);
   }
   p.target = null;
   moveToInstance(p, inst, D.start[0] + (Math.random() - 0.5) * 2, D.start[1] + (Math.random() - 0.5) * 2);
   const n = inst.dungeon.size;
-  sysMsg(p, `Du betrittst die ${D.name}. Empfohlene Stufe ${D.rec}. Monster angepasst für ${n} Spieler${n > 1 ? '' : ' (solo)'}. Der Endboss ist für Gruppen gedacht — nehmt euch in Acht!`);
+  const T = inst.dungeon.tier || 1, ti = tierInfo(T);
+  sysMsg(p, `Du betrittst die ${D.name}${T > 1 ? ` – Stufe ${T} (Monster +${ti.hp} % Leben, +${ti.atk} % Schaden, Beute +${ti.loot} %)` : ''}. Empfohlene Stufe ${D.rec}. Monster angepasst für ${n} Spieler${n > 1 ? '' : ' (solo)'}. Der Endboss ist für Gruppen gedacht — nehmt euch in Acht!`);
 }
 
 export function leaveDungeon(p, toTown = false) {
@@ -238,8 +246,13 @@ function npcMain(p, n, def, D) {
   } else if (def.dungeon) {
     const Dg = DUNGEONS[def.dungeon];
     const ptxt = p.party ? `Deine Gruppe (${p.party.members.length}) betritt eine gemeinsame Instanz.` : 'Du bist allein — mit einer Gruppe ist es viel leichter!';
-    D.text = `${Dg.name}\nEmpfohlene Stufe ${Dg.rec} · Mindeststufe ${Dg.minLevel}\n${ptxt}\nAm Ende wartet ein mächtiger Boss.`;
-    D.opts.push({ a: 'enter', label: '⚔ Betreten' }, { a: 'close', label: 'Lieber nicht' });
+    const U = unlockedTier(p, def.dungeon), best = p.c.dtier?.[def.dungeon] || 0;
+    D.text = `${Dg.name}\nEmpfohlene Stufe ${Dg.rec} · Mindeststufe ${Dg.minLevel}\n${ptxt}\nAm Ende wartet ein mächtiger Boss.\nDungeon-Stufe: ${best ? `Rekord Stufe ${best}, freigeschaltet bis Stufe ${U}` : 'schaffe Stufe 1, um Stufe 2 freizuschalten'}.`;
+    for (const t of [...new Set([1, U - 2, U - 1, U].filter((t) => t >= 1))]) {
+      const ti = tierInfo(t);
+      D.opts.push({ a: 'enter', tier: t, label: t === 1 ? '⚔ Stufe 1 betreten' : `⚔ Stufe ${t} · Monster +${ti.hp} % · Beute +${ti.loot} %` });
+    }
+    D.opts.push({ a: 'close', label: 'Lieber nicht' });
   } else if (def.exit) {
     D.text = p.inst.dungeon?.cleared ? 'Der Dungeon ist geschafft! Zurück ans Tageslicht?' : 'Den Dungeon verlassen?';
     D.opts.push({ a: 'leave', label: 'Verlassen' }, { a: 'close', label: 'Bleiben' });
@@ -253,7 +266,7 @@ function npcAction(p, msg) {
   const def = NPCS[n.npc];
   switch (msg.a) {
     case 'enter':
-      if (def.dungeon) enterDungeon(p, def.dungeon);
+      if (def.dungeon) enterDungeon(p, def.dungeon, msg.tier);
       break;
     case 'leave':
       if (def.exit) leaveDungeon(p);
@@ -749,6 +762,7 @@ export function handle(p, m) {
     }
     case 'trade': return trade.action(p, m);
     case 'friend': return friends.action(p, m);
+    case 'board': board.update(p); return p.send({ t: 'board', cats: board.top() });
     case 'pm': return friends.pm(p, m);
     case 'party': {
       if (m.a === 'invite') return party.invite(p, m.name);

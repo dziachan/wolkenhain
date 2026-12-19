@@ -264,6 +264,7 @@ export class PlayerEnt extends SpriteEnt {
     super.apply(d);
     if (d.look) this.look = d.look;
     if (d.lvl !== undefined) this.lvl = d.lvl;
+    if (d.par !== undefined) this.par = d.par;
     if (d.cls) this.cls = d.cls;
     if (d.pt !== undefined) this.pt = d.pt;
     if (d.name) this.name = d.name;

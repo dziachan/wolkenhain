@@ -19,6 +19,8 @@ const store = {
     try { return JSON.parse(localStorage.getItem(KEY(name))); } catch { return null; }
   },
   saveAccount(acc) { localStorage.setItem(KEY(acc.name), JSON.stringify(acc)); },
+  loadBoard() { try { return JSON.parse(localStorage.getItem('wh-local-board') || 'null'); } catch { return null; } },
+  saveBoard(d) { localStorage.setItem('wh-local-board', JSON.stringify(d)); },
   createAccount(name, pass) { return { name, pass: hash(pass), created: Date.now(), char: null, local: true }; },
   checkPass(acc, pass) { return !acc.local || acc.pass === hash(pass); },
 };

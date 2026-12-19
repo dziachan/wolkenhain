@@ -8,6 +8,7 @@ import { findPath, moveWithCollision } from '../shared/path.js';
 import { VIEW_RADIUS, ST_COMBAT } from '../shared/constants.js';
 import { addThreat, damageMob, damagePlayer, mobAttack, playerAutoAttack, finishCast } from './combat.js';
 import { bossTick } from './boss.js';
+import * as board from './board.js';
 
 // Zufällig einen Champion daraus machen (nur normale Oberwelt-Monster)
 function rollChamp(m) {
@@ -33,7 +34,7 @@ export class Instance {
     this.timers = [];
     this.telegraphs = [];
     this.dungeon = this.map.isDungeon
-      ? { id: mapId, def: DUNGEONS[mapId], cleared: false, partyId: opts.partyId || 0, owner: opts.owner || 0, emptySince: Date.now(), started: Date.now(), size: Math.max(1, Math.min(5, opts.size || 1)) }
+      ? { id: mapId, def: DUNGEONS[mapId], cleared: false, partyId: opts.partyId || 0, owner: opts.owner || 0, emptySince: Date.now(), started: Date.now(), size: Math.max(1, Math.min(5, opts.size || 1)), tier: Math.max(1, opts.tier || 1) }
       : null;
     for (const n of this.map.npcs) {
       const e = new Npc(n.npc, n.x, n.z, n.f);
@@ -464,7 +465,18 @@ export class Instance {
     const secs = Math.round((G.now - this.dungeon.started) / 1000);
     this.all({ t: 'dclear', name: this.dungeon.def.name, boss: mob.def.name, secs });
     const names = [...this.players.values()].map((p) => p.name).join(', ');
-    sendAll({ t: 'chat', ch: 'world', from: '⚔', msg: `${names} ${this.players.size > 1 ? 'haben' : 'hat'} ${mob.def.name} in der ${this.dungeon.def.name} besiegt!` });
+    const T = this.dungeon.tier || 1;
+    // Stufe geschafft: nächste Stufe freischalten (für alle, die dabei sind)
+    for (const p of this.players.values()) {
+      p.c.dtier ||= {};
+      if ((p.c.dtier[this.dungeon.id] || 0) < T) {
+        p.c.dtier[this.dungeon.id] = T;
+        p.send({ t: 'note', msg: `Dungeon-Stufe ${T} geschafft! Stufe ${T + 1} ist freigeschaltet.`, kind: 'level' });
+      }
+      p.dirtyMe = true;
+      board.update(p);
+    }
+    sendAll({ t: 'chat', ch: 'world', from: '⚔', msg: `${names} ${this.players.size > 1 ? 'haben' : 'hat'} ${mob.def.name} in der ${this.dungeon.def.name}${T > 1 ? ` (Stufe ${T})` : ''} besiegt!` });
   }
 
   // ------------------------------------------------------------ Netzwerk-Snapshot

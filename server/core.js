@@ -6,6 +6,7 @@ import { G, sendAll } from './game.js';
 import { applyRestore } from './restore.js';
 import * as trade from './trade.js';
 import * as friends from './friends.js';
+import * as board from './board.js';
 import { Instance } from './instance.js';
 import { Player } from './entities.js';
 import { handle, meData } from './handlers.js';
@@ -15,6 +16,7 @@ import { TICK_MS, SNAP_MS } from '../shared/constants.js';
 import { DUNGEONS, RESPAWN } from '../shared/maps.js';
 
 export function createCore(store, { log = console.log } = {}) {
+  board.init(store.loadBoard?.(), store.saveBoard ? (d) => store.saveBoard(d) : null);
   G.overworld = G.overworld || new Instance('welt');
 
   function saveChar(p) {
@@ -25,6 +27,7 @@ export function createCore(store, { log = console.log } = {}) {
     c.hp = p.dead ? Math.round(p.s.maxHp * 0.5) : Math.round(p.hp);
     c.mp = Math.round(p.mp);
     try { store.saveAccount(p.acc); } catch (e) { console.error('Speichern fehlgeschlagen', p.name, e); }
+    board.update(p);
   }
 
   function enterWorld(sock, acc) {
@@ -100,7 +103,7 @@ export function createCore(store, { log = console.log } = {}) {
   function close(sock) { if (sock.player) logout(sock.player); }
 
   G.save = saveChar;   // z. B. direkt nach einem Handel speichern
-  function saveAll() { for (const p of G.players.values()) saveChar(p); }
+  function saveAll() { for (const p of G.players.values()) saveChar(p); board.flush(); }
 
   let last = Date.now(), lastSnap = 0, lastParty = 0, lastSave = Date.now();
   function tick() {

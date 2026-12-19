@@ -253,9 +253,12 @@ export class HUD {
     st.querySelector('.nm').textContent = m.name;
     st.querySelector('.cl').textContent = CLASSES[m.cls]?.name || '';
     st.querySelector('.lvl-badge').textContent = 'Lv ' + m.lvl;
-    const pct = m.xpn === null || !isFinite(m.xpn) ? 100 : (m.xp / m.xpn) * 100;
+    // ab der Höchststufe füllt sich der Balken für die nächste Paragon-Stufe
+    const par = m.pxpn > 0 && !(isFinite(m.xpn) && m.xpn);
+    const pct = par ? (m.pxp / m.pxpn) * 100 : m.xpn === null || !isFinite(m.xpn) ? 100 : (m.xp / m.xpn) * 100;
+    this.xpbar.classList.toggle('paragon', par);
     this.xpbar.querySelector('i').style.width = Math.min(100, pct) + '%';
-    this.xpbar.querySelector('b').textContent = isFinite(m.xpn) && m.xpn ? `EP ${fmt(m.xp)} / ${fmt(m.xpn)} (${pct.toFixed(1)} %)` : 'Höchststufe';
+    this.xpbar.querySelector('b').textContent = par ? `✦ Paragon ${m.par || 0} · ${fmt(m.pxp)} / ${fmt(m.pxpn)} (${pct.toFixed(1)} %) · +${m.par || 0} % Schaden und Leben` : isFinite(m.xpn) && m.xpn ? `EP ${fmt(m.xp)} / ${fmt(m.xpn)} (${pct.toFixed(1)} %)` : 'Höchststufe';
     this.renderHotbar();
     if (this.wins.inv) this.renderInv();
     if (this.wins.char) this.renderChar();
@@ -1127,7 +1130,7 @@ export class HUD {
       btn.addEventListener('click', () => {
         if (o.a === 'close') return this.close('dlg');
         if (o.a === 'classui') { this.close('dlg'); return this.classPick(m.id); }
-        this.g.send({ t: 'npcact', id: m.id, a: o.a, dest: o.dest, m: o.m });
+        this.g.send({ t: 'npcact', id: m.id, a: o.a, dest: o.dest, m: o.m, tier: o.tier });
         this.close('dlg');
       });
       opts.appendChild(btn);
@@ -1337,7 +1340,7 @@ export class HUD {
     const tab = this.collTab || 'ach';
     b.innerHTML = '';
     const tabs = h('div', 'coll-tabs');
-    for (const [id, name] of [['ach', 'Erfolge'], ['sets', 'Sets'], ['uniq', 'Legendär']]) {
+    for (const [id, name] of [['ach', 'Erfolge'], ['sets', 'Sets'], ['uniq', 'Legendär'], ['rank', 'Bestenliste']]) {
       const t = h('button', 'btn small' + (tab === id ? ' blue' : ''), name);
       t.addEventListener('click', () => { this.collTab = id; this.renderColl(); });
       tabs.appendChild(t);
@@ -1345,7 +1348,19 @@ export class HUD {
     b.appendChild(tabs);
     const box = h('div', 'coll-list');
     const c = { level: me.lvl, kills: me.kills || {}, found: me.found || {} };
-    if (tab === 'ach') {
+    if (tab === 'rank') {
+      // Bestenliste vom Server holen und anzeigen
+      if (!this.board || performance.now() - (this.boardAt || 0) > 15000) { this.boardAt = performance.now(); this.g.send({ t: 'board' }); }
+      const B = this.board;
+      if (!B) box.appendChild(h('div', 'fr-empty', 'Lade Bestenliste …'));
+      else for (const [key, title, val] of [['level', '⭐ Höchste Stufe', (e) => `Lv ${e.lvl}${e.par ? ` · ✦ Paragon ${e.par}` : ''}`], ['dungeon', '⚔ Höchste Dungeon-Stufe', (e) => `Stufe ${e.dt} · ${esc(e.dn)}`], ['kills', '💀 Meiste Monster', (e) => fmt(e.kills)]]) {
+        const sec = h('div', 'rank-sec', `<h4>${title}</h4>`);
+        const rows = B[key] || [];
+        if (!rows.length) sec.appendChild(h('div', 'fr-empty', 'Noch niemand.'));
+        rows.forEach((e, i) => sec.appendChild(h('div', 'rank-row' + (e.name === me.name ? ' me' : ''), `<span class="rank-n">${['🥇', '🥈', '🥉'][i] || i + 1 + '.'}</span><b>${esc(e.name)}</b><small>${esc(CLASSES[e.cls]?.name || '')}</small><span class="rank-v">${val(e)}</span>`)));
+        box.appendChild(sec);
+      }
+    } else if (tab === 'ach') {
       const tsel = h('div', 'coll-title', `Titel: <b>${esc(me.title || '—')}</b> `);
       const none = h('button', 'btn small', 'ohne Titel');
       none.addEventListener('click', () => this.g.send({ t: 'title', v: '' }));

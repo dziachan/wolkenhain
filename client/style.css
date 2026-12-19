@@ -504,3 +504,13 @@ input:focus { border-color: var(--sky2); box-shadow: 0 0 0 3px #6cc4ff55; }
 .pm-msg small { font-size: 10px; opacity: 0.65; margin: 1px 4px; }
 .pm-in { display: flex; gap: 6px; margin-top: 6px; }
 .pm-in input { flex: 1; padding: 6px 8px; border-radius: 8px; border: 2px solid var(--line2); font: inherit; }
+
+/* Paragon und Bestenliste */
+.xpbar.paragon i { background: linear-gradient(90deg, #b06aff, #ffd23a); }
+.rank-sec { background: rgba(255, 255, 255, 0.4); border-radius: 10px; padding: 6px 8px; }
+.rank-sec h4 { margin: 2px 0 6px; font-size: 14px; }
+.rank-row { display: flex; align-items: center; gap: 8px; padding: 3px 4px; border-radius: 6px; }
+.rank-row.me { background: rgba(255, 220, 120, 0.55); }
+.rank-row small { opacity: 0.7; font-size: 11px; }
+.rank-row .rank-n { width: 26px; text-align: center; }
+.rank-row .rank-v { margin-left: auto; font-weight: 700; font-size: 12px; }

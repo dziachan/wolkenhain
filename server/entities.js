@@ -86,7 +86,7 @@ export class Player {
   }
   full() {
     return {
-      id: this.id, k: 'p', name: this.name, cls: this.c.cls, lvl: this.c.level, look: this.look(), title: this.c.title || '',
+      id: this.id, k: 'p', name: this.name, cls: this.c.cls, lvl: this.c.level, par: this.c.paragon || 0, look: this.look(), title: this.c.title || '',
       x: this.x, z: this.z, f: this.f, hp: this.hp, mhp: this.s.maxHp, st: this.state(),
       pt: this.party ? this.party.id : 0, v: this.version,
     };
@@ -124,7 +124,9 @@ export class Mob {
     // Dungeons sind auf 5 Spieler ausgelegt; kleinere Gruppen bekommen schwächere Monster.
     const gi = (inst?.dungeon?.size || 5) - 1;
     const sc = (BOSS_SCALE[this.def.boss] || DUNGEON_SCALE)[gi];
-    this.base = { hp: Math.round(st.maxHp * sc.hp), atk: Math.round(st.atk * sc.atk), xp: st.xp };
+    // Dungeon-Stufe: mehr Leben und Schaden, dafür mehr Erfahrung
+    const T = inst?.dungeon?.tier || 1, th = 1 + 0.4 * (T - 1), ta = 1 + 0.15 * (T - 1), tx = 1 + 0.3 * (T - 1);
+    this.base = { hp: Math.round(st.maxHp * sc.hp * th), atk: Math.round(st.atk * sc.atk * ta), xp: Math.round(st.xp * tx) };
     this.defv = st.def;
     this.level = this.def.lvl;
     this.version = 1;

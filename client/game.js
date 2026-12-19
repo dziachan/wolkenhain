@@ -144,7 +144,9 @@ export class Game {
     on('got', (m) => { this.hud.got(m); this.sound.play(m.buy ? 'coin' : 'pickup'); });
     on('lvl', (m) => {
       const e = this.ents.get(m.id);
-      if (m.id === this.myId) {
+      if (e && m.par !== undefined) e.par = m.par;
+      if (m.id === this.myId && m.par !== undefined) { this.fx.levelUp(this.me); this.sound.play('levelup'); }
+      else if (m.id === this.myId) {
         if (m.cls) { this.fx.pillar(this.px, this.pz, '#c08cff', 10, 2.2, 1.6); this.sound.play('levelup'); }
         else { this.fx.levelUp(this.me); this.sound.play('levelup'); this.hud.note(`Stufe ${m.lvl}!`, 'level'); }
       } else if (e) this.fx.levelUp(e);
@@ -185,6 +187,7 @@ export class Game {
     on('pty', (m) => { this.party = m.id ? m : null; this.hud.setParty(this.party); });
     on('pinv', (m) => { this.hud.invite(m); this.sound.play('whisper'); });
     on('friends', (m) => this.hud.setFriends(m.list));
+    on('board', (m) => { this.hud.board = m.cats; if (this.hud.wins.coll && this.hud.collTab === 'rank') this.hud.renderColl(); });
     on('freq', (m) => { this.hud.friendRequest(m); this.sound.play('whisper'); });
     on('pm', (m) => { this.hud.pm(m); if (!m.self) this.sound.play('whisper'); });
     on('treq', (m) => { this.hud.tradeRequest(m); this.sound.play('whisper'); });
@@ -771,7 +774,7 @@ export class Game {
         const party = this.party && this.party.m.some((m) => m.id === e.id);
         const hpPct = Math.max(0, Math.min(100, (e.hp / e.mhp) * 100));
         const cls = e.cls && e.cls !== 'vagabund' ? CLS_ICON[e.cls] || '' : '';
-        html = (e.title ? `<small class="ttl ptitle">&lt;${e.title}&gt;</small>` : '') + `<b>${cls}${e.name}</b> <small>Lv${e.lvl}</small>` + (e !== this.me && (party || sel) ? `<i class="hp ally"><i style="width:${hpPct.toFixed(1)}%"></i></i>` : '');
+        html = (e.title ? `<small class="ttl ptitle">&lt;${e.title}&gt;</small>` : '') + `<b>${cls}${e.name}</b> <small>Lv${e.lvl}${e.par ? ` ✦${e.par}` : ''}</small>` + (e !== this.me && (party || sel) ? `<i class="hp ally"><i style="width:${hpPct.toFixed(1)}%"></i></i>` : '');
         e.label.el.className = 'wl name pl' + (e === this.me ? ' me' : '') + (party ? ' party' : '') + (sel ? ' sel' : '');
       } else if (e.k === 'n') {
         if (e.def.kind === 'gather') {

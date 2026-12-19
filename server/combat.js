@@ -214,7 +214,7 @@ export function killMob(mob, killer) {
     if (mob.def.rare) sendAll({ t: 'chat', ch: 'world', from: '⚔', msg: `${list.map((p) => p.name).join(', ')} ${n > 1 ? 'haben' : 'hat'} ${mob.def.name} besiegt!` });
     // Gold aufteilen
     const [gmin, gmax] = mob.def.gold;
-    const gold = Math.round((gmin + rnd() * (gmax - gmin)) * (mob.champ ? CHAMPS[mob.champ].gold || 3 : 1));
+    const gold = Math.round((gmin + rnd() * (gmax - gmin)) * (mob.champ ? CHAMPS[mob.champ].gold || 3 : 1) * (1 + 0.25 * ((mob.inst.dungeon?.tier || 1) - 1)));
     if (gold > 0) {
       const each = Math.max(1, Math.floor(gold / n));
       for (const p of list) {
@@ -246,6 +246,10 @@ export function killMob(mob, killer) {
     if (!inst.map.walkable(x, z)) { x = mob.x; z = mob.z; }
     inst.addDrop(new Drop(it, x, z, key));
   };
+  // Dungeon-Stufe: bessere Beute (mehr Ausrüstung, höhere Seltenheit, mehr Gold)
+  const T = inst.dungeon?.tier || 1;
+  if (T > 1 && rnd() < Math.min(0.6, 0.05 * (T - 1) + (mob.def.boss ? 0.5 : 0))) { const it = worldItem(mob.level, Math.min(1.5, 0.15 * (T - 1)), T >= 8 ? 2 : T >= 4 ? 1 : 0); if (it) drop(it); }
+  if (T > 1 && mob.def.boss && rnd() < Math.min(0.4, 0.03 * (T - 1))) { const u = uniqueFor(mob.level); if (u) drop({ id: u, r: 4, b: {} }); }
   // Allgemeine Beute: Ausrüstung passend zur Stufe (nur so gibt es bessere Ausrüstung als im Laden)
   const special = mob.champ || mob.def.rare;
   if (special || (!mob.def.boss && rnd() < 0.07)) {
@@ -305,8 +309,24 @@ function uniqueFor(lvl) {
   return pool.length ? pool[Math.floor(rnd() * pool.length)].id : null;
 }
 
+// Paragon: nach der Höchststufe geht Erfahrung in Paragon-Stufen (je +1 % Schaden und +1 % Leben)
+export const paragonNeed = (n) => 22000 + n * 2500;
 export function giveXp(p, xp) {
-  if (p.c.level >= MAX_LEVEL) return;
+  if (p.c.level >= MAX_LEVEL) {
+    const c = p.c;
+    c.pxp = (c.pxp || 0) + xp;
+    p.send({ t: 'xp', v: xp });
+    let up = 0;
+    while (c.pxp >= paragonNeed(c.paragon || 0)) { c.pxp -= paragonNeed(c.paragon || 0); c.paragon = (c.paragon || 0) + 1; up++; }
+    if (up) {
+      p.recalc(); p.version++;
+      p.inst.near(p, { t: 'lvl', id: p.id, lvl: c.level, par: c.paragon }, 60);
+      notice(p, `Paragon ${c.paragon}! +1 % Schaden, +1 % Leben`, 'level');
+      if (c.paragon % 5 === 0) sendAll({ t: 'chat', ch: 'world', from: '✦', msg: `${p.name} hat Paragon ${c.paragon} erreicht!` });
+    }
+    p.dirtyMe = true;
+    return;
+  }
   p.c.xp += xp;
   p.send({ t: 'xp', v: xp });
   let up = false;

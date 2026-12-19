@@ -80,7 +80,8 @@ export function computeStats(c, buffs = []) {
   const wtype = wdef ? wdef.wtype : 'fist';
   const W = WEAPON_TYPES[wtype];
 
-  let atkPct = ((setB.dmgPct || 0) + tDmg) / 100, defPct = tDef / 100, dmgTaken = 0, critB = 0;
+  tHp += c.paragon || 0;   // Paragon: +1 % Leben und +1 % Schaden je Stufe
+  let atkPct = ((setB.dmgPct || 0) + tDmg + (c.paragon || 0)) / 100, defPct = tDef / 100, dmgTaken = 0, critB = 0;
   for (const b of buffs) {
     atkPct += b.atkPct || 0;
     defPct += b.defPct || 0;

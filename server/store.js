@@ -30,6 +30,10 @@ export function saveAccount(acc) {
   fs.renameSync(tmp, f);
 }
 
+const BOARD = path.join(path.dirname(DIR), 'bestenliste.json');
+export function loadBoard() { try { return JSON.parse(fs.readFileSync(BOARD, 'utf8')); } catch { return null; } }
+export function saveBoard(d) { fs.writeFileSync(BOARD + '.tmp', JSON.stringify(d)); fs.renameSync(BOARD + '.tmp', BOARD); }
+
 export function hashPass(pass, salt) {
   return crypto.scryptSync(String(pass), salt, 32).toString('hex');
 }

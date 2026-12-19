@@ -14,6 +14,7 @@ export { toon, geo, part, HAIR_STYLES_3D };
 const MODEL_URL = new URL('../../assets/models/spieler/basis.glb', import.meta.url).href;
 export const AVATAR_SCALE = 1.3;           // Modell-Meter -> Welt-Einheiten
 export const CHIBI = { Head: 1.45, LeftHand: 1.12, RightHand: 1.12, LeftFoot: 1.1, RightFoot: 1.1 };   // Knochen-Skalierung
+const FOOT_IN_BOOT = 0.6;   // Fußknochen im Stiefel (der Stiefel selbst wird entsprechend größer angehängt)
 
 const CLIPS = {
   idle: 'Short_Breathe_and_Look_Around',
@@ -36,10 +37,65 @@ let loading = null;
 // ------------------------------------------------------------------ Laden
 // Zusätzliche Animationen (Auto-Angriffs-Kombos, Großschwert, Faustkämpfer …), aus FBX übertragen (tools/retarget-anims.mjs)
 const ANIMS_URL = new URL('../../assets/models/spieler/anims.json', import.meta.url).href;
+const HAIR_URL = new URL('../../assets/models/spieler/hair.glb', import.meta.url).href;
+// Frisuren aus Blender (tools/blender/hair.py): Teile <stil>_top / _low / _acc… / _band… / _sp…
+let HAIR = null;
+const hairMats = new Map();
+let strandTex = null;
+function hairMat(col) {
+  if (!strandTex) {
+    // Strähnen-Textur: feine Längsstreifen und ein glänzendes Lichtband (wie bei Flyff/Anime-Haaren)
+    const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+    const x = c.getContext('2d');
+    x.fillStyle = '#e4e4e4'; x.fillRect(0, 0, 256, 256);
+    let sd = 3; const r = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+    for (let i = 0; i < 90; i++) { const u = r() * 256, w = 1 + r() * 3, l = 150 + r() * 90; x.fillStyle = `rgba(${l},${l},${l},0.55)`; x.fillRect(u, 0, w, 256); }
+    for (let i = 0; i < 40; i++) { const u = r() * 256; x.fillStyle = 'rgba(255,255,255,0.35)'; x.fillRect(u, 0, 1.5, 256); }
+    // Glanzband knapp über der Stirnlinie, gezackt
+    x.fillStyle = 'rgba(255,255,255,0.9)';
+    x.beginPath(); x.moveTo(0, 74);
+    for (let u = 0; u <= 256; u += 8) x.lineTo(u, (u / 8) % 2 ? 66 : 80);
+    for (let u = 256; u >= 0; u -= 8) x.lineTo(u, (u / 8) % 2 ? 50 : 58);
+    x.closePath(); x.fill();
+    const g = x.createLinearGradient(0, 200, 0, 256); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,0.18)');
+    x.fillStyle = g; x.fillRect(0, 200, 256, 56);
+    strandTex = new THREE.CanvasTexture(c); strandTex.colorSpace = THREE.SRGBColorSpace; strandTex.wrapS = THREE.RepeatWrapping; strandTex.__keep = true;
+  }
+  let m = hairMats.get(col);
+  if (!m) { m = new THREE.MeshToonMaterial({ color: col, map: strandTex, gradientMap: GRAD }); m.__keep = true; hairMats.set(col, m); }
+  return m;
+}
+// gepackte (quantisierte) Attribute in Gleitkomma umwandeln, damit sich die Geometrie verschieben lässt
+function dequant(g) {
+  for (const [k, at] of Object.entries(g.attributes)) {
+    if (at.array instanceof Float32Array && !at.isInterleavedBufferAttribute) continue;
+    const n = at.count, sz = at.itemSize, f = new Float32Array(n * sz);
+    for (let i = 0; i < n; i++) for (let j = 0; j < sz; j++) f[i * sz + j] = at.getComponent ? at.getComponent(i, j) : [at.getX(i), at.getY(i), at.getZ(i), at.getW?.(i)][j];
+    g.setAttribute(k, new THREE.BufferAttribute(f, sz));
+  }
+  return g;
+}
+function hairParts(hs, col, cover) {
+  if (!HAIR) return null;
+  const out = [];
+  const pre = (hs | 0) + '_';
+  for (const [name, geo] of Object.entries(HAIR)) {
+    if (!name.startsWith(pre)) continue;
+    const kind = name.slice(pre.length);
+    if (cover !== 'none' ? kind === 'full' || kind.startsWith('sp') : kind === 'low') continue;   // unter Hüten nur die untere Hälfte
+    const band = kind.startsWith('band');
+    const m = new THREE.Mesh(geo, band ? toon('#d0453b') : hairMat(col));
+    m.castShadow = true;
+    m.add(new THREE.Mesh(geo, outlineMat(0.005)));
+    out.push(m);
+  }
+  return out;
+}
 export function loadAvatars() {
   if (!loading) {
     const extra = fetch(ANIMS_URL).then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
-    loading = Promise.all([new GLTFLoader().loadAsync(MODEL_URL), extra]).then(([g, ex]) => {
+    const hair = new GLTFLoader().loadAsync(HAIR_URL).then((h) => { const H = {}; h.scene.traverse((o) => { if (o.isMesh) { o.geometry.__keep = true; o.updateMatrixWorld(); const g = dequant(o.geometry.clone()).applyMatrix4(o.matrixWorld); g.__keep = true; H[o.name] = g; } }); HAIR = H; }).catch((e) => console.warn('Frisuren', e));
+    loading = Promise.all([new GLTFLoader().loadAsync(MODEL_URL), extra, hair]).then(([g, ex]) => {
       base = prepare(g);
       for (const [k, j] of Object.entries(ex || {})) {
         try { const c = THREE.AnimationClip.parse(j); c.uuid = THREE.MathUtils.generateUUID(); base.clips[k] = c; }   // eigene ID, sonst verwechselt der Mixer die Clips
@@ -478,7 +534,8 @@ export class Avatar {
     const hat = L.head;
     // Haare: was ein Hut verdeckt, wird weggelassen (nichts sticht durch)
     const cover = hatCover(hat);
-    for (const m of buildHair(L.hs ?? 0, L.hc || '#5a3a24', cover)) {
+    const modeled = hairParts(L.hs ?? 0, L.hc || '#5a3a24', cover);
+    for (const m of modeled || buildHair(L.hs ?? 0, L.hc || '#5a3a24', cover)) {
       const z = m.userData.zone;
       if (cover === 'full' && z === 'top') continue;
       if (cover === 'top' && z === 'top') continue;
@@ -492,7 +549,10 @@ export class Avatar {
     for (const [bn, list] of [...Object.entries(parts), ...Object.entries(boots)]) if (Array.isArray(list)) for (const m of list) {
       if (soft.has(bn) && m !== parts.cape && m !== parts.scarf && !m.userData.rigid && this.skinAttach(m)) continue;
       this.attach(bn, m);
+      // Stiefelfuß: der Fußknochen ist verkleinert (damit der nackte Fuß nicht herausschaut), der Stiefel bleibt groß
+      if (bn.endsWith('Foot')) { const k = CHIBI[bn] / FOOT_IN_BOOT; m.position.multiplyScalar(k); m.scale.multiplyScalar(k); }
     }
+    for (const n of ['LeftFoot', 'RightFoot']) this.bones[B_(n)]?.scale.setScalar(FOOT_IN_BOOT);
     this.cape = parts.cape || null;
     this.scarf = parts.scarf || null;
     this.setSkin(L);

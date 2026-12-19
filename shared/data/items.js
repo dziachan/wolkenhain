@@ -49,6 +49,7 @@ const WEAPON_STYLE = {
   lehrlingsstab: 'apprentice', mondstab: 'moon', sternenstab: 'star',
   jagdbogen: 'hunt', elfenbogen: 'elf', sturmbogen: 'storm',
   gebetszepter: 'prayer', lichtzepter: 'light', sonnenzepter: 'sun',
+  zweihaender: 'great', flammenklinge: 'flame', drachenschlaechter: 'slayer',
 };
 for (const [id, st] of Object.entries(WEAPON_STYLE)) I[id].look.st = st;
 
@@ -138,7 +139,7 @@ L('morgenroete', 'weapon', 'Morgenröte', 20, { matk: 66, heal: 40 }, { w: 'scep
 L('varkhklinge', 'weapon', 'Varkhs Seelenklinge', 23, { atk: 80, crit: 8 }, { w: 'sword', st: 'soul', c: '#c08cff', c2: '#3a1f5a', glow: '#d39bff', size: 1.0 }, { ls: 6, boom: 35 }, { lore: 'Der Knochenkönig wollte sie nie hergeben.' });
 L('wurzelspalter', 'weapon', 'Wurzelspalter', 14, { atk: 42, str: 4 }, { w: 'sword', st: 'axe', c: '#8a1a1a', c2: '#ffd26b', glow: '#ff8a4a', size: 1.25 }, { boom: 30, rush: 6 }, { cls: KRIEGER, lore: 'Morchels Axt. Spaltet Wurzeln, Panzer und Ausreden.' });
 L('blutmondsense', 'weapon', 'Blutmond-Sense', 23, { atk: 84, crit: 6, critdmg: 20 }, { w: 'sword', st: 'scythe', c: '#7a0e1a', c2: '#ff3a4a', glow: '#ff4a5a', size: 1.3 }, { ls: 5, exec: 25 }, { lore: 'Varkhs zweite Waffe. Mäht Knochen wie Weizen.' });
-L('golemfaust', 'weapon', 'Golemfaust', 24, { atk: 85, hp: 120 }, { w: 'club', c: '#8d8a80', c2: '#6fd3ff', glow: '#6fd3ff' }, { boom: 50, exec: 25 }, { lore: 'Herausgebrochen aus dem Uralten Golem. Schwer. Sehr schwer.' });
+L('golemfaust', 'weapon', 'Golemfaust', 24, { atk: 85, hp: 120 }, { w: 'club', st: 'golem', c: '#8d8a80', c2: '#6fd3ff', glow: '#6fd3ff' }, { boom: 50, exec: 25 }, { lore: 'Herausgebrochen aus dem Uralten Golem. Schwer. Sehr schwer.' });
 
 // ---------- Verbrauchsgüter ----------
 U('trank_klein', 'Kleiner Heiltrank', 1, { hp: 90 }, { k: 'potion', c: '#ff4d5e' }, 15, 'Stellt 90 Leben wieder her.');

@@ -1,7 +1,8 @@
 // Waffen im NosTale-Stil: große, flache Silhouetten mit Metall-Rahmen, farbiger Einlage und Edelsteinen.
 // Griff im Nullpunkt, Klinge/Kopf entlang +Y, flache Seite zeigt nach ±Z.
 import * as THREE from 'three';
-import { part, geo, shadeHex } from './toon.js';
+import { part, geo, shadeHex, outlineMat, GRAD } from './toon.js';
+const toonGradMap = () => GRAD;
 import { framed, poly, mirror, gem, setGem, GOLD, GOLD_D, STEEL, DARKM } from './ornate.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -218,9 +219,34 @@ function knuckle(W, kind) {
 }
 
 // ------------------------------------------------------------------ Katalog: jede Waffe einzeln
+// Modellierte Waffen aus Blender (tools/blender/weapons.py): Stil -> { body, glow } (Geometrien)
+let MODELS = null;
+export function setWeaponModels(m) { MODELS = m; }
+let wMat = null;
+const glowMats = new Map();
+function modeledWeapon(W, key) {
+  const M = MODELS && MODELS[key];
+  if (!M) return null;
+  wMat ||= Object.assign(new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toonGradMap() }), { __keep: true });
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(M.body, wMat); body.castShadow = true;
+  body.add(new THREE.Mesh(M.body, outlineMat(0.005)));
+  g.add(body);
+  if (M.glow) {
+    const col = W.glow || W.c2 || '#ffffff';
+    let gm = glowMats.get(col);
+    if (!gm) { gm = new THREE.MeshBasicMaterial({ color: col }); gm.__keep = true; glowMats.set(col, gm); }
+    g.add(new THREE.Mesh(M.glow, gm));
+  }
+  g.scale.setScalar(W.size || 1);
+  return g;
+}
+
 export function buildOrnateWeapon(W) {
   const st = W.st || W.w;
   const c = W.c, c2 = W.c2 || '#7a5232', glow = W.glow;
+  const mod = modeledWeapon(W, st === 'sword' ? 'broad' : st === 'staff' ? 'apprentice' : st === 'bow' ? 'hunt' : st === 'scepter' ? 'prayer' : st);
+  if (mod) return mod;
   switch (st) {
     case 'club': {
       const g = new THREE.Group();

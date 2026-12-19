@@ -52,276 +52,212 @@ function leg(c, x, y, z, len, r, foot) {
   return p;
 }
 
-// ------------------------------------------------------------------ Arten
+// ------------------------------------------------------------------ Arten (Mesa: Wüstentiere im Low-Poly-Stil)
+// Flache Schattierung, keine Umrisse, kräftige Farben. Die Werte der Monster bleiben, nur das Aussehen ist neu.
+const LM = new Map();
+function lmat(c, e) { const k = c + (e || ''); if (!LM.has(k)) LM.set(k, new THREE.MeshLambertMaterial({ color: c, flatShading: true, ...(e ? { emissive: e, emissiveIntensity: 0.8 } : {}) })); return LM.get(k); }
+const G = new Map();
+const g_ = (k, f) => { if (!G.has(k)) G.set(k, f()); return G.get(k); };
+const I = (r, d = 1) => g_('i' + r + d, () => new THREE.IcosahedronGeometry(r, d));
+const BX = (w, h, d) => g_(`b${w}|${h}|${d}`, () => new THREE.BoxGeometry(w, h, d));
+const CY = (a, b, h, n = 6) => g_(`c${a}|${b}|${h}|${n}`, () => new THREE.CylinderGeometry(a, b, h, n));
+const CO = (r, h, n = 5) => g_(`k${r}|${h}|${n}`, () => new THREE.ConeGeometry(r, h, n));
+function P(gm, c, x = 0, y = 0, z = 0, o = {}) {
+  const m = new THREE.Mesh(gm, lmat(c, o.e));
+  m.position.set(x, y, z);
+  if (o.s) m.scale.set(...o.s);
+  if (o.r) m.rotation.set(...o.r);
+  m.castShadow = true;
+  m.userData.noOutline = true;
+  return m;
+}
+const mixc = (a, b, t) => '#' + new THREE.Color(a).lerp(new THREE.Color(b), t).getHexString();
+function lg(c, x, y, z, len, r, ph = 0, foot = null) {
+  const p = new THREE.Group(); p.position.set(x, y, z);
+  p.add(P(CY(r, r * 0.8, len), c, 0, -len / 2, 0));
+  if (foot) p.add(P(BX(r * 2.2, r, r * 3), foot, 0, -len, r * 0.6));
+  p.userData.ph = ph;
+  return p;
+}
+function arm(c, x, y, z, len, r) { const p = new THREE.Group(); p.position.set(x, y, z); p.add(P(CY(r, r * 0.8, len), c, 0, -len / 2, 0)); return p; }
+function glowEye(g, x, y, z, r, col) { for (const s of [-1, 1]) g.add(P(I(r, 0), col, s * x, y, z, { e: col })); }
+
 const BUILD = {
+  // Gürteltier-Kugel
   puff(def) {
-    const b = new THREE.Group();
-    b.add(S(def.c, 0.55, 0, 0.58, 0, 1.05, 0.95, 1));
-    for (let i = 0; i < 9; i++) {
-      const a = (i / 9) * Math.PI * 2;
-      b.add(S(def.c, 0.2, Math.cos(a) * 0.5, 0.58 + Math.sin(i * 2.1) * 0.25, Math.sin(a) * 0.45));
-    }
-    b.add(S(def.c2, 0.12, 0, 1.12, 0.02, 1, 1.4, 1));
-    eyes(b, 0.19, 0.66, 0.48, 0.11);
-    b.add(S('#ff9aa8', 0.07, 0.33, 0.5, 0.43, 1, 0.6, 0.4, { outline: false }));
-    b.add(S('#ff9aa8', 0.07, -0.33, 0.5, 0.43, 1, 0.6, 0.4, { outline: false }));
-    const legs = [S(def.c2, 0.12, 0.22, 0.08, 0.1, 1.2, 0.6, 1.4), S(def.c2, 0.12, -0.22, 0.08, 0.1, 1.2, 0.6, 1.4)];
-    b.add(...legs);
-    return { body: b, gait: 'hop', h: 1.15 };
+    const c = mixc(def.c, '#c89a68', 0.55), b = new THREE.Group();
+    b.add(P(I(0.5, 1), c, 0, 0.55, 0, { s: [1, 0.85, 1.25] }));
+    for (let k = -2; k <= 2; k++) b.add(P(BX(0.95, 0.08, 0.1), mixc(c, '#5a3a22', 0.35), 0, 0.85 - Math.abs(k) * 0.08, k * 0.18, { r: [k * 0.25, 0, 0] }));
+    const head = new THREE.Group(); head.position.set(0, 0.5, 0.6);
+    head.add(P(CO(0.17, 0.4, 5), mixc(c, '#e8c8a0', 0.3), 0, 0, 0.12, { r: [Math.PI / 2, 0, 0] }));
+    for (const s of [-1, 1]) head.add(P(CO(0.06, 0.18, 4), c, s * 0.1, 0.15, -0.05));
+    glowEye(head, 0.08, 0.06, 0.08, 0.035, '#20140c');
+    b.add(head);
+    const legs = [[0.25, 0.3, 0], [-0.25, 0.3, Math.PI], [0.25, -0.3, Math.PI], [-0.25, -0.3, 0]].map(([x, z, ph]) => lg(mixc(c, '#3a2412', 0.4), x, 0.25, z, 0.25, 0.06, ph));
+    legs.forEach((l) => b.add(l));
+    return { body: b, gait: 'walk', legs, head, h: 1.1 };
   },
+  // wandelnder Kaktus mit Blüte
   shroom(def) {
-    const b = new THREE.Group();
-    const glow = def.id === 'leuchtpilz' ? def.c : null;
-    b.add(C(def.c2, 0.26, 0.32, 0.55, 0, 0.32, 0));
-    eyes(b, 0.11, 0.38, 0.27, 0.075);
-    const cap = part(geo('mcap', () => new THREE.SphereGeometry(0.55, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2)), def.c, { ow: OW, emissive: glow || undefined });
-    cap.position.y = 0.6; cap.scale.set(1, 0.85, 1);
-    b.add(cap);
-    b.add(C(shade(def.c, 0.8), 0.55, 0.55, 0.06, 0, 0.6, 0));
-    for (const [x, z, r] of [[0.22, 0.25, 0.09], [-0.25, 0.18, 0.08], [0.05, -0.3, 0.1], [-0.12, 0.38, 0.06], [0.33, -0.08, 0.07]]) {
-      b.add(S(def.c2, r, x, 0.6 + Math.sqrt(Math.max(0, 0.3 - x * x - z * z)) * 0.85, z, 1, 0.5, 1, { outline: false }));
-    }
-    const legs = [S(shade(def.c2, 0.85), 0.11, 0.15, 0.06, 0.05, 1, 0.6, 1.3), S(shade(def.c2, 0.85), 0.11, -0.15, 0.06, 0.05, 1, 0.6, 1.3)];
-    b.add(...legs);
-    return { body: b, gait: 'hop', h: 1.1, glow };
+    const b = new THREE.Group(), g = '#4f9a4a';
+    b.add(P(CY(0.34, 0.38, 1.1, 8), g, 0, 0.75, 0));
+    b.add(P(I(0.34, 1), g, 0, 1.3, 0, { s: [1, 0.6, 1] }));
+    for (let k = 0; k < 8; k++) b.add(P(BX(0.03, 1.0, 0.03), '#d8e8b0', Math.cos(k * 0.785) * 0.37, 0.8, Math.sin(k * 0.785) * 0.37));
+    b.add(P(I(0.16, 0), def.c, 0, 1.55, 0, { e: def.glow }));
+    const arms = [-1, 1].map((s) => { const a = new THREE.Group(); a.position.set(s * 0.36, 0.95, 0); a.add(P(CY(0.12, 0.13, 0.35, 6), g, s * 0.16, 0, 0, { r: [0, 0, Math.PI / 2] })); a.add(P(CY(0.11, 0.12, 0.4, 6), g, s * 0.32, 0.2, 0)); b.add(a); return a; });
+    glowEye(b, 0.12, 1.1, 0.33, 0.05, '#20140c');
+    return { body: b, gait: 'hop', legs: [], arms, h: 1.7 };
   },
+  // Agaven-Wesen
   sprout(def) {
-    const b = new THREE.Group();
-    b.add(S(def.c2, 0.42, 0, 0.45, 0, 1, 1.05, 0.95));
-    eyes(b, 0.15, 0.5, 0.36, 0.09);
-    const head = new THREE.Group(); head.position.y = 0.88;
-    for (const s of [-1, 1]) {
-      const l = S(def.c, 0.22, s * 0.22, 0.12, 0, 1.4, 0.35, 0.8); l.rotation.z = s * 0.6; head.add(l);
-    }
-    head.add(C(shade(def.c, 0.8), 0.03, 0.04, 0.2, 0, 0.02, 0));
-    if (def.id === 'dornenmutter') for (let i = 0; i < 6; i++) { const a = (i / 6) * 6.28; const k = K('#5a2a3a', 0.05, 0.22, Math.cos(a) * 0.38, 0.45, Math.sin(a) * 0.38); k.rotation.z = -Math.cos(a) * 1.3; k.rotation.x = Math.sin(a) * 1.3; b.add(k); }
-    b.add(head);
-    const arms = [];
-    for (const s of [-1, 1]) { const a = new THREE.Group(); a.position.set(s * 0.38, 0.5, 0); const l = S(def.c, 0.12, s * 0.12, 0, 0.05, 1.3, 0.35, 0.7); a.add(l); arms.push(a); b.add(a); }
-    const legs = [S(shade(def.c2, 0.75), 0.1, 0.15, 0.06, 0.05, 1, 0.6, 1.3), S(shade(def.c2, 0.75), 0.1, -0.15, 0.06, 0.05, 1, 0.6, 1.3)];
-    b.add(...legs);
-    return { body: b, gait: 'hop', h: 1.15, head, arms };
+    const b = new THREE.Group(), c = mixc(def.c, '#6a9a5a', 0.5);
+    for (let k = 0; k < 9; k++) { const a = (k / 9) * Math.PI * 2; b.add(P(CO(0.12, 1.0, 4), k % 2 ? c : mixc(c, '#c8d870', 0.3), Math.cos(a) * 0.22, 0.6, Math.sin(a) * 0.22, { r: [Math.sin(a) * 0.6, 0, -Math.cos(a) * 0.6] })); }
+    b.add(P(I(0.28, 1), mixc(c, '#3a5a2a', 0.3), 0, 0.42, 0));
+    glowEye(b, 0.1, 0.5, 0.24, 0.05, '#ffd23a');
+    return { body: b, gait: 'hop', legs: [], h: 1.3 };
   },
+  // Wolpertinger / Jackalope
   bunny(def) {
-    const b = new THREE.Group();
-    b.add(S(def.c, 0.42, 0, 0.48, -0.05, 1, 0.95, 1.1));
-    const head = new THREE.Group(); head.position.set(0, 0.82, 0.3);
-    head.add(S(def.c, 0.3, 0, 0, 0));
-    eyes(head, 0.12, 0.02, 0.24, 0.08, true);
-    head.add(S('#ff8fa6', 0.04, 0, -0.07, 0.3, 1, 1, 1, { outline: false }));
-    head.add(K(def.c2, 0.06, 0.28, 0, 0.3, 0.12));
-    for (const s of [-1, 1]) { const e = S(def.c, 0.08, s * 0.12, 0.32, -0.05, 0.8, 2.6, 0.5); e.rotation.z = -s * 0.2; head.add(e); }
+    const b = new THREE.Group(), c = mixc(def.c, '#c8a070', 0.5);
+    b.add(P(I(0.34, 1), c, 0, 0.42, -0.05, { s: [1, 0.9, 1.2] }));
+    const head = new THREE.Group(); head.position.set(0, 0.72, 0.3);
+    head.add(P(I(0.2, 1), c, 0, 0, 0, { s: [1, 0.95, 1.15] }));
+    for (const s of [-1, 1]) { head.add(P(CO(0.07, 0.42, 4), c, s * 0.1, 0.28, -0.05, { r: [-0.2, 0, -s * 0.2] })); head.add(P(CY(0.018, 0.025, 0.4, 4), '#e8dcc0', s * 0.06, 0.3, 0.06, { r: [0.4, 0, -s * 0.5] })); }
+    glowEye(head, 0.09, 0.04, 0.16, 0.035, '#20140c');
     b.add(head);
-    b.add(S('#ffffff', 0.12, 0, 0.5, -0.5));
-    const legs = [S(def.c, 0.12, 0.2, 0.1, 0.25, 1, 0.7, 1.4), S(def.c, 0.12, -0.2, 0.1, 0.25, 1, 0.7, 1.4), S(def.c, 0.16, 0.25, 0.12, -0.25, 1, 0.8, 1.7), S(def.c, 0.16, -0.25, 0.12, -0.25, 1, 0.8, 1.7)];
-    b.add(...legs);
-    return { body: b, gait: 'hop', h: 1.25, head };
+    b.add(P(I(0.1, 0), '#f4ecd8', 0, 0.45, -0.45));
+    return { body: b, gait: 'hop', legs: [], head, h: 1.1 };
   },
+  // trockener Holzwächter
   stump(def) {
-    const b = new THREE.Group();
-    b.add(C(def.c, 0.38, 0.45, 0.8, 0, 0.5, 0));
-    b.add(C(shade(def.c, 1.3), 0.37, 0.37, 0.04, 0, 0.91, 0, { outline: false }));
-    b.add(S(def.c2, 0.4, 0, 0.92, 0, 1.05, 0.35, 1.05));
-    eyes(b, 0.14, 0.62, 0.38, 0.08, true, '#ffd45a');
-    b.add(Bx('#3a2414', 0.22, 0.05, 0.05, 0, 0.44, 0.42, { outline: false }));
-    const arms = [];
-    for (const s of [-1, 1]) {
-      const a = new THREE.Group(); a.position.set(s * 0.42, 0.6, 0);
-      const t = C(def.c, 0.05, 0.035, 0.45, s * 0.18, -0.08, 0.05); t.rotation.z = s * 1.1; a.add(t);
-      a.add(S(def.c2, 0.08, s * 0.38, -0.2, 0.05));
-      arms.push(a); b.add(a);
-    }
-    const legs = [leg(shade(def.c, 0.85), 0.2, 0.16, 0.05, 0.18, 0.08), leg(shade(def.c, 0.85), -0.2, 0.16, 0.05, 0.18, 0.08)];
-    b.add(...legs);
-    return { body: b, gait: 'walk', legs, arms, h: 1.2 };
+    const b = new THREE.Group(), w = mixc(def.c, '#8a6040', 0.4);
+    b.add(P(CY(0.32, 0.42, 1.0, 7), w, 0, 0.75, 0));
+    for (let k = 0; k < 5; k++) b.add(P(BX(0.04, 0.8, 0.04), mixc(w, '#3a2414', 0.4), Math.cos(k * 1.3) * 0.38, 0.75, Math.sin(k * 1.3) * 0.38));
+    b.add(P(CO(0.33, 0.35, 7), mixc(w, '#c8a070', 0.3), 0, 1.4, 0));
+    glowEye(b, 0.12, 1.0, 0.36, 0.05, def.glow || '#ffb020');
+    const arms = [-1, 1].map((s) => { const a = arm(w, s * 0.4, 1.05, 0, 0.6, 0.07); a.add(P(CO(0.05, 0.25, 4), w, s * 0.05, -0.65, 0)); b.add(a); return a; });
+    const legs = [-1, 1].map((s, i) => lg(w, s * 0.2, 0.3, 0, 0.3, 0.1, i * Math.PI));
+    legs.forEach((l) => b.add(l));
+    return { body: b, gait: 'walk', legs, arms, h: 1.6, glow: def.glow };
   },
+  // Raptor (zweibeinige Echse)
   wolf(def) {
-    const b = new THREE.Group();
-    const body = part(geo('mwolf', () => { const c = new THREE.CapsuleGeometry(0.3, 0.65, 6, 12); c.rotateX(Math.PI / 2); return c; }), def.c, { ow: OW, emissive: def.glow || undefined });
-    body.position.y = 0.75; b.add(body);
-    b.add(S(def.c2, 0.26, 0, 0.72, 0.42, 0.9, 0.95, 0.7));
-    const head = new THREE.Group(); head.position.set(0, 1.0, 0.62);
-    head.add(S(def.c, 0.26, 0, 0, 0, 1, 0.95, 1.05));
-    const sn = K(def.c2, 0.13, 0.3, 0, -0.06, 0.28); sn.rotation.x = Math.PI / 2; head.add(sn);
-    head.add(S('#20161a', 0.045, 0, -0.04, 0.44, 1, 1, 1, { outline: false }));
-    for (const s of [-1, 1]) { const e = K(def.c, 0.09, 0.24, s * 0.14, 0.26, -0.05); e.rotation.z = -s * 0.2; head.add(e); }
-    eyes(head, 0.11, 0.06, 0.2, 0.06, true, def.glow || '#d03a2a');
+    const c = mixc('#c0392b', def.c, 0.25), b = new THREE.Group();
+    b.add(P(I(0.32, 1), c, 0, 0.95, 0, { s: [0.85, 0.8, 1.6], r: [-0.15, 0, 0] }));
+    b.add(P(I(0.22, 1), mixc(c, '#f0c890', 0.45), 0, 0.85, 0.15, { s: [0.75, 0.7, 1.3] }));
+    const head = new THREE.Group(); head.position.set(0, 1.3, 0.55);
+    head.add(P(BX(0.26, 0.24, 0.42), c, 0, 0, 0.1));
+    head.add(P(BX(0.22, 0.08, 0.36), mixc(c, '#f0c890', 0.4), 0, -0.14, 0.12, { r: [0.2, 0, 0] }));
+    for (const s of [-1, 1]) head.add(P(CO(0.04, 0.16, 4), '#e8dcc0', s * 0.08, 0.16, -0.05, { r: [-0.6, 0, 0] }));
+    glowEye(head, 0.1, 0.05, 0.22, 0.03, def.glow || '#ffd23a');
+    head.add(P(CY(0.09, 0.12, 0.35, 6), c, 0, -0.15, -0.2, { r: [0.9, 0, 0] }));
     b.add(head);
-    const tail = new THREE.Group(); tail.position.set(0, 0.85, -0.6);
-    const t = K(def.c, 0.12, 0.5, 0, 0.12, -0.18); t.rotation.x = -2.2; tail.add(t);
+    const tail = new THREE.Group(); tail.position.set(0, 1.0, -0.45);
+    tail.add(P(CO(0.17, 1.0, 6), c, 0, 0, -0.45, { r: [-Math.PI / 2 - 0.15, 0, 0] }));
     b.add(tail);
-    const legs = [];
-    for (const [x, z, ph] of [[0.18, 0.35, 0], [-0.18, 0.35, Math.PI], [0.18, -0.35, Math.PI], [-0.18, -0.35, 0]]) {
-      const l = leg(def.c, x, 0.62, z, 0.56, 0.07, shade(def.c, 0.6)); l.userData.ph = ph; legs.push(l); b.add(l);
-    }
-    return { body: b, gait: 'walk', legs, head, tail, h: 1.3, glow: def.glow };
+    for (const s of [-1, 1]) b.add(P(CY(0.03, 0.025, 0.25, 4), c, s * 0.16, 0.85, 0.35, { r: [0.8, 0, 0] }));
+    const legs = [-1, 1].map((s, i) => { const l = lg(mixc(c, '#5a1a12', 0.25), s * 0.17, 0.85, -0.05, 0.85, 0.08, i * Math.PI, '#3a1a10'); return l; });
+    legs.forEach((l) => b.add(l));
+    return { body: b, gait: 'walk', legs, head, tail, h: 1.6, glow: def.glow };
   },
+  // Skorpion
   crab(def) {
-    const b = new THREE.Group();
-    b.add(S(def.c, 0.5, 0, 0.45, 0, 1.15, 0.55, 0.9));
-    b.add(S(def.c2, 0.38, 0, 0.62, -0.08, 1.1, 0.6, 0.9));
-    for (const s of [-1, 1]) {
-      b.add(C(def.c, 0.03, 0.03, 0.25, s * 0.14, 0.72, 0.32));
-      b.add(S('#ffffff', 0.08, s * 0.14, 0.86, 0.33, 1, 1, 1, { outline: false }));
-      b.add(S('#20161a', 0.045, s * 0.14, 0.86, 0.39, 1, 1, 1, { outline: false }));
-    }
-    const arms = [];
-    for (const s of [-1, 1]) {
-      const a = new THREE.Group(); a.position.set(s * 0.5, 0.5, 0.25);
-      a.add(S(def.c, 0.18, s * 0.12, 0.05, 0.15, 1.2, 0.8, 1));
-      const cl = K(shade(def.c, 1.15), 0.09, 0.22, s * 0.12, 0.1, 0.33); cl.rotation.x = Math.PI / 2; a.add(cl);
-      arms.push(a); b.add(a);
-    }
+    const c = mixc(def.c, '#b8582a', 0.4), b = new THREE.Group();
+    for (let k = 0; k < 3; k++) b.add(P(I(0.3 - k * 0.04, 1), k ? mixc(c, '#3a1a0a', 0.15) : c, 0, 0.4, 0.25 - k * 0.32, { s: [1.2, 0.55, 1] }));
+    const tail = new THREE.Group(); tail.position.set(0, 0.45, -0.6); b.add(tail);
+    let prev = tail;
+    for (let k = 0; k < 4; k++) { const seg = new THREE.Group(); seg.position.set(0, 0.18, -0.05); seg.rotation.x = 0.55; seg.add(P(I(0.12 - k * 0.012, 0), c, 0, 0.1, 0)); prev.add(seg); prev = seg; }
+    prev.add(P(CO(0.06, 0.25, 4), def.glow || '#2a1408', 0, 0.28, 0.08, { r: [1.2, 0, 0], e: def.glow }));
+    const arms = [-1, 1].map((s) => { const a = new THREE.Group(); a.position.set(s * 0.3, 0.45, 0.45); a.add(P(CY(0.05, 0.05, 0.35, 5), c, s * 0.05, 0, 0.15, { r: [Math.PI / 2, 0, 0] })); a.add(P(BX(0.16, 0.12, 0.26), mixc(c, '#ffffff', 0.08), s * 0.05, 0, 0.42)); b.add(a); return a; });
     const legs = [];
-    for (const s of [-1, 1]) for (let i = 0; i < 3; i++) {
-      const l = leg(shade(def.c, 0.85), s * 0.45, 0.38, -0.2 + i * 0.18, 0.4, 0.045);
-      l.rotation.z = s * 0.7; l.userData.ph = i * 2 + (s > 0 ? 0 : Math.PI); l.userData.side = true; legs.push(l); b.add(l);
-    }
-    return { body: b, gait: 'walk', legs, arms, h: 1.05 };
+    for (let k = 0; k < 3; k++) for (const s of [-1, 1]) { const l = lg(mixc(c, '#3a1a0a', 0.3), s * 0.32, 0.4, 0.15 - k * 0.25, 0.42, 0.03, (k + (s > 0 ? 0 : 1)) * 1.2); l.rotation.z = s * 0.7; l.userData.side = true; legs.push(l); b.add(l); }
+    return { body: b, gait: 'walk', legs, arms, tail, h: 1.0, glow: def.glow };
   },
+  // Wüstenbandit
   goblin(def) {
-    const b = new THREE.Group();
-    b.add(S(def.c2, 0.3, 0, 0.55, 0, 1, 1.1, 0.85));
-    b.add(C('#5a3a1a', 0.31, 0.31, 0.07, 0, 0.45, 0));
-    const head = new THREE.Group(); head.position.set(0, 1.0, 0.02);
-    head.add(S(def.c, 0.33, 0, 0, 0));
-    for (const s of [-1, 1]) { const e = K(def.c, 0.08, 0.35, s * 0.38, 0.05, -0.02); e.rotation.z = -s * 1.35; head.add(e); }
-    const nose = K(shade(def.c, 0.85), 0.06, 0.2, 0, -0.04, 0.36, { outline: false }); nose.rotation.x = Math.PI / 2; head.add(nose);
-    eyes(head, 0.13, 0.06, 0.26, 0.085, true, '#d03a2a');
-    head.add(Bx('#ffffff', 0.05, 0.06, 0.03, 0.07, -0.17, 0.28, { outline: false }));
-    b.add(head);
-    const arms = [];
-    for (const s of [-1, 1]) {
-      const a = new THREE.Group(); a.position.set(s * 0.32, 0.72, 0);
-      a.add(C(def.c, 0.06, 0.05, 0.36, 0, -0.18, 0));
-      a.add(S(def.c, 0.08, 0, -0.38, 0.02));
-      if (s > 0) { const club = C('#8a5a32', 0.04, 0.09, 0.55, 0, -0.38, 0.25); club.rotation.x = Math.PI / 2 - 0.3; a.add(club); }
-      arms.push(a); b.add(a);
-    }
-    const legs = [leg(def.c, 0.13, 0.32, 0, 0.3, 0.06, '#5a3a1a'), leg(def.c, -0.13, 0.32, 0, 0.3, 0.06, '#5a3a1a')];
-    legs[1].userData.ph = Math.PI;
-    b.add(...legs);
-    return { body: b, gait: 'walk', legs, arms, head, h: 1.4 };
+    const c = mixc(def.c, '#7a9a4a', 0.4), cloth = '#c8a070', b = new THREE.Group();
+    b.add(P(BX(0.36, 0.42, 0.24), cloth, 0, 0.75, 0));
+    b.add(P(I(0.22, 1), c, 0, 1.15, 0.02, { s: [1, 0.95, 1] }));
+    b.add(P(CY(0.24, 0.24, 0.12, 7), '#b83a2a', 0, 1.28, 0));
+    b.add(P(BX(0.38, 0.12, 0.26), '#b83a2a', 0, 1.0, 0.02));
+    for (const s of [-1, 1]) b.add(P(CO(0.06, 0.26, 4), c, s * 0.24, 1.18, 0, { r: [0, 0, -s * 1.3] }));
+    glowEye(b, 0.08, 1.17, 0.2, 0.035, '#ffd23a');
+    const arms = [-1, 1].map((s) => { const a = arm(c, s * 0.24, 0.92, 0, 0.42, 0.05); if (s > 0) a.add(P(BX(0.04, 0.35, 0.02), '#d8dee6', 0, -0.55, 0.05)); b.add(a); return a; });
+    const legs = [-1, 1].map((s, i) => lg(mixc(cloth, '#3a2a1a', 0.3), s * 0.1, 0.55, 0, 0.5, 0.06, i * Math.PI, '#3a2414'));
+    legs.forEach((l) => b.add(l));
+    return { body: b, gait: 'walk', legs, arms, h: 1.45 };
   },
+  // Skarabäus
   beetle(def) {
-    const b = new THREE.Group();
-    const glow = def.id === 'funkenkaefer' ? def.c2 : null;
-    b.add(S(def.c, 0.48, 0, 0.5, -0.05, 1, 0.65, 1.25, { emissive: undefined }));
-    b.add(Bx(def.c2, 0.06, 0.03, 0.9, 0, 0.82, -0.05, { outline: false, emissive: glow || undefined }));
-    for (const s of [-1, 1]) b.add(S(def.c2, 0.1, s * 0.22, 0.75, -0.3, 1, 0.4, 1, { outline: false, emissive: glow || undefined }));
-    const head = new THREE.Group(); head.position.set(0, 0.48, 0.55);
-    head.add(S(shade(def.c, 0.7), 0.24, 0, 0, 0));
-    eyes(head, 0.1, 0.05, 0.18, 0.07, true);
-    for (const s of [-1, 1]) { const a = C('#20161a', 0.015, 0.015, 0.4, s * 0.1, 0.3, 0.12); a.rotation.z = -s * 0.4; a.rotation.x = 0.4; head.add(a); head.add(S(def.c2, 0.05, s * 0.18, 0.47, 0.2, 1, 1, 1, { outline: false, emissive: glow || undefined })); }
-    b.add(head);
+    const c = mixc(def.c, '#2a6a8a', 0.35), b = new THREE.Group();
+    b.add(P(I(0.42, 1), c, 0, 0.45, -0.05, { s: [1, 0.6, 1.25], e: def.glow ? mixc(def.glow, '#000000', 0.6) : null }));
+    b.add(P(BX(0.02, 0.3, 0.9), mixc(c, '#000000', 0.4), 0, 0.68, -0.05));
+    b.add(P(I(0.18, 1), mixc(c, '#1a1a1a', 0.4), 0, 0.42, 0.5, { s: [1.2, 0.7, 1] }));
+    for (const s of [-1, 1]) b.add(P(CO(0.03, 0.3, 4), '#1a1a1a', s * 0.1, 0.5, 0.7, { r: [1.1, 0, s * 0.3] }));
     const legs = [];
-    for (const s of [-1, 1]) for (let i = 0; i < 3; i++) {
-      const l = leg('#20161a', s * 0.38, 0.36, -0.35 + i * 0.33, 0.38, 0.04);
-      l.rotation.z = s * 0.8; l.userData.ph = i * 2 + (s > 0 ? 0 : Math.PI); l.userData.side = true; legs.push(l); b.add(l);
-    }
-    return { body: b, gait: 'walk', legs, head, h: 1.0, glow };
+    for (let k = 0; k < 3; k++) for (const s of [-1, 1]) { const l = lg('#1a1a1a', s * 0.36, 0.4, 0.25 - k * 0.25, 0.38, 0.025, (k + (s > 0 ? 0 : 1)) * 1.2); l.rotation.z = s * 0.8; l.userData.side = true; legs.push(l); b.add(l); }
+    return { body: b, gait: 'walk', legs, h: 0.9, glow: def.glow };
   },
+  // Staubteufel / Feuergeist
   wisp(def) {
-    const b = new THREE.Group();
-    const body = part(geo('mwisp', () => { const pts = []; for (let i = 0; i <= 12; i++) { const t = i / 12; pts.push(new THREE.Vector2(Math.sin(t * Math.PI) * 0.45 * (1 - t * 0.35) + 0.02, t * 1.1)); } return new THREE.LatheGeometry(pts, 18); }), def.c, { ow: OW, emissive: def.c });
-    body.position.y = 0.45; b.add(body);
-    eyes(b, 0.14, 1.0, 0.36, 0.08, false, '#1a3a4a');
-    b.add(S('#1a3a4a', 0.06, 0, 0.82, 0.4, 1.2, 0.8, 0.4, { outline: false }));
-    const tail = new THREE.Group(); tail.position.y = 0.45;
-    const tk = K(def.c, 0.2, 0.45, 0, -0.2, 0, { emissive: def.c }); tk.rotation.x = Math.PI; tail.add(tk);
-    b.add(tail);
-    const arms = [];
-    for (const s of [-1, 1]) { const a = new THREE.Group(); a.position.set(s * 0.42, 0.85, 0); a.add(S(def.c, 0.1, s * 0.08, -0.05, 0.05, 1, 1.4, 1, { emissive: def.c })); arms.push(a); b.add(a); }
-    return { body: b, gait: 'float', arms, tail, h: 1.6, glow: def.c2 };
+    const col = def.glow || def.c, b = new THREE.Group();
+    b.add(P(I(0.28, 1), col, 0, 0.9, 0, { e: col }));
+    const tail = new THREE.Group(); tail.position.y = 0.9; b.add(tail);
+    for (let k = 0; k < 6; k++) tail.add(P(CO(0.3 - k * 0.03, 0.5, 5), mixc(col, '#e8c890', 0.5), Math.cos(k * 1.1) * 0.15, -0.2 - k * 0.12, Math.sin(k * 1.1) * 0.15, { r: [Math.PI, k * 0.6, 0.3] }));
+    glowEye(b, 0.1, 0.95, 0.24, 0.05, '#ffffff');
+    return { body: b, gait: 'float', legs: [], tail, h: 1.4, glow: col };
   },
+  // ausgebleichtes Skelett
   skeleton(def) {
-    const b = new THREE.Group();
-    const knight = def.id === 'geisterritter' || def.id === 'ossar';
-    const glowC = def.c2;
-    b.add(C(def.c, 0.05, 0.05, 0.5, 0, 0.8, 0));
-    for (let i = 0; i < 3; i++) b.add(Bx(def.c, 0.42 - i * 0.06, 0.05, 0.22, 0, 0.95 - i * 0.12, 0.02));
-    b.add(Bx(def.c, 0.3, 0.09, 0.18, 0, 0.55, 0));
-    if (knight) { b.add(C(def.c2, 0.3, 0.22, 0.5, 0, 0.88, 0)); b.add(S(lighten(def.c2, 0.3), 0.13, 0.3, 1.08, 0, 1.2, 0.8, 1)); b.add(S(lighten(def.c2, 0.3), 0.13, -0.3, 1.08, 0, 1.2, 0.8, 1)); }
-    const head = new THREE.Group(); head.position.set(0, 1.32, 0.02);
-    head.add(S(def.c, 0.28, 0, 0, 0, 1, 1, 1.05));
-    head.add(Bx(def.c, 0.3, 0.12, 0.22, 0, -0.2, 0.06));
-    for (const s of [-1, 1]) head.add(S('#20161a', 0.08, s * 0.1, 0.02, 0.24, 1, 1.2, 0.5, { outline: false }));
-    glowEyes(head, 0.1, 0.02, 0.27, 0.035, glowC);
-    if (knight) { const helm = part(geo('mhelm', () => new THREE.SphereGeometry(0.31, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.42)), def.c2, { ow: OW }); helm.position.y = 0.02; head.add(helm); head.add(K('#c0392b', 0.05, 0.28, 0, 0.36, -0.05)); }
-    b.add(head);
-    const arms = [];
-    for (const s of [-1, 1]) {
-      const a = new THREE.Group(); a.position.set(s * 0.26, 1.02, 0);
-      a.add(C(def.c, 0.035, 0.03, 0.5, 0, -0.25, 0));
-      if (s > 0) { const sw = Bx(knight ? '#dfe6ee' : '#8a7a6a', 0.06, 0.7, 0.02, 0, -0.5, 0.3); sw.rotation.x = Math.PI / 2 - 0.2; a.add(sw); }
-      else if (knight) { const sh = C(def.c2, 0.25, 0.25, 0.05, -0.05, -0.35, 0.1); sh.rotation.z = Math.PI / 2; a.add(sh); }
-      arms.push(a); b.add(a);
-    }
-    const legs = [leg(def.c, 0.12, 0.52, 0, 0.5, 0.035, def.c), leg(def.c, -0.12, 0.52, 0, 0.5, 0.035, def.c)];
-    legs[1].userData.ph = Math.PI;
-    b.add(...legs);
-    return { body: b, gait: 'walk', legs, arms, head, h: 1.7, glow: glowC };
+    const bone = mixc(def.c, '#efe6d0', 0.5), b = new THREE.Group();
+    for (let k = 0; k < 4; k++) b.add(P(BX(0.36 - k * 0.03, 0.04, 0.2), bone, 0, 0.85 + k * 0.1, 0));
+    b.add(P(BX(0.05, 0.5, 0.05), bone, 0, 0.95, -0.08));
+    b.add(P(I(0.2, 1), bone, 0, 1.38, 0.02, { s: [1, 1.05, 1.05] }));
+    glowEye(b, 0.07, 1.38, 0.18, 0.04, def.glow || '#ff4a2a');
+    if (def.armored) { b.add(P(BX(0.42, 0.36, 0.26), def.c2 || '#6a7a8a', 0, 1.0, 0)); b.add(P(I(0.22, 1), def.c2 || '#6a7a8a', 0, 1.45, 0, { s: [1, 0.7, 1] })); }
+    const arms = [-1, 1].map((s) => { const a = arm(bone, s * 0.22, 1.18, 0, 0.55, 0.03); if (s > 0) a.add(P(BX(0.05, 0.6, 0.02), '#b8bcc4', 0, -0.75, 0.05)); b.add(a); return a; });
+    const legs = [-1, 1].map((s, i) => lg(bone, s * 0.1, 0.75, 0, 0.72, 0.035, i * Math.PI, bone));
+    legs.forEach((l) => b.add(l));
+    return { body: b, gait: 'walk', legs, arms, h: 1.6, glow: def.glow };
   },
+  // Sandstein-Golem
   golem(def) {
-    const b = new THREE.Group();
-    b.add(Bx(def.c, 0.9, 0.75, 0.6, 0, 1.0, 0));
-    b.add(Bx(shade(def.c, 0.85), 0.7, 0.35, 0.5, 0, 0.5, 0));
-    b.add(S(def.c2, 0.13, 0, 1.05, 0.31, 1, 1, 0.5, { emissive: def.c2 }));
-    const head = new THREE.Group(); head.position.set(0, 1.55, 0.05);
-    head.add(Bx(def.c, 0.45, 0.35, 0.4, 0, 0, 0));
-    glowEyes(head, 0.1, 0.03, 0.21, 0.05, def.c2);
-    b.add(head);
-    const arms = [];
-    for (const s of [-1, 1]) {
-      const a = new THREE.Group(); a.position.set(s * 0.6, 1.2, 0);
-      a.add(Bx(shade(def.c, 0.9), 0.3, 0.55, 0.3, s * 0.05, -0.3, 0));
-      a.add(Bx(def.c, 0.38, 0.32, 0.38, s * 0.05, -0.7, 0.04));
-      arms.push(a); b.add(a);
-    }
-    const legs = [leg(shade(def.c, 0.8), 0.22, 0.35, 0, 0.3, 0.14, def.c), leg(shade(def.c, 0.8), -0.22, 0.35, 0, 0.3, 0.14, def.c)];
-    legs[1].userData.ph = Math.PI;
-    b.add(...legs);
-    return { body: b, gait: 'walk', legs, arms, head, h: 1.85, glow: def.c2 };
+    const c = mixc(def.c, '#d89060', 0.6), b = new THREE.Group();
+    b.add(P(BX(0.8, 0.7, 0.55), c, 0, 1.1, 0, { r: [0, 0.1, 0] }));
+    b.add(P(BX(0.82, 0.08, 0.57), mixc(c, '#8a4a2a', 0.4), 0, 1.0, 0));
+    b.add(P(BX(0.82, 0.08, 0.57), mixc(c, '#f0c890', 0.4), 0, 1.25, 0));
+    b.add(P(BX(0.36, 0.3, 0.34), c, 0, 1.6, 0.05));
+    glowEye(b, 0.09, 1.62, 0.23, 0.045, def.glow || '#6fd3ff');
+    const arms = [-1, 1].map((s) => { const a = new THREE.Group(); a.position.set(s * 0.52, 1.35, 0); a.add(P(BX(0.26, 0.6, 0.26), c, 0, -0.3, 0)); a.add(P(BX(0.32, 0.3, 0.32), mixc(c, '#8a4a2a', 0.3), 0, -0.7, 0)); b.add(a); return a; });
+    const legs = [-1, 1].map((s, i) => { const l = new THREE.Group(); l.position.set(s * 0.22, 0.75, 0); l.add(P(BX(0.28, 0.75, 0.3), c, 0, -0.37, 0)); l.userData.ph = i * Math.PI; b.add(l); return l; });
+    return { body: b, gait: 'walk', legs, arms, h: 1.9, glow: def.glow };
   },
+  // Vogelspinne
   spider(def) {
-    const b = new THREE.Group();
-    b.add(S(def.c, 0.42, 0, 0.6, -0.35, 1, 0.85, 1.15));
-    b.add(S(def.c2, 0.12, 0, 0.88, -0.45, 1.3, 0.4, 1.3, { outline: false, emissive: def.c2 }));
-    const head = new THREE.Group(); head.position.set(0, 0.55, 0.18);
-    head.add(S(def.c, 0.25, 0, 0, 0));
-    for (const [x, y] of [[0.07, 0.08], [-0.07, 0.08], [0.13, 0.02], [-0.13, 0.02]]) head.add(S('#ff3a4a', 0.035, x, y, 0.22, 1, 1, 0.6, { outline: false, emissive: '#ff3a4a' }));
-    for (const s of [-1, 1]) { const f = K('#ffffff', 0.03, 0.12, s * 0.06, -0.15, 0.18, { outline: false }); f.rotation.x = Math.PI; head.add(f); }
-    b.add(head);
+    const c = mixc(def.c, '#4a2a1a', 0.4), b = new THREE.Group();
+    b.add(P(I(0.36, 1), c, 0, 0.5, -0.3, { s: [1, 0.85, 1.1] }));
+    b.add(P(I(0.24, 1), mixc(c, '#c8702a', 0.2), 0, 0.45, 0.15));
+    glowEye(b, 0.07, 0.52, 0.36, 0.035, def.glow || '#ff3a2a');
     const legs = [];
-    for (const s of [-1, 1]) for (let i = 0; i < 4; i++) {
-      const l = new THREE.Group(); l.position.set(s * 0.18, 0.6, 0.15 - i * 0.16);
-      const u = C(def.c, 0.03, 0.025, 0.5, s * 0.22, 0.12, 0); u.rotation.z = -s * 1.1; l.add(u);
-      const d = C(def.c, 0.025, 0.015, 0.6, s * 0.5, -0.15, 0); d.rotation.z = s * 0.35; l.add(d);
-      l.rotation.y = s * (0.5 - i * 0.33);
-      l.userData.ph = i * 1.6 + (s > 0 ? 0 : Math.PI); l.userData.spider = true; legs.push(l); b.add(l);
-    }
-    return { body: b, gait: 'walk', legs, head, h: 1.1, glow: def.c2 };
+    for (let k = 0; k < 4; k++) for (const s of [-1, 1]) { const l = lg(mixc(c, '#c8702a', 0.15), s * 0.22, 0.48, 0.25 - k * 0.15, 0.6, 0.035, (k + (s > 0 ? 0 : 1)) * 1.1); l.rotation.z = s * 1.0; l.userData.spider = true; legs.push(l); b.add(l); }
+    return { body: b, gait: 'walk', legs, h: 1.0, glow: def.glow };
   },
+  // Kaktuskönig
   shroomking(def) {
-    const r = BUILD.shroom(def);
-    const crown = new THREE.Group(); crown.position.y = 1.1;
-    crown.add(C('#f5c542', 0.18, 0.2, 0.12, 0, 0, 0));
-    for (let i = 0; i < 5; i++) { const a = (i / 5) * 6.28; crown.add(K('#f5c542', 0.05, 0.14, Math.cos(a) * 0.16, 0.12, Math.sin(a) * 0.16)); }
-    crown.add(S('#de4a4a', 0.05, 0, 0.02, 0.19, 1, 1, 1, { outline: false }));
-    r.body.add(crown);
-    const cape = part(geo('mkcape', () => new THREE.CylinderGeometry(0.32, 0.45, 0.5, 14, 1, true, Math.PI * 0.6, Math.PI * 0.8)), '#7a1f3a', { ow: 0.02, double: true });
-    cape.position.y = 0.3; r.body.add(cape);
-    return r;
+    const d = BUILD.shroom(def);
+    d.body.scale.setScalar(1.25);
+    d.body.add(P(CY(0.26, 0.3, 0.2, 6), '#ffd23a', 0, 1.72, 0, { e: '#a87a10' }));
+    for (let k = 0; k < 6; k++) d.body.add(P(CO(0.05, 0.18, 4), '#ffd23a', Math.cos(k * 1.05) * 0.24, 1.88, Math.sin(k * 1.05) * 0.24, { e: '#a87a10' }));
+    d.h = 2.4;
+    return d;
   },
+  // Skelettkönig mit Hörnern und Umhang
   boneking(def) {
-    const r = BUILD.skeleton(def);
-    const crown = new THREE.Group(); crown.position.set(0, 1.62, 0.02);
-    crown.add(C('#f5c542', 0.2, 0.22, 0.1, 0, 0, 0));
-    for (let i = 0; i < 6; i++) { const a = (i / 6) * 6.28; crown.add(K('#f5c542', 0.05, 0.18, Math.cos(a) * 0.18, 0.13, Math.sin(a) * 0.18)); }
-    r.body.add(crown);
-    const cape = part(geo('mbcape', () => new THREE.CylinderGeometry(0.3, 0.55, 1.1, 14, 1, true, Math.PI * 0.6, Math.PI * 0.8)), def.c2, { ow: 0.02, double: true });
-    cape.position.y = 0.6; r.body.add(cape);
-    return r;
+    const d = BUILD.skeleton(def);
+    for (const s of [-1, 1]) d.body.add(P(CO(0.06, 0.4, 5), '#3a2a40', s * 0.18, 1.6, 0, { r: [0, 0, -s * 0.7] }));
+    d.body.add(P(BX(0.5, 0.9, 0.03), def.c2 || '#5a2a8a', 0, 0.85, -0.15));
+    d.h = 2.0;
+    return d;
   },
 };
 

@@ -218,7 +218,8 @@ export class WorldView {
     this.windMats = [];
     this.lights = [];
     this.flames = [];
-    this.propMat = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toonGradient() });
+    // Mesa: flach schattierte, kantige Formen statt weicher Toon-Schattierung
+    this.propMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
     const h = map.heightAt.bind(map);
     if (map.theme === 'overworld') this.buildOverworld(h);
     else this.buildDungeon();
@@ -394,7 +395,7 @@ export class WorldView {
     // Gras & Blumen (nur Optik)
     const rnd = mulberry32(777);
     const grass = [], flowers = [[], [], [], []];
-    for (let k = 0; k < 6000; k++) {   // Mesa: Boden ist gemalt, nur wenige Grasbüschel
+    for (let k = 0; k < 0; k++) {   // Mesa: Boden ist komplett gemalt, keine einzelnen Grashalme
       const x = 6 + rnd() * 188, z = 6 + rnd() * 188;
       if (Math.hypot(x - TOWN.x, z - TOWN.z) < 12.5 || Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r + 1) continue;
       if ((this.map.houses || []).some((hs) => Math.hypot(hs.x - x, hs.z - z) < Math.hypot(hs.w, hs.d) / 2 + 0.3)) continue;

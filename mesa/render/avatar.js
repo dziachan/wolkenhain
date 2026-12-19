@@ -2,6 +2,7 @@
 // Frisuren, Hüte, Waffen und Platzhalter-Rüstungen werden prozedural gebaut und an Knochen gehängt.
 // Alle Maße unten sind in Modell-Metern in der Ruhepose (Figur 1,9 m, schaut nach +Z).
 import * as THREE from 'three';
+import { MesaFigure } from './mesafig.js';
 import { refineColor } from '../../shared/data/refine.js';
 import { SET_AURA } from '../../shared/data/sets.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -34,16 +35,8 @@ let base = null;
 let loading = null;
 
 // ------------------------------------------------------------------ Laden
-export function loadAvatars() {
-  if (!loading) {
-    loading = new GLTFLoader().loadAsync(MODEL_URL).then((g) => {
-      base = prepare(g);
-      return base;
-    }).catch((e) => { console.warn('3D-Figur konnte nicht geladen werden', e); loading = null; throw e; });
-  }
-  return loading;
-}
-export function avatarsReady() { return !!base; }
+export function loadAvatars() { return Promise.resolve(true); }
+export function avatarsReady() { return true; }
 
 function prepare(g) {
   let mesh = null;
@@ -618,9 +611,9 @@ export class Avatar {
 }
 
 // Höhe der Figur-Wurzel, damit die Hüfte auf dem Sattel sitzt
-export function riderY(seatY) { return seatY - (base ? base.restHipY : 0.91) * AVATAR_SCALE + 0.06; }
+export function riderY(seatY) { return seatY - 1.0 + 0.06; }
 
-export function makeAvatar(look) { return base ? new Avatar(look) : null; }
+export function makeAvatar(look) { return new MesaFigure(look); }
 
 // ------------------------------------------------------------------ Standbilder für die Oberfläche
 let still = null;
@@ -669,9 +662,8 @@ export function renderWeaponIcon(W, size = 96) {
 
 // Figur als Bild: mode 'full' (ganzer Körper) oder 'portrait' (Kopf)
 export function renderAvatarImage(look, w, h, opts = {}) {
-  if (!base) return null;
   const S = stillRenderer();
-  const av = opts.avatar || new Avatar(look);
+  const av = opts.avatar || new MesaFigure(look);
   if (opts.avatar) av.setLook(look);
   S.scene.add(av.root);
   av.root.rotation.y = opts.yaw ?? 0.35;

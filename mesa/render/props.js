@@ -62,46 +62,37 @@ const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
 const sph = (r, ws = 10, hs = 8) => new THREE.SphereGeometry(r, ws, hs);
 
 // ------------------------------------------------------------ Natur
-const TREE_GREENS = [['#6a9e4e', '#2f5a34'], ['#86a852', '#3c6234'], ['#5a8e4c', '#2a5232']];
+// Mesa: kantige Wüstenpflanzen statt runder Anime-Bäume (flach schattiert)
 export function treeGeo(v = 0) {
-  // runder Anime-Baum: geschwungener Stamm mit Wurzeln, Krone aus weichen Laubbällen
-  const [c, d] = TREE_GREENS[v % 3];
-  const leaf = (r, x, y, z, k) => part(ico(r, 3), c, { x, y, z, jitter: 0.05, seed: k + v, dark: d, smooth: true, grad: 0.32 });
-  return merge([
-    part(cyl(0.2, 0.36, 2.0, 9), '#8a5a32', { y: 1.0, dark: '#5a3a1e', rz: 0.04 }),
-    part(cyl(0.06, 0.16, 0.7, 6), '#7a4e2a', { x: 0.3, y: 0.15, z: 0.1, rz: -1.1, dark: '#5a3a1e' }),
-    part(cyl(0.06, 0.16, 0.7, 6), '#7a4e2a', { x: -0.25, y: 0.15, z: -0.2, rz: 1.1, ry: 0.6, dark: '#5a3a1e' }),
-    part(cyl(0.07, 0.12, 0.9, 6), '#8a5a32', { x: 0.4, y: 1.8, rz: -0.75 }),
-    leaf(1.25, 0, 2.75, 0, 3),
-    leaf(0.95, 0.95, 2.35, 0.3, 5),
-    leaf(0.95, -0.9, 2.4, -0.2, 7),
-    leaf(0.85, 0.2, 3.55, 0.1, 9),
-    leaf(0.8, -0.25, 2.45, 0.9, 11),
-    leaf(0.75, 0.35, 2.5, -0.85, 13),
-    leaf(0.6, 0.85, 3.2, -0.2, 15),
-  ]);
+  // Schirmakazie: dünner, gegabelter Stamm, flache breite Krone aus kantigen Laubplatten
+  const c = ['#7aa040', '#8ab048', '#6a9a3a'][v % 3], d = '#3e6024';
+  const parts = [
+    part(cyl(0.12, 0.22, 2.2, 5), '#8a5a36', { y: 1.1, rz: 0.12, dark: '#5a3a1e' }),
+    part(cyl(0.06, 0.1, 1.3, 5), '#8a5a36', { x: 0.45, y: 2.3, rz: -0.6 }),
+    part(cyl(0.06, 0.1, 1.2, 5), '#8a5a36', { x: -0.4, y: 2.25, rz: 0.65, ry: 0.4 }),
+  ];
+  for (const [x, z, r, y] of [[0, 0, 1.6, 3.0], [0.9, 0.3, 1.1, 2.9], [-0.9, -0.2, 1.1, 2.85], [0.2, -0.8, 1.0, 2.95], [-0.2, 0.8, 1.0, 2.9]])
+    parts.push(part(new THREE.CylinderGeometry(r, r * 0.8, 0.5, 7), c, { x, y, z, dark: d, jitter: 0.12, seed: v * 7 + x * 10 }));
+  return merge(parts);
 }
 export function pineGeo(v = 0) {
-  const c = ['#4a7e50', '#3e7048', '#568a56'][v % 3];
-  return merge([
-    part(cyl(0.16, 0.26, 1.2, 8), '#7a4a2a', { y: 0.6, dark: '#4a2a1a' }),
-    part(cone(1.55, 1.8, 14), c, { y: 1.9, dark: '#1f5a32', smooth: true }),
-    part(cone(1.2, 1.6, 14), c, { y: 2.85, dark: '#24603a', smooth: true }),
-    part(cone(0.85, 1.4, 14), c, { y: 3.75, dark: '#2a6a40', smooth: true }),
-    part(cone(0.45, 0.8, 12), c, { y: 4.5, dark: '#2a6a40', smooth: true }),
-  ]);
+  // Saguaro-Kaktus mit Armen und Rippen
+  const c = ['#4f9a4a', '#5aa452', '#468a42'][v % 3], d = '#2a5a2a';
+  const parts = [part(cyl(0.32, 0.36, 3.4, 8), c, { y: 1.7, dark: d }), part(new THREE.SphereGeometry(0.32, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2), c, { y: 3.4, dark: d })];
+  for (const [s, h, l] of [[1, 1.3, 1.1], [-1, 1.9, 0.9]]) {
+    parts.push(part(cyl(0.2, 0.22, 0.55, 7), c, { x: s * 0.5, y: h, rz: Math.PI / 2, dark: d }));
+    parts.push(part(cyl(0.2, 0.22, l, 7), c, { x: s * 0.78, y: h + l / 2 - 0.1, dark: d }));
+    parts.push(part(new THREE.SphereGeometry(0.2, 7, 3, 0, Math.PI * 2, 0, Math.PI / 2), c, { x: s * 0.78, y: h + l - 0.1, dark: d }));
+  }
+  parts.push(part(new THREE.IcosahedronGeometry(0.14, 0), '#ff6a8a', { y: 3.62 }));
+  return merge(parts);
 }
 export function blossomGeo() {
-  const leaf = (r, col, x, y, z, k, dk) => part(ico(r, 3), col, { x, y, z, jitter: 0.05, seed: k, dark: dk, smooth: true, grad: 0.3 });
-  return merge([
-    part(cyl(0.2, 0.34, 2.0, 9), '#7a4a3a', { y: 1.0, dark: '#4a2a1e' }),
-    part(cyl(0.07, 0.12, 0.9, 6), '#7a4a3a', { x: -0.4, y: 1.85, rz: 0.75 }),
-    leaf(1.3, '#efc4c8', 0, 2.8, 0, 13, '#c88890'),
-    leaf(1.0, '#f4d6d4', 1.0, 2.4, 0.3, 14, '#c88890'),
-    leaf(1.0, '#e6b0b8', -0.9, 2.5, -0.3, 15, '#b87480'),
-    leaf(0.85, '#f8e2dc', 0.1, 3.6, 0, 16, '#c88890'),
-    leaf(0.75, '#ecc6c8', -0.2, 2.5, 0.9, 17, '#b87480'),
-  ]);
+  // Strauch mit roten Blüten (wie Wüstenrosen)
+  const parts = [];
+  for (let k = 0; k < 6; k++) { const a = k * 1.05; parts.push(part(new THREE.IcosahedronGeometry(0.55, 0), '#5a8a3a', { x: Math.cos(a) * 0.5, y: 0.5 + (k % 2) * 0.2, z: Math.sin(a) * 0.5, dark: '#2a4a1e', jitter: 0.1, seed: k })); }
+  for (let k = 0; k < 14; k++) { const a = k * 0.9; parts.push(part(new THREE.IcosahedronGeometry(0.13, 0), k % 3 ? '#e83a3a' : '#ff7a4a', { x: Math.cos(a) * (0.4 + (k % 3) * 0.2), y: 0.8 + (k % 4) * 0.12, z: Math.sin(a) * (0.4 + (k % 3) * 0.2) })); }
+  return merge(parts);
 }
 export function deadTreeGeo(v = 0) {
   return merge([
@@ -112,19 +103,19 @@ export function deadTreeGeo(v = 0) {
   ]);
 }
 export function rockGeo(v = 0) {
-  const c = ['#9a93b5', '#8a86a8', '#a7a0bd'][v % 3];
+  // Sandsteinbrocken: kantig, warm, mit heller Oberkante
+  const c = ['#d8885a', '#c87a4e', '#e09a68'][v % 3];
   return merge([
-    part(new THREE.DodecahedronGeometry(0.8, 0), c, { y: 0.35, sx: 1.25, sy: 0.85, jitter: 0.25, seed: 20 + v, dark: '#5f5878' }),
-    part(new THREE.DodecahedronGeometry(0.45, 0), c, { x: 0.7, y: 0.18, z: 0.3, jitter: 0.15, seed: 30 + v, dark: '#5f5878' }),
+    part(new THREE.DodecahedronGeometry(0.8, 0), c, { y: 0.35, sx: 1.3, sy: 0.8, jitter: 0.28, seed: 20 + v, dark: '#8a4a2a' }),
+    part(new THREE.DodecahedronGeometry(0.45, 0), c, { x: 0.75, y: 0.18, z: 0.3, jitter: 0.15, seed: 30 + v, dark: '#8a4a2a' }),
   ]);
 }
 export function bushGeo(v = 0) {
-  const parts = [
-    part(ico(0.6, 3), '#6a9a4c', { y: 0.45, jitter: 0.04, seed: 40 + v, dark: '#34582e', smooth: true }),
-    part(ico(0.45, 3), '#7aa654', { x: 0.5, y: 0.35, z: 0.1, jitter: 0.04, seed: 41 + v, dark: '#34582e', smooth: true }),
-    part(ico(0.42, 3), '#5e8e48', { x: -0.45, y: 0.33, z: -0.1, jitter: 0.04, seed: 42 + v, dark: '#34582e', smooth: true }),
-  ];
-  if (v !== 1) for (const [x, y, z] of [[0.2, 0.9, 0.35], [-0.3, 0.7, 0.4], [0.6, 0.6, 0.35], [-0.1, 0.8, -0.4]]) parts.push(part(ico(0.08, 2), v === 2 ? '#ffe066' : '#ff4d5a', { x, y, z, smooth: true }));
+  // Agave: Rosette aus spitzen, dicken Blättern
+  const c = ['#6aa070', '#7aaa6a', '#5a9068'][v % 3];
+  const parts = [];
+  for (let k = 0; k < 11; k++) { const a = (k / 11) * Math.PI * 2, t = 0.5 + (k % 3) * 0.2; parts.push(part(new THREE.ConeGeometry(0.12, 1.0 * t + 0.4, 4), c, { x: Math.cos(a) * 0.18, y: 0.35, z: Math.sin(a) * 0.18, rx: Math.sin(a) * 0.9, rz: -Math.cos(a) * 0.9, dark: '#2a5a3a' })); }
+  if (v === 2) parts.push(part(cyl(0.03, 0.04, 1.6, 4), '#8a7a3a', { y: 1.1 }), part(new THREE.IcosahedronGeometry(0.16, 0), '#ffd23a', { y: 1.9 }));
   return merge(parts);
 }
 export function bigShroomGeo(v = 0) {

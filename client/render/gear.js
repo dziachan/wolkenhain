@@ -489,6 +489,18 @@ export function buildArmor(B, out, cls) {
       for (const s of [1, -1]) { const sl = bellSleeve(s, c, acc); (s > 0 ? out.LeftForeArm : out.RightForeArm).push(sl); }
       break;
     }
+    case 'gi': {   // Faustkämpfer: Kampfanzug mit gekreuztem Kragen, dickem Gurt mit langen Enden, Bandagen, ein großer Schulterpanzer
+      S1.push(lathe('torso', TORSO, c));
+      for (const sx of [1, -1]) { const v = box(c2, 0.05, 0.34, 0.022, V(sx * 0.05, 1.25, 0.168)); v.rotation.z = sx * 0.5; v.rotation.x = -0.12; S1.push(v); }
+      const obi = shadeHex(c, 0).toLowerCase() < '#666666' ? c2 : DARK;
+      S1.push(trim(obi, 1.0, 0.186, 0.038));
+      S1.push(box(obi, 0.09, 0.07, 0.04, V(0.05, 1.0, 0.18)));
+      for (const [x, sd] of [[0.04, 0.12], [0.075, 0.3]]) S1.push(lock(obi, V(x, 0.98, 0.19), V(sd, -1, 0.2), V(0, 0, 1), 0.3, 0.055, 0.014, 0.15, 0));
+      H.push(skirt('gi', 1.0, 0.82, 0.18, 0.22, c, 1.4));
+      out.LeftArm.push(pauldron(1, c2, 0.17, { layers: 2, trim: GOLD, spikes: 2, spikeCol: GOLD }));
+      for (const s of [1, -1]) (s > 0 ? out.LeftForeArm : out.RightForeArm).push(bracer(s, '#f4efe4', c2));
+      break;
+    }
     case 'leather': {   // Waldläufer: Lederharnisch, Halbumhang, Köcher, Armschienen
       S1.push(lathe('torso', TORSO, c), lathe('chest', [[1.08, 0.163], [1.2, 0.17], [1.33, 0.186], [1.37, 0.165]], c2, 0.87));
       const strap = box('#5a3a22', 0.04, 0.55, 0.02, V(0, 1.2, 0.165)); strap.rotation.z = -0.65; S1.push(strap);
@@ -517,8 +529,10 @@ export function buildArmor(B, out, cls) {
       break;
     }
   }
-  if (B.tier) ornament(B, out, B.tier, cls);
-  if (B.deco) setDeco(B.deco, out, c, c2);
+  // Verzierung: Sets haben ihre eigene Silhouette, Klassenrüstungen ihren eigenen Prunk, der Rest den allgemeinen
+  if (B.deco) setSignature(B.deco, B, out, B.tier || 0);
+  else if (B.tier && CLASS_ORN[B.s]) CLASS_ORN[B.s](B, out, B.tier);
+  else if (B.tier) ornament(B, out, B.tier, cls);
   if (B.cape) {
     const len = B.s === 'plate' ? 1.05 : 0.95, fl = B.s === 'plate' ? 0.38 : 0.34;
     const m = cape(B.cape, c2, len, fl);
@@ -683,6 +697,174 @@ export function ornBoots(F, out, t) {
     cuff.position.set(s * 0.18, 0.4, 0.09);
     out[k + 'Leg'].push(cuff);
   }
+}
+
+// ------------------------------------------------------------------ Klassen-Prunk (statt der allgemeinen Schildpanzer)
+const LEAF = mirror(poly([[0, 0.13], ['q', 0.07, 0.08, 0.06, -0.02], ['q', 0.03, -0.09, 0, -0.12]]));
+const WINGP = poly([[0, 0], [0.05, 0.05], ['q', 0.14, 0.1, 0.24, 0.06], [0.17, 0.02], [0.22, -0.02], [0.13, -0.03], [0.17, -0.08], [0.07, -0.05]]);
+const STARTIP = mirror(poly([[0, 0.16], [0.03, 0.04], [0.035, 0.0], [0, -0.02]]));
+const SUN = poly(Array.from({ length: 24 }, (_, i) => { const a = (i / 24) * Math.PI * 2, r = i % 2 ? 0.05 : 0.085; return [Math.cos(a) * r, Math.sin(a) * r]; }));
+const BOLT = poly([[0, 0], [0.05, 0.02], [0.08, 0.12], [0.1, 0.08], [0.2, 0.28], [0.12, 0.12], [0.1, 0.16], [0.07, 0.04]]);
+const shoulderBase = (s) => V(s * 0.2, 1.39, -0.035);
+// Gruppe um den Schulterpunkt vergrößern (kleine Figur: Teile müssen aus der Spielkamera gut zu sehen sein)
+function grow(g, s, k) { const piv = new THREE.Group(), b = shoulderBase(s); piv.position.copy(b); g.position.sub(b); piv.add(g); piv.scale.setScalar(k); return piv; }
+const CLASS_ORN = {
+  // Faustkämpfer: zweiter, gezackter Panzer auf der linken Schulter, Gold am Kragen, Ki-Bänder auf dem Rücken
+  gi(B, out, t) {
+    const c = B.c, c2 = B.c2 || shadeHex(c, -0.3);
+    const metal = t >= 2 ? GOLD : '#c9a46a';
+    const plate = framed('giSh' + t, SHIELD_SPIKY, { frame: metal, fill: c2, rim: t >= 2 ? shadeHex(c2, 0.35) : null, depth: 0.022, w: 0.012, bend: 0.13, glow: t >= 3 ? c2 : undefined });
+    plate.scale.setScalar(1.9 + t * 0.15); plate.position.copy(shoulderBase(1)).add(V(0.05, 0.03, 0));
+    orient(plate, V(1, -0.3, 0), V(0.5, 1, 0)); out.LeftArm.push(plate);
+    for (const sx of [1, -1]) { const v = box(metal, 0.016, 0.34, 0.026, V(sx * 0.072, 1.25, 0.17)); v.rotation.z = sx * 0.5; v.rotation.x = -0.12; out.Spine1.push(v); }
+    const em = framed('giEm', SUN, { frame: metal, fill: c2, depth: 0.02, w: 0.008, glow: t >= 3 ? c2 : undefined }); em.position.set(0, 1.2, -0.19); em.rotation.y = Math.PI; out.Spine2.push(em);
+    for (const [x, sd, len] of t >= 2 ? [[0.06, 0.3, 0.6], [-0.06, -0.3, 0.6], [0, 0, 0.75]] : [[0.05, 0.25, 0.5], [-0.05, -0.25, 0.5]]) out.Spine2.push(lock(t >= 3 ? '#ff7a2a' : c2, V(x, 1.4, -0.24), V(sd, -0.35, -1), V(0, 1, 0), len, 0.075, 0.016, -0.35, 0, t >= 3 ? { emissive: '#ff5a1a' } : undefined));
+  },
+  // Waldläufer: Blattschultern in Lagen, Kapuzenmantel, Federquasten am Gurt
+  leather(B, out, t) {
+    const c = B.c, c2 = B.c2 || shadeHex(c, -0.3);
+    const metal = t >= 2 ? GOLD : '#b8894a';
+    out.LeftArm.length = 0; out.RightArm.length = 0;
+    for (const s of [1, -1]) {
+      const g = new THREE.Group();
+      for (let i = 0; i < 3; i++) {
+        const lf = framed('leafP', LEAF, { frame: metal, fill: i % 2 ? shadeHex(c, 0.15) : c, rim: t >= 3 ? '#b8ff7a' : null, rimGlow: t >= 3 ? '#b8ff7a' : undefined, depth: 0.018, w: 0.01, bend: 0.12 });
+        lf.scale.setScalar(1.25 + t * 0.1 - i * 0.12);
+        lf.position.copy(shoulderBase(s)).add(V(s * (0.03 + i * 0.03), -i * 0.04, -0.04 + i * 0.04));
+        orient(lf, V(s, -0.3 - i * 0.35, -0.3 + i * 0.3), V(s * 0.5, 1, 0));
+        g.add(lf);
+      }
+      (s > 0 ? out.LeftArm : out.RightArm).push(grow(g, s, 1.4));
+    }
+    out.Spine2.push(collar(shadeHex(c, -0.15), 0.16, 0.1, { open: true }));
+    for (let k = 0; k < 3; k++) out.Hips.push(lock(k === 1 ? '#f4efe4' : c2, V(0.15 + k * 0.025, 0.98, 0.08 - k * 0.04), V(0.2, -1, 0), V(0, 0, 1), 0.2, 0.04, 0.01, 0.1, 0));
+    if (t >= 2) for (const s of [1, -1]) { const tl = framed('leafT', LEAF, { frame: metal, fill: shadeHex(c, -0.2), depth: 0.016, w: 0.01, bend: 0.15 }); tl.scale.set(1.3, 2.4, 1); tl.position.set(s * 0.09, 0.78, -0.17); tl.rotation.set(0.15, Math.PI, s * 0.1); out.Hips.push(tl); }
+  },
+  // Priester: Heiligenschein, große Flügelschultern, Sonnenscheibe auf der Brust
+  vestment(B, out, t) {
+    const c2 = B.c2 || GOLD;
+    const halo = part(geo('halo', () => new THREE.TorusGeometry(0.2, 0.014, 8, 40)), GOLD, { emissive: t >= 2 ? '#fff0a0' : undefined, ow: 0.004 });
+    halo.position.set(0, 1.82, -0.25); out.Spine2.push(halo);
+    for (const s of [1, -1]) {
+      const g = new THREE.Group();
+      for (let i = 0; i < (t >= 2 ? 3 : 2); i++) {
+        const w = framed('wingP', WINGP, { frame: GOLD, fill: i ? '#f4f0ff' : '#ffffff', rim: t >= 3 ? c2 : null, rimGlow: t >= 3 ? c2 : undefined, depth: 0.016, w: 0.009 });
+        w.scale.set(s * (1.1 + t * 0.12 - i * 0.15), 1.1 + t * 0.12 - i * 0.15, 1);
+        w.position.copy(shoulderBase(s)).add(V(s * 0.04, 0.03 - i * 0.05, -0.06 - i * 0.02));
+        w.rotation.set(0, -s * 0.35, s * (0.25 - i * 0.35));
+        g.add(w);
+      }
+      (s > 0 ? out.LeftArm : out.RightArm).push(grow(g, s, 1.35));
+    }
+    const sun = framed('sunP', SUN, { frame: GOLD, fill: c2, depth: 0.02, w: 0.01, glow: t >= 3 ? c2 : undefined }); sun.scale.setScalar(1.2); sun.position.set(0, 1.27, 0.18); out.Spine1.push(sun);
+    const g2 = setGem('#7fe9ff', 0.024, GOLD); g2.position.set(0, 1.27, 0.205); out.Spine1.push(g2);
+  },
+  // Magier: hoher Sternenkragen, schwebende Runensteine, Zauberbuch an der Hüfte, Runenring
+  robe(B, out, t) {
+    const c = B.c, c2 = B.c2 || GOLD;
+    for (let i = -2; i <= 2; i++) {
+      const tip = framed('starTip', STARTIP, { frame: GOLD, fill: i % 2 ? shadeHex(c, -0.2) : c2, depth: 0.016, w: 0.008, glow: t >= 3 ? c2 : undefined });
+      const a = i * 0.42;
+      tip.position.set(Math.sin(a) * 0.15, 1.47, -0.03 - Math.cos(a) * 0.11);
+      tip.rotation.set(-0.3 * Math.cos(a), a + Math.PI, 0);
+      tip.scale.setScalar(1 + t * 0.12 - Math.abs(i) * 0.12);
+      out.Spine2.push(tip);
+    }
+    for (const s of [1, -1]) out.Spine2.push(gem(c2, 0.035 + t * 0.006).translateX(s * 0.36).translateY(1.5 + (s > 0 ? 0.05 : -0.02)).translateZ(-0.05));
+    const book = new THREE.Group();
+    book.add(box(shadeHex(c, -0.35), 0.05, 0.16, 0.12, V(0, 0, 0)), box('#f4ecd8', 0.04, 0.14, 0.11, V(0.008, 0, 0), { outline: false }));
+    for (const [y, z] of [[0.07, 0.05], [-0.07, 0.05], [0.07, -0.05], [-0.07, -0.05]]) book.add(box(GOLD, 0.056, 0.025, 0.025, V(0, y, z), { ow: 0.003 }));
+    book.add(setGem(c2, 0.016, GOLD).translateX(-0.03));
+    book.position.set(0.2, 0.92, 0.04); book.rotation.z = 0.15; out.Hips.push(book);
+    if (t >= 2) { const ring = part(geo('runering', () => new THREE.TorusGeometry(0.36, 0.009, 6, 48)), c2, { emissive: c2, outline: false }); ring.rotation.x = Math.PI / 2 + 0.25; ring.position.set(0, 0.85, -0.02); out.Hips.push(ring); }
+  },
+};
+
+// ------------------------------------------------------------------ Set-Silhouetten: jedes Set hat eigene, große Teile
+const BONE = '#ece6d4';
+function skull(p, r, eye, out) {
+  const g = new THREE.Group(); g.position.copy(p);
+  g.add(sphere(BONE, V(0, 0, 0), r, 1, 0.92, 1.05));
+  g.add(box(BONE, r * 1.1, r * 0.45, r * 0.9, V(0, -r * 0.75, r * 0.15)));
+  for (const e of [1, -1]) { g.add(sphere('#1a1020', V(e * r * 0.38, r * 0.05, r * 0.82), r * 0.26, 1, 1, 0.5, { outline: false })); g.add(sphere(eye, V(e * r * 0.38, r * 0.05, r * 0.95), r * 0.1, 1, 1, 1, { emissive: eye, outline: false })); }
+  return g;
+}
+function setSignature(d, B, out, t) {
+  const S1 = out.Spine1, S2 = out.Spine2, H = out.Hips, LA = out.LeftArm, RA = out.RightArm;
+  const c = B.c, c2 = B.c2 || shadeHex(c, -0.3);
+  const sides = (fn, k = 1.45) => { LA.length = 0; RA.length = 0; LA.push(grow(fn(1), 1, k)); RA.push(grow(fn(-1), -1, k)); };
+  const glow = t >= 3;
+  switch (d) {
+    case 'puschel': {   // dicker Flauschkragen, Flauschschultern, Bommelschwanz
+      for (let k = 0; k < 11; k++) { const a = (k / 11) * Math.PI * 2; S2.push(sphere(k % 2 ? '#ffe38a' : '#fff6dc', V(Math.sin(a) * 0.15, 1.44 + (k % 2) * 0.015, -0.02 + Math.cos(a) * 0.125), 0.058)); }
+      sides((s) => { const g = new THREE.Group(); for (let k = 0; k < 7; k++) { const a = k * 0.9; g.add(sphere(k % 2 ? '#fff6dc' : '#ffe38a', shoulderBase(s).add(V(s * (0.04 + Math.cos(a) * 0.04), 0.02 + Math.sin(a) * 0.03, Math.sin(a * 1.7) * 0.05)), 0.055 + (k % 3) * 0.008)); } return g; });
+      { const tail = new THREE.Group(); tail.userData.rigid = true; for (let k = 0; k < 5; k++) tail.add(sphere(k ? '#fff6dc' : '#ffe38a', V(Math.sin(k * 1.3) * (k ? 0.07 : 0), 0.95 + Math.cos(k * 1.3) * (k ? 0.06 : 0), -0.27), k ? 0.07 : 0.1)); H.push(tail); }
+      for (const s of [1, -1]) { const g = new THREE.Group(); for (let k = 0; k < 6; k++) { const a = (k / 6) * Math.PI * 2; g.add(sphere('#fff6dc', V(s * 0.43 + Math.cos(a) * 0.05, 0.99, Math.sin(a) * 0.05), 0.032)); } (s > 0 ? out.LeftForeArm : out.RightForeArm).push(g); }
+      break;
+    }
+    case 'wolf': {      // Pelzmantel, Wolfskopf auf der Schulter, buschiger Schwanz
+      for (let k = 0; k < 18; k++) { const a = (k / 18) * Math.PI * 2; S2.push(lock(k % 3 ? '#8e9bb0' : '#e8ecf2', V(Math.sin(a) * 0.16, 1.45, -0.02 + Math.cos(a) * 0.13), V(Math.sin(a) * 0.8, -0.45, Math.cos(a) * 0.8), V(0, 1, 0), 0.27, 0.095, 0.026, 0.45, 0)); }
+      sides((s) => {
+        const g = new THREE.Group(), b = shoulderBase(s).add(V(s * 0.03, 0.04, 0.0));
+        if (s > 0) {
+          g.add(sphere('#8e9bb0', b, 0.1, 1, 0.85, 1.05));
+          g.add(sphere('#c9d0dc', b.clone().add(V(0, -0.02, 0.1)), 0.055, 1, 0.75, 1.3));
+          g.add(sphere('#2a2430', b.clone().add(V(0, 0.0, 0.17)), 0.018, 1, 1, 1, { outline: false }));
+          for (const e of [1, -1]) { g.add(spike('#8e9bb0', b.clone().add(V(e * 0.05, 0.07, -0.02)), V(e * 0.3, 1, -0.2), 0.08, 0.03)); g.add(sphere('#ffd23a', b.clone().add(V(e * 0.04, 0.03, 0.085)), 0.014, 1, 1, 1, { emissive: '#ffb020', outline: false })); g.add(spike('#fffaf0', b.clone().add(V(e * 0.025, -0.06, 0.12)), V(0, -1, 0.3), 0.04, 0.009)); }
+        } else for (let k = 0; k < 5; k++) g.add(lock(k % 2 ? '#e8ecf2' : '#8e9bb0', b.clone().add(V(0, 0.03, -0.06 + k * 0.03)), V(s, -0.3, 0), V(0, 1, 0), 0.14, 0.055, 0.02, 0.3, 0));
+        return g;
+      });
+      { const tail = new THREE.Group(); tail.userData.rigid = true;   // fest an der Hüfte, nicht an die Beine gebunden
+        tail.add(lock('#8e9bb0', V(0, 0.96, -0.2), V(0, -0.25, -1), V(0, 1, 0), 0.62, 0.15, 0.07, -0.8, 0), lock('#e8ecf2', V(0, 0.95, -0.24), V(0, -0.3, -1), V(0, 1, 0), 0.5, 0.08, 0.05, -0.9, 0)); H.push(tail); }
+      for (let k = -2; k <= 2; k++) S1.push(spike('#f6f0d8', V(k * 0.04, 1.3 - Math.abs(k) * 0.015, 0.17), V(0, -1, 0.15), 0.07, 0.016));
+      break;
+    }
+    case 'sporen': {    // Pilzhüte als Schulterpanzer, Pilzgruppe auf dem Rücken, leuchtende Sporen, Ranken
+      const cap = (p, r, col) => { const g = new THREE.Group(); const m = part(geo('mcap', () => new THREE.SphereGeometry(1, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2)), col, { ow: 0.006 }); m.scale.set(r, r * 0.62, r); m.position.copy(p); g.add(m); for (let k = 0; k < 6; k++) { const a = k * 1.1, q = 0.35 + (k % 3) * 0.2; g.add(sphere('#fff6e8', p.clone().add(V(Math.cos(a) * r * q, r * 0.6 * Math.sqrt(1 - q * q * 0.8), Math.sin(a) * r * q)), r * 0.13, 1, 0.45, 1, { outline: false })); } return g; };
+      sides((s) => { const g = cap(shoulderBase(s).add(V(s * 0.03, 0.02, 0)), 0.15, '#de4a4a'); return g; });
+      for (const [x, y, r, h] of [[0.1, 1.62, 0.15, 0.3], [-0.12, 1.52, 0.11, 0.22], [0.0, 1.36, 0.09, 0.14]]) { S2.push(rod('#fff6e8', V(x * 0.6, y - h, -0.2), V(x, y, -0.3), 0.035, 0.045)); S2.push(cap(V(x, y, -0.3), r, x > 0 ? '#de4a4a' : c)); }
+      for (let k = 0; k < 7; k++) S2.push(sphere('#e0c8ff', V(Math.sin(k * 1.7) * 0.32, 1.05 + k * 0.08, Math.cos(k * 1.7) * 0.27), 0.028 + (k % 3) * 0.008, 1, 1, 1, { emissive: '#c08cff', outline: false }));
+      for (const [y, tilt] of [[1.08, 0.3], [1.3, -0.25]]) { const v = trim('#5d8a3a', y, 0.19, 0.012); v.rotation.x = Math.PI / 2 + tilt; S1.push(v); }
+      break;
+    }
+    case 'kiesel': {    // Felsbrocken-Schultern mit glühenden Kristallen, Steinbrust, Kristalle aus dem Rücken
+      const stone = (p, r, col = '#8a8278') => { const m = part(geo('kstone', () => new THREE.DodecahedronGeometry(1, 0)), col, { ow: 0.006 }); m.position.copy(p); m.scale.set(r * 1.15, r * 0.85, r); m.rotation.set(p.x * 9, p.y * 7, p.z * 5); return m; };
+      const cry = '#ff8a4a';
+      sides((s) => { const g = new THREE.Group(), b = shoulderBase(s); g.add(stone(b.clone().add(V(s * 0.03, 0.02, 0)), 0.12), stone(b.clone().add(V(s * 0.09, -0.04, 0.06)), 0.07, '#9a9288'), stone(b.clone().add(V(s * 0.07, -0.03, -0.07)), 0.075, '#7a7268')); for (const [dz, len] of [[0.02, 0.18], [-0.05, 0.12]]) g.add(spike(cry, b.clone().add(V(s * 0.06, 0.08, dz)), V(s * 0.5, 1, dz * 4), len, 0.035, { emissive: '#ff6a2a' })); return g; });
+      const chest = stone(V(0, 1.25, 0.15), 0.13); chest.scale.z = 0.05; S1.push(chest);
+      S1.push(sphere(cry, V(0, 1.26, 0.2), 0.04, 1, 1.3, 0.6, { emissive: '#ff6a2a' }));
+      for (const [x, ang, len] of [[0.08, 0.45, 0.42], [-0.08, -0.5, 0.36], [0, 0.05, 0.52], [0.15, 0.9, 0.26], [-0.15, -0.9, 0.24]]) S2.push(spike(cry, V(x, 1.28, -0.22), V(Math.sin(ang), 1.3, -0.5), len, 0.06, { emissive: '#ff6a2a' }));
+      for (let k = 0; k < 8; k++) { const a = (k / 8) * Math.PI * 2; H.push(stone(V(Math.sin(a) * 0.19, 1.0, Math.cos(a) * 0.16), 0.04, k % 2 ? '#9a9288' : '#7a7268')); }
+      break;
+    }
+    case 'irrlicht': {  // hohe Geisterkapuze, schwebende Irrlichter, Geisterschals, Laterne
+      S2.push(collar(shadeHex(c, -0.15), 0.2, 0.12, { open: true }));
+      sides((s) => { const g = new THREE.Group(); for (let k = 0; k < 3; k++) g.add(sphere('#9fffe8', V(s * (0.3 + k * 0.045), 1.46 + k * 0.08, -0.1 + k * 0.07), 0.04 - k * 0.006, 1, 1, 1, { emissive: '#9fffe8', outline: false })); return g; });
+      for (const s of [1, -1]) S2.push(lock('#9fffe8', V(s * 0.17, 1.44, -0.16), V(s * 0.45, -0.4, -1), V(0, 1, 0), 0.85, 0.1, 0.014, -0.5, s * 0.25, { emissive: '#4ad8c0' }));
+      const lan = new THREE.Group();
+      lan.add(rod('#2a3a3a', V(0, 0.07, 0), V(0, 0.12, 0), 0.008), box('#2a3a3a', 0.07, 0.012, 0.07, V(0, 0.06, 0)), box('#2a3a3a', 0.07, 0.012, 0.07, V(0, -0.06, 0)));
+      lan.add(sphere('#bffff0', V(0, 0, 0), 0.045, 1, 1.2, 1, { emissive: '#9fffe8', outline: false }));
+      lan.position.set(-0.22, 0.9, 0.06); H.push(lan);
+      break;
+    }
+    case 'sturm': {     // Blitzklingen auf den Schultern, große Blitzflügel auf dem Rücken
+      const metal = t >= 2 ? GOLD : STEEL;
+      sides((s) => { const g = new THREE.Group(); for (let i = 0; i < 2; i++) { const b = framed('boltP', BOLT, { frame: metal, fill: c2, depth: 0.018, w: 0.01, glow: c2 }); b.scale.set(s * (1.1 - i * 0.25), 1.1 - i * 0.25, 1); b.position.copy(shoulderBase(s)).add(V(s * 0.02, 0.0 - i * 0.04, -0.03 + i * 0.06)); b.rotation.set(0, -s * 0.5, -s * (0.2 + i * 0.5)); g.add(b); } return g; });
+      for (const s of [1, -1]) { const w = framed('boltW', BOLT, { frame: metal, fill: c2, rim: '#ffffff', rimGlow: glow ? '#ffffff' : undefined, depth: 0.02, w: 0.012, glow: c2 }); w.scale.set(s * 3.0, 3.0, 1); w.position.set(s * 0.05, 1.3, -0.27); w.rotation.set(0.3, s * 0.4 + Math.PI, 0); w.scale.x *= -1; S2.push(w); }
+      const em = framed('boltE', BOLT, { frame: metal, fill: c2, depth: 0.02, w: 0.01, glow: c2 }); em.position.set(-0.08, 1.15, 0.17); em.scale.setScalar(0.9); S1.push(em);
+      break;
+    }
+    case 'nachtfels': { // Totenkopf-Schultern, Rippenpanzer, Seelenflammen, Knochendornen am Rücken
+      sides((s) => { const g = new THREE.Group(), b = shoulderBase(s).add(V(s * 0.04, 0.05, 0)); g.add(skull(b, 0.085, '#b06aff')); for (let k = 0; k < 3; k++) g.add(spike(BONE, b.clone().add(V(s * 0.03, 0.04, -0.07 + k * 0.05)), V(s * 0.6, 1, -0.2), 0.13, 0.022)); g.add(spike('#b06aff', b.clone().add(V(s * 0.02, 0.08, -0.02)), V(s * 0.2, 1, -0.3), 0.16, 0.03, { emissive: '#9b4dd6', outline: false })); return g; });
+      for (let k = 0; k < 4; k++) { const rib = part(geo('rib', () => new THREE.TorusGeometry(0.17, 0.013, 6, 20, Math.PI * 0.75)), BONE, { ow: 0.004 }); rib.rotation.set(Math.PI / 2, 0, Math.PI * 0.125 + Math.PI / 2 - Math.PI * 0.375 + Math.PI * 0.25 - Math.PI * 0.25); rib.rotation.z = Math.PI * 0.125; rib.position.set(0, 1.1 + k * 0.065, 0.02); rib.scale.set(1.02, 0.95, 1); S1.push(rib); }
+      S1.push(rod(BONE, V(0, 1.06, 0.18), V(0, 1.34, 0.18), 0.018));
+      for (let k = 0; k < 5; k++) S2.push(spike(BONE, V(0, 1.4 - k * 0.07, -0.2), V(0, 0.7, -1), 0.2 - k * 0.02, 0.035));
+      S1.push(skull(V(0, 1.0, 0.2), 0.045, '#b06aff'));
+      break;
+    }
+  }
+  // Prunk zusätzlich: höhere Stufen bekommen Goldsaum am Kragen
+  if (t >= 2 && d !== 'puschel') S2.push(trim(GOLD, 1.44, 0.13, 0.01));
 }
 
 // Set-Verzierungen: jedes Set erkennt man an eigenen Teilen

@@ -1,5 +1,5 @@
 // 3D-Spielfiguren: Meshy-Modell mit Mixamo-Rig, Toon-Shading (Cartoon-Look) und dunklem Umriss.
-// Frisuren, Hüte, Waffen und Platzhalter-Rüstungen werden prozedural gebaut und an Knochen gehängt.
+// Blender-Modelle für Haare, Waffen und Rüstung. Bei Ladefehlern bleiben die prozeduralen Varianten verfügbar.
 // Alle Maße unten sind in Modell-Metern in der Ruhepose (Figur 1,9 m, schaut nach +Z).
 import * as THREE from 'three';
 import { refineColor } from '../../shared/data/refine.js';
@@ -7,7 +7,7 @@ import { SET_AURA } from '../../shared/data/sets.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { GRAD, toon, outlineMat, geo, part, shadeHex } from './toon.js';
-import { buildHair, buildHat, hatCover, buildArmor, buildWeapon, buildShield, buildBoots, HAIR_STYLES_3D, setArmorModels } from './gear.js';
+import { gripGlove, hasTailoredBoots, buildHair, buildHat, hatCover, buildArmor, buildWeapon, buildShield, buildBoots, HAIR_STYLES_3D, setArmorModels } from './gear.js';
 import { setWeaponModels } from './weapons.js';
 
 export { toon, geo, part, HAIR_STYLES_3D };
@@ -41,31 +41,16 @@ const ANIMS_URL = new URL('../../assets/models/spieler/anims.json', import.meta.
 const HAIR_URL = new URL('../../assets/models/spieler/hair.glb', import.meta.url).href;
 const WEAPONS_URL = new URL('../../assets/models/spieler/waffen.glb', import.meta.url).href;
 const ARMOR_URL = new URL('../../assets/models/spieler/ruestung.glb', import.meta.url).href;
-// Frisuren aus Blender (tools/blender/hair.py): Teile <stil>_top / _low / _acc… / _band… / _sp…
+// Frisuren aus Blender (tools/blender/hair.py): <stil>_full oder _low sowie _acc und _band.
 let HAIR = null;
 const hairMats = new Map();
-let strandTex = null;
 function hairMat(col) {
-  if (!strandTex) {
-    // Strähnen-Textur: feine Längsstreifen und ein glänzendes Lichtband (wie bei Flyff/Anime-Haaren)
-    const c = document.createElement('canvas'); c.width = 256; c.height = 256;
-    const x = c.getContext('2d');
-    x.fillStyle = '#e4e4e4'; x.fillRect(0, 0, 256, 256);
-    let sd = 3; const r = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
-    for (let i = 0; i < 90; i++) { const u = r() * 256, w = 1 + r() * 3, l = 150 + r() * 90; x.fillStyle = `rgba(${l},${l},${l},0.55)`; x.fillRect(u, 0, w, 256); }
-    for (let i = 0; i < 40; i++) { const u = r() * 256; x.fillStyle = 'rgba(255,255,255,0.35)'; x.fillRect(u, 0, 1.5, 256); }
-    // Glanzband knapp über der Stirnlinie, gezackt
-    x.fillStyle = 'rgba(255,255,255,0.9)';
-    x.beginPath(); x.moveTo(0, 74);
-    for (let u = 0; u <= 256; u += 8) x.lineTo(u, (u / 8) % 2 ? 66 : 80);
-    for (let u = 256; u >= 0; u -= 8) x.lineTo(u, (u / 8) % 2 ? 50 : 58);
-    x.closePath(); x.fill();
-    const g = x.createLinearGradient(0, 200, 0, 256); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,0.18)');
-    x.fillStyle = g; x.fillRect(0, 200, 256, 56);
-    strandTex = new THREE.CanvasTexture(c); strandTex.colorSpace = THREE.SRGBColorSpace; strandTex.wrapS = THREE.RepeatWrapping; strandTex.__keep = true;
-  }
   let m = hairMats.get(col);
-  if (!m) { m = new THREE.MeshToonMaterial({ color: col, map: strandTex, gradientMap: GRAD }); m.__keep = true; hairMats.set(col, m); }
+  if (!m) {
+    m = new THREE.MeshToonMaterial({ color: col, vertexColors: true, gradientMap: GRAD });
+    m.__keep = true;
+    hairMats.set(col, m);
+  }
   return m;
 }
 // gepackte (quantisierte) Attribute in Gleitkomma umwandeln, damit sich die Geometrie verschieben lässt
@@ -85,9 +70,9 @@ function hairParts(hs, col, cover) {
   for (const [name, geo] of Object.entries(HAIR)) {
     if (!name.startsWith(pre)) continue;
     const kind = name.slice(pre.length);
-    if (cover !== 'none' ? kind === 'full' || kind.startsWith('sp') : kind === 'low') continue;   // unter Hüten nur die untere Hälfte
+    if ((kind === 'low') !== (cover === 'full')) continue;   // Hüte verwenden nur die engere Variante
     const band = kind.startsWith('band');
-    const m = new THREE.Mesh(geo, band ? toon('#d0453b') : hairMat(col));
+    const m = new THREE.Mesh(geo, hairMat(band ? '#ffffff' : col));
     m.castShadow = true;
     m.add(new THREE.Mesh(geo, outlineMat(0.005)));
     out.push(m);
@@ -113,8 +98,18 @@ export function loadAvatars() {
     loading = Promise.all([new GLTFLoader().loadAsync(MODEL_URL), extra, hair, weapons, armor]).then(([g, ex]) => {
       base = prepare(g);
       for (const [k, j] of Object.entries(ex || {})) {
-        try { const c = THREE.AnimationClip.parse(j); c.uuid = THREE.MathUtils.generateUUID(); base.clips[k] = c; }   // eigene ID, sonst verwechselt der Mixer die Clips
-        catch (e) { console.warn('Animation', k, e); }
+        try {
+          const c = THREE.AnimationClip.parse(j);
+          c.uuid = THREE.MathUtils.generateUUID();   // eigene ID, sonst verwechselt der Mixer die Clips
+          // Bei der Deckung den Blick über die hohen Schulterstücke und Fäuste heben.
+          if (k === 'gsIdle' || k === 'punchIdle') {
+            const values = c.tracks.find(t => t.name === 'mixamorigHead.quaternion')?.values;
+            const tilt = new THREE.Quaternion().setFromEuler(new THREE.Euler(k === 'gsIdle' ? -0.21 : -0.28, 0, 0));
+            const q = new THREE.Quaternion();
+            for (let i = 0; i < values?.length; i += 4) q.fromArray(values, i).multiply(tilt).toArray(values, i);
+          }
+          base.clips[k] = c;
+        } catch (e) { console.warn('Animation', k, e); }
       }
       return base;
     }).catch((e) => { console.warn('3D-Figur konnte nicht geladen werden', e); loading = null; throw e; });
@@ -369,6 +364,7 @@ export const RIDE = {
   LeftLeg: [1.3, 0, 0], RightLeg: [1.3, 0, 0],
   LeftFoot: [-0.3, 0, 0], RightFoot: [-0.3, 0, 0],
 };
+const _wrist = new THREE.Vector3(0, -1, 0), _axis = new THREE.Vector3();
 const _q = new THREE.Quaternion(), _e = new THREE.Euler();
 
 // ------------------------------------------------------------------ Mitverformte Rüstung
@@ -462,11 +458,53 @@ function skinGeometry(src, M, I) {
 
 // ------------------------------------------------------------------ Figur
 // Griffhaltung in der rechten/linken Hand (Handknochen-Raum)
-const GRIP_R = { pos: new THREE.Vector3(0.0, 0.085, 0.03), rot: new THREE.Euler(Math.PI / 2, 0, 0) };
-const GRIP_L = { pos: new THREE.Vector3(0.0, 0.08, 0.02), rot: new THREE.Euler(Math.PI / 2, -Math.PI / 2, 0) };
+const GRIP_R = { pos: new THREE.Vector3(0.0, 0.061, 0.019), rot: new THREE.Euler(Math.PI / 2, 0, 0) };
+const GRIP_L = { pos: new THREE.Vector3(0.0, 0.061, 0.019), rot: new THREE.Euler(Math.PI / 2, -Math.PI / 2, 0) };
 export function setGrip(side, px, py, pz, rx, ry, rz) { const G = side === 'L' ? GRIP_L : GRIP_R; G.pos.set(px, py, pz); G.rot.set(rx, ry, rz); }
 
 const B_ = (n) => 'mixamorig' + n;
+
+// Die verdeckten Flächen von Fuß und Greifhand ganz aus dem Index nehmen.
+// Geometrien teilen sich weiterhin die Vertex- und Skelettdaten des Originals.
+const silhouettes = new Map();
+function fittedBody(source, hands) {
+  if (silhouettes.has(hands)) return silhouettes.get(hands);
+  const { P } = bodyIndex();
+  const hidden = (i) => {
+    const x = P[i * 3], y = P[i * 3 + 1];
+    if (y < 0.34) return true;
+    // Schnittebene quer zum Unterarm in der A-Pose, einschließlich des abgespreizten Daumens.
+    const wrist = (Math.abs(x) - 0.445) * 0.665 - (y - 0.972) * 0.747;
+    return (hands & (x > 0 ? 1 : 2)) && Math.abs(x) > 0.37 && wrist > 0;
+  };
+  const indices = [], index = source.index;
+  for (let j = 0; j < index.count; j += 3) {
+    const a = index.getX(j), b = index.getX(j + 1), c = index.getX(j + 2);
+    if (!(hidden(a) && hidden(b) && hidden(c))) indices.push(a, b, c);
+  }
+  const geo = new THREE.BufferGeometry();
+  for (const [k, attr] of Object.entries(source.attributes)) geo.setAttribute(k, attr);
+  geo.setIndex(indices);
+  geo.__keep = true;
+  silhouettes.set(hands, geo);
+  return geo;
+}
+
+// Griff im Leerlauf leicht aus dem Körper herausdrehen. Bei der Überblendung
+// zum Angriff übernimmt wieder die in der Animation angelegte Handhaltung.
+function restGrip(axis, across) {
+  const y = new THREE.Vector3(...axis).normalize();
+  const z = new THREE.Vector3(...across).cross(y).normalize();
+  const x = new THREE.Vector3().crossVectors(y, z);
+  return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z));
+}
+const idleGrips = {
+  sword: restGrip([0.64, 0.69, -0.34], [0.48, 0.17, 0.87]),
+  club: restGrip([0.62, 0.74, -0.23], [0.48, 0.17, 0.87]),
+  staff: restGrip([0.49, 0.52, 0.73], [0.81, 0.18, -0.55]),
+  scepter: restGrip([0.64, 0.42, 0.62], [0.77, 0.21, -0.67]),
+  bow: restGrip([0.54, -0.69, 0.49], [0.81, 0.39, -0.45]),
+};
 
 export class Avatar {
   constructor(look) {
@@ -483,6 +521,8 @@ export class Avatar {
       }
     });
     const ol = new THREE.SkinnedMesh(this.mesh.geometry, outlineMat(0.008));
+    this.bodyGeo = this.mesh.geometry;
+    this.bodyOutline = ol;
     ol.bind(this.mesh.skeleton, this.mesh.bindMatrix);
     ol.frustumCulled = false;
     ol.position.copy(this.mesh.position); ol.quaternion.copy(this.mesh.quaternion); ol.scale.copy(this.mesh.scale);
@@ -545,7 +585,7 @@ export class Avatar {
     for (const o of this.attached) { o.removeFromParent(); freeGlow(o); }
     this.attached = [];
     this.cape = this.scarf = null;
-    this.wGlow = this.bGlow = null;
+    this.wGlow = this.leftGlow = this.bGlow = null;
     const hat = L.head;
     // Haare: was ein Hut verdeckt, wird weggelassen (nichts sticht durch)
     const cover = hatCover(hat);
@@ -573,9 +613,21 @@ export class Avatar {
     this.setSkin(L);
     // Waffe
     const W = buildWeapon(L.weapon);
+    const previousType = this.wtype;
     this.wtype = L.weapon?.w || 'fist';
     // in Panzerfäusten: Hände kleiner, damit keine Finger aus dem Panzer ragen (Waffe gleicht das wieder aus)
-    const sh = W && W.userData.w === 'knuckle' ? 0.55 : 1;
+    const fists = this.wtype === 'knuckle';
+    const sh = fists ? 0.55 : 1;
+    this.weapon = W;
+    this.secondFist = null;
+    if (hasTailoredBoots()) {
+      const both = fists || this.wtype === 'greatsword';
+      const mask = !W ? 0 : both ? 3 : this.wtype === 'bow' ? 1 : 2;
+      this.mesh.geometry = this.bodyOutline.geometry = fittedBody(this.bodyGeo, mask);
+    }
+    if (previousType !== this.wtype && !this.shot && (this.baseKey === 'idle' || this.baseKey === 'run')) {
+      this._applyBase(0.18, this.cur?.timeScale ?? 1);
+    }
     for (const n of ['LeftHand', 'RightHand']) this.bones[B_(n)]?.scale.setScalar(CHIBI[n] * sh);
     if (W) {
       const left = W.userData.w === 'bow';
@@ -586,12 +638,27 @@ export class Avatar {
       bone.add(W); this.attached.push(W);
       // Schlagringe an beiden Händen
       if (W.userData.w === 'knuckle') {
-        const W2 = buildWeapon(L.weapon);
+        const W2 = this.secondFist = buildWeapon(L.weapon);
         W2.position.set(-G.pos.x, G.pos.y, G.pos.z).multiplyScalar(1 / sh); W2.rotation.copy(G.rot);
         W2.scale.multiplyScalar(1 / sh); W2.scale.x *= -1;   // Spiegelbild: Handrücken-Platte und Flossen liegen auch links außen
         this.bones[B_('LeftHand')].add(W2); this.attached.push(W2);
+        if (L.wu > 0) this.leftGlow = weaponGlow(W2, Math.min(10, L.wu));
       }
       if (L.wu > 0) this.wGlow = weaponGlow(W, Math.min(10, L.wu));
+      const glove = !fists && gripGlove();
+      if (glove) {
+        glove.scale.setScalar(1 / W.scale.x);
+        W.add(glove);
+        if (this.wtype === 'greatsword') {
+          // Die Stützhand kann sich bei einer Schlagkombination vom Griff lösen.
+          const second = gripGlove();
+          second.position.set(0, 0.06, 0.003);
+          second.rotation.x = Math.PI / 2;
+          second.scale.x = -1;
+          this.bones[B_('LeftHand')].add(second);
+          this.attached.push(second);
+        }
+      }
     }
     this.sAura = null;
     if (L.set) {
@@ -678,6 +745,25 @@ export class Avatar {
     this.shot = { end: performance.now() + dur * 1000 };
   }
 
+  updateGrip() {
+    if (!this.weapon) return;
+    if (this.secondFist) {
+      // Den Schaft der Panzerfaust auf den Unterarm ausrichten, auch bei gebeugtem Handgelenk.
+      for (const fist of [this.weapon, this.secondFist]) {
+        const hand = fist.parent;
+        _axis.copy(hand.position).negate().applyQuaternion(_q.copy(hand.quaternion).invert()).normalize();
+        fist.position.copy(_axis).multiplyScalar(-0.066 / hand.scale.y);
+        fist.quaternion.setFromUnitVectors(_wrist, _axis).multiply(_q.setFromEuler(GRIP_R.rot));
+      }
+    } else if (idleGrips[this.wtype]) {
+      const grip = this.wtype === 'bow' ? GRIP_L : GRIP_R;
+      const idle = this.acts.idle;
+      const weight = idle?.isRunning() ? idle.getEffectiveWeight() : 0;
+      _q.identity().slerp(idleGrips[this.wtype], weight);
+      this.weapon.quaternion.setFromEuler(grip.rot).multiply(_q);
+    }
+  }
+
   update(dt) {
     if (this.shot && performance.now() >= this.shot.end) {
       this.shot = null;
@@ -694,11 +780,18 @@ export class Avatar {
       const hips = this.bones[B_('Hips')];
       if (hips) hips.position.y = base.restHipY;
     }
+    this.updateGrip();
     this.glowT = (this.glowT || 0) + dt;
     if (this.wGlow) animateGlow(this.wGlow, this.glowT, false);
+    if (this.leftGlow) animateGlow(this.leftGlow, this.glowT, false);
     if (this.bGlow) animateGlow(this.bGlow, this.glowT, true);
     if (this.sAura) animateSetAura(this.sAura, this.glowT);
-    if (this.cape) this.cape.rotation.x = -(this.baseKey === 'run' || this.baseKey === 'sprint' ? 0.28 : 0.04);
+    if (this.cape) {
+      const running = this.baseKey === 'run' || this.baseKey === 'sprint';
+      if (this.cape.userData.cloth) {
+        this.cape.userData.cloth.rotation.x = (running ? 0.26 : 0.03) + 0.035 * Math.sin(this.glowT * (running ? 11 : 3));
+      } else this.cape.rotation.x = -(running ? 0.28 : 0.04);
+    }
   }
 
   // Angriff passend zur Waffe
@@ -765,9 +858,10 @@ export function renderWeaponIcon(W, size = 96) {
   if (!g) return null;
   const holder = new THREE.Group();
   holder.add(g);
-  g.rotation.set(0, 0.35, -Math.PI / 4);
+  if (W.w === 'knuckle') g.rotation.set(0.22, -1.32, -2.32, 'ZXY');
+  else g.rotation.set(0, 0.24, -Math.PI / 4, 'ZYX');
   holder.updateMatrixWorld(true);
-  const box = new THREE.Box3().setFromObject(holder), c = box.getCenter(new THREE.Vector3()), sz = box.getSize(new THREE.Vector3());
+  const box = new THREE.Box3().setFromObject(holder, true), c = box.getCenter(new THREE.Vector3()), sz = box.getSize(new THREE.Vector3());
   g.position.sub(c);
   S.scene.add(holder);
   const R = Math.max(sz.x, sz.y) * 0.56;
@@ -782,6 +876,29 @@ export function renderWeaponIcon(W, size = 96) {
   out.getContext('2d').drawImage(S.r.domElement, 0, 0, size, size);
   wIconCache.set(key, out);
   return out;
+}
+
+// Im Charakterfenster auch lange Klingen, Hüte und Bögen vollständig einrahmen.
+// Die festen Körpergrenzen genügen für die Haut. Nur Anbauteile können darüber hinausragen.
+function frameEquipment(cam, av) {
+  av.root.updateMatrixWorld(true);
+  const v = new THREE.Vector3();
+  const sy = Math.tan(cam.fov * Math.PI / 360) * 0.92, sx = sy * cam.aspect;
+  let left = -0.8, right = 0.8, low = -0.08, high = 2.92;
+  av.root.traverse((o) => {
+    if (!o.isMesh || o.isSkinnedMesh || o.material.side === THREE.BackSide) return;
+    const pos = o.geometry.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld);
+      left = Math.min(left, v.x - sx * v.z);
+      right = Math.max(right, v.x + sx * v.z);
+      low = Math.min(low, v.y - sy * v.z);
+      high = Math.max(high, v.y + sy * v.z);
+    }
+  });
+  const distance = Math.max((right - left) / (2 * sx), (high - low) / (2 * sy));
+  cam.position.set((right + left) / 2, (high + low) / 2, distance);
+  cam.quaternion.identity();
 }
 
 // Figur als Bild: mode 'full' (ganzer Körper) oder 'portrait' (Kopf)
@@ -800,6 +917,7 @@ export function renderAvatarImage(look, w, h, opts = {}) {
   S.cam.fov = portrait ? 20 : 26;
   S.cam.position.set(0, ty + (portrait ? 0.05 : 0.5), dist);
   S.cam.lookAt(0, ty, 0);
+  if (!portrait && !opts.avatar && opts.dist == null && opts.ty == null) frameEquipment(S.cam, av);
   S.cam.updateProjectionMatrix();
   S.r.setSize(w, h, false);
   S.r.setClearColor(0x000000, 0);

@@ -1,445 +1,368 @@
-# Waffen im Stil klassischer Anime-MMOs: übergroß, facettiert (Mittelgrat, gefaste Kanten), gestaffelte
-# Klingensegmente, leuchtende Runen und Edelsteine, verzierte Parierstangen. Eigene Entwürfe, keine Kopien.
-# Aufruf: blender -b --python tools/blender/weapons.py  -> assets/models/spieler/waffen.glb
-# Danach: npx gltf-transform weld waffen.glb w.glb && npx gltf-transform quantize w.glb waffen.glb --quantize-position 14 --quantize-normal 8
-#
-# Achsen (Blender): Klinge/Schaft entlang +Z, Griff im Nullpunkt, flache Seiten zeigen nach ±Y, Schneiden nach ±X.
-# Im Spiel (Y oben): Klinge +Y, flache Seiten ±Z – wie die bisherigen Code-Waffen.
-# Je Waffe: <stil> (Vertexfarben) und <stil>_g (leuchtende Teile: Runen, Steine; Farbe kommt im Spiel vom Gegenstand).
-import bpy, bmesh, math, os
-from mathutils import Vector, Matrix
+"""Wolkenhain – Waffenschmiede. Aufruf: blender -b -P tools/blender/weapons.py
+Griff im Ursprung, Klinge entlang Z. _g enthält die selbstleuchtenden Intarsien.
+"""
+import math
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).parent))
+from forge import Mesh, clear, save, shade
 
-ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
-OUT = os.path.join(ROOT, 'assets/models/spieler/waffen.glb')
-bpy.ops.wm.read_factory_settings(use_empty=True)
+clear()
+GOLD, LIGHT, BRASS = 'e99b38', 'ffe394', '915029'
+SILVER, ICE, BLUE = 'afc7df', 'f5fcff', '526483'
+INK, EBONY, WINE = '1c172a', '392936', '8d1735'
+RED, FIRE, AQUA = 'dd233a', 'ff7532', '4cf8fb'
+SIDES = (-1, 1)
 
-def hexc(h):
-    h = h.lstrip('#'); c = tuple(int(h[i:i + 2], 16) / 255 for i in (0, 2, 4))
-    return tuple(((x + 0.055) / 1.055) ** 2.4 if x > 0.04045 else x / 12.92 for x in c) + (1.0,)
 
-PARTS = {}   # stil -> [objekte]
-def reg(st, ob, glow=False):
-    ob['glow'] = glow
-    PARTS.setdefault(st, []).append(ob)
-    return ob
+def begin():
+    global m, glow
+    m, glow = Mesh(), Mesh()
 
-def new_obj(name, bm):
-    me = bpy.data.meshes.new(name); bm.to_mesh(me); bm.free()
-    ob = bpy.data.objects.new(name, me); bpy.context.collection.objects.link(ob)
-    return ob
 
-def paint(ob, col):
-    me = ob.data
-    if not me.color_attributes: me.color_attributes.new('Col', 'FLOAT_COLOR', 'CORNER')
-    ca = me.color_attributes[0]; c = hexc(col)
-    for i in range(len(ca.data)): ca.data[i].color = c
-    return ob
+def finish(key, transform=None):
+    m.emit(key, transform)
+    glow.emit(key+'_g', transform)
 
-def flat_shade(ob, smooth_ang=None):
-    for p in ob.data.polygons: p.use_smooth = smooth_ang is not None
-    if smooth_ang is not None and hasattr(ob.data, 'use_auto_smooth'):
-        ob.data.use_auto_smooth = True; ob.data.auto_smooth_angle = math.radians(smooth_ang)
-    return ob
 
-def blade(name, prof, ridge=0.35, edge=0.004, col='#dfe6ee', z0=0.0, x_off=0.0):
-    """Klinge mit Mittelgrat. prof: [(z, links, rechts, dicke)] von unten nach oben; letzter Eintrag = Spitze."""
-    bm = bmesh.new()
-    rows = []
-    for (z, l, r, t) in prof:
-        L = bm.verts.new((x_off - l, 0, z0 + z)); R = bm.verts.new((x_off + r, 0, z0 + z))
-        T = bm.verts.new((x_off + (r - l) * 0.5 * ridge, t, z0 + z)); B = bm.verts.new((x_off + (r - l) * 0.5 * ridge, -t, z0 + z))
-        rows.append((L, T, R, B))
-    for a, b in zip(rows, rows[1:]):
-        L0, T0, R0, B0 = a; L1, T1, R1, B1 = b
-        for q in ((L0, T0, T1, L1), (T0, R0, R1, T1), (R0, B0, B1, R1), (B0, L0, L1, B1)):
-            try: bm.faces.new(q)
-            except ValueError: pass
-    try: bm.faces.new((rows[0][0], rows[0][3], rows[0][2], rows[0][1]))
-    except ValueError: pass
-    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    ob = new_obj(name, bm); flat_shade(ob); return paint(ob, col)
+def mirror(half):
+    return half+[(-x,z) for x,z in reversed(half) if x]
 
-def plate(name, pts, thick, col, bevel=0.35, y=0.0, rot=None, loc=(0, 0, 0)):
-    """Flache Form (Punkte in XZ) mit Dicke entlang Y und gefasten Kanten."""
-    bm = bmesh.new()
-    vs = [bm.verts.new((x, 0, z)) for (x, z) in pts]
-    f = bm.faces.new(vs)
-    r = bmesh.ops.extrude_face_region(bm, geom=[f])
-    ext = [e for e in r['geom'] if isinstance(e, bmesh.types.BMVert)]
-    for v in ext: v.co.y += thick
-    for v in bm.verts: v.co.y -= thick / 2
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    ob = new_obj(name, bm)
-    if bevel:
-        m = ob.modifiers.new('fase', 'BEVEL'); m.width = thick * bevel; m.segments = 1; m.limit_method = 'ANGLE'; m.angle_limit = math.radians(30)
-    ob.location = loc
-    if rot: ob.rotation_euler = rot
-    ob.location.y += y
-    flat_shade(ob); return paint(ob, col)
 
-def mirror_pts(half):
-    """Halbe Kontur (x>=0, von unten nach oben) zu voller Kontur spiegeln."""
-    return half + [(-x, z) for (x, z) in reversed(half) if x > 1e-6]
+def shaft(z0,z1,r,c,trim,wrap=False):
+    m.rod((0,0,z0),(0,0,z1),r,r*.94,c)
+    for z in (z0+.018,z1-.018):
+        m.rod((0,0,z-.019),(0,0,z+.019),r*1.45,r*1.4,trim)
+    if wrap:
+        for i in range(1, int((z1-z0)/.042)):
+            z=z0+.042*i
+            m.rod((0,0,z),(0,0,z+.012),r*1.1,r*1.1,shade(c,2.1))
 
-def cyl(name, r0, r1, z0, z1, col, seg=10, rot_seg=0.0):
-    bm = bmesh.new()
-    bmesh.ops.create_cone(bm, cap_ends=True, segments=seg, radius1=r0, radius2=r1, depth=z1 - z0)
-    for v in bm.verts: v.co.z += (z0 + z1) / 2
-    ob = new_obj(name, bm); flat_shade(ob, 50); return paint(ob, col)
 
-def sphere(name, r, loc, col, sub=1, scale=(1, 1, 1)):
-    bm = bmesh.new(); bmesh.ops.create_icosphere(bm, subdivisions=sub, radius=r)
-    for v in bm.verts: v.co = Vector((v.co.x * scale[0], v.co.y * scale[1], v.co.z * scale[2])) + Vector(loc)
-    ob = new_obj(name, bm); flat_shade(ob); return paint(ob, col)
+def wing(path, metal, light, edge, depth, y=0, target=None):
+    """Geschliffenes Band mit Mittelgrat und schmalen Schneiden. Die Breite folgt der Kurve."""
+    obj=target or m
+    rows=[]
+    for i,(x,z,w) in enumerate(path):
+        a,b=path[max(i-1,0)],path[min(i+1,len(path)-1)]
+        angle=math.atan2(b[0]-a[0], b[1]-a[1])
+        dx,dz=math.cos(angle)*w,-math.sin(angle)*w
+        t=min(depth,w*1.4)
+        section=[(-1,0),(-.74,-.64),(-.18,-1),(.72,-.65),(1,0),(.72,.65),(-.18,1),(-.74,.64)]
+        rows.append(obj.loop([(x+dx*u,y+t*v,z+dz*u) for u,v in section]))
+    obj.face(rows[0],metal)
+    for a,b in zip(rows,rows[1:]):
+        obj.bridge(a,b,lambda j: [edge,light,metal,edge,edge,metal,light,edge][j])
+    obj.face(rows[-1],metal)
 
-def box(name, sx, sy, sz, loc, col, rot=(0, 0, 0), bevel=0.3):
-    bm = bmesh.new(); bmesh.ops.create_cube(bm, size=1)
-    for v in bm.verts: v.co = Vector((v.co.x * sx, v.co.y * sy, v.co.z * sz))
-    ob = new_obj(name, bm); ob.location = loc; ob.rotation_euler = rot
-    if bevel:
-        m = ob.modifiers.new('fase', 'BEVEL'); m.width = min(sx, sy, sz) * bevel; m.segments = 1
-    flat_shade(ob); return paint(ob, col)
 
-def grip(st, z0, z1, r, col, wrap, pommel, gem=None):
-    reg(st, cyl(st + '_grip', r, r * 0.95, z0, z1, col, 8))
-    n = max(3, int((z1 - z0) / 0.045))
+def crest(z,r,trim,stone,depth=.04,x=0):
+    m.plate([(x,z+r*1.55),(x+r*1.18,z),(x,z-r*1.55),(x-r*1.18,z)],depth*2,BRASS,bevel=.22,edge=trim)
+    for s in SIDES:
+        m.jewel((x,s*(depth+.008),z),r*.92,stone,stretch=1.23)
+
+
+def glyphs(x,z,dx,dz,size,n,y):
+    # Alphabet aus Gabeln, Schwingen und Rauten
+    shapes=[[(0,-1),(0,1),(-.8,.4),(0,0),(.8,.45)],
+            [(-.7,-.7),(.7,0),(-.7,.73)],[(0,-1),(-.7,0),(0,1),(.7,0),(0,-1)],
+            [(-.7,.8),(-.7,-.7),(.7,.5),(.7,-.9)]]
     for i in range(n):
-        z = z0 + (i + 0.5) * (z1 - z0) / n
-        reg(st, cyl(f'{st}_wr{i}', r * 1.18, r * 1.18, z - 0.008, z + 0.008, wrap, 8))
-    reg(st, sphere(st + '_pom', r * 1.9, (0, 0, z0 - r * 1.4), pommel, 1, (1, 0.8, 1.2)))
-    if gem: reg(st, sphere(st + '_pomg', r * 0.9, (0, 0, z0 - r * 1.4), '#ffffff', 1, (1, 1.4, 1)), True)
+        points=shapes[i%len(shapes)]
+        for s in SIDES:
+            for a,b in zip(points,points[1:]):
+                def p(q):
+                    return (x+dx*i+q[0]*size,y*s,z+dz*i+q[1]*size)
+                glow.rod(p(a),p(b),size*.17,size*.17,ICE,4)
 
-def runes(st, z0, z1, w, t, n=6, kind=0):
-    """Leuchtende Runen auf beiden Klingenseiten (kleine geometrische Zeichen)."""
-    for side in (1, -1):
-        for i in range(n):
-            z = z0 + (i + 0.5) * (z1 - z0) / n
-            y = side * (t + 0.003)
-            s = w
-            k = (i + kind) % 4
-            if k == 0: shapes = [((0, z), (s * 0.15, s * 0.9))]
-            elif k == 1: shapes = [((0, z + s * 0.25), (s * 0.8, s * 0.15)), ((0, z - s * 0.2), (s * 0.15, s * 0.7))]
-            elif k == 2: shapes = [((-s * 0.25, z), (s * 0.15, s * 0.8)), ((s * 0.25, z), (s * 0.15, s * 0.8)), ((0, z), (s * 0.6, s * 0.15))]
-            else: shapes = [((0, z), (s * 0.55, s * 0.55))]
-            for j, ((x, zz), (sx, sz)) in enumerate(shapes):
-                b = box(f'{st}_ru{side}{i}{j}', sx, 0.004, sz, (x, y, zz), '#ffffff', (0, math.pi / 4 if k == 3 else 0, 0), bevel=0)
-                reg(st, b, True)
 
-def guard(st, half, thick, col, z, rim=None, gem_r=0.0, gem_y=0.0):
-    pts = mirror_pts(half)
-    reg(st, plate(st + '_guard', [(x, z + zz) for (x, zz) in pts], thick, col))
-    if rim:
-        inner = [(x * 0.78, z + zz * 0.78) for (x, zz) in pts]
-        reg(st, plate(st + '_guardi', inner, thick * 1.35, rim, bevel=0.25))
-    if gem_r:
-        for side in (1, -1):
-            reg(st, sphere(f'{st}_gem{side}', gem_r, (0, side * (thick * 0.65 + gem_y), z), '#ffffff', 1, (1, 0.5, 1.15)), True)
-
-# --------------------------------------------------------------------------------- Schwerter
-def taper(L, w0, w1, t0, t1, n=6, tip=0.12, z0=0.0):
-    prof = []
-    for i in range(n + 1):
-        u = i / n
-        prof.append((z0 + u * (L - tip), w0 + (w1 - w0) * u, w0 + (w1 - w0) * u, t0 + (t1 - t0) * u))
-    prof.append((z0 + L, 0.0, 0.0, t1 * 0.4))
-    return prof
-
-def sword_short():
-    st = 'short'
-    reg(st, blade(st + '_b', taper(0.58, 0.05, 0.045, 0.014, 0.01, 4, 0.1, 0.08), col='#e2e9f0'))
-    guard(st, [(0, 0.03), (0.11, 0.025), (0.12, -0.012), (0, -0.02)], 0.035, '#9a6a3a', 0.06)
-    grip(st, -0.12, 0.04, 0.02, '#6b4226', '#3a2416', '#9a6a3a')
-
-def sword_broad():
-    st = 'broad'
-    prof = [(0.0, 0.07, 0.07, 0.018), (0.18, 0.082, 0.082, 0.017), (0.55, 0.078, 0.078, 0.015), (0.74, 0.06, 0.06, 0.012), (0.86, 0.0, 0.0, 0.006)]
-    reg(st, blade(st + '_b', prof, col='#eef3f8', z0=0.1))
-    reg(st, plate(st + '_fuller', mirror_pts([(0.018, 0.16), (0.016, 0.7), (0.0, 0.76)]), 0.038, '#9fb0c4', bevel=0.4))
-    guard(st, [(0, 0.05), (0.08, 0.04), ('W', 0)], 0.05, '#4a6fa5', 0.08) if False else None
-    guard(st, [(0, 0.045), (0.07, 0.05), (0.17, 0.085), (0.19, 0.055), (0.12, 0.0), (0.06, -0.03), (0, -0.04)], 0.045, '#c8d2de', 0.08, rim='#4a6fa5', gem_r=0.024)
-    grip(st, -0.14, 0.05, 0.021, '#2a3a5a', '#4a6fa5', '#c8d2de', gem=True)
-
-def sword_thorn():
-    st = 'thorn'
-    half = [(0.06, 0.0)]
-    for i in range(8):
-        z = 0.08 + i * 0.1
-        half += [(0.055 - i * 0.002, z), (0.105 - i * 0.004, z + 0.05)]
-    half += [(0.0, 0.96)]
-    pts = mirror_pts(half)
-    reg(st, plate(st + '_b', [(x, z + 0.08) for (x, z) in pts], 0.028, '#8fd65a', bevel=0.45))
-    reg(st, plate(st + '_core', mirror_pts([(0.02, 0.12), (0.018, 0.86), (0.0, 0.94)]), 0.04, '#4a7a2a', bevel=0.4))
-    runes(st, 0.25, 0.85, 0.03, 0.02, 5, 1)
-    guard(st, [(0, 0.06), (0.05, 0.03), (0.2, 0.1), (0.12, 0.0), (0.22, -0.06), (0.07, -0.03), (0, -0.06)], 0.05, '#5a3a80', 0.07, rim='#2a1a40', gem_r=0.026)
-    grip(st, -0.15, 0.03, 0.021, '#2a1a40', '#5a3a80', '#5a3a80', gem=True)
-
-def sword_knight():
-    st = 'knight'
-    prof = [(0.0, 0.07, 0.07, 0.016), (0.08, 0.072, 0.072, 0.016), (0.7, 0.068, 0.068, 0.013), (0.92, 0.04, 0.04, 0.009), (1.04, 0.0, 0.0, 0.004)]
-    reg(st, blade(st + '_b', prof, col='#f4f7fb', z0=0.11))
-    reg(st, plate(st + '_inlay', mirror_pts([(0.012, 0.18), (0.012, 0.86), (0.0, 0.92)]), 0.036, '#e8b830', bevel=0.3))
-    guard(st, [(0, 0.06), (0.06, 0.045), (0.2, 0.06), (0.25, 0.02), (0.22, -0.05), (0.17, -0.02), (0.08, -0.02), (0, -0.05)], 0.05, '#f2c14c', 0.09, rim='#c0392b', gem_r=0.03)
-    grip(st, -0.17, 0.05, 0.021, '#7a1a1a', '#f2c14c', '#f2c14c', gem=True)
-
-def sword_rune():
-    st = 'rune'
-    prof = [(0.0, 0.09, 0.09, 0.02), (0.1, 0.1, 0.1, 0.02), (0.78, 0.1, 0.1, 0.018), (0.9, 0.075, 0.075, 0.014), (1.08, 0.0, 0.0, 0.006)]
-    reg(st, blade(st + '_b', prof, col='#5a6a88', z0=0.12))
-    reg(st, plate(st + '_edgeL', [(0.07, 0.14), (0.105, 0.14), (0.105, 0.9), (0.08, 1.02), (0.06, 0.9)], 0.03, '#cfe0f4', bevel=0.4))
-    reg(st, plate(st + '_edgeR', [(-0.07, 0.14), (-0.06, 0.9), (-0.08, 1.02), (-0.105, 0.9), (-0.105, 0.14)], 0.03, '#cfe0f4', bevel=0.4))
-    runes(st, 0.2, 0.95, 0.05, 0.022, 7, 0)
-    guard(st, [(0, 0.07), (0.07, 0.07), (0.13, 0.12), (0.2, 0.14), (0.17, 0.06), (0.24, 0.04), (0.14, -0.02), (0.06, -0.04), (0, -0.07)], 0.055, '#1c2440', 0.1, rim='#3a5a9a', gem_r=0.032)
-    grip(st, -0.2, 0.06, 0.022, '#121828', '#3a5a9a', '#1c2440', gem=True)
-
-def sword_dragon():
-    st = 'dragon'
-    # gebogene Klinge mit gestaffelten Flossen am Rücken
-    pts = [(-0.06, 0.12), (-0.075, 0.4), (-0.06, 0.75), (0.0, 1.15), (0.04, 1.0)]
-    for i in range(6):
-        z = 0.95 - i * 0.14
-        pts += [(0.13 - i * 0.004, z - 0.02), (0.075, z - 0.08)]
-    pts += [(0.07, 0.12)]
-    reg(st, plate(st + '_b', pts, 0.03, '#ff9a4a', bevel=0.45))
-    reg(st, plate(st + '_edge', [(-0.07, 0.14), (-0.085, 0.4), (-0.07, 0.75), (0.0, 1.13), (-0.03, 0.75), (-0.045, 0.4), (-0.04, 0.14)], 0.036, '#fff0d8', bevel=0.4))
-    runes(st, 0.25, 0.85, 0.035, 0.018, 5, 2)
-    guard(st, [(0, 0.09), (0.06, 0.05), (0.14, 0.1), (0.22, 0.05), (0.15, 0.0), (0.2, -0.06), (0.08, -0.04), (0, -0.08)], 0.06, '#f2c14c', 0.1, rim='#7a1f1f', gem_r=0.034)
-    grip(st, -0.19, 0.04, 0.022, '#3a0e0e', '#f2c14c', '#f2c14c', gem=True)
-
-def sword_fang():
-    st = 'fang'
-    pts = [(-0.06, 0.08), (-0.1, 0.45), (-0.06, 0.8), (0.03, 1.02), (0.0, 0.78), (0.05, 0.45), (0.065, 0.2), (0.06, 0.08)]
-    reg(st, plate(st + '_b', pts, 0.036, '#eef2f6', bevel=0.5))
-    reg(st, plate(st + '_base', [(-0.07, 0.07), (-0.08, 0.2), (0.07, 0.2), (0.07, 0.07)], 0.05, '#9aa2b0', bevel=0.4))
-    guard(st, [(0, 0.05), (0.08, 0.06), (0.18, 0.02), (0.1, -0.03), (0, -0.04)], 0.05, '#4a4a5a', 0.06, rim='#2a2a34', gem_r=0.022)
-    grip(st, -0.16, 0.03, 0.021, '#2a2a34', '#8a8a9a', '#4a4a5a')
-
-def sword_soul():
-    st = 'soul'
-    prof = [(0.0, 0.06, 0.06, 0.018), (0.12, 0.11, 0.11, 0.018), (0.25, 0.07, 0.07, 0.016), (0.55, 0.08, 0.08, 0.015), (0.62, 0.115, 0.115, 0.014), (0.7, 0.075, 0.075, 0.012), (0.95, 0.05, 0.05, 0.008), (1.08, 0.0, 0.0, 0.004)]
-    reg(st, blade(st + '_b', prof, col='#2a1240', z0=0.1))
-    runes(st, 0.25, 0.95, 0.04, 0.019, 6, 3)
-    guard(st, [(0, 0.07), (0.07, 0.04), (0.22, 0.13), (0.14, 0.0), (0.25, -0.07), (0.08, -0.04), (0, -0.07)], 0.055, '#2a2430', 0.08, rim='#5a2a8a', gem_r=0.03)
-    grip(st, -0.18, 0.04, 0.021, '#1a0a2a', '#5a2a8a', '#2a2430', gem=True)
-
-# --------------------------------------------------------------------------------- Großschwerter
-def gs_great():
-    st = 'great'
-    prof = [(0.0, 0.12, 0.12, 0.024), (0.2, 0.15, 0.15, 0.024), (1.05, 0.14, 0.14, 0.021), (1.28, 0.1, 0.1, 0.016), (1.5, 0.0, 0.0, 0.006)]
-    reg(st, blade(st + '_b', prof, col='#e6ecf2', z0=0.14))
-    # gestaffelte Gold-Segmente in der Mitte (wie Schuppen)
-    for i in range(6):
-        z = 0.32 + i * 0.17
-        reg(st, plate(f'{st}_seg{i}', mirror_pts([(0.0, z + 0.11), (0.05, z + 0.02), (0.045, z - 0.02), (0.0, z + 0.04)]), 0.056, '#d8a840', bevel=0.35))
-    reg(st, plate(st + '_dark', mirror_pts([(0.07, 0.2), (0.075, 1.1), (0.04, 1.3), (0.0, 1.36)]), 0.05, '#3a3440', bevel=0.4))
-    guard(st, [(0, 0.08), (0.09, 0.06), (0.18, 0.12), (0.27, 0.1), (0.22, 0.02), (0.14, -0.04), (0, -0.07)], 0.06, '#d8a840', 0.12, rim='#6a4a2a', gem_r=0.036)
-    grip(st, -0.36, 0.06, 0.024, '#2a1a14', '#6a4a2a', '#d8a840', gem=True)
-
-def gs_flame():
-    st = 'flame'
-    half = [(0.11, 0.0)]
-    for i in range(7):
-        z = 0.1 + i * 0.17
-        half += [(0.17 - i * 0.008, z + 0.12), (0.1 - i * 0.006, z + 0.15)]
-    half += [(0.0, 1.45)]
-    reg(st, plate(st + '_b', [(x, z + 0.14) for (x, z) in mirror_pts(half)], 0.032, '#ffb040', bevel=0.45))
-    reg(st, plate(st + '_core', mirror_pts([(0.03, 0.2), (0.03, 1.4), (0.0, 1.5)]), 0.046, '#d8d8e0', bevel=0.35))
-    runes(st, 0.3, 1.3, 0.04, 0.024, 7, 1)
-    guard(st, [(0, 0.1), (0.08, 0.07), (0.16, 0.14), (0.25, 0.06), (0.18, -0.02), (0.22, -0.08), (0.08, -0.05), (0, -0.08)], 0.065, '#f2c14c', 0.12, rim='#7a1f1f', gem_r=0.038)
-    grip(st, -0.36, 0.06, 0.024, '#3a0e0e', '#f2c14c', '#f2c14c', gem=True)
-
-def gs_slayer():
-    st = 'slayer'
-    prof = [(0.0, 0.11, 0.11, 0.026), (0.15, 0.16, 0.13, 0.026), (0.9, 0.17, 0.12, 0.022), (1.15, 0.15, 0.1, 0.018), (1.45, 0.02, 0.0, 0.006)]
-    reg(st, blade(st + '_b', prof, col='#2a1a1e', z0=0.14, ridge=0.2))
-    reg(st, plate(st + '_edge', [(0.13, 0.2), (0.175, 0.2), (0.185, 1.05), (0.16, 1.3), (0.04, 1.57), (0.12, 1.25), (0.145, 1.0)], 0.03, '#e8e0e4', bevel=0.4))
-    runes(st, 0.3, 1.25, 0.045, 0.026, 6, 2)
-    guard(st, [(0, 0.1), (0.07, 0.05), (0.2, 0.18), (0.16, 0.04), (0.28, 0.0), (0.12, -0.05), (0, -0.09)], 0.065, '#1a1014', 0.12, rim='#c0303a', gem_r=0.04)
-    grip(st, -0.36, 0.06, 0.024, '#140a0c', '#c0303a', '#1a1014', gem=True)
-
-# --------------------------------------------------------------------------------- Äxte, Sense, Keulen
-def shaft(st, z0, z1, r, col, band, bands=(0.1, 0.5, 0.9)):
-    reg(st, cyl(st + '_shaft', r, r * 0.9, z0, z1, col, 8))
-    for i, b in enumerate(bands):
-        z = z0 + (z1 - z0) * b
-        reg(st, cyl(f'{st}_band{i}', r * 1.4, r * 1.4, z - 0.025, z + 0.025, band, 8))
-
-def axe_war():
-    st = 'waraxe'
-    shaft(st, -0.35, 1.0, 0.026, '#3a2a20', '#8a96a4')
-    for side in (1, -1):
-        pts = [(0.03, 0.72), (0.12, 0.66), (0.3, 0.55), (0.36, 0.78), (0.3, 1.0), (0.12, 0.9), (0.03, 0.86)]
-        reg(st, plate(f'{st}_h{side}', [(side * x, z) for (x, z) in (pts if side > 0 else list(reversed(pts)))], 0.04, '#9aa6b4', bevel=0.4))
-        reg(st, plate(f'{st}_e{side}', [(side * x, z) for (x, z) in ([(0.3, 0.55), (0.365, 0.78), (0.3, 1.0), (0.33, 0.78)] if side > 0 else [(0.33, 0.78), (0.3, 1.0), (0.365, 0.78), (0.3, 0.55)])], 0.046, '#eef3f8', bevel=0.3))
-    reg(st, plate(st + '_core', mirror_pts([(0.05, 0.68), (0.06, 0.92), (0.0, 1.05)]), 0.07, '#c0392b', bevel=0.3))
-    reg(st, sphere(st + '_gem', 0.03, (0, 0.04, 0.8), '#ffffff', 1, (1, 0.5, 1)), True)
-
-def axe_root():
-    st = 'axe'
-    shaft(st, -0.35, 1.05, 0.028, '#2a1418', '#ffd26b')
-    pts = [(0.03, 0.62), (0.18, 0.6), (0.42, 0.42), (0.5, 0.75), (0.44, 1.08), (0.2, 0.95), (0.03, 0.93)]
-    reg(st, plate(st + '_h', pts, 0.046, '#8a1a1a', bevel=0.4))
-    reg(st, plate(st + '_e', [(0.42, 0.42), (0.505, 0.75), (0.44, 1.08), (0.46, 0.75)], 0.05, '#ffd26b', bevel=0.3))
-    reg(st, plate(st + '_back', [(-0.03, 0.66), (-0.03, 0.9), (-0.18, 0.86), (-0.12, 0.78), (-0.2, 0.7)], 0.04, '#2a1418', bevel=0.4))
-    runes(st, 0.68, 0.9, 0.035, 0.025, 2, 0)
-    reg(st, plate(st + '_spike', mirror_pts([(0.035, 1.0), (0.0, 1.22)]), 0.05, '#ffd26b', bevel=0.3))
-
-def scythe():
-    st = 'scythe'
-    shaft(st, -0.55, 1.25, 0.024, '#1a0e14', '#ff3a4a', (0.05, 0.5, 0.95))
-    pts = [(0.0, 1.18), (0.25, 1.24), (0.55, 1.18), (0.85, 0.98), (0.95, 0.8), (0.75, 0.95), (0.45, 1.06), (0.2, 1.08), (0.0, 1.1)]
-    reg(st, plate(st + '_b', pts, 0.03, '#7a0e1a', bevel=0.45))
-    reg(st, plate(st + '_edge', [(0.95, 0.8), (0.75, 0.95), (0.45, 1.06), (0.2, 1.08), (0.22, 1.05), (0.46, 1.02), (0.74, 0.9)], 0.034, '#ffd0d4', bevel=0.3))
-    reg(st, plate(st + '_hook', [(0.0, 1.12), (-0.18, 1.2), (-0.12, 1.13), (-0.22, 1.08), (0.0, 1.06)], 0.035, '#1a0e14', bevel=0.4))
-    for i in range(4):
-        x = 0.2 + i * 0.17
-        reg(st, box(f'{st}_ru{i}', 0.05, 0.036, 0.02, (x, 0, 1.12 - i * 0.04), '#ffffff', (0, 0.4, 0), bevel=0), True)
-    reg(st, sphere(st + '_gem', 0.035, (0, 0, 1.15), '#ffffff', 1, (1, 0.6, 1)), True)
-
-def club():
-    st = 'club'
-    reg(st, cyl(st + '_body', 0.03, 0.085, -0.1, 0.55, '#a8733f', 9))
-    reg(st, sphere(st + '_top', 0.09, (0, 0, 0.55), '#a8733f', 1, (1, 1, 0.8)))
-    for i, (z, a) in enumerate([(0.25, 0.3), (0.38, 2.4), (0.47, 4.4), (0.32, 5.5)]):
-        reg(st, sphere(f'{st}_knot{i}', 0.03, (math.cos(a) * 0.065, math.sin(a) * 0.065, z), '#7a4a26', 1))
-    reg(st, cyl(st + '_wrap', 0.036, 0.036, -0.12, 0.04, '#6e4422', 8))
-
-def golem():
-    st = 'golem'
-    reg(st, cyl(st + '_body', 0.034, 0.05, -0.15, 0.4, '#6d6a62', 8))
-    reg(st, sphere(st + '_head', 0.17, (0, 0, 0.55), '#8d8a80', 1, (1, 0.9, 1)))
-    for i in range(6):
-        a = i * 1.05
-        reg(st, sphere(f'{st}_rock{i}', 0.07, (math.cos(a) * 0.15, math.sin(a) * 0.15, 0.55 + (i % 2) * 0.06), '#7a776e', 1, (1, 1, 0.8)))
-    for i in range(5):
-        a = i * 1.26 + 0.3
-        reg(st, box(f'{st}_crack{i}', 0.012, 0.012, 0.14, (math.cos(a) * 0.17, math.sin(a) * 0.17, 0.55), '#ffffff', (0.3, 0, a), bevel=0), True)
-
-# --------------------------------------------------------------------------------- Stäbe (Griff in der Mitte)
-def staff_shaft(st, col, band, length=1.5):
-    shaft(st, -0.62, length - 0.62, 0.024, col, band, (0.04, 0.45, 0.93))
-
-def staff_apprentice():   # Zaubererhut-Stab (Spitzhut als Kopf, Krempe, Band)
-    st = 'apprentice'
-    staff_shaft(st, '#5a2a1a', '#d8a840', 1.25)
-    reg(st, cyl(st + '_brim', 0.26, 0.24, 0.62, 0.66, '#b82a2a', 16))
-    reg(st, cyl(st + '_cone', 0.17, 0.02, 0.66, 1.05, '#c8302e', 12))
-    reg(st, cyl(st + '_band', 0.175, 0.165, 0.68, 0.73, '#2a1a14', 12))
-    reg(st, box(st + '_buckle', 0.07, 0.04, 0.05, (0, 0.17, 0.705), '#f2c14c'))
-    reg(st, sphere(st + '_tipb', 0.05, (0.06, 0.0, 1.06), '#c8302e', 1))
-    reg(st, sphere(st + '_orb', 0.06, (0, 0, 0.58), '#ffffff', 1), True)
-
-def staff_moon():
-    st = 'moon'
-    staff_shaft(st, '#e8e8f5', '#9ad1ff')
-    pts = []
-    for i in range(13):
-        a = -0.4 + i * (math.pi + 0.8) / 12; pts.append((math.cos(a) * 0.24, 1.08 + math.sin(a) * 0.24))
-    for i in range(12, -1, -1):
-        a = -0.4 + i * (math.pi + 0.8) / 12; r = 0.24 - 0.09 * math.sin(i / 12 * math.pi); pts.append((math.cos(a) * r, 1.08 + math.sin(a) * r * 0.9))
-    reg(st, plate(st + '_moon', pts, 0.04, '#f2f4fc', bevel=0.4))
-    reg(st, plate(st + '_rim', [(x * 1.06, 1.08 + (z - 1.08) * 1.06) for (x, z) in pts[:13]] + [(x, z) for (x, z) in reversed(pts[:13])], 0.03, '#9ad1ff', bevel=0.3))
-    reg(st, sphere(st + '_orb', 0.075, (0, 0, 1.06), '#ffffff', 2), True)
-    reg(st, plate(st + '_collar', mirror_pts([(0.04, 0.86), (0.08, 0.92), (0.05, 0.98), (0.0, 0.96)]), 0.06, '#9ad1ff', bevel=0.3))
-
-def staff_star():
-    st = 'star'
-    staff_shaft(st, '#2a1a4a', '#f2c14c')
-    pts = [(math.cos(i / 10 * math.tau + math.pi / 2) * (0.07 if i % 2 else 0.18), 1.12 + math.sin(i / 10 * math.tau + math.pi / 2) * (0.07 if i % 2 else 0.18)) for i in range(10)]
-    reg(st, plate(st + '_star', pts, 0.05, '#ffe066', bevel=0.45))
-    bpy.ops.object.select_all(action='DESELECT')
-    bpy.ops.mesh.primitive_torus_add(major_radius=0.22, minor_radius=0.02, major_segments=32, minor_segments=6, location=(0, 0, 1.12), rotation=(math.pi / 2, 0, 0))
-    ring = bpy.context.active_object; ring.name = st + '_ring'; ring.select_set(False); flat_shade(ring, 50); reg(st, paint(ring, '#f2c14c'))
-    reg(st, sphere(st + '_core', 0.05, (0, 0, 1.12), '#ffffff', 2, (1, 1.3, 1)), True)
-    for side in (1, -1):
-        reg(st, plate(f'{st}_wing{side}', [(side * x, z) for (x, z) in [(0.04, 0.9), (0.2, 0.98), (0.16, 0.92), (0.26, 0.9), (0.14, 0.86), (0.05, 0.86)]], 0.03, '#f2c14c', bevel=0.3))
-
-def staff_wisp():
-    st = 'wisp'
-    staff_shaft(st, '#2a5a5a', '#e9fffb')
-    for i in range(3):
-        a = i * 2.09
-        pts = [(math.cos(a + t * 2.4) * (0.05 + t * 0.12), 0.9 + t * 0.3) for t in [k / 6 for k in range(7)]]
-        for j in range(len(pts) - 1):
-            p0, p1 = pts[j], pts[j + 1]
-            reg(st, cyl(f'{st}_v{i}{j}', 0.018, 0.016, 0, 0.06, '#3f8a86', 6))
-            o = PARTS[st][-1]; d = Vector((p1[0] - p0[0], math.sin(a + j) * 0.03, p1[1] - p0[1]))
-            o.location = (p0[0], math.sin(a + j) * 0.03, p0[1]); o.rotation_euler = d.to_track_quat('Z', 'Y').to_euler(); o.scale = (1, 1, d.length / 0.06)
-    reg(st, sphere(st + '_orb', 0.08, (0, 0, 1.08), '#ffffff', 2), True)
-    for i in range(3):
-        a = i * 2.09 + 0.5
-        reg(st, sphere(f'{st}_w{i}', 0.03, (math.cos(a) * 0.2, math.sin(a) * 0.1, 1.0 + i * 0.07), '#ffffff', 1), True)
-
-# --------------------------------------------------------------------------------- Bögen (Griff im Nullpunkt, Arme entlang ±Z, Sehne bei +X)
-def bow(st, col, trim, n_runes, spiky=False, angular=True):
-    H = 0.62
-    for side in (1, -1):
-        if angular:
-            pts = [(0.0, 0.07), (-0.05, 0.2), (-0.03, 0.42), (0.1, H), (0.13, H - 0.02), (0.02, 0.42), (0.0, 0.22), (0.03, 0.08)]
+def sword(key, length, width, core, light, edge, trim, stone):
+    begin()
+    big=key in ('great','slayer','flame')
+    plain=key in ('short','broad')
+    pom=-.333 if big else -.145
+    shaft(pom,.119,.026 if big else .022,EBONY if plain else INK,trim,True)
+    crest(pom-.026,.033 if big else .025,trim,stone,.022)
+    def spine(*rows):
+        return [(x*width,.12+z*length,w*width) for z,x,w in rows]
+    path=spine((0,0,.65),(.13,0,1),(.68,0,.94),(.82,0,.82),(1,0,.012))
+    if key=='fang':
+        path=spine((0,0,.7),(.22,-.1,1.05),(.58,-.55,.9),(.82,-.5,.57),(1,.5,.01))
+    elif key=='dragon':
+        path=spine((0,0,.65),(.21,-.12,.86),(.59,-.3,.8),(.84,-.38,.68),(1,-.04,.01))
+    elif key=='soul':
+        path=spine((0,0,.7),(.17,0,.95),(.36,0,.53),(.67,0,.65),(.79,0,1.1),(1,0,.008))
+    elif key=='slayer':
+        path=spine((0,0,.56),(.15,0,.97),(.53,-.05,.87),(.77,0,1),(.91,.03,.69),(1,0,.01))
+    thick=.033 if big else .022
+    wing(path,core,light,edge,thick)
+    if key in ('great','flame','thorn','dragon'):
+        for i in range(5):
+            z=.23+length*i*.132
+            w=width*(1.0-i*.04)
+            for s in ((1,) if key=='dragon' else SIDES):
+                if key=='great':
+                    # Gegeneinander geschobene Schuppen und helle Schneidkanten
+                    pts=[(0,z+.20),(s*w*1.17,z+.32),(s*w*1.10,z+.13),(0,z+.015)]
+                    m.plate(pts,.075,INK if i%2 else '363348',bevel=.12,edge=GOLD)
+                    wing([(0,z+.02,.014),(s*w*.96,z+.13,.018),(s*w*1.16,z+.19,.002)],BRASS,LIGHT,GOLD,.045)
+                else:
+                    wing([(s*w*.48,z+.24*length,w*.07),(s*w*.93,z+.138*length,w*.47),
+                          (s*w*1.51,z+.017*length,w*.013)],light,trim,edge,thick*.88)
+            if key=='great':
+                crest(z+.121,.032,GOLD,LIGHT,.046)
+    if key in ('rune','slayer','soul','dragon','thorn'):
+        rune=key=='rune'
+        col=INK if rune else WINE if key in ('slayer','dragon') else '381950'
+        m.plate(mirror([(0,.13),(width*.48,.26),(width*.37,length*.82),(0,length+.062)]),
+                thick*2+.002,col,bevel=.09,edge=trim)
+        glyphs(0,.32,0,(length-.38)/6,width*.31,6,thick+.013)
+        if rune:
+            for s in SIDES:
+                wing([(s*.057,.79,.011),(s*.16,.91,.032),(s*.012,1.115,.009)],BRASS,GOLD,LIGHT,.036)
+        if key in ('slayer','soul'):
+            for s in SIDES:
+                wing([(s*.03,.14,.01),(s*width*1.02,.37,.036),(s*width*1.36,.63,.005)],INK,EBONY,trim,.05)
+                wing([(s*.02,.27,.005),(s*width*.56,.53,.013),(s*.03,length*.85,.001)],RED,FIRE,RED,.041,target=glow)
+    elif key in ('knight','broad','flame'):
+        m.plate(mirror([(0,.15),(.021,.235),(.009,length*.8),(0,length*.94)]),.053,trim,bevel=.15,edge=LIGHT)
+    for s in SIDES:
+        if plain:
+            wing([(0,.11,.032),(s*.12,.12,.026),(s*.155,.09,.007)],trim,SILVER,ICE,.034)
         else:
-            pts = [(0.0, 0.07), (-0.04, 0.3), (0.06, 0.52), (0.12, H), (0.09, 0.5), (0.0, 0.3), (0.03, 0.08)]
-        if spiky:
-            extra = [(-0.12, 0.25), (-0.04, 0.3), (-0.11, 0.38), (-0.02, 0.42)]
-            pts = pts[:2] + extra + pts[2:]
-        pts = [(x, side * z) for (x, z) in pts]
-        if side < 0: pts = list(reversed(pts))
-        reg(st, plate(f'{st}_limb{side}', pts, 0.045, col, bevel=0.4))
-        reg(st, plate(f'{st}_tip{side}', [(x, side * z) for (x, z) in ([(0.1, H), (0.17, H + 0.04), (0.13, H - 0.02)] if side > 0 else [(0.13, H - 0.02), (0.17, H + 0.04), (0.1, H)])], 0.05, trim, bevel=0.3))
-        for i in range(n_runes):
-            z = side * (0.24 + i * 0.07)
-            reg(st, box(f'{st}_ru{side}{i}', 0.025, 0.05, 0.03, (-0.02 + i * 0.012, 0, z), '#ffffff', (0, 0.5 * side, 0), bevel=0), True)
-    # Griffstück mit Ring und Stein
-    reg(st, cyl(st + '_grip', 0.03, 0.03, -0.08, 0.08, '#3a2a20', 8))
-    ring = [(math.cos(i / 16 * math.tau) * 0.075, math.sin(i / 16 * math.tau) * 0.09) for i in range(16)]
-    reg(st, plate(st + '_ring', ring, 0.03, trim, bevel=0.3, loc=(-0.07, 0, 0)))
-    reg(st, sphere(st + '_gem', 0.045, (-0.07, 0, 0), '#ffffff', 2, (1, 0.6, 1)), True)
-    reg(st, cyl(st + '_string', 0.004, 0.004, -H - 0.02, H + 0.02, '#f6f0e0', 4))
-    PARTS[st][-1].location.x = 0.13
+            d=1.24 if big else 1
+            horn=key in ('soul','slayer','dragon','fang')
+            for i in range(3 if big or horn else 2):
+                k=1-i*.20
+                end=.28-i*.15 if horn else .31-i*.135
+                wing([(0,.135,.034),(s*.092*d,.156-i*.029,.042),
+                      (s*.17*d*k,.16-i*.04,.036),(s*(.232 if horn else .205)*k*d,end,.002)],
+                     INK if horn else BRASS,trim,edge if horn else LIGHT,.052,.0)
+            for side in SIDES:
+                wing([(s*.016,.15,.035),(s*.08*d,.226,.025),(s*.081*d,.33,.001)],trim,light,edge,.021,side*.039)
+    crest(.126,.03 if plain else .067 if big else .051,trim,stone,.054)
+    finish(key)
 
-def bow_cloud():   # kristallin, spitze Dornen
-    st = 'cloud'
-    bow(st, '#e8f4ff', '#bfe8ff', 0, spiky=True)
 
-# --------------------------------------------------------------------------------- Zepter
-def scepter(st, col, head, wing_col, sun=False, rays=0):
-    reg(st, cyl(st + '_shaft', 0.022, 0.02, -0.18, 0.46, col, 8))
-    for i, z in enumerate((-0.17, 0.12, 0.44)):
-        reg(st, cyl(f'{st}_b{i}', 0.03, 0.03, z - 0.02, z + 0.02, '#f2c14c', 8))
-    if sun or rays:
-        n = rays or 12
-        pts = [(math.cos(i / (2 * n) * math.tau) * (0.2 if i % 2 == 0 else 0.11), 0.62 + math.sin(i / (2 * n) * math.tau) * (0.2 if i % 2 == 0 else 0.11)) for i in range(2 * n)]
-        reg(st, plate(st + '_sun', pts, 0.035, head, bevel=0.4))
-    for side in (1, -1):
-        w = [(0.03, 0.55), (0.12, 0.6), (0.24, 0.72), (0.18, 0.62), (0.22, 0.6), (0.14, 0.56), (0.17, 0.52), (0.07, 0.5)]
-        reg(st, plate(f'{st}_w{side}', [(side * x, z) for (x, z) in (w if side > 0 else list(reversed(w)))], 0.03, wing_col, bevel=0.35))
-    reg(st, plate(st + '_ring', [(math.cos(i / 20 * math.tau) * 0.1, 0.62 + math.sin(i / 20 * math.tau) * 0.1) for i in range(20)], 0.025, '#f2c14c', bevel=0.3, y=0.02))
-    reg(st, sphere(st + '_orb', 0.07, (0, 0, 0.62), '#ffffff', 2), True)
-    reg(st, plate(st + '_crown', mirror_pts([(0.04, 0.72), (0.07, 0.8), (0.03, 0.77), (0.0, 0.86)]), 0.04, '#f2c14c', bevel=0.3))
+sword('short',.56,.066,'778baa',SILVER,ICE,BRASS,'63cbd7')
+sword('broad',.75,.081,BLUE,SILVER,ICE,'436498','48caff')
+sword('thorn',.8,.076,'348352','83ce43','eeff9b','b273d7','aeff39')
+sword('knight',.86,.086,'7d94c3','d3e2ef',ICE,GOLD,RED)
+sword('rune',.99,.11,'243061','39618a','a5f4ff',GOLD,AQUA)
+sword('dragon',.88,.085,WINE,FIRE,'ffda66',RED,'ff9732')
+sword('fang',.87,.092,BLUE,SILVER,ICE,'58607a','68cfff')
+sword('soul',1.09,.115,'562092','9942da','dbcaff','9777ff','ef85ff')
+sword('great',1.46,.175,BLUE,'77758b',ICE,GOLD,'ef512a')
+sword('flame',1.44,.144,BLUE,SILVER,'fff6aa',GOLD,'ff501b')
+sword('slayer',1.43,.167,'731631',RED,'ffc1ac','cf213e','ff8c35')
 
-# --------------------------------------------------------------------------------- bauen
-sword_short(); sword_broad(); sword_thorn(); sword_knight(); sword_rune(); sword_dragon(); sword_fang(); sword_soul()
-gs_great(); gs_flame(); gs_slayer()
-axe_war(); axe_root(); scythe(); club(); golem()
-staff_apprentice(); staff_moon(); staff_star(); staff_wisp()
-bow('hunt', '#9b6b3d', '#e8d7b0', 0, angular=False); bow('elf', '#f2f6ea', '#5fbf5a', 3); bow('storm', '#2d3f6b', '#c8d4e6', 3); bow_cloud()
-scepter('prayer', '#f5e6b0', '#ffffff', '#ffffff'); scepter('light', '#fff6d6', '#ffe8a0', '#ffffff', sun=True, rays=8); scepter('sun', '#ffd45a', '#ffd45a', '#fff0c0', sun=True, rays=12); scepter('dawn', '#ffb36b', '#ff8a6a', '#ffe0c8', rays=10)
 
-# je Stil zu zwei Netzen zusammenfügen: Körper und Leuchtteile
-for o in list(bpy.data.objects): o.select_set(False)
-for st, obs in PARTS.items():
-    groups = {g: [o for o in obs if bool(o.get('glow')) == g] for g in (False, True)}
-    for glow in (False, True):
-        sel = groups[glow]
-        if not sel: continue
-        for o in sel:
-            bpy.context.view_layer.objects.active = o; o.select_set(True)
-            bpy.ops.object.convert(target='MESH'); o.select_set(False)
-        for o in sel: o.select_set(True)
-        bpy.context.view_layer.objects.active = sel[0]
-        if len(sel) > 1: bpy.ops.object.join()
-        j = bpy.context.view_layer.objects.active
-        j.name = st + ('_g' if glow else '')
-        bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
-        j.select_set(False)
-bpy.ops.export_scene.gltf(filepath=OUT, export_format='GLB', export_apply=True, export_normals=True, export_texcoords=False, export_materials='NONE', export_colors=True, export_yup=True)
-print('geschrieben', OUT, os.path.getsize(OUT) // 1024, 'KB', ', '.join(sorted(PARTS)))
+def bow(key, main, light, trim, stone):
+    begin()
+    shaft(-.133,.133,.026,EBONY,trim,True)
+    ice,storm,elf=key=='cloud',key=='storm',key=='elf'
+    h=.65 if key=='hunt' else .79
+    for s in SIDES:
+        def curve(points, dark, lit, edge, t=.033, y=0):
+            wing([(x,s*z,w) for x,z,w in points],dark,lit,edge,t,y)
+        curve([(0,.10,.03),(-.085,.211,.052),(-.108,.35,.064),
+               (-.065,.51,.063),(.067,h-.082,.04),(.188,h,.005)],main,light,trim)
+        curve([(.016,.09,.012),(-.033,.195,.026),(-.064,.34,.02),
+               (-.003,.51,.007)],BRASS if not ice else BLUE,trim,LIGHT if not ice else ICE,.021)
+        if ice:
+            curve([(-.147,.16,.004),(-.035,.304,.034),(-.137,.50,.037),(-.10,.66,.014),(.06,.815,.001)],'628bba',SILVER,ICE)
+            curve([(-.083,.27,.01),(-.2,.43,.042),(-.24,.61,.001)],'92b3db',ICE,'ceedff')
+            curve([(-.086,.40,.03),(.028,.46,.017),(.11,.59,.001)],BLUE,SILVER,ICE)
+        elif storm:
+            curve([(-.07,.14,.008),(-.16,.27,.059),(-.198,.43,.038),(-.18,.59,.001)],INK,'483957',RED)
+            curve([(-.14,.36,.025),(-.084,.51,.064),(.033,.69,.041),(.245,.838,.001)],'911135',RED,'ff9a68')
+            curve([(-.15,.307,.022),(-.20,.365,.035),(-.32,.41,.002)],EBONY,INK,RED)
+            for side in SIDES:
+                wing([(-.113,s*.273,.004),(-.097,s*.454,.016),(.049,s*.694,.001)],RED,FIRE,RED,.007,side*.037,glow)
+        elif elf:
+            for k in range(3):
+                z=.145+.075*k
+                curve([(-.05,z,.02),(-.17,z+.129,.04),(-.20+.052*k,z+.34,.002)],'34826d',light,trim,.02,-.023+k*.02)
+        else:
+            curve([(-.07,.165,.016),(-.116,.36,.073),(-.054,.536,.059),(.093,h-.023,.004)],BRASS,'b64d24',SILVER,.044)
+            glyphs(-.112,s*.264,.004,.067*s,.023,4,.047)
+        crest(.207*s,.035,trim,stone,.035,-.086)
+        curve([(.061,h-.085,.027),(.163,h-.025,.022),(.223,h+.012,.001)],main,trim,ICE,.021)
+    m.rod((.165,0,-h+.018),(.165,0,h-.018),.003,.003,'e5faff',5)
+    for s in SIDES:
+        wing([(-.018,s*.112,.019),(-.137,s*.119,.033),(-.218,s*.027,.003)],main,trim,LIGHT if not ice else ICE,.027)
+    crest(0,.072,trim,stone,.039,-.126)
+    finish(key)
+
+
+bow('hunt','592838','bf542b',GOLD,'ff8c22')
+bow('elf','285247','c2ffdb',LIGHT,'42ffa3')
+bow('storm',INK,WINE,RED,'ff5829')
+bow('cloud','497bba','bbe6fc',ICE,AQUA)
+
+
+def arc(x,z,r,a,b,w,col,rim,n=14):
+    wing([(x+r*math.cos(t),z+r*math.sin(t),w*(.18+.82*math.sin(i*math.pi/n)**.56))
+          for i in range(n+1) for t in [a+(b-a)*i/n]],col,rim,LIGHT if rim==GOLD else ICE,.032)
+
+
+def staff(key,shaft_color,trim,stone):
+    begin()
+    short=key in ('prayer','light','sun','dawn')
+    y=.58 if short else 1.02
+    foot=-.17 if short else -.64
+    shaft(foot,y-.13,.024,shaft_color,trim)
+    shaft(-.096,.10,.026,INK,trim,True)
+    crest(foot-.015,.035,trim,stone,.022)
+    for z in [y-.27,y-.18]:
+        m.rod((0,0,z),(0,0,z+.061),.034,.052,trim,8)
+    crest(y-.159,.054,trim,stone)
+    if key=='apprentice':
+        # Schief geknickter Hexenhut, Falten und Schnalle
+        m.lathe([(0,0,.795,.055,.055,WINE),(0,0,.88,.12,.12,BRASS),
+                 (0,0,.902,.27,.25,RED),(0,0,.934,.26,.23,WINE),
+                 (0,0,.951,.155,.145,INK),(0,0,1.016,.134,.125,GOLD),
+                 (0,0,1.031,.13,.12,RED),(-.032,0,1.17,.102,.091,WINE),
+                 (-.118,0,1.225,.057,.063,RED),(-.23,0,1.19,.004,.004,WINE)],12)
+        for side in SIDES:
+            m.jewel((0,side*.146,.983),.05,LIGHT,4)
+        glow.jewel((-.224,0,1.158),.029,ICE,4,1.36)
+    else:
+        if key=='moon':
+            arc(0,y,.19,1.11,5.75,.066,SILVER,'c4faff')
+            arc(0,y,.25,1.73,4.54,.012,BLUE,ICE)
+            wing([(0,y-.18,.04),(.154,y-.1,.024),(.264,y+.07,.002)],BLUE,SILVER,ICE,.03)
+        if key=='star':
+            # Nachtsonne mit offenen Strahlen und schwebendem Prisma
+            for i in range(8):
+                a=i*math.pi/4
+                def ray(r,da=0):
+                    return (r*math.cos(a+da), y+r*math.sin(a+da))
+                m.plate([ray(.09),ray(.19,-.22),ray(.355 if i%2==0 else .282),ray(.19,.22)],
+                        .05,INK,bevel=.22,edge=GOLD)
+                wing([(*ray(.162),.023),(*ray(.30 if not i%2 else .235),.002)],BRASS,GOLD,LIGHT,.046)
+            arc(0,y,.163,0,math.tau,.022,BRASS,GOLD,24)
+        if key=='wisp':
+            for i in range(3):
+                a=i*math.tau/3
+                arc(0,y,.215,a,a+1.88,.052,'177e80','9bffe4')
+                m.jewel((.226*math.cos(a),0,y+.226*math.sin(a)),.044,AQUA)
+                wing([(.21*math.cos(a),y+.21*math.sin(a),.018),(.37*math.cos(a+.46),y+.37*math.sin(a+.46),.001)],BLUE,SILVER,ICE,.026)
+        if short:
+            if key!='prayer':
+                arc(0,y,.145,.05,math.tau,.018,BRASS,GOLD)
+                for i in range(3 if key=='light' else 7):
+                    a=math.pi/2+(i-(1 if key=='light' else 3))*.45
+                    wing([(.132*math.cos(a),y+.132*math.sin(a),.025),(.23*math.cos(a),y+.23*math.sin(a),.002)],BRASS,trim,LIGHT,.022)
+            for s in SIDES:
+                for i in range(2 if key=='prayer' else 3):
+                    wing([(0,y-.109,.021),(s*.127,y-.083+i*.022,.045),
+                          (s*.22,y-.10+i*.068,.037),(s*(.24+i*.04),y-.07+i*.123,.001)],
+                         SILVER if key!='dawn' else RED,ICE if key!='dawn' else 'ffb585',LIGHT,.021,-.014*i)
+        m.jewel((0,0,y),.086 if short else .113,stone,8,1.27)
+        for s in SIDES:
+            glow.jewel((0,.062*s,y),.043,ICE,4,1.55)
+    finish(key)
+
+
+staff('apprentice','5b2b39',GOLD,'ff7e22')
+staff('moon',SILVER,ICE,'528afa')
+staff('star',INK,GOLD,'9242ff')
+staff('wisp','124754',ICE,'18eecd')
+staff('prayer','935936',GOLD,'eb4185')
+staff('light',SILVER,GOLD,'42c7e9')
+staff('sun',WINE,GOLD,'ff612b')
+staff('dawn','9e3253',LIGHT,'ff316c')
+
+
+def gauntlet(key,base,trim,inset,stone):
+    begin()
+    tiger,dragon=key=='kclaw',key=='kdragon'
+    # Z misst hier vom Faustballen in Richtung Ellenbogen.
+    def cuff(z,r,h,c):
+        m.lathe([(0,0,z-h,r*.93,r*.93,c),(0,0,z,r,r,shade(c,.77)),
+                 (0,0,z+h,r,r,shade(c,.44)),(0,0,z+h*1.35,r*.95,r*.95,c)],10,math.pi/10)
+    m.lathe([(0,0,-.116,.085,.064,INK),(0,0,-.074,.12,.094,EBONY),
+             (0,0,.065,.114,.10,INK),(0,0,.109,.106,.091,base),
+             (0,0,.30,.126,.118,base),(0,0,.348,.12,.113,INK),
+             (0,0,.366,.083,.082,INK)],10,math.pi/10)
+    cuff(.045,.128,.021,trim)
+    cuff(.098,.121,.013,INK)
+    cuff(.319,.14,.018,trim)
+    cuff(.355,.135,.009,INK)
+    for i in range(4):
+        x=(i-1.5)*.056
+        z=-.134+(i-1.5)**2*.008
+        m.lathe([(x,.008,z,.023,.047,trim),(x,0,z+.026,.028,.074,base),
+                 (x,-.018,-.028,.028,.077,shade(base,.54)),(x,-.015,.009,.024,.066,base)],6)
+        if tiger or dragon:
+            m.rod((x,-.049,z+.032),(x*1.15,-.052,z-.064),.021,.014,SILVER,5)
+            m.rod((x*1.15,-.052,z-.064),(x*1.17,-.004,z-(.15 if tiger else .104)),.014,.001,LIGHT,5)
+    m.rod((-.088,0,.024),(-.102,.062,-.074),.042,.035,shade(base,.66))
+    if not tiger and not dragon:
+        for i in range(4):
+            cuff(.132+.046*i,.128+.004*i,.014,RED)
+        for x in (-.084,.084):
+            for i in range(4):
+                m.jewel((x,-.10,.145+.046*i),.012,trim,6)
+    else:
+        outline=mirror([(0,.066),(.091,.124),(.106,.298),(.079,.337),(0,.317)])
+        m.plate(outline,.037,inset,-.109,.115,trim)
+        for s in SIDES:
+            wing([(0,.175,.012),(.053*s,.206,.014),(.073*s,.281,.001)],BRASS,GOLD,LIGHT,.014,-.138)
+            if dragon:
+                wing([(.079*s,.226,.029),(.139*s,.322,.036),(.153*s,.421,.016),(.127*s,.495,.002)],
+                     BRASS,GOLD,LIGHT,.026,-.058)
+        crest(.0,.038,trim,stone,.105)
+        m.jewel((0,-.144,.205),.04,stone,4,1.85)
+        glow.jewel((0,-.171,.205),.015,ICE,4,1.91)
+        if tiger:
+            for z in (.136,.298):
+                for x in (-.069,.069):
+                    m.jewel((x,-.138,z),.014,LIGHT,6)
+    # Der Handrücken zeigt im lokalen Waffenraum nach X, der Schaft zum Handgelenk.
+    finish(key,lambda x,y,z:(-y,-z,-x))
+
+
+gauntlet('knuckle','aa2031','8a92a2',INK,RED)
+gauntlet('kclaw','e6e5ec',GOLD,'8b1552','ffcd55')
+gauntlet('kdragon','a12024',GOLD,'372139','ff5d21')
+
+for key in ('club','golem','waraxe','axe','scythe'):
+    begin()
+    if key=='club':
+        m.lathe([(0,0,-.123,.042,.042,BRASS),(0,0,.08,.033,.033,'965321'),
+                 (0,0,.48,.087,.087,'b2733c'),(0,0,.55,.084,.084,'cf9852'),
+                 (0,0,.574,.062,.062,'dbac6f')],9)
+        shaft(-.111,.09,.036,'673522',BRASS,True)
+        shaft(.37,.414,.082,EBONY,EBONY)
+    elif key=='golem':
+        shaft(-.18,.54,.037,INK,BRASS,True)
+        for i in range(6):
+            a=math.pi*i/3
+            m.jewel((.162*math.cos(a),.162*math.sin(a),.523),.096,'80788a',5,1.42)
+        m.jewel((0,0,.53),.206,BLUE,7,1.07)
+        glow.jewel((0,0,.715),.065,ICE)
+        crest(.517,.07,BRASS,AQUA,.216)
+    elif key=='scythe':
+        shaft(-.48,1.08,.025,INK,RED,True)
+        wing([(-.18,1.18,.001),(0,1.02,.101),(.33,1.03,.102),(.604,.966,.083),
+              (.812,.817,.063),(.958,.566,.001)],WINE,INK,'ff99a0',.035)
+        wing([(0,1.077,.012),(.34,1.074,.021),(.659,.98,.014),(.831,.826,.001)],WINE,RED,FIRE,.011,-.038,glow)
+        crest(1.02,.093,GOLD,RED,.055)
+        glyphs(0,.29,0,.113,.028,6,.03)
+    else:
+        shaft(-.282,.99,.028,EBONY,BRASS,True)
+        for s in SIDES if key=='waraxe' else (1,):
+            color='607597' if key=='waraxe' else WINE
+            m.plate([(0,.66),(.17*s,.632),(.35*s,.494),(.407*s,.799),(.315*s,1.047),(.16*s,.889),(0,.9)],
+                    .061,color,bevel=.15,edge=GOLD)
+            wing([(.313*s,1.058,.002),(.423*s,.827,.076),(.413*s,.648,.061),(.332*s,.431,.001)],
+                 SILVER,BLUE,ICE,.044)
+            wing([(0,.793,.02),(.19*s,.791,.043),(.32*s,.85,.002)],BRASS,GOLD,LIGHT,.057)
+        if key=='axe':
+            wing([(0,.78,.067),(-.12,.84,.042),(-.27,.789,.001)],INK,WINE,GOLD,.04)
+        crest(.782,.088,GOLD,RED,.061)
+    finish(key)
+
+save('waffen')

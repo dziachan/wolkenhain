@@ -38,7 +38,7 @@ W('mondstab', 'Mondstab', 20, 'staff', { matk: 58, mp: 60 }, { c: '#e8e8f5', c2:
 W('sternenstab', 'Sternenstab', 22, 'staff', { matk: 78, int: 5 }, { c: '#3b2a6b', c2: '#ffe066', glow: '#fff3a0' }, 6000, { cls: MAGIER });
 W('jagdbogen', 'Jagdbogen', 15, 'bow', { atk: 36, dex: 2 }, { c: '#9b6b3d', c2: '#e8d7b0' }, 1400, { cls: WALD });
 W('elfenbogen', 'Elfenbogen', 20, 'bow', { atk: 50, dex: 4 }, { c: '#e8f5e0', c2: '#5fbf5a', glow: '#b6ffb0' }, 3200, { cls: WALD });
-W('sturmbogen', 'Sturmbogen', 22, 'bow', { atk: 66, crit: 5 }, { c: '#2d3f6b', c2: '#7fd4ff', glow: '#a8e6ff' }, 6000, { cls: WALD });
+W('sturmbogen', 'Sturmbogen', 22, 'bow', { atk: 66, crit: 5 }, { c: '#341935', c2: '#d91d38', glow: '#ff7952' }, 6000, { cls: WALD });
 W('gebetszepter', 'Gebetszepter', 15, 'scepter', { matk: 36, heal: 10 }, { c: '#f5e6b0', c2: '#ff8fb1' }, 1400, { cls: PRIEST });
 W('lichtzepter', 'Lichtzepter', 20, 'scepter', { matk: 50, heal: 22 }, { c: '#fff6d6', c2: '#ffd45a', glow: '#fff1a0' }, 3200, { cls: PRIEST });
 W('sonnenzepter', 'Sonnenzepter', 22, 'scepter', { matk: 66, heal: 38 }, { c: '#ffd45a', c2: '#ff6a3a', glow: '#ffe08a' }, 6000, { cls: PRIEST });
@@ -56,7 +56,7 @@ for (const [id, st] of Object.entries(WEAPON_STYLE)) I[id].look.st = st;
 // ---------- Rüstungen ----------
 A('leinenhemd', 'body', 'Leinenhemd', 1, { def: 3 }, { s: 'shirt', c: '#efe2c4', c2: '#8a6a45' }, 20);
 A('lederweste', 'body', 'Lederweste', 5, { def: 8, hp: 15 }, { s: 'vest', c: '#b07a48', c2: '#f2e6c8' }, 160);
-A('wanderjacke', 'body', 'Wanderjacke', 10, { def: 15, hp: 30 }, { s: 'jacket', c: '#4f8fd6', c2: '#f6e9cc' }, 600);
+A('wanderjacke', 'body', 'Wanderjacke', 10, { def: 15, hp: 30 }, { s: 'jacket', c: '#283463', c2: '#b82845', cut: 'mariner' }, 600);
 A('sporenmantel', 'body', 'Sporenmantel', 12, { def: 20, hp: 50, vit: 2 }, { s: 'jacket', c: '#8a5fc0', c2: '#efe0ff', deco: 'sporen' }, 900);
 A('kettenhemd', 'body', 'Kettenhemd', 15, { def: 28, hp: 60 }, { s: 'plate', c: '#b8c2cc', c2: '#c0392b' }, 1400, { cls: KRIEGER });
 A('ritterruestung', 'body', 'Ritterrüstung', 20, { def: 42, hp: 110 }, { s: 'plate', c: '#dde4ec', c2: '#2e5fa8', cape: '#2e5fa8' }, 3200, { cls: KRIEGER });
@@ -74,7 +74,7 @@ A('schattenmantel', 'body', 'Schattenmantel', 22, { def: 46, hp: 160, vit: 3 }, 
 A('puschelmuetze', 'head', 'Puschelmütze', 1, { def: 1 }, { h: 'beanie', c: '#ee6a86', c2: '#ffffff' }, 30);
 A('strohhut', 'head', 'Strohhut', 5, { def: 3 }, { h: 'straw', c: '#f3cf66', c2: '#d0453b' }, 150);
 A('hasenohren', 'head', 'Hasenohren', 5, { def: 2, dex: 2 }, { h: 'bunny', c: '#ffffff', c2: '#ffb3c6' }, 400);
-A('lederkappe', 'head', 'Lederkappe', 10, { def: 6 }, { h: 'cap', c: '#8f5c30', c2: '#e8c98a' }, 520);
+A('lederkappe', 'head', 'Lederkappe', 10, { def: 6 }, { h: 'cap', c: '#9e2543', c2: '#f6cc73' }, 520);
 A('myzelhut', 'head', 'Myzelhut', 12, { def: 9, hp: 30 }, { h: 'mushroom', c: '#de4a4a', c2: '#fff6e8' }, 800);
 A('katzenohren', 'head', 'Katzenohren', 12, { def: 4, crit: 3 }, { h: 'cat', c: '#3a2a22', c2: '#ffb3c6' }, 800);
 A('pilzkrone', 'head', 'Krone des Pilzkönigs', 13, { def: 12, hp: 60, str: 1, vit: 1, dex: 1, int: 1 }, { h: 'crown', c: '#f5c542', c2: '#de4a4a' }, 1500);
@@ -87,7 +87,7 @@ A('knochenkrone', 'head', 'Knochenkrone', 22, { def: 20, hp: 90, str: 3, vit: 3,
 // ---------- Schuhe ----------
 A('sandalen', 'feet', 'Sandalen', 1, { def: 1 }, { c: '#a8763f' }, 20);
 A('lederstiefel', 'feet', 'Lederstiefel', 8, { def: 4 }, { c: '#6b4226' }, 260);
-A('wanderstiefel', 'feet', 'Wanderstiefel', 14, { def: 8, dex: 1 }, { c: '#4a3424' }, 900);
+A('wanderstiefel', 'feet', 'Wanderstiefel', 14, { def: 8, dex: 1 }, { c: '#a9223c', c2: '#f4cd76' }, 900);
 A('wurzelstiefel', 'feet', 'Wurzelstiefel', 12, { def: 9, dex: 2 }, { c: '#5d7a3a' }, 800);
 A('eisenstiefel', 'feet', 'Eisenstiefel', 20, { def: 14, hp: 40 }, { c: '#9aa5b0' }, 2400);
 A('schattenstiefel', 'feet', 'Schattenstiefel', 22, { def: 16, dex: 3 }, { c: '#3b2a55' }, 4500);

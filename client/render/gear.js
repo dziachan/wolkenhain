@@ -1,8 +1,8 @@
 // Ausrüstung der 3D-Figur: Frisuren, Hüte, Rüstungen, Stiefel, Armschienen, Waffen, Schild.
-// Alles aus Grundformen im Toon-Look. Maße in Modell-Metern in der Ruhepose (Figur blickt nach +Z).
+// Blender-Modelle und ergänzende Grundformen im Toon-Look. Maße in Modell-Metern in der Ruhepose (Figur blickt nach +Z).
 // Teile für den Kopf hängen am Kopf-Knochen und werden mit ihm (Chibi-Kopf ×1,45) skaliert.
 import * as THREE from 'three';
-import { part, geo, shadeHex } from './toon.js';
+import { GRAD, outlineMat, part, geo, shadeHex } from './toon.js';
 import { buildOrnateWeapon } from './weapons.js';
 import { framed, poly, mirror, setGem, gem, STEEL, GOLD_D } from './ornate.js';
 
@@ -270,13 +270,14 @@ export function buildHair(hs, c, cover = 'none') {
 // Wie viel Haar der Hut verdeckt: full = alles oben weg, top = nur Stacheln weg, none = Haar bleibt
 export function hatCover(H) {
   if (!H) return 'none';
-  if (['helm', 'beanie', 'wizard', 'mushroom', 'cap', 'straw', 'feather'].includes(H.h)) return 'full';
-  if (['crown', 'bonecrown'].includes(H.h)) return 'top';
+  if (['helm', 'bonecrown', 'beanie', 'wizard', 'mushroom', 'cap', 'straw', 'feather'].includes(H.h)) return 'full';
+  if (H.h === 'crown') return 'top';
   return 'none';
 }
 
 export function buildHat(H) {
   if (!H) return [];
+  if (ARMOR?.[H.h]?.Head) return [tailored(ARMOR[H.h].Head, H)];
   const c = H.c, c2 = H.c2 || '#ffffff';
   const top = HC.y + HR;
   const out = [];
@@ -286,7 +287,7 @@ export function buildHat(H) {
   const gem = (col, p, r = 0.03) => sphere(col, p, r, 1, 1.3, 0.6, { emissive: col });
   switch (H.h) {
     case 'beanie': out.push(cap(1.2, 0.5, c), band(HR * 1.16, 0.04, shadeHex(c, -0.25), HC.y + 0.05), sphere(c2, V(0, top + 0.07, HC.z - 0.04), 0.075)); break;
-    case 'straw': { const b = disk(0.44, 0.022, c, HC.y + 0.1); b.rotation.x = -0.15; out.push(b, disk(0.25, 0.17, c, HC.y + 0.19), disk(0.255, 0.05, c2, HC.y + 0.13)); break; }
+    case 'straw': { out.push(cap(1.12, .48, c, -.2)); const b = disk(0.44, 0.022, c, HC.y + 0.1); b.rotation.x = -0.15; out.push(b, disk(0.25, 0.17, c, HC.y + 0.19), disk(0.255, 0.05, c2, HC.y + 0.13)); break; }
     case 'cap': { out.push(cap(1.18, 0.46, c)); const v = part(geo('visor', () => new THREE.CylinderGeometry(0.18, 0.18, 0.02, 24, 1, false, -Math.PI / 2, Math.PI)), shadeHex(c, -0.25)); v.position.set(0, HC.y + 0.07, HC.z + 0.18); v.rotation.x = 0.15; out.push(v, sphere(c2, V(0, top + 0.03, HC.z - 0.05), 0.03)); break; }
     case 'helm': { // Ritterhelm mit Kamm und Wangenschutz
       out.push(cap(1.22, 0.52, c, -0.22), band(HR * 1.2, 0.03, GOLD, HC.y + 0.02));
@@ -297,14 +298,20 @@ export function buildHat(H) {
       break;
     }
     case 'wizard': { // großer, geknickter Zauberhut
+      out.push(cap(1.12, .48, c, -.2));
       const b = disk(0.42, 0.022, shadeHex(c, -0.15), HC.y + 0.12); b.rotation.x = -0.18;
       const cone1 = part(geo('wiz1', () => new THREE.CylinderGeometry(0.12, 0.23, 0.36, 24)), c); cone1.position.set(0, HC.y + 0.31, HC.z - 0.04); cone1.rotation.x = -0.2;
       const cone2 = part(geo('wiz2', () => new THREE.ConeGeometry(0.12, 0.34, 20)), c); cone2.position.set(0, HC.y + 0.58, HC.z - 0.18); cone2.rotation.x = -0.9;
       out.push(b, cone1, cone2, disk(0.232, 0.06, c2, HC.y + 0.16), gem(c2, V(0, HC.y + 0.17, HC.z + 0.23), 0.035));
       break;
     }
-    case 'feather': { const b = disk(0.32, 0.022, shadeHex(c, -0.15), HC.y + 0.12); b.rotation.x = -0.15; out.push(b, disk(0.25, 0.15, c, HC.y + 0.2)); out.push(lock(c2, V(0.13, HC.y + 0.22, HC.z - 0.05), V(0.2, 1, -0.9), V(0.5, 0, 0), 0.42, 0.05, 0.012, 0.5, 0)); break; }
-    case 'circlet': out.push(band(HR * 1.1, 0.014, c, HC.y + 0.11, Math.PI / 2 - 0.38), gem(c2, V(0, HC.y + 0.15, HC.z + HR * 1.08), 0.032)); for (const s of [1, -1]) out.push(lock(c, V(s * 0.06, HC.y + 0.16, HC.z + HR * 1.02), V(s, 0.6, 0), V(0, 0, 1), 0.08, 0.015, 0.008, -0.4, 0)); break;
+    case 'feather': { out.push(cap(1.12, .48, c, -.2)); const b = disk(0.32, 0.022, shadeHex(c, -0.15), HC.y + 0.12); b.rotation.x = -0.15; out.push(b, disk(0.25, 0.15, c, HC.y + 0.2)); out.push(lock(c2, V(0.13, HC.y + 0.22, HC.z - 0.05), V(0.2, 1, -0.9), V(0.5, 0, 0), 0.42, 0.05, 0.012, 0.5, 0)); break; }
+    case 'circlet': {
+      const z = HC.z + 0.265;
+      out.push(band(0.263, 0.012, c, HC.y + 0.095, Math.PI / 2 + 0.11), gem(c2, V(0, HC.y + 0.065, z), 0.03));
+      for (const s of [1, -1]) out.push(lock(c, V(s * 0.018, HC.y + 0.065, z - 0.005), V(s, 0.8, -0.25), V(0, 0, 1), 0.084, 0.014, 0.007, -0.4, 0));
+      break;
+    }
     case 'flower': for (let i = 0; i < 9; i++) { const a = (i / 9) * Math.PI * 2; out.push(sphere(i % 2 ? c : '#ffffff', V(Math.sin(a) * HR * 1.12, HC.y + 0.12 - Math.cos(a) * 0.05, HC.z + Math.cos(a) * HR * 1.12), 0.042, 1, 0.6, 1)); } break;
     case 'bunny': for (const s of [1, -1]) { const e = lock(c, V(s * 0.09, top + 0.0, HC.z - 0.02), V(s * 0.15, 1, -0.1), V(0, 0, 1), 0.32, 0.055, 0.03, -0.2, 0); out.push(e, lock(c2, V(s * 0.09, top + 0.03, HC.z - 0.0), V(s * 0.15, 1, -0.1), V(0, 0, 1), 0.25, 0.03, 0.035, -0.2, 0, { outline: false })); } break;
     case 'cat': for (const s of [1, -1]) { out.push(spike(c, onHead(0.5, s * 0.85, 1.05), V(s * 0.45, 1, 0), 0.16, 0.075), spike(c2, onHead(0.5, s * 0.85, 1.08), V(s * 0.45, 1, 0.1), 0.1, 0.04, { outline: false })); } break;
@@ -413,6 +420,13 @@ export function buildBoots(F, cls) {
   if (!F) return out;
   const c = F.c || '#5a3a24', c2 = F.c2 || shadeHex(c, 0.25);
   const heavy = cls === 'krieger';
+  const model = ARMOR?.[heavy || F.tier >= 2 ? 'sabatons' : 'boots'];
+  if (model) {
+    for (const side of ['Left', 'Right']) for (const bone of ['Leg', 'Foot']) {
+      out[side + bone].push(tailored(model[bone], { c, c2 }, side === 'Right'));
+    }
+    return out;
+  }
   for (const s of [1, -1]) {
     const k = s > 0 ? 'Left' : 'Right';
     const knee = V(s * 0.148, 0.5, 0.0), ankle = V(s * 0.198, 0.13, -0.04);
@@ -427,7 +441,34 @@ export function buildBoots(F, cls) {
   return out;
 }
 
-// Oberteile aus Blender (tools/blender/armor.py), am Körper angepasst: Stil -> { main, trim, metal }
+// Blender-Bauteile in der A-Pose. Ein Grundschnitt kann mehrere Gegenstandsfarben tragen.
+const fabric = Object.assign(new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: GRAD }), { __keep: true });
+function tailored(src, look, mirror = false) {
+  const { c, c2 } = look;
+  const g = geo('cloth:' + src.uuid + c + c2, () => {
+    const geom = new THREE.BufferGeometry().copy(src);
+    const colors = geom.getAttribute('color');
+    const main = new THREE.Color(c), trim = new THREE.Color(c2);
+    // Nur die beiden Masken umfärben. Metall, Leder und Steine behalten ihre Farben.
+    for (let i = 0; i < colors.count; i++) {
+      if (colors.getZ(i) !== 0) continue;
+      const r = colors.getX(i), t = colors.getY(i);
+      const color = r ? main : trim, k = r || t;
+      colors.setXYZ(i, k * color.r, k * color.g, k * color.b);
+    }
+    return geom;
+  });
+  const piece = new THREE.Mesh(g, fabric);
+  piece.castShadow = true;
+  if (mirror) piece.scale.x = -1;
+  piece.add(new THREE.Mesh(g, outlineMat(0.004)));
+  return piece;
+}
+export function gripGlove() {
+  return ARMOR?.grip && tailored(ARMOR.grip.Glove, { c: DARK, c2: GOLD });
+}
+export function hasTailoredBoots() { return !!ARMOR?.boots; }
+
 let ARMOR = null;
 export function setArmorModels(m) { ARMOR = m; }
 function shellOr(s, c, c2, metal, fallback) {
@@ -444,6 +485,33 @@ export function buildArmor(B, out, cls) {
   const c = B.c, c2 = B.c2 || shadeHex(c, -0.3);
   const acc = B.t || (['plate', 'vestment', 'robe'].includes(B.s) ? GOLD : shadeHex(c2, -0.15));
   const S1 = out.Spine1, S2 = out.Spine2, H = out.Hips;
+  const model = ARMOR?.[B.cut || B.s];
+  if (model?.Spine1) {
+    const look = { c, c2 };
+    S1.push(tailored(model.Spine1, look));
+    H.push(tailored(model.Hips, look));
+    for (const side of ['Left', 'Right']) {
+      const right = side === 'Right';
+      for (const bone of ['Arm', 'ForeArm', 'UpLeg']) {
+        (out[side + bone] ||= []).push(tailored(model[bone], look, right));
+      }
+      const crest = ARMOR[B.deco]?.Crest || (B.tier >= 3 && model.Finery);
+      if (crest) out[side + 'Arm'].push(tailored(crest, look, right));
+    }
+    if (B.cape) {
+      // Drehpunkt am Kragen, damit die Befestigung beim Laufen an der Schulter bleibt.
+      const cloth = new THREE.Group();
+      const mesh = tailored(ARMOR.cape.Back, { c: B.cape, c2 });
+      out.cape = new THREE.Group();
+      out.cape.position.set(0, 1.36, -0.151);
+      mesh.position.copy(out.cape.position).negate();
+      cloth.add(mesh);
+      out.cape.add(cloth);
+      out.cape.userData.cloth = cloth;
+      S2.push(out.cape);
+    }
+    return;
+  }
   switch (B.s) {
     case 'shirt': {   // Vagabund: Tunika, Strickgürtel, langer Schal
       S1.push(...shellOr('shirt', c, c2, GOLD, () => [lathe('tunic', TORSO.slice(0, 6), c)]));

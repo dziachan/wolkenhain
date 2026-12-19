@@ -1,188 +1,171 @@
-# Frisuren für die Spielfigur (Flyff-artig: geschlossene, stumpf geschnittene Haarmassen mit dicker Kante).
-# Aufruf: blender -b --python tools/blender/hair.py
-# Liest assets/models/spieler/basis.glb (Kopfform), schreibt assets/models/spieler/hair.glb.
-# Danach verkleinern: npx gltf-transform weld hair.glb w.glb && npx gltf-transform quantize w.glb hair.glb
-#   --quantize-position 14 --quantize-normal 8 --quantize-texcoord 10
-#
-# Jede Frisur besteht aus Spalten rund um den Kopf: eine Spalte folgt der Kopfform (per Strahl gegen das
-# Kopfnetz gemessen) und hängt unterhalb des Kopfes senkrecht weiter, bis zur Schnittkante h(phi).
-# Die Kante ist gerade (stumpf), mit kleinen Kerben zwischen den Strähnen-Bündeln.
-# Pro Frisur: <n>_full (ganze Haarmasse ohne Naht), <n>_low (nur Pony, Seiten, Rücken: unter Hüten), <n>_acc (Zöpfe usw.).
-import bpy, bmesh, math, os
+"""Sechs Frisuren für den gemeinsamen Kopf. Aufruf: blender -b -P tools/blender/hair.py
+Eine geschlossene Kappe mit gestuften, seitlich versetzten Strähnen.
+Die zweite Variante ist unter dem Hut enger und hat keinen Wirbel.
+"""
+from pathlib import Path
+import math
+import sys
+sys.path.insert(0, str(Path(__file__).parent))
+from forge import Mesh, clear, save
 from mathutils import Vector
-from mathutils.bvhtree import BVHTree
 
-ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
-SRC = os.path.join(ROOT, 'assets/models/spieler/basis.glb')
-OUT = os.path.join(ROOT, 'assets/models/spieler/hair.glb')
+clear()
 
-bpy.ops.wm.read_factory_settings(use_empty=True)
-bpy.ops.import_scene.gltf(filepath=SRC)
-model = bpy.data.objects['model']
-vg = model.vertex_groups['mixamorig:Head'].index
-W = {}
-for v in model.data.vertices:
-    for g in v.groups:
-        if g.group == vg: W[v.index] = g.weight
-mw = model.matrix_world
-VERTS = [mw @ v.co for v in model.data.vertices]
-FACES = [list(p.vertices) for p in model.data.polygons if all(W.get(i, 0) > 0.5 for i in p.vertices)]
-BVH = BVHTree.FromPolygons(VERTS, FACES)
-for o in list(bpy.data.objects): bpy.data.objects.remove(o)
 
-C = Vector((0.0, 0.012, 1.70))           # Kopfmitte (Blender: -Y vorne, Z oben)
-def d(th, ph): return Vector((math.sin(th) * math.sin(ph), -math.sin(th) * math.cos(ph), math.cos(th)))
-def rhead(th, ph):
-    hit = BVH.ray_cast(C, d(th, ph))
-    return (hit[0] - C).length if hit[0] else 0.2
+def grey(k):
+    return (k,k,k)
 
-def smooth(a, b, t):   # weicher Übergang a->b für t in 0..1
-    t = max(0.0, min(1.0, t)); t = t * t * (3 - 2 * t); return a + (b - a) * t
-def band(phi, pts):    # Stützstellen [(|phi|, wert)], dazwischen weich
-    x = abs(((phi + math.pi) % (2 * math.pi)) - math.pi)
-    for i in range(len(pts) - 1):
-        (a, va), (b, vb) = pts[i], pts[i + 1]
-        if a <= x <= b: return smooth(va, vb, (x - a) / (b - a))
-    return pts[-1][1]
-def notch(phi, n, depth, width=0.14, off=0.0):
-    f = ((phi / (2 * math.pi)) * n + off) % 1.0
-    b = min(f, 1 - f)
-    return depth * max(0.0, 1 - b / width) ** 1.5
 
-COLS, ROWS_TOP, ROWS_LOW = 80, 7, 22
-TH_SPLIT, TH_HANG = 0.85, 1.9
+def strand(m, points, across=(1,0,0), ratio=.52, light=1):
+    """Geschwungenes Bündel mit Lichtkante und keilförmiger Spitze."""
+    rings=[]
+    for i,(x,y,z,w) in enumerate(points):
+        tangent=Vector(points[min(i+1,len(points)-1)][:3])-Vector(points[max(0,i-1)][:3])
+        v=tangent.cross(Vector(across)).normalized()
+        u=v.cross(tangent).normalized()
+        rings.append(m.loop([Vector((x,y,z))+w*(u*a+v*b*ratio) for a,b in
+                             [(-1,0),(-.38,1),(.34,.91),(1,0),(.46,-.79),(-.55,-.84)]]))
+    m.face(rings[0],grey(.56))
+    for k,(a,b) in enumerate(zip(rings,rings[1:])):
+        def tint(i):
+            c=[.78,.97,.85,.66,.82,.65][i]*light
+            col=grey(c*(1 if k else .71))
+            tip=grey(c*(.49 if k==len(rings)-2 else 1.08 if k==1 else 1))
+            return [col,col,tip,tip]
+        m.bridge(a,b,tint)
+    m.face(rings[-1],grey(.44))
 
-def column(phi, cut, off, flare, th0, th1, rows, hang=True):
-    """Punkte einer Spalte von th0 bis zur Schnitthöhe cut (Blender-Z)."""
-    pts = []
-    th = th0
-    step = 0.02
-    while th <= th1:
-        r = rhead(th, phi) + off(th, phi)
-        p = C + d(th, phi) * r
-        if p.z <= cut: break
-        pts.append(p); th += step
-    if th > th1 and hang and pts:
-        p = pts[-1]
-        out = Vector((p.x - C.x, p.y - C.y, 0.0))
-        z = p.z
-        while z > cut:
-            z -= 0.02
-            drop = p.z - z
-            q = Vector((C.x, C.y, 0)) + out * (1 + flare * min(drop, 0.25) - 0.25 * max(0.0, drop - 0.25) * flare)
-            pts.append(Vector((q.x, q.y, max(z, cut))))
-    if len(pts) < 2:
-        r = rhead(th0, phi) + off(th0, phi); p = C + d(th0, phi) * r
-        pts = [p, p + Vector((0, 0, -0.005))]
-    # gleichmäßig nach Bogenlänge verteilen
-    L = [0.0]
-    for i in range(1, len(pts)): L.append(L[-1] + (pts[i] - pts[i - 1]).length)
-    res = []
-    for k in range(rows + 1):
-        s = L[-1] * k / rows
-        j = max(1, min(len(pts) - 1, next((i for i in range(1, len(pts)) if L[i] >= s), len(pts) - 1)))
-        t = (s - L[j - 1]) / max(1e-6, L[j] - L[j - 1])
-        res.append(pts[j - 1].lerp(pts[j], t))
-    return res
 
-def grid(name, cols_pts, thick=0.016, subdiv=0, v0=0.0, v1=1.0):
-    me = bpy.data.meshes.new(name)
-    bm = bmesh.new()
-    rows = len(cols_pts[0])
-    V = [[bm.verts.new(p) for p in col] for col in cols_pts]
-    uv = bm.loops.layers.uv.new('UVMap')
-    n = len(cols_pts)
-    for i in range(n):
-        a, b = V[i], V[(i + 1) % n]
-        for k in range(rows - 1):
-            f = bm.faces.new((a[k], a[k + 1], b[k + 1], b[k]))
-            for lp, (ci, rk) in zip(f.loops, ((i, k), (i, k + 1), (i + 1, k + 1), (i + 1, k))):
-                lp[uv].uv = (ci / n, 1 - (v0 + (v1 - v0) * rk / (rows - 1)))
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    bm.to_mesh(me); bm.free()
-    ob = bpy.data.objects.new(name, me); bpy.context.collection.objects.link(ob)
-    # Normalen nach außen (vom Kopf weg)
-    me.calc_normals_split() if hasattr(me, 'calc_normals_split') else None
-    out = sum((ob.data.polygons[i].normal.dot(ob.data.polygons[i].center - C) for i in range(len(ob.data.polygons))))
-    if out < 0:
-        for p in me.polygons: p.flip()
-    s = ob.modifiers.new('dick', 'SOLIDIFY'); s.thickness = thick; s.offset = -1; s.use_rim = True
-    if subdiv: sd = ob.modifiers.new('glatt', 'SUBSURF'); sd.levels = subdiv; sd.render_levels = subdiv
-    for p in me.polygons: p.use_smooth = True
-    return ob
+def cap(m,n,hat):
+    count=32
+    # Schläfen hinter den Ohren, Volumen am Hinterkopf. Keine Lücke am Scheitel.
+    rows=[(1.972,.028,.034,.036),(1.946,.127,.143,.037),(1.89,.192,.204,.031),
+          (1.807,.227,.232,.023),(1.738,.235,.243,.023),(1.68,.237,.241,.021),
+          (1.612,.229,.229,.019),(1.514,.195,.184,.023)]
+    rings=[]
+    for k,(z,rx,ry,cy) in enumerate(rows):
+        pts=[]
+        for i in range(count):
+            phi=math.tau*i/count
+            u,v=math.sin(phi),math.cos(phi)
+            cutoff=1.522+.258*max(0,min(1,(v-.34)/.42))
+            if n==1:
+                cutoff-=.037
+            elif n==2:
+                cutoff-=.048
+            t=max(z,cutoff+(len(rows)-k-1)*.003)
+            r=1+.014*math.sin(9*phi+k*.37)
+            if hat:
+                t=min(t,1.818-.005*k)
+                r*=.886 if k<4 else .939
+            pts.append((u*rx*r,cy-v*ry*r,t))
+        rings.append(m.loop(pts))
+    m.face(rings[0],grey(.92))
+    for k,(a,b) in enumerate(zip(rings,rings[1:])):
+        def tint(i):
+            base=.93+.065*math.sin(i*3+.4)
+            col=grey(base*[.96,1,.95,.88,.79,.69,.52][k])
+            tip=grey(base*[.98,.96,1,.85,.77,.56,.4][k])
+            return [col,col,tip,tip]
+        m.bridge(a,b,tint)
+    rim=m.loop([(x*.8,y*.79,z+.023) for x,y,z in pts])
+    m.bridge(rings[-1],rim,grey(.33))
+    m.face(rim,grey(.34))
 
-def tube(name, pts, radii, flat=1.0, res=10):
-    """Zopf/Strähne als Rohr entlang Punkten, Radius je Punkt, flach gedrückt (flat < 1)."""
-    cu = bpy.data.curves.new(name, 'CURVE'); cu.dimensions = '3D'
-    sp = cu.splines.new('BEZIER'); sp.bezier_points.add(len(pts) - 1)
-    for bp, p, r in zip(sp.bezier_points, pts, radii):
-        bp.co = p; bp.handle_left_type = bp.handle_right_type = 'AUTO'; bp.radius = r
-    cu.bevel_depth = 1.0; cu.bevel_resolution = 4; cu.resolution_u = res; cu.use_fill_caps = True
-    ob = bpy.data.objects.new(name, cu); bpy.context.collection.objects.link(ob)
-    ob.scale = (1, 1, 1)
-    bpy.context.view_layer.objects.active = ob; ob.select_set(True)
-    bpy.ops.object.convert(target='MESH'); ob.select_set(False)
-    if flat != 1.0:
-        for v in ob.data.vertices: pass
-    for p in ob.data.polygons: p.use_smooth = True
-    return ob
 
-def style(n, cut, off, flare=0.35, acc=None):
-    # ganze Masse in einem Stück (keine Naht), dazu die untere Hälfte allein für Hüte
-    full = [column(2 * math.pi * i / COLS, cut(2 * math.pi * i / COLS), off, flare, 0.0, TH_HANG, ROWS_LOW + ROWS_TOP) for i in range(COLS)]
-    low = [column(2 * math.pi * i / COLS, cut(2 * math.pi * i / COLS), off, flare, TH_SPLIT, TH_HANG, ROWS_LOW) for i in range(COLS)]
-    parts = [grid(f'{n}_full', full), grid(f'{n}_low', low, v0=0.22, v1=1.0)]
-    if acc: parts += acc(n)
-    return parts
+def fringe(m,n,hat):
+    tips=[
+        [(-.178,1.664),(-.127,1.737),(-.084,1.712),(-.017,1.672),(.052,1.707),(.132,1.74),(.18,1.639)],
+        [(-.165,1.69),(-.115,1.715),(-.061,1.727),(.005,1.718),(.062,1.726),(.122,1.715),(.173,1.671)],
+        [(-.177,1.578),(-.147,1.671),(-.109,1.725),(-.053,1.768),(.032,1.705),(.107,1.729),(.165,1.611)],
+        [(-.173,1.65),(-.141,1.721),(-.091,1.752),(-.026,1.697),(.063,1.722),(.121,1.746),(.179,1.632)],
+        [(-.166,1.659),(-.129,1.707),(-.079,1.731),(.006,1.764),(.079,1.757),(.135,1.71),(.175,1.63)],
+        [(-.195,1.662),(-.146,1.705),(-.091,1.755),(-.01,1.682),(.046,1.72),(.108,1.743),(.172,1.635)],
+    ][n]
+    for i,(x,z) in enumerate(tips):
+        bias=[.042,.002,-.038,.017,-.052,-.059][n]
+        a=(i-3)*.054
+        w=.05 if i in (0,6) else .047
+        root=a*.36+bias*.61
+        y=-.225+2.50*x*x
+        if hat:
+            pts=[(a,-.151+1.6*a*a,1.80,w*.87),(a,-.205+2.14*a*a,1.758,w*.82),
+                 (x,y+.018,min(z,1.732),.003)]
+        else:
+            pts=[(root,-.065,1.932,w*.68),(a*.76+bias*.69,-.171+1.86*a*a,1.874,w*1.16),
+                 (a*.91+bias*.46,-.214+2.14*a*a,1.819+.013*math.sin(1.5*i),w*1.04),
+                 (a+bias*.24,-.222+2.28*a*a,1.778+.012*math.sin(1.5*i),w*.81),(x,y,z,.004 if n!=1 else .018)]
+        strand(m,pts,ratio=.34,light=.89 if i%2 else 1)
+    for s in (-1,1):
+        end=[1.571,1.472,1.371,1.545,1.558,1.517][n]
+        strand(m,[(s*.17,-.066,1.776 if hat else 1.852,.051),
+                  (s*.198,-.094,1.684,.057),(s*.20,-.111,end+.045,.032),
+                  (s*.181,-.122,end,.002)],(0,1,0),.55)
+        if hat:
+            continue
+        if n in (0,5):
+            # Die Spitzen wachsen in Wellen nach hinten statt als einzelne Stacheln nach oben.
+            for k in range(3):
+                z=1.79-k*.082
+                strand(m,[(s*.166,-.016,z+.051,.062),(s*.211,.088,z,.071),
+                          (s*.199,.166,z-.027,.051),(s*(.231-.014*k),.28,z+.017-.02*k,.002)],(0,0,1))
+        if n in (1,2):
+            for i in range(2):
+                strand(m,[(s*.2,-.024+i*.092,1.718,.096),
+                          (s*.225,-.022+i*.112,1.568,.089),
+                          (s*.213,-.026+i*.116,1.446-.098*(n-1),.012)],(0,1,0))
 
-# Volumen: oben und hinten etwas mehr, über der Stirn abstehend (Pony liegt nicht auf der Haut)
-def OFF(top=0.03, back=0.035, front=0.03):
-    return lambda th, ph: band(ph, [(0, front), (1.2, 0.024), (math.pi, back)]) + max(0, 0.25 - th) * 0.04 * 0 + (top - 0.025) * max(0, math.cos(th))
 
-PONY = 1.742
-styles = {}
-# 0 Rebell: kurz, Pony in fünf groben Bündeln, Seiten über den Ohren, oben viel Volumen
-styles[0] = dict(cut=lambda ph: band(ph, [(0, PONY + 0.01), (0.7, PONY - 0.02), (1.2, 1.62), (2.2, 1.57), (math.pi, 1.54)]) + notch(ph, 13, 0.035, 0.2), off=OFF(0.045, 0.04, 0.035))
-# 1 Bob: gerader Pony, kinnlang
-styles[1] = dict(cut=lambda ph: band(ph, [(0, PONY), (0.62, PONY - 0.01), (1.05, 1.57), (math.pi, 1.55)]) + notch(ph, 22, 0.012, 0.1), off=OFF(0.032, 0.04, 0.032))
-# 2 Lang: gerader Pony, Seitensträhnen bis zur Brust, hinten über den Rücken
-styles[2] = dict(cut=lambda ph: band(ph, [(0, PONY), (0.58, PONY - 0.01), (0.95, 1.34), (1.6, 1.24), (math.pi, 1.12)]) + notch(ph, 26, 0.02, 0.12), off=OFF(0.03, 0.035, 0.03), flare=0.45)
-# 3 Zöpfe: kurzer Bob + zwei Zöpfe hinter den Ohren
-styles[3] = dict(cut=lambda ph: band(ph, [(0, PONY), (0.62, PONY - 0.01), (1.05, 1.6), (math.pi, 1.58)]) + notch(ph, 22, 0.012, 0.1), off=OFF(0.03, 0.03, 0.032))
-# 4 Zopf: kurz anliegend + hoher Pferdeschwanz
-styles[4] = dict(cut=lambda ph: band(ph, [(0, PONY), (0.62, PONY - 0.01), (1.05, 1.62), (2.4, 1.6), (math.pi, 1.6)]) + notch(ph, 22, 0.012, 0.1), off=OFF(0.028, 0.025, 0.03))
-# 5 Wild: halblang, gestuft, deutlich gezackte Bündel
-styles[5] = dict(cut=lambda ph: band(ph, [(0, PONY - 0.005), (0.6, PONY - 0.03), (1.0, 1.46), (math.pi, 1.36)]) + notch(ph, 15, 0.06, 0.28), off=OFF(0.045, 0.05, 0.035), flare=0.5)
+def back(m,n,hat):
+    for i in range(-4,5):
+        a=i*.285
+        x,y=math.sin(a),math.cos(a)
+        length=[.21,.259,.53,.20,.194,.217][n]
+        tip=1.7-length+.033*(i%2)
+        r=.233 if hat else .26
+        strand(m,[(x*.185,y*.183,1.781 if hat else 1.868,.068),
+                  (x*r,y*r+.026,1.712,.082),
+                  (x*.247,y*.253+.023,1.607,.076),
+                  (x*.239,y*.206+.051 if n!=2 else y*.148+.257,tip,.004 if n!=1 else .028)],
+               (y,-x,0),.47)
+    if n in (0,5) and not hat:
+        for i in range(-3,4):
+            x=i*.061
+            strand(m,[(x*.53,.056,1.92,.053),(x*.91,.165,1.89-1.6*x*x,.068),
+                      (x*1.13,.263-2*x*x,1.836-2*x*x,.054),
+                      (x*1.36,.349-2*x*x,1.834-2*x*x+.044*(i%2),.002)])
+    if n==5 and not hat:
+        for i in (-1,0,1):
+            strand(m,[(i*.052,-.069,1.886,.059),(i*.088,.041,1.977,.067),
+                      (i*.128,.231,2.067-.046*abs(i),.002)],ratio=.73)
 
-def tails(n):
-    out = []
-    for s in (1, -1):
-        root = Vector((s * 0.2, 0.06, 1.74))
-        pts = [root, root + Vector((s * 0.07, 0.04, -0.08)), root + Vector((s * 0.1, 0.05, -0.28)), root + Vector((s * 0.08, 0.04, -0.5)), root + Vector((s * 0.06, 0.03, -0.62))]
-        out.append(tube(f'{n}_acc{"L" if s > 0 else "R"}', pts, [0.055, 0.075, 0.07, 0.05, 0.02]))
-        out.append(tube(f'{n}_band{"L" if s > 0 else "R"}', [root + Vector((s * 0.01, 0, 0.012)), root + Vector((s * 0.03, 0.01, -0.012))], [0.05, 0.05], res=4))
-    return out
-def pony(n):
-    root = Vector((0, 0.2, 1.84))
-    pts = [root, root + Vector((0, 0.1, 0.02)), root + Vector((0, 0.16, -0.12)), root + Vector((0, 0.14, -0.34)), root + Vector((0, 0.1, -0.56)), root + Vector((0, 0.08, -0.66))]
-    return [tube(f'{n}_acc', pts, [0.06, 0.09, 0.095, 0.075, 0.045, 0.015]), tube(f'{n}_band', [root + Vector((0, 0.03, 0.01)), root + Vector((0, 0.07, 0.0))], [0.055, 0.055], res=4)]
-def spikes(n):
-    out = []
-    for i, (ph, th, ln) in enumerate([(0.3, 0.35, 0.16), (-0.35, 0.4, 0.15), (1.1, 0.7, 0.14), (-1.1, 0.7, 0.14), (2.3, 0.75, 0.16), (-2.3, 0.75, 0.16), (math.pi, 0.6, 0.18), (2.8, 0.25, 0.15), (-2.8, 0.25, 0.15)]):
-        r = rhead(th, ph) + 0.03
-        a = C + d(th, ph) * r
-        dirv = (d(th, ph) * 0.6 + Vector((0, 0.35 * abs(math.cos(ph)) + 0.25, 0.25))).normalized()
-        out.append(tube(f'{n}_sp{i}', [a - dirv * 0.02, a + dirv * ln * 0.55, a + dirv * ln], [0.05, 0.035, 0.004], res=6))
-    return out
 
-ACC = {0: spikes, 3: tails, 4: pony}
-for n, st in styles.items():
-    style(n, st['cut'], st['off'], st.get('flare', 0.35), ACC.get(n))
+def fit_hat(x,y,z):
+    # Oberhalb der Hutkante unter die Innenfläche der schmalsten Helmschale ziehen.
+    r=math.hypot(x/.218,(y-.023)/.223)
+    blend=min(1,max(0,(z-1.68)/.055))
+    k=1-blend*(1-1/max(1,r))
+    return (x*k,.023+(y-.023)*k,z)
 
-# Modifikatoren anwenden und exportieren
-for ob in bpy.data.objects:
-    ob.select_set(True)
-bpy.context.view_layer.objects.active = bpy.data.objects[0]
-bpy.ops.object.convert(target='MESH')
-bpy.ops.export_scene.gltf(filepath=OUT, export_format='GLB', use_selection=False, export_apply=True, export_normals=True, export_texcoords=True, export_materials='NONE', export_yup=True)
-print('geschrieben', OUT, os.path.getsize(OUT) // 1024, 'KB', len(bpy.data.objects), 'Teile')
+
+for n in range(6):
+    for hat in (True,False):
+        m=Mesh()
+        cap(m,n,hat)
+        fringe(m,n,hat)
+        back(m,n,hat)
+        m.emit(f'{n}_low' if hat else f'{n}_full',fit_hat if hat else None)
+    if n in (3,4):
+        m,bands=Mesh(),Mesh()
+        for s in (-1,1) if n==3 else (0,):
+            y=.123 if s else .225
+            root=(s*.194,y,1.771 if s else 1.808)
+            bands.jewel(root,.076,'ff454f',8)
+            for i in range(-1,2):
+                strand(m,[(*root,.045),(s*.283+i*.05,y+.101,1.81+.04*(1-abs(i)),.056),
+                          (s*.307+i*.05,y+.158,1.647,.063),(s*.325+i*.04,y+.176,1.461,.051),
+                          (s*.274+i*.061,y+.24,1.207+.115*abs(i),.003)],ratio=.84)
+        m.emit(f'{n}_acc')
+        bands.emit(f'{n}_band')
+
+save('hair')

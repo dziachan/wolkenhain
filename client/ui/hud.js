@@ -25,7 +25,9 @@ function portraitImg(look, size) {
 }
 function figureImg(look, w, hgt) {
   if (avatarsReady()) {
-    const c = renderAvatarImage(look, w * 2, hgt * 2, { yaw: 0.45 });
+    // Die Waffe in der breiten Ansicht zeigen, auch bei links geführten Bögen.
+    const yaw = { bow: -0.62, staff: -0.28, scepter: -0.25, knuckle: 0.91, sword: 0.13 }[look.weapon?.w] ?? 0.45;
+    const c = renderAvatarImage(look, w * 2, hgt * 2, { yaw });
     c.style.width = w + 'px'; c.style.height = hgt + 'px';
     return c;
   }

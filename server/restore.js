@@ -8,6 +8,7 @@ const RESTORE = {
   tsarianastasya: { key: 'v1', level: 11, gold: 2000, items: WOLF_KIT, potions: 15 },
   // Testkonto auf Wunsch auf Stufe 30
   testacc: { key: 'lvl30', level: 30, gold: 0, items: [], potions: 0 },
+  testi: { key: 'lvl15', level: 15, gold: 0, items: [], potions: 0 },
 };
 
 export function applyRestore(p) {

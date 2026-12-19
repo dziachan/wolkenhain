@@ -271,7 +271,7 @@ function buildOverworld() {
   ];
   // Lager weiter auseinander: größerer Radius, etwas mehr Monster, aber viel lockerer verteilt
   for (const [mob, x0, z0, r0, n0] of spawnDefs) {
-    const x = S(x0), z = S(z0), r = n0 > 1 ? r0 * 1.9 : r0 * 1.6, n = n0 > 1 ? Math.round(n0 * 1.45) : 1;
+    const x = S(x0), z = S(z0), r = n0 > 1 ? r0 * 1.9 : r0 * 1.6, n = n0 > 1 ? Math.round(n0 * 2.6) : 1;
     m.spawns.push({ mob, x, z, r, n }); SP.push([x, z, r]);
   }
   // zusätzliche Lager in den neuen, weiten Gebieten (bereits in Weltkoordinaten)
@@ -279,6 +279,23 @@ function buildOverworld() {
     ['steinkrabbe', 300, 215, 16, 8], ['kobold', 300, 125, 16, 8], ['moorgeist', 20, 55, 18, 9], ['knochenwicht', 115, 25, 16, 8], ['schattenwolf', 300, 20, 14, 7]]) {
     m.spawns.push({ mob, x, z, r, n }); SP.push([x, z, r]);
   }
+  // Lücken füllen: überall, wo weit und breit kein Lager ist, kommt eins hin (Monster passend zum Gebiet)
+  const ZONE_MOBS = { meadow: ['puschel', 'huepfpilz', 'blattling', 'hornhase'], forest: ['hornhase', 'wurzelwicht', 'waldwolf'],
+    hills: ['steinkrabbe', 'kobold', 'funkenkaefer'], moor: ['moorgeist', 'knochenwicht', 'schattenwolf', 'steingolem'] };
+  const fr = mulberry32(9090);
+  for (let gz = 20; gz < WORLD - 14; gz += 22)
+    for (let gx = 20; gx < WORLD - 14; gx += 22) {
+      const x = gx + (fr() - 0.5) * 10, z = gz + (fr() - 0.5) * 10;
+      const zone = zoneAt(x, z);
+      if (!ZONE_MOBS[zone] || !m.walkable(x, z)) continue;
+      if (Math.hypot(x - TOWN.x, z - TOWN.z) < 48 || Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r + 10) continue;
+      if (m.spawns.some((sp) => Math.hypot(sp.x - x, sp.z - z) < sp.r + 16)) continue;
+      const list = ZONE_MOBS[zone];
+      // auf der Wiese: je weiter von der Stadt, desto stärker
+      const k = zone === 'meadow' ? Math.min(list.length - 1, Math.floor(Math.hypot(x - TOWN.x, z - TOWN.z) / 45)) : Math.floor(fr() * list.length);
+      const mob = list[k];
+      m.spawns.push({ mob, x, z, r: 13, n: 11 }); SP.push([x, z, 13]);
+    }
   // ---- Sehenswürdigkeiten: jede Gegend hat etwas zu entdecken ----
   m.landmarks = [];
   for (const [t, x, z, rot, blk, name] of [

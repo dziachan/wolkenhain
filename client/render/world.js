@@ -4,10 +4,12 @@ import { mulberry32, fbm } from '../../shared/rng.js';
 import { distToPaths, TOWN, LAKE, PATHS, WORLD, zoneWeights } from '../../shared/maps.js';
 import * as P from './props.js';
 import { paintOverworldGround, paintDungeonFloor, wallTexture, stuccoTexture, tileTexture, glowTexture } from './textures.js';
-import { makeAvatar, avatarsReady } from './avatar.js';
+import { makeAvatar, avatarsReady, dequant } from './avatar.js';
 import { makeCanvas } from './paint.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { OUTLINE } from './toon.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+const FOUNTAIN_URL = new URL('../../assets/models/welt/brunnen.glb', import.meta.url).href;
 
 let gradientMap = null;
 export function toonGradient() {
@@ -234,6 +236,90 @@ export class WorldView {
     return this.map.heightAt(x, z);
   }
 
+  // Wasser im Brunnen: Becken- und Schalenflächen mit Wellen, Wasservorhänge von den Schalenrändern,
+  // Strahlen aus den Fischmäulern, Schaumringe und Spritzer – alles animiert
+  buildFountainWater(o) {
+    const g = new THREE.Group(); g.position.copy(o); this.group.add(g);
+    const T = { value: 0 };
+    const surf = new THREE.ShaderMaterial({
+      uniforms: { uTime: T, uR: { value: 1 } }, transparent: true, depthWrite: false,
+      vertexShader: 'varying vec2 vP; void main(){ vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: `uniform float uTime; uniform float uR; varying vec2 vP;
+        void main(){
+          float r = length(vP) / uR;
+          // Ringwellen von der Mitte (fallendes Wasser) und von den Rändern, dazu Kreuzwellen
+          float w = sin(r * 34.0 - uTime * 5.0) * 0.5 + sin((vP.x + vP.y) * 7.0 + uTime * 1.7) * 0.25 + sin((vP.x - vP.y) * 9.0 - uTime * 2.1) * 0.25;
+          vec3 deep = vec3(0.16, 0.55, 0.74), light = vec3(0.55, 0.88, 0.96);
+          vec3 c = mix(light, deep, smoothstep(0.0, 1.0, r * 0.9));
+          c += vec3(1.0) * smoothstep(0.72, 1.0, w) * 0.45;          // Lichtglanz auf den Wellenkämmen
+          c += vec3(0.9, 1.0, 1.0) * smoothstep(0.9, 1.0, r) * 0.35; // heller Rand
+          gl_FragColor = vec4(c, 0.88);
+          #include <colorspace_fragment>
+        }`,
+    });
+    const disc = (r, y, seg = 48, rot = 0) => { const m = new THREE.Mesh(new THREE.CircleGeometry(r, seg, rot), surf.clone()); m.material.uniforms.uTime = T; m.material.uniforms.uR = { value: r }; m.rotation.x = -Math.PI / 2; m.position.y = y; m.renderOrder = 2; g.add(m); return m; };
+    disc(2.93, 0.66, 8, Math.PI / 8);
+    disc(1.47, 1.72);
+    disc(0.86, 2.63);
+    // Streifen-Textur für fallendes Wasser
+    const cv = makeCanvas(64, 256), x = cv.getContext('2d');
+    x.clearRect(0, 0, 64, 256);
+    let sd = 5; const rnd = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+    for (let i = 0; i < 26; i++) { const u = rnd() * 64, w = 1 + rnd() * 3, a = 0.35 + rnd() * 0.6; const gr = x.createLinearGradient(0, 0, 0, 256); gr.addColorStop(0, `rgba(255,255,255,${a})`); gr.addColorStop(0.5, `rgba(220,245,255,${a * 0.6})`); gr.addColorStop(1, `rgba(255,255,255,${a})`); x.fillStyle = gr; x.fillRect(u, 0, w, 256); }
+    const streak = new THREE.CanvasTexture(cv); streak.wrapS = streak.wrapT = THREE.RepeatWrapping;
+    const fall = new THREE.ShaderMaterial({
+      uniforms: { uTime: T, uMap: { value: streak }, uSpeed: { value: 1.6 } }, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: `uniform float uTime; uniform sampler2D uMap; uniform float uSpeed; varying vec2 vUv;
+        void main(){
+          vec4 t = texture2D(uMap, vec2(vUv.x * 6.0, vUv.y * 1.5 + uTime * uSpeed));
+          vec4 t2 = texture2D(uMap, vec2(vUv.x * 9.0 + 0.37, vUv.y * 1.1 + uTime * uSpeed * 1.4));
+          float a = max(t.a, t2.a * 0.8) * smoothstep(0.0, 0.12, vUv.y) * (0.55 + 0.45 * smoothstep(1.0, 0.7, vUv.y));
+          gl_FragColor = vec4(mix(vec3(0.55, 0.86, 1.0), vec3(1.0), a), a * 0.75 + 0.05 * smoothstep(0.0, 0.1, vUv.y));
+          #include <colorspace_fragment>
+        }`,
+    });
+    const curtain = (r0, r1, y0, y1, speed) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(r0, r1, y0 - y1, 64, 1, true), fall.clone()); m.material.uniforms.uTime = T; m.material.uniforms.uSpeed = { value: speed }; m.position.y = (y0 + y1) / 2; m.renderOrder = 3; g.add(m); return m; };
+    curtain(1.63, 1.9, 1.79, 0.67, 1.7);
+    curtain(0.97, 1.08, 2.68, 1.73, 1.5);
+    // Strahlen aus den vier Fischmäulern in hohem Bogen ins Becken
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2 + Math.PI / 4, d = new THREE.Vector3(Math.cos(a), 0, -Math.sin(a));
+      const p0 = d.clone().multiplyScalar(0.78).setY(0.94), p2 = d.clone().multiplyScalar(2.15).setY(0.66), p1 = d.clone().multiplyScalar(1.6).setY(1.35);
+      const tube = new THREE.Mesh(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(p0, p1, p2), 20, 0.06, 8), fall.clone());
+      tube.material.uniforms.uTime = T; tube.material.uniforms.uSpeed = { value: -2.2 }; tube.renderOrder = 3; g.add(tube);
+    }
+    // Schaumringe, wo das Wasser aufschlägt
+    const foamMat = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.55, depthWrite: false });
+    const foams = [];
+    for (const [r, y] of [[1.9, 0.68], [1.08, 1.74]]) for (let k = 0; k < 2; k++) {
+      const f = new THREE.Mesh(new THREE.RingGeometry(r - 0.05, r + 0.12, 64), foamMat.clone()); f.rotation.x = -Math.PI / 2; f.position.y = y + 0.01; f.renderOrder = 4; g.add(f); foams.push({ f, r, k });
+    }
+    // Spritzer: kleine Tropfen, die am Aufschlag hochspritzen
+    const N = 90, pos = new Float32Array(N * 3), vel = new Float32Array(N * 3), life = new Float32Array(N);
+    const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    const drops = new THREE.Points(pg, new THREE.PointsMaterial({ color: '#e8fbff', size: 0.12, transparent: true, opacity: 0.85, depthWrite: false }));
+    drops.renderOrder = 5; g.add(drops);
+    const spawn = (i) => {
+      const lower = Math.random() < 0.7, R = lower ? 1.9 : 1.08, Y = lower ? 0.68 : 1.74, a = Math.random() * Math.PI * 2;
+      pos[i * 3] = Math.cos(a) * R; pos[i * 3 + 1] = Y; pos[i * 3 + 2] = Math.sin(a) * R;
+      vel[i * 3] = Math.cos(a) * (0.3 + Math.random() * 0.8); vel[i * 3 + 1] = 1 + Math.random() * 1.6; vel[i * 3 + 2] = Math.sin(a) * (0.3 + Math.random() * 0.8);
+      life[i] = 0.4 + Math.random() * 0.5;
+    };
+    for (let i = 0; i < N; i++) { spawn(i); life[i] = Math.random() * 0.8; }
+    this.animated.push((dt, t) => {
+      T.value = t;
+      for (const { f, r, k } of foams) { const ph = ((t * 0.9 + k * 0.5) % 1); f.scale.setScalar(1 + ph * 0.12); f.material.opacity = 0.55 * (1 - ph); }
+      for (let i = 0; i < N; i++) {
+        life[i] -= dt;
+        if (life[i] <= 0) { spawn(i); continue; }
+        vel[i * 3 + 1] -= 9 * dt;
+        pos[i * 3] += vel[i * 3] * dt; pos[i * 3 + 1] += vel[i * 3 + 1] * dt; pos[i * 3 + 2] += vel[i * 3 + 2] * dt;
+      }
+      pg.attributes.position.needsUpdate = true;
+    });
+  }
+
   // Viele gleiche Objekte (Bäume, Gras …) in 32-m-Kacheln aufteilen: so zeichnet die Grafikkarte nur,
   // was die Kamera (und die Schattenkamera) wirklich sieht, statt immer die ganze Karte.
   addInstanced(items, geo, opts = {}) {
@@ -396,11 +482,20 @@ export class WorldView {
     this.buildTown(h);
     // Brunnen
     for (const f of map.decor.filter((d) => d.t === 'fountain')) {
+      // Steinbrunnen aus Blender (tools/blender/fountain.py); bis er geladen ist, der einfache Ersatz
       const m = new THREE.Mesh(P.fountainGeo(), this.propMat);
       m.position.set(f.x, h(f.x, f.z), f.z);
       m.castShadow = m.receiveShadow = true;
       this.group.add(m);
       this.fountain = { x: f.x, z: f.z, y: h(f.x, f.z) };
+      new GLTFLoader().loadAsync(FOUNTAIN_URL).then((g) => {
+        let geo = null; g.scene.updateMatrixWorld(true); g.scene.traverse((o) => { if (o.isMesh && !geo) geo = dequant(o.geometry.clone()).applyMatrix4(o.matrixWorld); });
+        if (!geo || !m.parent) return;
+        for (const c of [...m.children]) m.remove(c);   // alte Umrisslinie weg, sie gehört zur Ersatzform
+        m.geometry = geo; m.material = this.fountainMat || (this.fountainMat = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toonGradient() }));
+        m.add(new THREE.Mesh(geo, worldOutlineMat(0.022)));
+        this.buildFountainWater(m.position);
+      }).catch((e) => console.warn('Brunnen', e));
     }
     // Windmühle
     for (const wm of map.decor.filter((d) => d.t === 'windmill')) {
@@ -463,7 +558,112 @@ export class WorldView {
   }
 
   // ---------------------------------------------------------------- Stadt-Leben
+  // Stadtpflaster: scharfe Kopfstein-Kachel über Platz und Gassen (statt grob gemaltem Boden),
+  // am Brunnen ein runder Platz mit Steinringen, Mosaikbändern und Sternstrahlen
+  buildPaving(h) {
+    const R = 28, N = 112, S = 2 * R;
+    const geo = new THREE.PlaneGeometry(S, S, N, N);
+    geo.rotateX(-Math.PI / 2);
+    const pos = geo.attributes.position, uv = geo.attributes.uv, uv1 = new Float32Array(pos.count * 2);
+    for (let i = 0; i < pos.count; i++) {
+      const x = TOWN.x + pos.getX(i), z = TOWN.z + pos.getZ(i);
+      pos.setXYZ(i, x, h(x, z) + 0.035, z);
+      uv1[i * 2] = uv.getX(i); uv1[i * 2 + 1] = uv.getY(i);
+      uv.setXY(i, x / 3.2, z / 3.2);   // Kachel: 3,2 m
+    }
+    geo.setAttribute('uv1', new THREE.BufferAttribute(uv1, 2));
+    geo.computeVertexNormals();
+    // Maske: Platz und Gassen innerhalb der Stadt, weicher Rand
+    const mc = makeCanvas(512, 512), mx = mc.getContext('2d'), P = (v) => (v + R) / S * 512;
+    mx.fillStyle = '#000'; mx.fillRect(0, 0, 512, 512);
+    mx.filter = 'blur(3px)';
+    mx.fillStyle = '#fff';
+    mx.beginPath(); mx.arc(P(0), P(0), 13.2 / S * 512, 0, Math.PI * 2); mx.fill();
+    mx.strokeStyle = '#fff'; mx.lineCap = 'round'; mx.lineJoin = 'round';
+    for (const path of PATHS) {
+      mx.lineWidth = 5.6 / S * 512;
+      mx.beginPath();
+      path.forEach(([x, z], i) => { const px = P(x - TOWN.x), pz = P(z - TOWN.z); i ? mx.lineTo(px, pz) : mx.moveTo(px, pz); });
+      mx.stroke();
+    }
+    mx.filter = 'none';
+    const fade = mx.createRadialGradient(256, 256, 22 / S * 512, 256, 256, 27 / S * 512);
+    fade.addColorStop(0, 'rgba(0,0,0,0)'); fade.addColorStop(1, 'rgba(0,0,0,1)');
+    mx.fillStyle = fade; mx.fillRect(0, 0, 512, 512);
+    const mask = new THREE.CanvasTexture(mc); mask.channel = 1; mask.flipY = false;
+    // Kopfstein-Kachel (nahtlos)
+    const tile = makeCanvas(1024, 1024), tx = tile.getContext('2d');
+    const rnd = mulberry32(77);
+    tx.fillStyle = '#8f7f66'; tx.fillRect(0, 0, 1024, 1024);
+    const COLS = ['#cbb998', '#c1ae8c', '#d6c6a6', '#b8a482', '#c7b18c', '#d0bea0', '#bda98a'];
+    const stone = (cx, cy, w, hh, col) => {
+      for (const ox of [-1024, 0, 1024]) for (const oy of [-1024, 0, 1024]) {
+        const x = cx + ox, y = cy + oy;
+        if (x < -w || x > 1024 + w || y < -hh || y > 1024 + hh) continue;
+        tx.fillStyle = col;
+        tx.beginPath(); tx.roundRect(x - w / 2, y - hh / 2, w, hh, Math.min(w, hh) * 0.32); tx.fill();
+        const gr = tx.createLinearGradient(x - w / 2, y - hh / 2, x + w / 2, y + hh / 2);
+        gr.addColorStop(0, 'rgba(255,250,235,0.28)'); gr.addColorStop(0.55, 'rgba(255,255,255,0)'); gr.addColorStop(1, 'rgba(60,40,20,0.22)');
+        tx.fillStyle = gr; tx.fill();
+      }
+    };
+    const rows = 16, rh = 1024 / rows;
+    for (let r = 0; r < rows; r++) {
+      let x = (r % 2) * 30 + rnd() * 10;
+      while (x < 1024) {
+        const w = 44 + rnd() * 36;
+        stone(x + w / 2, r * rh + rh / 2 + (rnd() - 0.5) * 4, w - 7, rh - 7, COLS[Math.floor(rnd() * COLS.length)]);
+        x += w;
+      }
+    }
+    for (let k = 0; k < 260; k++) { tx.fillStyle = `rgba(${90 + rnd() * 40},${110 + rnd() * 40},60,0.35)`; tx.fillRect(rnd() * 1024, Math.floor(rnd() * rows) * rh - 2, 3 + rnd() * 6, 3); }
+    const map = new THREE.CanvasTexture(tile); map.wrapS = map.wrapT = THREE.RepeatWrapping; map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
+    const mat = new THREE.MeshToonMaterial({ map, alphaMap: mask, transparent: true, depthWrite: false, gradientMap: toonGradient() });
+    const mesh = new THREE.Mesh(geo, mat); mesh.receiveShadow = true; mesh.renderOrder = 1; mesh.userData.noSee = true; mesh.userData.noOutline = true;
+    this.group.add(mesh);
+    // runder Brunnenplatz
+    const D = 2048, RP = 12.6, pc = makeCanvas(D, D), px = pc.getContext('2d'), K = D / (2 * RP), c0 = D / 2;
+    px.clearRect(0, 0, D, D);
+    px.fillStyle = '#8f7f66'; px.beginPath(); px.arc(c0, c0, RP * K, 0, Math.PI * 2); px.fill();
+    const ring = (r0, r1, cols, len = 0.62) => {
+      const rr = (r0 + r1) / 2, n = Math.max(8, Math.round((2 * Math.PI * rr) / len));
+      for (let i = 0; i < n; i++) {
+        const a0 = (i / n) * Math.PI * 2 + 0.008, a1 = ((i + 1) / n) * Math.PI * 2 - 0.008 - 0.06 / rr;
+        px.fillStyle = cols[Math.floor(rnd() * cols.length)];
+        px.beginPath(); px.arc(c0, c0, (r1 - 0.05) * K, a0, a1); px.arc(c0, c0, (r0 + 0.05) * K, a1, a0, true); px.closePath(); px.fill();
+        const g2 = px.createRadialGradient(c0, c0, r0 * K, c0, c0, r1 * K); g2.addColorStop(0, 'rgba(60,40,20,0.18)'); g2.addColorStop(1, 'rgba(255,250,235,0.18)');
+        px.fillStyle = g2; px.fill();
+      }
+    };
+    const TERRA = ['#b8714a', '#c47e55', '#a9653f'], DARKS = ['#9a8a70', '#8c7c62', '#a39276'], LIGHT = ['#ddcdb0', '#e2d4b8', '#d6c6a8'];
+    for (let r = 3.7; r < RP - 0.3; r += 0.52) {
+      const band = (r > 5.4 && r < 6.5) ? TERRA : (r > 10.9 && r < 11.9) ? DARKS : COLS;
+      ring(r, r + 0.5, band, band === COLS ? 0.6 : 0.42);
+    }
+    // acht Sternstrahlen aus hellem Stein zwischen den Bändern
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2 + Math.PI / 8, w = 0.12;
+      px.fillStyle = LIGHT[i % 3];
+      px.beginPath(); px.moveTo(c0 + Math.cos(a - w) * 6.6 * K, c0 + Math.sin(a - w) * 6.6 * K); px.lineTo(c0 + Math.cos(a) * 10.8 * K, c0 + Math.sin(a) * 10.8 * K); px.lineTo(c0 + Math.cos(a + w) * 6.6 * K, c0 + Math.sin(a + w) * 6.6 * K); px.closePath(); px.fill();
+      px.strokeStyle = 'rgba(120,100,70,0.8)'; px.lineWidth = 4; px.stroke();
+      px.fillStyle = TERRA[i % 3]; px.beginPath(); px.arc(c0 + Math.cos(a) * 8.2 * K, c0 + Math.sin(a) * 8.2 * K, 0.28 * K, 0, Math.PI * 2); px.fill();
+    }
+    const pg = px.createRadialGradient(c0, c0, (RP - 0.8) * K, c0, c0, RP * K); pg.addColorStop(0, 'rgba(0,0,0,0)'); pg.addColorStop(1, 'rgba(0,0,0,1)');
+    px.globalCompositeOperation = 'destination-out'; px.fillStyle = pg; px.fillRect(0, 0, D, D); px.globalCompositeOperation = 'source-over';
+    const pmap = new THREE.CanvasTexture(pc); pmap.colorSpace = THREE.SRGBColorSpace; pmap.anisotropy = 4;
+    const dgeo = new THREE.CircleGeometry(RP, 96, 0, Math.PI * 2);
+    dgeo.rotateX(-Math.PI / 2);
+    const dp = dgeo.attributes.position;
+    for (let i = 0; i < dp.count; i++) { const x = TOWN.x + dp.getX(i), z = TOWN.z + dp.getZ(i); dp.setXYZ(i, x, h(x, z) + 0.05, z); }
+    const disc = new THREE.Mesh(dgeo, new THREE.MeshToonMaterial({ map: pmap, transparent: true, depthWrite: false, gradientMap: toonGradient() }));
+    // CircleGeometry-UVs laufen gespiegelt in Z: Textur passend drehen
+    pmap.flipY = false;
+    disc.receiveShadow = true; disc.renderOrder = 2; disc.userData.noSee = true; disc.userData.noOutline = true;
+    this.group.add(disc);
+  }
+
   buildTown(h) {
+    this.buildPaving(h);
     const map = this.map;
     const houses = map.houses || map.decor.filter((d) => d.t === 'house');
     const wallMats = new Map(), roofMats = new Map();

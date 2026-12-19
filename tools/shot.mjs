@@ -25,6 +25,7 @@ await page.screenshot({ path: `${out}/03-world.png` });
 for (const c of cmds) {
   if (c.startsWith('wait:')) { await sleep(+c.slice(5)); continue; }
   if (c.startsWith('shot:')) { await page.screenshot({ path: `${out}/${c.slice(5)}.png` }); continue; }
+  if (c.startsWith('wheel:')) { await page.mouse.move(640, 380); await page.mouse.wheel(0, +c.slice(6)); await sleep(600); continue; }
   if (c.startsWith('key:')) { await page.keyboard.press(c.slice(4)); await sleep(300); continue; }
   if (c.startsWith('hold:')) { const [k, ms] = c.slice(5).split('/'); await page.keyboard.down(k); await sleep(+ms); await page.keyboard.up(k); continue; }
   if (c.startsWith('click:')) { const [x, y] = c.slice(6).split(',').map(Number); await page.mouse.click(x, y); await sleep(200); continue; }

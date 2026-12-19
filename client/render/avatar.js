@@ -66,7 +66,7 @@ function hairMat(col) {
   return m;
 }
 // gepackte (quantisierte) Attribute in Gleitkomma umwandeln, damit sich die Geometrie verschieben lässt
-function dequant(g) {
+export function dequant(g) {
   for (const [k, at] of Object.entries(g.attributes)) {
     if (at.array instanceof Float32Array && !at.isInterleavedBufferAttribute) continue;
     const n = at.count, sz = at.itemSize, f = new Float32Array(n * sz);

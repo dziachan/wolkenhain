@@ -2,6 +2,7 @@
 import { G, sysMsg, notice, sendAll } from './game.js';
 import { Instance } from './instance.js';
 import { Drop } from './entities.js';
+import * as friends from './friends.js';
 import { useSkill, cancelCast, revivePlayer, giveXp, healPlayer, damageMob, checkAch } from './combat.js';
 import { TALENT_TIERS, TALENTS, talentRespecCost } from '../shared/data/effects.js';
 import { ACH } from '../shared/data/achievements.js';
@@ -474,6 +475,7 @@ function chat(p, raw) {
     }
     case 'einladen': case 'invite': case 'inv': return party.invite(p, rest[0]);
     case 'handeln': case 'handel': case 'trade': return trade.request(p, rest[0]);
+    case 'freund': case 'friend': return friends.action(p, { a: 'add', name: rest[0] });
     case 'verlassen': case 'leave': return party.leave(p);
     case 'kick': return party.kick(p, rest[0]);
     case 'sitzen': case 'sit': p.sit = !p.sit; return;
@@ -746,6 +748,8 @@ export function handle(p, m) {
       return;
     }
     case 'trade': return trade.action(p, m);
+    case 'friend': return friends.action(p, m);
+    case 'pm': return friends.pm(p, m);
     case 'party': {
       if (m.a === 'invite') return party.invite(p, m.name);
       if (m.a === 'accept') return party.accept(p, m.fid);

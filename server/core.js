@@ -5,6 +5,7 @@
 import { G, sendAll } from './game.js';
 import { applyRestore } from './restore.js';
 import * as trade from './trade.js';
+import * as friends from './friends.js';
 import { Instance } from './instance.js';
 import { Player } from './entities.js';
 import { handle, meData } from './handlers.js';
@@ -41,6 +42,7 @@ export function createCore(store, { log = console.log } = {}) {
     if (restored) { p.send({ t: 'chat', ch: 'sys', msg: '🎁 ' + restored }); p.dirtyMe = true; }
     if (store.PERSISTENT === false) p.send({ t: 'chat', ch: 'sys', msg: '⚠ Achtung: Der Server hat noch keinen dauerhaften Speicher. Fortschritt geht beim nächsten Update verloren!' });
     sendAll({ t: 'chat', ch: 'world', from: '☁', msg: `${p.name} hat Wolkenhain betreten.` });
+    friends.onLogin(p);
     log(`[+] ${p.name} (Stufe ${p.c.level}) — ${G.players.size} online`);
   }
 
@@ -52,6 +54,7 @@ export function createCore(store, { log = console.log } = {}) {
     if (p.inst) p.inst.removePlayer(p);
     G.players.delete(p.id);
     G.byName.delete(p.name.toLowerCase());
+    friends.onLogout(p);
     sendAll({ t: 'chat', ch: 'world', from: '☁', msg: `${p.name} hat Wolkenhain verlassen.` });
     log(`[-] ${p.name} — ${G.players.size} online`);
   }
@@ -117,6 +120,7 @@ export function createCore(store, { log = console.log } = {}) {
     if (now - lastParty >= 1000) {
       lastParty = now;
       for (const party of G.parties.values()) sendParty(party);
+      if (now % 5000 < 1000) friends.tick();
       // leere Dungeon-Instanzen nach 5 Minuten schließen
       for (const inst of G.instances.values()) {
         if (inst.dungeon && inst.players.size === 0 && inst.dungeon.emptySince && now - inst.dungeon.emptySince > 5 * 60 * 1000) G.instances.delete(inst.id);

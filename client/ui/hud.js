@@ -114,7 +114,7 @@ export class HUD {
     R.appendChild(this.xpbar);
     // Menüknöpfe
     this.menu = h('div', 'menu-buttons panel');
-    const btns = [['inv', '🎒', 'I', 'Inventar'], ['char', '🧍', 'C', 'Charakter'], ['skills', '✨', 'K', 'Fertigkeiten'], ['quests', '📜', 'L', 'Aufträge'], ['party', '👥', 'P', 'Gruppe'], ['mount', '🐴', 'R', 'Reittier auf-/absteigen'], ['coll', '🏆', 'O', 'Sammlung & Erfolge'], ['help', '❔', 'H', 'Hilfe']];
+    const btns = [['inv', '🎒', 'I', 'Inventar'], ['char', '🧍', 'C', 'Charakter'], ['skills', '✨', 'K', 'Fertigkeiten'], ['quests', '📜', 'L', 'Aufträge'], ['party', '👥', 'P', 'Gruppe'], ['friends', '💬', 'N', 'Freunde & Nachrichten'], ['mount', '🐴', 'R', 'Reittier auf-/absteigen'], ['coll', '🏆', 'O', 'Sammlung & Erfolge'], ['help', '❔', 'H', 'Hilfe']];
     if (this.g.dev) btns.unshift(['dev', '👗', 'G', 'Garderobe (Testmodus): alles anziehen']);
     this.menuBtn = {};
     for (const [id, ic, key, tip] of btns) {
@@ -229,6 +229,7 @@ export class HUD {
       case 'help': return this.renderHelp();
       case 'coll': return this.renderColl(true);
       case 'dev': return this.renderDev();
+      case 'friends': return this.renderFriends();
     }
   }
   closeTop() {
@@ -239,7 +240,7 @@ export class HUD {
     return false;
   }
   hotkey(k) {
-    const map = { i: 'inv', b: 'inv', c: 'char', k: 'skills', l: 'quests', p: 'party', h: 'help', o: 'coll', ...(this.g.dev ? { g: 'dev' } : {}) };
+    const map = { i: 'inv', b: 'inv', c: 'char', k: 'skills', l: 'quests', p: 'party', h: 'help', o: 'coll', n: 'friends', ...(this.g.dev ? { g: 'dev' } : {}) };
     if (map[k]) { this.toggle(map[k]); return true; }
     return false;
   }
@@ -495,6 +496,8 @@ export class HUD {
     add('👥 In Gruppe einladen', () => this.g.send({ t: 'party', a: 'invite', name: ent.name }));
     add('🤝 Handeln', () => this.g.send({ t: 'trade', a: 'req', name: ent.name }));
     add('💬 Flüstern', () => { this.chatIn.value = `/w ${ent.name} `; this.chatIn.focus(); });
+    if (!(this.friends || []).some((f) => f.name.toLowerCase() === String(ent.name).toLowerCase())) add('⭐ Als Freund hinzufügen', () => this.g.send({ t: 'friend', a: 'add', name: ent.name }));
+    else add('✉ Nachricht schreiben', () => this.openPm(ent.name));
     add('🎯 Als Ziel wählen', () => this.g.setTarget(ent));
     if (this.g.party && this.g.party.leader === this.g.myId && this.g.party.m.some((p) => p.id === ent.id)) add('🚪 Aus Gruppe werfen', () => this.g.send({ t: 'party', a: 'kick', name: ent.name }));
     m.style.left = x + 'px'; m.style.top = y + 'px';
@@ -532,6 +535,108 @@ export class HUD {
     clearTimeout(this.invT);
     this.invT = setTimeout(() => this.close('pinv'), 30000);
   }
+  // ================================================================ Freunde & Messenger
+  setFriends(list) {
+    this.friends = list || [];
+    if (this.wins.friends) this.renderFriends();
+    for (const f of this.friends) { const w = this.wins['pm:' + f.name.toLowerCase()]; if (w) w.querySelector('.pm-st').className = 'pm-st ' + (f.on ? 'on' : 'off'); }
+  }
+  friendRequest(m) {
+    this.close('freq');
+    const w = this.window('freq', '⭐ Freundschaftsanfrage', innerWidth / 2 - 170, innerHeight * 0.3);
+    w.classList.add('popup-win');
+    const b = w.querySelector('.wbody');
+    b.innerHTML = `<p style="text-align:center"><b>${esc(m.from)}</b> möchte dein Freund sein.</p><div class="row" style="display:flex;gap:8px;justify-content:center"><button class="btn green">Annehmen</button><button class="btn red">Ablehnen</button></div>`;
+    const [yes, no] = b.querySelectorAll('button');
+    yes.addEventListener('click', () => { this.g.send({ t: 'friend', a: 'accept', fid: m.fid }); this.close('freq'); });
+    no.addEventListener('click', () => { this.g.send({ t: 'friend', a: 'decline', fid: m.fid }); this.close('freq'); });
+  }
+  renderFriends() {
+    const w = this.window('friends', '💬 Freunde', innerWidth - 370, 120);
+    const b = w.querySelector('.wbody');
+    b.innerHTML = '';
+    const add = h('div', 'fr-add', `<input maxlength="16" placeholder="Name des Spielers"><button class="btn small green">Hinzufügen</button>`);
+    const inp = add.querySelector('input');
+    const go = () => { const n = inp.value.trim(); if (n) { this.g.send({ t: 'friend', a: 'add', name: n }); inp.value = ''; } };
+    add.querySelector('button').addEventListener('click', go);
+    inp.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') go(); });
+    b.appendChild(add);
+    const box = h('div', 'fr-list');
+    const list = [...(this.friends || [])].sort((a, c) => (c.on - a.on) || a.name.localeCompare(c.name));
+    if (!list.length) box.appendChild(h('div', 'fr-empty', 'Noch keine Freunde. Füge Mitspieler über ihren Namen hinzu oder per Rechtsklick auf sie.'));
+    for (const f of list) {
+      const unread = this.pmUnread?.[f.name.toLowerCase()] || 0;
+      const r = h('div', 'fr-row' + (f.on ? ' on' : ''), `<i class="dot"></i><div class="fr-info"><b>${esc(f.name)}</b>${unread ? `<span class="fr-new">${unread}</span>` : ''}<small>${f.on ? `Lv ${f.lvl} · ${esc(CLASSES[f.cls]?.name || '')} · ${esc(f.zone || '')}` : 'offline'}</small></div>`);
+      const chat = h('button', 'btn small blue', '✉'); chat.title = 'Nachricht schreiben';
+      chat.addEventListener('click', (e) => { e.stopPropagation(); this.openPm(f.name); });
+      const rm = h('button', 'btn small red', '✕'); rm.title = 'Entfernen';
+      rm.addEventListener('click', (e) => { e.stopPropagation(); if (confirm(`${f.name} aus der Freundesliste entfernen?`)) this.g.send({ t: 'friend', a: 'remove', name: f.name }); });
+      r.appendChild(chat); r.appendChild(rm);
+      r.addEventListener('dblclick', () => this.openPm(f.name));
+      box.appendChild(r);
+    }
+    b.appendChild(box);
+    b.appendChild(h('div', 'fr-hint', 'Doppelklick auf einen Freund öffnet den Chat.'));
+  }
+  // Verlauf je Freund (bleibt im Browser gespeichert)
+  pmLog(name) {
+    const key = 'wh-pm-' + (this.me?.name || '') + '-' + name.toLowerCase();
+    this.pmCache ||= {};
+    if (!this.pmCache[key]) { try { this.pmCache[key] = JSON.parse(localStorage.getItem(key) || '[]'); } catch { this.pmCache[key] = []; } }
+    return { list: this.pmCache[key], save: () => { this.pmCache[key] = this.pmCache[key].slice(-80); localStorage.setItem(key, JSON.stringify(this.pmCache[key])); } };
+  }
+  openPm(name) {
+    const id = 'pm:' + name.toLowerCase();
+    const f = (this.friends || []).find((x) => x.name.toLowerCase() === name.toLowerCase());
+    const real = f?.name || name;
+    const n = Object.keys(this.wins).filter((k) => k.startsWith('pm:')).length;
+    const w = this.window(id, `✉ <span class="pm-st ${f?.on ? 'on' : 'off'}"></span>${esc(real)}`, innerWidth - 640 - n * 24, 160 + n * 24);
+    w.classList.add('pm-win');
+    const b = w.querySelector('.wbody');
+    if (!b.querySelector('.pm-log')) {
+      b.innerHTML = `<div class="pm-log"></div><div class="pm-in"><input maxlength="300" placeholder="Nachricht …"><button class="btn small blue">Senden</button></div>`;
+      const inp = b.querySelector('input');
+      const send = () => { const v = inp.value.trim(); if (v) { this.g.send({ t: 'pm', to: real, msg: v }); inp.value = ''; } };
+      b.querySelector('button').addEventListener('click', send);
+      inp.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') send(); if (e.key === 'Escape') inp.blur(); });
+    }
+    this.pmUnread ||= {}; this.pmUnread[name.toLowerCase()] = 0;
+    this.updateFriendBadge();
+    this.drawPm(real);
+    setTimeout(() => b.querySelector('input')?.focus(), 0);
+    if (this.wins.friends) this.renderFriends();
+  }
+  drawPm(name) {
+    const w = this.wins['pm:' + name.toLowerCase()];
+    if (!w) return;
+    const logEl = w.querySelector('.pm-log');
+    const { list } = this.pmLog(name);
+    const t = (ts) => new Date(ts).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+    logEl.innerHTML = list.map((m) => `<div class="pm-msg ${m.self ? 'me' : 'them'}"><div class="pm-bubble">${esc(m.msg)}</div><small>${t(m.ts)}${m.off ? ' · wird zugestellt, sobald online' : ''}</small></div>`).join('') || '<div class="fr-empty">Noch keine Nachrichten.</div>';
+    logEl.scrollTop = logEl.scrollHeight;
+  }
+  pm(m) {
+    const name = m.self ? m.to : m.from;
+    const L = this.pmLog(name);
+    L.list.push({ msg: m.msg, ts: m.ts, self: !!m.self, off: m.off });
+    L.save();
+    const id = 'pm:' + name.toLowerCase();
+    if (!this.wins[id] && !m.self) {
+      // neue Nachricht: Fenster öffnet sich automatisch (wie ein Messenger), ohne den Fokus zu stehlen
+      const focused = document.activeElement;
+      this.openPm(name);
+      if (focused && focused.tagName === 'INPUT') focused.focus(); else document.activeElement?.blur();
+    } else if (this.wins[id]) this.drawPm(name);
+    if (!m.self && !this.wins[id]) { this.pmUnread ||= {}; this.pmUnread[name.toLowerCase()] = (this.pmUnread[name.toLowerCase()] || 0) + 1; this.updateFriendBadge(); }
+  }
+  updateFriendBadge() {
+    const b = this.menuBtn?.friends;
+    if (!b) return;
+    const n = Object.values(this.pmUnread || {}).reduce((a, c) => a + c, 0);
+    b.querySelector('.badge')?.remove();
+    if (n) b.appendChild(h('span', 'badge', String(n)));
+  }
+
   // ================================================================ Handel
   tradeRequest(m) {
     this.close('treq');

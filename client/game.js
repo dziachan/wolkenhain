@@ -184,6 +184,9 @@ export class Game {
     on('err', (m) => { this.hud.err(m.msg); this.sound.play('error'); });
     on('pty', (m) => { this.party = m.id ? m : null; this.hud.setParty(this.party); });
     on('pinv', (m) => { this.hud.invite(m); this.sound.play('whisper'); });
+    on('friends', (m) => this.hud.setFriends(m.list));
+    on('freq', (m) => { this.hud.friendRequest(m); this.sound.play('whisper'); });
+    on('pm', (m) => { this.hud.pm(m); if (!m.self) this.sound.play('whisper'); });
     on('treq', (m) => { this.hud.tradeRequest(m); this.sound.play('whisper'); });
     on('trade', (m) => this.hud.trade(m));
     on('dlg', (m) => { this.hud.dialog(m); this.sound.play('open'); });

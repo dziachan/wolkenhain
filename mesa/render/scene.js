@@ -1,0 +1,183 @@
+// Renderer, Kamera (feste Schrägsicht von oben, nur Zoom), Licht.
+import * as THREE from 'three';
+
+// Mesa: engerer Blickwinkel aus größerer Entfernung (fast isometrisch, wie gemalte Action-RPGs)
+const ZOOM_MIN = 18, ZOOM_MAX = 90;
+
+export class Scene3D {
+  constructor(container) {
+    // Kantenglättung passiert im Zwischenbild (MSAA je Grafikstufe), nicht im Fenster selbst
+    this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+    // Grafikstufe: hoch / mittel / niedrig (gespeichert; ohne Wahl automatisch nach Bildrate)
+    this.q = localStorage.getItem('wh-gfx') || 'mittel';
+    this.renderer.setPixelRatio(Scene3D.PR[this.q]());
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    container.appendChild(this.renderer.domElement);
+    this.canvas = this.renderer.domElement;
+
+    this.scene = new THREE.Scene();
+    this.camera = new THREE.PerspectiveCamera(21, 1, 1, 1200);
+    this.yaw = 0;            // fest: Blick nach Norden
+    this.pitch = 0.92;       // folgt dem Zoom (nah = flacher)
+    this.dist = 58;
+    this.distTarget = 58;
+    this.target = new THREE.Vector3(100, 0, 150);
+    this.shake = 0;
+
+    this.hemi = new THREE.HemisphereLight(0xe8f6ff, 0x7a9a5a, 1.9);
+    this.scene.add(this.hemi);
+    this.sun = new THREE.DirectionalLight(0xfff0d8, 2.4);
+    this.sun.castShadow = true;
+    this.sun.shadow.mapSize.setScalar(this.q === 'hoch' ? 2048 : 1024);
+    const sc = this.sun.shadow.camera;
+    sc.left = -34; sc.right = 34; sc.top = 34; sc.bottom = -34; sc.near = 1; sc.far = 120;
+    this.sun.shadow.bias = -0.0006;
+    this.sun.shadow.normalBias = 0.03;
+    this.scene.add(this.sun);
+    this.scene.add(this.sun.target);
+    this.sunOffset = new THREE.Vector3(-22, 40, 16);
+
+    this.raycaster = new THREE.Raycaster();
+    this.initGrade();
+    this.resize();
+    window.addEventListener('resize', () => this.resize());
+  }
+
+  // Farbgebung wie gemalt (Ghibli-artig): weniger Sättigung, warmes Licht, weiche Schatten, Papierkorn, Vignette
+  initGrade() {
+    this.rt = new THREE.WebGLRenderTarget(4, 4, { samples: Scene3D.MSAA[this.q], type: THREE.HalfFloatType });
+    this.gradeMat = new THREE.ShaderMaterial({
+      uniforms: { tDiffuse: { value: this.rt.texture }, uRes: { value: new THREE.Vector2(1, 1) }, uSat: { value: 1.18 }, uDark: { value: 0 } },
+      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+      fragmentShader: `uniform sampler2D tDiffuse; uniform vec2 uRes; uniform float uSat; uniform float uDark; varying vec2 vUv;
+        float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+        void main(){
+          vec3 lin = texture2D(tDiffuse, vUv).rgb;
+          // sehr helle Effekte (über 1.0) begrenzen, sonst kippen die Farbkurven ins Gegenteil (Cyan/Blau)
+          vec3 c = pow(clamp(lin, 0.0, 1.0), vec3(1.0 / 2.2));
+          float l = dot(c, vec3(0.299, 0.587, 0.114));
+          c = mix(vec3(l), c, uSat);                                  // Sättigung (Oberwelt: kräftig, aber nicht grell)
+          c *= mix(vec3(1.05, 1.02, 0.96), vec3(1.0), uDark);         // warmes, helles Sonnenlicht
+          c = mix(mix(vec3(0.05, 0.06, 0.07), vec3(0.03, 0.03, 0.06), uDark), vec3(1.0, 0.995, 0.97), c);   // weiche Tiefen, klare Lichter
+          c = mix(c, c * c * (3.0 - 2.0 * c), 0.18 * (1.0 - uDark));   // etwas mehr Kontrast, wirkt frischer
+          vec2 q = vUv - 0.5;
+          c *= 1.0 - dot(q, q) * mix(0.55, 0.6, uDark);               // kräftige Vignette wie in gemalten Spielen
+          gl_FragColor = linearToOutputTexel(vec4(pow(max(c, 0.0), vec3(2.2)), 1.0));
+        }`,
+      depthTest: false, depthWrite: false,
+    });
+    this.gradeScene = new THREE.Scene();
+    this.gradeCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.gradeMat);
+    quad.frustumCulled = false;
+    this.gradeScene.add(quad);
+  }
+
+  resize() {
+    const w = window.innerWidth, h = window.innerHeight;
+    this.renderer.setSize(w, h);
+    const pr = this.renderer.getPixelRatio();
+    if (this.rt) { this.rt.setSize(Math.round(w * pr), Math.round(h * pr)); this.gradeMat.uniforms.uRes.value.set(w * pr, h * pr); }
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+  }
+
+  setMood(kind) {
+    const s = this.scene;
+    this.mood = kind;
+    if (kind === 'overworld') {
+      s.background = new THREE.Color('#8fcbe8');
+      s.fog = new THREE.Fog('#a8d8ee', 140, 420);
+      this.hemi.color.set('#fff4e0'); this.hemi.groundColor.set('#c08a5a'); this.hemi.intensity = 1.9;
+      this.sun.color.set('#ffe6c0'); this.sun.intensity = 3.0;
+      if (this.gradeMat) this.gradeMat.uniforms.uDark.value = 0;
+      this.sun.castShadow = this.q !== 'niedrig';
+    } else if (kind === 'cave') {
+      if (this.gradeMat) this.gradeMat.uniforms.uDark.value = 1;
+      s.background = new THREE.Color('#06040a');
+      s.fog = new THREE.Fog('#06040a', 26, 60);
+      this.hemi.color.set('#9ab8ff'); this.hemi.groundColor.set('#3a2a3a'); this.hemi.intensity = 0.85;
+      this.sun.color.set('#a8c8ff'); this.sun.intensity = 0.45;
+      this.sun.castShadow = false;
+    } else if (kind === 'crypt') {
+      if (this.gradeMat) this.gradeMat.uniforms.uDark.value = 1;
+      s.background = new THREE.Color('#07050c');
+      s.fog = new THREE.Fog('#07050c', 26, 60);
+      this.hemi.color.set('#b8a8ff'); this.hemi.groundColor.set('#2a2038'); this.hemi.intensity = 0.8;
+      this.sun.color.set('#c8b8ff'); this.sun.intensity = 0.4;
+      this.sun.castShadow = false;
+    }
+  }
+
+  // Grafikstufe umschalten: Auflösung, Kantenglättung, Schatten (Gras/Bewohner regelt die Welt)
+  setQuality(q) {
+    if (!Scene3D.PR[q] || q === this.q) return;
+    this.q = q;
+    this.renderer.setPixelRatio(Scene3D.PR[q]());
+    const old = this.rt;
+    this.rt = new THREE.WebGLRenderTarget(4, 4, { samples: Scene3D.MSAA[q], type: THREE.HalfFloatType });
+    this.gradeMat.uniforms.tDiffuse.value = this.rt.texture;
+    old.dispose();
+    const big = q === 'hoch' ? 2048 : 1024;
+    if (this.sun.shadow.mapSize.x !== big) { this.sun.shadow.mapSize.set(big, big); if (this.sun.shadow.map) { this.sun.shadow.map.dispose(); this.sun.shadow.map = null; } }
+    this.sun.castShadow = this.mood === 'overworld' && q !== 'niedrig';
+    this.resize();
+    if (this.onQuality) this.onQuality(q);
+  }
+
+  zoom(k) { this.distTarget = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, this.distTarget * k)); }
+
+  update(dt, follow) {
+    if (follow) {
+      const k = 1 - Math.exp(-dt * 8);
+      this.target.x += (follow.x - this.target.x) * k;
+      this.target.z += (follow.z - this.target.z) * k;
+      this.target.y += (follow.y - this.target.y) * k;
+    }
+    this.dist += (this.distTarget - this.dist) * (1 - Math.exp(-dt * 10));
+    const d = this.dist;
+    this.pitch = 0.82 + 0.16 * Math.min(1, Math.max(0, (d - ZOOM_MIN) / (ZOOM_MAX - ZOOM_MIN)));
+    const cx = this.target.x + Math.sin(this.yaw) * Math.cos(this.pitch) * d;
+    const cz = this.target.z + Math.cos(this.yaw) * Math.cos(this.pitch) * d;
+    const cy = this.target.y + Math.sin(this.pitch) * d;
+    let sx = 0, sz = 0;
+    if (this.shake > 0) {
+      this.shake = Math.max(0, this.shake - dt * 2.5);
+      sx = (Math.random() - 0.5) * this.shake * 0.6;
+      sz = (Math.random() - 0.5) * this.shake * 0.6;
+    }
+    this.camera.position.set(cx + sx, cy, cz + sz);
+    this.camera.lookAt(this.target.x + sx, this.target.y + 0.8, this.target.z + sz);
+    this.sun.position.copy(this.target).add(this.sunOffset);
+    this.sun.target.position.copy(this.target);
+  }
+
+  // Mausposition -> Bodenpunkt (Höhenfeld iterativ)
+  groundAt(mx, my, heightAt) {
+    const ndc = new THREE.Vector2((mx / window.innerWidth) * 2 - 1, -(my / window.innerHeight) * 2 + 1);
+    this.raycaster.setFromCamera(ndc, this.camera);
+    const o = this.raycaster.ray.origin, d = this.raycaster.ray.direction;
+    let h = this.target.y;
+    let x = 0, z = 0;
+    for (let k = 0; k < 4; k++) {
+      const t = (h - o.y) / d.y;
+      x = o.x + d.x * t;
+      z = o.z + d.z * t;
+      h = heightAt(x, z);
+    }
+    return { x, z };
+  }
+
+  render() {
+    const r = this.renderer;
+    r.setRenderTarget(this.rt);
+    r.render(this.scene, this.camera);
+    r.setRenderTarget(null);
+    r.render(this.gradeScene, this.gradeCam);
+  }
+}
+// Pixeldichte und Kantenglättung je Grafikstufe
+Scene3D.PR = { hoch: () => Math.min(window.devicePixelRatio, 2), mittel: () => Math.min(window.devicePixelRatio, 1.25), niedrig: () => Math.min(window.devicePixelRatio, 1) * 0.85 };
+Scene3D.MSAA = { hoch: 4, mittel: 2, niedrig: 0 };

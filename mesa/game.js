@@ -1,0 +1,793 @@
+// Spiel-Client: Welt, Figuren, Eingabe, Netzwerk-Nachrichten.
+import * as THREE from 'three';
+import { Scene3D } from './render/scene.js';
+import { WorldView } from './render/world.js';
+import { makeEnt, toScreen, PlayerEnt } from './render/entity.js';
+import { FX } from './render/fx.js';
+import { TargetMarker, CURSORS } from './render/target.js';
+import { HUD } from './ui/hud.js';
+import { Sound } from './audio.js';
+import { getMap, DUNGEONS, zoneAt, ZONES } from '../shared/maps.js';
+import { findPath, moveWithCollision } from '../shared/path.js';
+import { SKILLS } from '../shared/data/skills.js';
+import { refineColor } from '../shared/data/refine.js';
+import { ITEMS } from '../shared/data/items.js';
+import { MOBS, CHAMPS } from '../shared/data/mobs.js';
+import { NPCS } from '../shared/data/npcs.js';
+import { PLAYER_SPEED, PICKUP_RANGE, ST_SIT, ST_DEAD } from '../shared/constants.js';
+
+// Puffer für flüssige Bewegung anderer: online etwas größer, damit Netz-Schwankungen nicht ruckeln
+const INTERP_MS = /\.github\.io$/.test(location.hostname) || /[?&]lokal\b/.test(location.search) ? 110 : 220;
+const ZONE_NAMES = Object.fromEntries(Object.entries(ZONES).map(([k, v]) => [k, [v.name, v.lvl]]));
+
+export class Game {
+  constructor(net, dev) {
+    this.net = net;
+    this.dev = dev;
+    const root = document.getElementById('game');
+    this.s3d = new Scene3D(root);
+    this.labelLayer = document.createElement('div');
+    this.labelLayer.className = 'labels';
+    root.appendChild(this.labelLayer);
+    this.fxLayer = document.createElement('div');
+    this.fxLayer.className = 'labels fx';
+    root.appendChild(this.fxLayer);
+    this.fx = new FX(this);
+    this.marker = new TargetMarker(this.s3d.scene);
+    this.sound = new Sound();
+    this.ents = new Map();
+    this.me = null;
+    this.myId = 0;
+    this.data = null;          // eigene Charakterdaten ('me')
+    this.vit = [1, 1, 1, 1, 0];
+    this.target = null;        // Ent (Monster, Spieler oder NPC)
+    this.intent = null;        // {kind:'attack'|'npc'|'pick'|'skill'|'move', ...}
+    this.path = null;
+    this.keys = {};
+    this.lastSend = 0;
+    this.lastSent = '';
+    this.mouse = { x: 0, y: 0, rdown: false, rdrag: 0, ldown: false };
+    this.hover = null;
+    this.party = null;
+    this.cds = {};
+    this.gcdUntil = 0;
+    this.serverOffset = 0;
+    this.hud = new HUD(this);
+    this.diag = { net: [], frame: [], pings: [], visibleAt: 0 };
+    document.addEventListener('visibilitychange', () => { this.diag.visibleAt = performance.now(); });
+    this.bindNet();
+    this.bindInput();
+    this.lastT = performance.now();
+    this.t = 0;
+    this.frames = 0;
+    this.fpsT = 0;
+    this.loop = this.loop.bind(this);
+    requestAnimationFrame(this.loop);
+  }
+
+  heightAt(x, z) { return this.map ? this.map.heightAt(x, z) : 0; }
+  send(m) { this.net.send(m); }
+
+  // ------------------------------------------------------------------ Karte betreten
+  enterMap(m) {
+    const newMap = !this.map || this.map.id !== m.map;
+    for (const e of this.ents.values()) e.dispose();
+    this.ents.clear();
+    this.fx.clear();
+    this.target = null;
+    this.intent = null;
+    this.path = null;
+    this.hud.setTarget(null);
+    this.myId = m.you;
+    if (newMap) {
+      if (this.world) this.world.dispose();
+      this.map = getMap(m.map);
+      this.world = new WorldView(this.s3d, this.map);
+      this.world.setQuality(this.s3d.q);
+      this.s3d.onQuality = (q) => this.world && this.world.setQuality(q);
+    }
+    this.dungeon = m.dungeon;
+    this.px = m.x; this.pz = m.z;
+    this.s3d.target.set(m.x, this.heightAt(m.x, m.z), m.z);
+    this.s3d.distTarget = this.map.isDungeon ? 44 : 58;
+    if (this.map.isDungeon) {
+      this.hud.zone(this.map.name, m.dungeon?.cleared ? 'Bereits gesäubert' : `Dungeon · empfohlen Stufe ${this.map.def.rec}`);
+      this.zoneKey = this.map.id;
+      this.sound.music(this.map.theme);
+    } else {
+      this.zoneKey = null;
+      this.sound.music('overworld');
+    }
+    this.hud.setMap(this.map);
+    this.hud.hideDialogs();
+  }
+
+  // ------------------------------------------------------------------ Netzwerk
+  bindNet() {
+    const on = (t, f) => this.net.on(t, f.bind(this));
+    on('me', (m) => { const old = this.data; this.data = m; this.hud.onMe(m, old); this.speed = PLAYER_SPEED * (m.d?.speedMul || 1); });
+    on('s', this.onSnap);
+    on('h', this.onHit);
+    on('heal', (m) => { const d = this.ents.get(m.d); if (d) { this.fx.heal(d, m.v); if (d.k === 'p') d.hp = m.hp; } });
+    on('atk', this.onAtk);
+    on('die', (m) => {
+      const e = this.ents.get(m.id);
+      if (!e) return;
+      e.st |= ST_DEAD;
+      e.hp = 0;
+      if (e.k === 'm') {
+        this.sound.play(e.def.boss ? 'bossdie' : 'die');
+        const sz = e.def.scale || 1;
+        setTimeout(() => this.fx.pop(e.rx, (e.ry || 0) + 0.6 * sz, e.rz, e.def.c, sz), 1100);
+        this.fx.stars(e.rx, (e.ry || 0) + 0.8, e.rz, 5);
+        if (this.me && Math.hypot(e.rx - this.me.rx, e.rz - this.me.rz) < 22) this.fx.orbs(e.rx, (e.ry || 0) + 1, e.rz, this.me, e.def.boss ? 30 : 7);
+      }
+      if (this.target === e && e.k === 'm') {
+        this.intent = null;
+        // Weiter grinden: nächstes Monster in der Nähe automatisch angreifen
+        setTimeout(() => {
+          if (this.target !== e || this.intent || this.path || !this.isAlive()) { if (this.target === e) this.setTarget(null); return; }
+          const next = this.nearestMob(7);
+          if (next) this.attack(next); else this.setTarget(null);
+        }, 350);
+      }
+    });
+    on('rev', (m) => { const e = this.ents.get(m.id); if (e) { e.st &= ~ST_DEAD; e.hp = m.hp; this.fx.pillar(e.rx, e.rz, '#fff6b0', 6, 1.4); } });
+    on('dead', (m) => { this.path = null; this.intent = null; this.hud.death(m); this.sound.play('death'); });
+    on('alive', (m) => { this.hud.alive(); this.px = m.x; this.pz = m.z; });
+    on('tp', (m) => {
+      this.px = m.x; this.pz = m.z; this.path = null;
+      if (m.fx) { this.fx.pillar(m.x, m.z, '#8fe8ff', 7, 1.2); this.sound.play('teleport'); this.s3d.target.set(m.x, this.heightAt(m.x, m.z), m.z); this.intent = null; this.hud.hideDialogs(); }
+    });
+    on('xp', (m) => { this.hud.xpGain(m.v); });
+    on('gold', (m) => { this.hud.goldGain(m.v, m.sold); this.sound.play('coin'); });
+    on('got', (m) => { this.hud.got(m); this.sound.play(m.buy ? 'coin' : 'pickup'); });
+    on('lvl', (m) => {
+      const e = this.ents.get(m.id);
+      if (m.id === this.myId) {
+        if (m.cls) { this.fx.pillar(this.px, this.pz, '#c08cff', 10, 2.2, 1.6); this.sound.play('levelup'); }
+        else { this.fx.levelUp(this.me); this.sound.play('levelup'); this.hud.note(`Stufe ${m.lvl}!`, 'level'); }
+      } else if (e) this.fx.levelUp(e);
+    });
+    on('cast', (m) => {
+      const e = this.ents.get(m.s);
+      const def = SKILLS[m.k];
+      if (!e || !def) return;
+      e.castRune = this.fx.rune(e.rx, e.rz, def.icon?.c || '#fff', 1.6, m.dur / 1000 + 0.1, e);
+      if (m.s === this.myId) this.hud.cast(def.name, m.dur);
+      this.fx.shout(e, def.name + '!!', 'skill');
+      if (def.type === 'ground' && m.x !== undefined) this.fx.rune(m.x, m.z, '#ff8a2a', def.radius, m.dur / 1000 + 0.6);
+    });
+    on('castx', (m) => {
+      const e = this.ents.get(m.s);
+      if (e && e.castRune) { e.castRune.t = e.castRune.life; e.castRune = null; }
+      if (m.s === this.myId) this.hud.castEnd(true);
+    });
+    on('sk', this.onSkill);
+    on('cd', (m) => { this.cds[m.k] = performance.now() + m.ms; if (m.k !== 'potion') this.gcdUntil = performance.now() + 500; this.hud.cooldown(m.k, m.ms); });
+    on('buff', (m) => this.hud.buff(m.k, m.ms));
+    on('fx', this.onFx);
+    on('tele', (m) => { this.fx.telegraph(m); this.sound.play('warn'); });
+    on('shout', (m) => {
+      const e = this.ents.get(m.id);
+      if (e) this.fx.shout(e, m.msg, 'boss');
+      this.hud.chat({ ch: 'boss', from: e?.name || 'Boss', msg: m.msg });
+      this.sound.play('roar');
+    });
+    on('hp', (m) => { const e = this.ents.get(m.id); if (e) { e.hp = m.hp; e.mhp = m.mhp; } });
+    on('chat', (m) => {
+      this.hud.chat(m);
+      if (m.ch === 'say' && m.id) { const e = this.ents.get(m.id); if (e) this.hud.bubble(e, m.msg); }
+      if (m.ch === 'whisper') this.sound.play('whisper');
+    });
+    on('note', (m) => { this.hud.note(m.msg, m.kind); if (m.kind === 'quest') this.sound.play('quest'); });
+    on('err', (m) => { this.hud.err(m.msg); this.sound.play('error'); });
+    on('pty', (m) => { this.party = m.id ? m : null; this.hud.setParty(this.party); });
+    on('pinv', (m) => { this.hud.invite(m); this.sound.play('whisper'); });
+    on('treq', (m) => { this.hud.tradeRequest(m); this.sound.play('whisper'); });
+    on('trade', (m) => this.hud.trade(m));
+    on('dlg', (m) => { this.hud.dialog(m); this.sound.play('open'); });
+    on('shop', (m) => { this.hud.shop(m); this.sound.play('open'); });
+    on('quests', (m) => { this.hud.questDialog(m); this.sound.play('open'); });
+    on('qp', (m) => this.hud.questProgress(m));
+    on('classdone', (m) => { this.hud.classDone(m.cls); });
+    on('loot', (m) => { this.hud.loot(m); this.sound.play('chest'); });
+    on('refined', (m) => this.hud.refineResult(m));
+    on('event', (m) => this.hud.event(m));
+    on('dclear', (m) => { this.hud.dclear(m); this.sound.play('victory'); });
+    on('pong', (m) => { this.ping = performance.now() - m.ts; this.diag.pings.push([performance.now(), this.ping]); });
+    setInterval(() => this.send({ t: 'ping', ts: performance.now() }), 2000);
+  }
+
+  onSnap(m) {
+    const now = performance.now();
+    // Diagnose: kommt vom Server länger als 0,35 s nichts, zählt das als Netz-Hänger
+    // (nur wenn das Spiel in der Zeit flüssig weiterlief, sonst lag es am eigenen Rechner)
+    const fr = this.diag.fc - (this.diag.snapFc || 0);
+    if (this.lastSnapAt && now - this.lastSnapAt > 350 && fr >= 4 && !document.hidden && now - this.diag.visibleAt > 2000) this.diag.net.push(now);
+    this.lastSnapAt = now; this.diag.snapFc = this.diag.fc;
+    if (m.a) for (const d of m.a) {
+      let e = this.ents.get(d.id);
+      if (e && e.k === d.k && e.apply && d.k === 'p') {
+        e.apply(d);
+        if (d.id === this.myId) this.hud.myLook(d.look);
+        continue;
+      }
+      if (e) { e.dispose(); this.ents.delete(d.id); }
+      e = makeEnt(this, d);
+      if (!e) continue;
+      e.buf.push({ t: now, x: d.x, z: d.z });
+      this.ents.set(d.id, e);
+      if (d.id === this.myId) {
+        this.me = e;
+        e.isMe = true;
+        e.rx = this.px; e.rz = this.pz;
+        this.hud.myLook(d.look);
+      }
+      if (d.k === 'd') this.sound.play('drop', 0.5);
+    }
+    if (m.d) for (const id of m.d) {
+      const e = this.ents.get(id);
+      if (!e) continue;
+      if (e === this.me) continue;
+      e.dispose();
+      this.ents.delete(id);
+      if (this.target === e) this.setTarget(null);
+      if (this.hover === e) this.hover = null;
+    }
+    for (const r of m.e) {
+      const e = this.ents.get(r[0]);
+      if (!e) continue;
+      if (e === this.me) { e.st = r[4]; continue; }
+      e.pushPos(r[1], r[2], r[3], r[4], r[5], r[6], now);
+    }
+    if (m.v) {
+      this.vit = m.v;
+      if (this.me) { this.me.hp = m.v[0]; this.me.mhp = m.v[2]; }
+      this.hud.vitals(m.v);
+    }
+  }
+
+  onHit(m) {
+    const d = this.ents.get(m.d), s = this.ents.get(m.s);
+    if (!d) return;
+    const mine = m.s === this.myId;
+    if (m.m) { this.fx.miss(d); this.sound.play('miss', 0.6); return; }
+    if (m.hp !== undefined) { d.hp = m.hp; if (m.mhp) d.mhp = m.mhp; }
+    if (m.v === 0) return;
+    if (m.ab) { this.fx.text(d, 'Absorbiert', 'missn', { static: true }); }
+    this.fx.dmg(d, m.v, m.c, mine, m.dot);
+    d.hurt();
+    if (d.hitFrom && !m.dot) d.hitFrom(s, m.c, mine);
+    if (!m.dot) {
+      if (s && s.k === 'p' && !m.k && !mine) this.fx.burst(d.rx, (d.ry || 0) + 0.9, d.rz, m.c ? '#ffe066' : '#ffffff', m.c ? 8 : 4, 2.5, 0.4, 0.25);
+      // eigene Treffer: kleiner, sauberer Treffereffekt (Funken + kurzer Hieb), kein Bildschirmwackeln
+      if (mine) this.fx.impact(d.rx, (d.ry || 0) + Math.min(1.4, d.headY ? d.headY() * 0.4 : 1), d.rz, !!m.c);
+      if (m.c) this.fx.stars(d.rx, (d.ry || 0) + 1, d.rz, 5);
+      if (mine || d === this.me) this.sound.play(m.c ? 'crit' : d === this.me ? 'hurt' : 'hit', mine ? 0.8 : 0.6);
+    }
+    if (d === this.me) this.hud.hurtFlash();
+    if (mine && d.k === 'm' && !this.target) this.setTarget(d);
+  }
+
+  onAtk(m) {
+    const s = this.ents.get(m.s), d = this.ents.get(m.d);
+    if (!s) return;
+    if (d && s !== this.me) s.f = Math.atan2(d.rx - s.rx, d.rz - s.rz);
+    s.play('attack', 380);
+    if (m.p && d) this.fx.projectile(s, d, m.p, m.tt || 300);
+    else if (d && s.k === 'p' && s !== this.me) setTimeout(() => this.fx.slash(d.rx, (d.ry || 0) + 0.9, d.rz, '#ffffff', 1.3), 120);
+    if (m.s === this.myId) this.sound.play(m.p === 'arrow' ? 'bow' : m.p ? 'cast' : 'swing', 0.5);
+  }
+
+  onSkill(m) {
+    const s = this.ents.get(m.s);
+    const def = SKILLS[m.k];
+    if (!s || !def) return;
+    const d = m.d ? this.ents.get(m.d) : null;
+    if (s.castRune) { s.castRune.t = s.castRune.life; s.castRune = null; }
+    if (m.s === this.myId) this.hud.castEnd(false);
+    s.play(def.proj || def.magic || def.type === 'ally' || def.type === 'party' ? 'cast' : 'attack', 420);
+    if (d && s !== this.me) s.f = Math.atan2(d.rx - s.rx, d.rz - s.rz);
+    if (!def.cast) this.fx.shout(s, def.name + '!!', 'skill');
+    // Geschosse je Fertigkeit: Kettenblitz als echter Blitz, Heiliges Licht als Strahl vom Himmel, Pfeile mit Leuchtspur
+    if (def.proj && d) {
+      if (def.id === 'm_kettenblitz') this.fx.chainBolt(s, d);
+      else if (def.id !== 'p_licht') {
+        const kind = def.id === 'w_gezielt' ? 'arrow2' : def.id === 'w_gift' ? 'arrowp' : def.proj;
+        this.fx.projectile(s, d, kind, Math.max(180, Math.hypot(d.rx - s.rx, d.rz - s.rz) / 20 * 1000), () => this.fx.skillHit(def, s, d));
+      }
+    }
+    this.fx.skillFx(def, s, d, m.x, m.z);
+    this.sound.play(def.magic || def.type === 'ally' || def.type === 'party' ? 'spell' : 'skill', m.s === this.myId ? 0.9 : 0.4);
+  }
+
+  onFx(m) {
+    switch (m.fx) {
+      case 'boom': this.fx.boom(m); this.sound.play('boom'); break;
+      case 'summon': this.fx.summon(m.x, m.z); break;
+      case 'enrage': { const e = this.ents.get(m.id); if (e) { e.enrage = performance.now() + 60000; this.fx.shout(e, 'RASEREI!', 'boss'); this.fx.ring(e.rx, e.rz, '#ff3a3a', 1, 8, 0.8); } this.sound.play('roar'); break; }
+      case 'chain': { const a = this.ents.get(m.a), b = this.ents.get(m.b); if (a && b) this.fx.chainBolt(a, b); break; }
+      case 'chest': { const e = this.ents.get(m.id); if (e) { e.opened = true; this.fx.sparkleUp(e.rx, e.ry || 0, e.rz, '#ffd45a', 30, 1); } break; }
+      case 'mana': { const e = this.ents.get(m.id); if (e) this.fx.sparkleUp(e.rx, e.ry || 0, e.rz, '#8fb8ff', 12); break; }
+      case 'equip': { const e = this.ents.get(m.id); if (e) this.fx.sparkleUp(e.rx, e.ry || 0, e.rz, '#ffffff', 8, 0.6); if (m.id === this.myId) this.sound.play('equip'); break; }
+      case 'refine': { const e = this.ents.get(m.id); if (e) { const c = refineColor(m.u); this.fx.pillar(e.rx, e.rz, c, 5 + m.u * 0.5, 1.1, 0.9 + m.u * 0.05); this.fx.sparkleUp(e.rx, e.ry || 0, e.rz, c, 10 + m.u * 4, 1); } break; }
+      case 'mount': { const e = this.ents.get(m.id); if (e) { this.fx.burst(e.rx, (e.ry || 0) + 0.8, e.rz, '#ffffff', 16, 2.5, 0.9, 0.6, 0.6); this.fx.ring(e.rx, e.rz, '#ffffff', 0.5, 2.2, 0.4); } if (m.id === this.myId) this.sound.play(m.on ? 'equip' : 'click'); break; }
+      case 'gather': { const n = this.ents.get(m.n); if (n) { this.fx.sparkleUp(n.rx, n.ry || 0, n.rz, '#9dff7a', 16, 0.7); n.picked = performance.now(); } if (m.id === this.myId) this.sound.play('pickup'); break; }
+      case 'quest': { const e = this.ents.get(m.id); if (e) { this.fx.sparkleUp(e.rx, e.ry || 0, e.rz, '#ffe066', 22, 1); this.fx.ring(e.rx, e.rz, '#ffe066', 0.5, 2.6, 0.6); } if (m.id === this.myId) this.sound.play('quest'); break; }
+      case 'proc': { if (m.k === 'boom') { this.fx.ring(m.x, m.z, '#ffb03a', 0.4, 3.4, 0.35, 0.15); this.fx.burst(m.x, this.heightAt(m.x, m.z) + 0.8, m.z, '#ffcf5a', 16, 5, 0.6, 0.4); } break; }
+      case 'leap': { const e = this.ents.get(m.id); if (e) { this.fx.ring(m.x, m.z, '#ff5a3a', 1.2, 0.3, 0.45, 0.12); this.fx.burst(e.rx, (e.ry || 0) + 0.3, e.rz, '#d8c8a8', 10, 3, 0.5, 0.4); } break; }
+      case 'rush': { const e = this.ents.get(m.id); if (e) { this.fx.text(e, `Rausch ×${m.n}`, 'shoutn rush', { static: true, life: 0.9, rise: 25 }); this.fx.ring(e.rx, e.rz, '#ff7a3a', 0.4, 1.8, 0.3); } break; }
+      case 'potion': case 'heal': { const e = this.ents.get(m.id); if (e) this.fx.sparkleUp(e.rx, e.ry || 0, e.rz, '#ff8fa0', 12); break; }
+      default: if (m.x !== undefined) this.fx.groundFx(m.fx, m.x, m.z, m.r, m.w);
+    }
+  }
+
+  // ------------------------------------------------------------------ Ziel & Aktionen
+  setTarget(e) {
+    this.target = e;
+    this.hud.setTarget(e);
+    if (e && e.k === 'm') this.sound.play('target', 0.3);
+  }
+
+  toggleMount() { if (this.isAlive()) this.send({ t: 'mount' }); }
+
+  isAlive() { return this.me && !(this.me.st & ST_DEAD) && this.vit[0] > 0; }
+
+  rangeTo(e) {
+    const d = this.data?.d;
+    const r = d ? d.range : 1.6;
+    return r + 0.6 + (e.def?.scale ? 0.45 * e.def.scale : 0.45);
+  }
+
+  attack(e) {
+    if (!e || e.dead || !this.isAlive()) return;
+    // Rückmeldung bei jedem Klick: Monster blitzt auf, roter Ring, Klick-Ton
+    e.flashUntil = performance.now() + 180;
+    this.fx.ring(e.rx, e.rz, '#ff5a4a', 0.4 * (e.scale || 1), 1.6 * (e.scale || 1), 0.3, 0.1);
+    if (this.target === e) this.sound.play('target', 0.3);
+    this.setTarget(e);
+    this.intent = { kind: 'attack', e };
+    this.send({ t: 'atk', id: e.id });
+    this.attacking = true;
+    if (this.data && this.me && (this.me.st & ST_SIT)) this.send({ t: 'sit', v: 0 });
+  }
+
+  // Laufen beendet den Angriff (sonst haut die Figur weiter, sobald sie wieder in Reichweite ist)
+  stopAttack() {
+    if (this.intent && (this.intent.kind === 'attack' || this.intent.kind === 'skill')) this.intent = null;
+    if (this.attacking) { this.send({ t: 'atk', id: 0 }); this.attacking = false; }
+  }
+
+  useSkill(id) {
+    const def = SKILLS[id];
+    if (!def || !this.isAlive() || !this.data) return;
+    if ((this.data.skills[id] | 0) < 1) return this.hud.err('Fertigkeit noch nicht gelernt');
+    const now = performance.now();
+    if ((this.cds[id] || 0) > now) return this.hud.err('Noch nicht bereit');
+    const t = this.target;
+    if (def.type === 'melee' || def.type === 'target') {
+      const e = t && t.k === 'm' && !t.dead ? t : this.nearestMob(12);
+      if (!e) return this.hud.err('Kein Ziel ausgewählt');
+      if (e !== t) this.setTarget(e);
+      const range = def.type === 'melee' ? this.rangeTo(e) : def.range + 0.6 + 0.45 * (e.def.scale || 1);
+      this.intent = { kind: 'skill', k: id, e, range };
+      this.send({ t: 'atk', id: e.id });
+      this.attacking = true;
+      return;
+    }
+    if (def.type === 'ally') {
+      let e = t && t.k === 'p' ? t : this.me;
+      if (def.dead && (!t || t.k !== 'p' || !t.dead)) return this.hud.err('Wähle einen gefallenen Verbündeten');
+      this.intent = { kind: 'skill', k: id, e, range: def.range };
+      return;
+    }
+    if (def.type === 'ground') {
+      let x, z;
+      if (t && t.k === 'm' && !t.dead) { x = t.rx; z = t.rz; }
+      else { const g = this.s3d.groundAt(this.mouse.x, this.mouse.y, this.heightAt.bind(this)); x = g.x; z = g.z; }
+      this.intent = { kind: 'skill', k: id, x, z, range: def.range };
+      return;
+    }
+    this.send({ t: 'skill', k: id });
+  }
+
+  useHotbar(i) {
+    const h = this.data?.hotbar?.[i];
+    if (!h) return;
+    this.hud.flashSlot(i);
+    if (h.s) this.useSkill(h.s);
+    else if (h.i) this.useItemId(h.i);
+  }
+  useItemId(id) {
+    const def = ITEMS[id];
+    if (!def) return;
+    if ((this.cds.potion || 0) > performance.now() && def.use && (def.use.hp || def.use.mp)) return this.hud.err('Noch nicht bereit');
+    this.send({ t: 'use', id });
+    if (def.use?.hp || def.use?.mp) this.sound.play('potion');
+  }
+
+  nearestMob(r) {
+    let best = null, bd = r;
+    for (const e of this.ents.values()) {
+      if (e.k !== 'm' || e.dead) continue;
+      const d = Math.hypot(e.rx - this.px, e.rz - this.pz);
+      if (d < bd) { bd = d; best = e; }
+    }
+    return best;
+  }
+  tabTarget() {
+    const list = [...this.ents.values()].filter((e) => e.k === 'm' && !e.dead && Math.hypot(e.rx - this.px, e.rz - this.pz) < 18)
+      .sort((a, b) => Math.hypot(a.rx - this.px, a.rz - this.pz) - Math.hypot(b.rx - this.px, b.rz - this.pz));
+    if (!list.length) return;
+    const i = list.indexOf(this.target);
+    this.setTarget(list[(i + 1) % list.length]);
+  }
+  pickupNearest() {
+    let best = null, bd = 6;
+    for (const e of this.ents.values()) {
+      if (e.k !== 'd') continue;
+      const d = Math.hypot(e.rx - this.px, e.rz - this.pz);
+      if (d < bd) { bd = d; best = e; }
+    }
+    if (best) this.intent = { kind: 'pick', e: best };
+  }
+  toggleSit() {
+    if (!this.me || !this.isAlive()) return;
+    const sitting = (this.me.st & ST_SIT) !== 0;
+    this.path = null;
+    this.intent = null;
+    this.send({ t: 'sit', v: sitting ? 0 : 1 });
+  }
+
+  walkTo(x, z) {
+    const p = findPath(this.map, this.px, this.pz, x, z, 6000);
+    if (p && p.length) { this.path = p; return true; }
+    this.path = null;
+    return false;
+  }
+
+  // ------------------------------------------------------------------ Eingabe
+  pick(mx, my) {
+    // Figuren unter dem Mauszeiger: Bildschirm-Rechteck der Sprites
+    let best = null, bestD = 1e9;
+    const cam = this.s3d.camera;
+    for (const e of this.ents.values()) {
+      if (e === this.me) continue;
+      if (e.k === 'm' && e.dead) continue;
+      const h = e.headY();
+      const a = toScreen(cam, e.rx, (e.ry || 0) + 0.1, e.rz);
+      const b = toScreen(cam, e.rx, (e.ry || 0) + h, e.rz);
+      if (!a || !b) continue;
+      const hgt = Math.max(20, a[1] - b[1]);
+      const w = Math.max(e.k === 'd' ? 26 : 24, hgt * (e.k === 'd' ? 0.7 : 0.45));
+      if (mx > a[0] - w && mx < a[0] + w && my > b[1] - 6 && my < a[1] + 8) {
+        const d = Math.abs(mx - a[0]) + Math.abs(my - (a[1] + b[1]) / 2) * 0.5 + (e.k === 'd' ? -20 : 0);
+        if (d < bestD) { bestD = d; best = e; }
+      }
+    }
+    return best;
+  }
+
+  bindInput() {
+    const cv = this.s3d.canvas;
+    cv.addEventListener('contextmenu', (e) => e.preventDefault());
+    cv.addEventListener('mousedown', (e) => {
+      this.sound.unlock();
+      this.hud.closeCtx();
+      if (document.activeElement && document.activeElement.tagName === 'INPUT') document.activeElement.blur();
+      if (e.button === 2 || e.button === 1) { this.mouse.rdown = true; this.mouse.rdrag = 0; this.mouse.rx = e.clientX; this.mouse.ry = e.clientY; return; }
+      if (e.button !== 0 || !this.map || !this.isAlive()) return;
+      this.mouse.ldown = true;
+      this.clickAt(e.clientX, e.clientY, e.shiftKey);
+    });
+    window.addEventListener('mouseup', (e) => {
+      if (e.button === 0) this.mouse.ldown = false;
+      if ((e.button === 2 || e.button === 1) && this.mouse.rdown) {
+        this.mouse.rdown = false;
+        if (this.mouse.rdrag < 6 && e.target === cv) {
+          const hit = this.pick(e.clientX, e.clientY);
+          if (hit && hit.k === 'p') this.hud.ctxMenu(hit, e.clientX, e.clientY);
+          else if (hit && hit.k === 'm') this.attack(hit);
+        }
+      }
+    });
+    window.addEventListener('mousemove', (e) => {
+      this.mouse.x = e.clientX; this.mouse.y = e.clientY;
+      if (this.mouse.rdown) {
+        const dx = e.clientX - this.mouse.rx, dy = e.clientY - this.mouse.ry;
+        this.mouse.rdrag += Math.abs(dx) + Math.abs(dy);
+        this.mouse.rx = e.clientX; this.mouse.ry = e.clientY;
+      }
+    });
+    cv.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      this.s3d.zoom(e.deltaY > 0 ? 1.1 : 0.9);
+    }, { passive: false });
+    window.addEventListener('keydown', (e) => {
+      if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) {
+        if (e.key === 'Escape') e.target.blur();
+        return;
+      }
+      this.sound.unlock();
+      const k = e.key.toLowerCase();
+      this.keys[k] = true;
+      if (k === 'enter') { e.preventDefault(); this.hud.focusChat(); return; }
+      if (k === '/') { e.preventDefault(); this.hud.focusChat('/'); return; }
+      if (/^[0-9]$/.test(k)) { this.useHotbar(k === '0' ? 9 : Number(k) - 1); return; }
+      if (k === 'tab') { e.preventDefault(); this.tabTarget(); return; }
+      if (k === ' ') { e.preventDefault(); this.pickupNearest(); return; }
+      if (k === 'x') { this.toggleSit(); return; }
+      if (k === 'r') { this.toggleMount(); return; }
+      if (k === 'escape') { if (!this.hud.closeTop()) { this.setTarget(null); this.intent = null; } return; }
+      if (k === 'f' && this.target && this.target.k === 'm') { this.attack(this.target); return; }
+      if (k === '+' || k === 'pageup') { this.s3d.zoom(0.88); return; }
+      if (k === '-' || k === 'pagedown') { this.s3d.zoom(1.14); return; }
+      if (this.hud.hotkey(k)) e.preventDefault();
+    });
+    window.addEventListener('keyup', (e) => { this.keys[e.key.toLowerCase()] = false; });
+    window.addEventListener('blur', () => { this.keys = {}; this.mouse.rdown = false; });
+  }
+
+  clickAt(mx, my, shift) {
+    const hit = this.pick(mx, my);
+    if (hit) {
+      if (hit.k === 'm') return this.attack(hit);
+      if (hit.k === 'n' || hit.k === 'c') { this.setTarget(hit.k === 'n' ? hit : null); this.intent = { kind: 'npc', e: hit }; return; }
+      if (hit.k === 'd') { this.intent = { kind: 'pick', e: hit }; return; }
+      if (hit.k === 'p') { this.setTarget(hit); return; }
+    }
+    const g = this.s3d.groundAt(mx, my, this.heightAt.bind(this));
+    this.stopAttack();
+    this.intent = null;
+    if (this.me && (this.me.st & ST_SIT)) this.send({ t: 'sit', v: 0 });
+    if (this.walkTo(g.x, g.z)) this.fx.ring(g.x, g.z, '#ffffff', 0.9, 0.2, 0.35, 0.1);
+  }
+
+  // ------------------------------------------------------------------ Bewegung des eigenen Charakters
+  stepMe(dt) {
+    if (!this.me || !this.map) return;
+    let moving = false;
+    const alive = this.isAlive();
+    const spd = (this.data?.d?.speed || PLAYER_SPEED) * (this.data?.d?.slow ? 0.6 : 1);
+    // WASD relativ zur Kamera
+    let ix = 0, iz = 0;
+    if (this.keys['w'] || this.keys['arrowup']) iz -= 1;
+    if (this.keys['s'] || this.keys['arrowdown']) iz += 1;
+    if (this.keys['a'] || this.keys['arrowleft']) ix -= 1;
+    if (this.keys['d'] || this.keys['arrowright']) ix += 1;
+    const casting = (this.me.st & 4) !== 0;
+    if (alive && (ix || iz)) {
+      this.path = null;
+      this.stopAttack();
+      this.intent = null;
+      const yaw = this.s3d.yaw;
+      const fx = -Math.sin(yaw), fz = -Math.cos(yaw);   // vorwärts (vom Spieler weg)
+      const rx = Math.cos(yaw), rz = -Math.sin(yaw);
+      let dx = fx * -iz + rx * ix, dz = fz * -iz + rz * ix;
+      const l = Math.hypot(dx, dz);
+      dx /= l; dz /= l;
+      [this.px, this.pz] = moveWithCollision(this.map, this.px, this.pz, dx * spd * dt, dz * spd * dt);
+      this.me.f = Math.atan2(dx, dz);
+      moving = true;
+      if (this.me.st & ST_SIT) this.send({ t: 'sit', v: 0 });
+    }
+    // Absichten (angreifen, ansprechen, aufheben, Fertigkeit)
+    const I = this.intent;
+    if (alive && I && !moving) {
+      if (I.e && (!this.ents.has(I.e.id) || (I.e.k === 'm' && I.e.dead))) { this.intent = null; }
+      else {
+        const tx = I.e ? I.e.rx : I.x, tz = I.e ? I.e.rz : I.z;
+        const d = Math.hypot(tx - this.px, tz - this.pz);
+        let need = 2;
+        if (I.kind === 'attack') need = this.rangeTo(I.e);
+        else if (I.kind === 'npc') need = I.e.k === 'c' ? 3.4 : 4.5;
+        else if (I.kind === 'pick') need = PICKUP_RANGE - 0.2;
+        else if (I.kind === 'skill') need = Math.max(1.2, I.range - 0.3);
+        if (d > need) {
+          if (!this.path || !this.pathGoal || Math.hypot(this.pathGoal[0] - tx, this.pathGoal[1] - tz) > 1.2) {
+            this.walkTo(tx, tz);
+            this.pathGoal = [tx, tz];
+          }
+        } else {
+          this.path = null;
+          if (I.e && I.e !== this.me) this.me.f = Math.atan2(tx - this.px, tz - this.pz);
+          if (I.kind === 'npc') { this.send({ t: 'npc', id: I.e.id }); this.intent = null; }
+          else if (I.kind === 'pick') { this.send({ t: 'pick', id: I.e.id }); this.intent = null; }
+          else if (I.kind === 'skill') {
+            if (!casting && performance.now() > this.gcdUntil) {
+              const def = SKILLS[I.k];
+              const msg = { t: 'skill', k: I.k };
+              if (I.e) msg.id = I.e.id;
+              if (def.type === 'ground') { msg.x = I.x; msg.z = I.z; }
+              this.send(msg);
+              this.gcdUntil = performance.now() + 450;
+              this.intent = I.e && I.e.k === 'm' ? { kind: 'attack', e: I.e } : null;
+            }
+          }
+        }
+      }
+    }
+    // Pfad abgehen
+    if (alive && this.path && !moving && !casting) {
+      let budget = spd * dt;
+      while (budget > 0 && this.path.length) {
+        const [tx, tz] = this.path[0];
+        const dx = tx - this.px, dz = tz - this.pz;
+        const d = Math.hypot(dx, dz);
+        if (d <= budget) { this.px = tx; this.pz = tz; budget -= d; this.path.shift(); }
+        else { this.px += (dx / d) * budget; this.pz += (dz / d) * budget; this.me.f = Math.atan2(dx, dz); budget = 0; }
+        moving = true;
+      }
+      if (!this.path.length) this.path = null;
+    }
+    this.me.moving = moving;
+    this.me.rx = this.px; this.me.rz = this.pz;
+    // ans Server melden
+    const now = performance.now();
+    if (now - this.lastSend > 100) {
+      const key = `${this.px.toFixed(2)},${this.pz.toFixed(2)},${moving ? 1 : 0}`;
+      if (key !== this.lastSent || now - this.lastSend > 1000) {
+        this.send({ t: 'mv', x: Math.round(this.px * 100) / 100, z: Math.round(this.pz * 100) / 100, f: Math.round(this.me.f * 100) / 100, m: moving ? 1 : 0 });
+        this.lastSent = key;
+        this.lastSend = now;
+      }
+    }
+  }
+
+  // ------------------------------------------------------------------ Zonen
+  checkZone() {
+    if (!this.map || this.map.isDungeon) return;
+    const z = zoneAt(this.px, this.pz);
+    if (z !== this.zoneKey) {
+      const first = this.zoneKey === null;
+      this.zoneKey = z;
+      const n = ZONE_NAMES[z] || [z, ''];
+      this.hud.zone(n[0], n[1], first);
+      this.hud.setZoneName(n[0], n[1]);
+    }
+  }
+
+  // ------------------------------------------------------------------ Hauptschleife
+  loop() {
+    requestAnimationFrame(this.loop);
+    const tnow = performance.now();
+    const dt = Math.min(0.1, (tnow - this.lastT) / 1000);
+    // Diagnose: ein Bild, das länger als 0,25 s braucht, ist ein Hänger im eigenen Rechner
+    if (tnow - this.lastT > 250 && !document.hidden && tnow - this.diag.visibleAt > 2000) this.diag.frame.push(tnow);
+    this.lastT = tnow;
+    this.diag.fc = (this.diag.fc || 0) + 1;
+    this.t += dt;
+    const now = performance.now();
+    if (this.map) {
+      this.stepMe(dt);
+      this.checkZone();
+      const rt = now - INTERP_MS;
+      for (const e of this.ents.values()) {
+        if (e !== this.me && e.buf.length) e.interp(rt);
+        e.update(dt, now);
+      }
+      // Hover
+      if (!this.mouse.rdown) {
+        const h = this.pick(this.mouse.x, this.mouse.y);
+        if (h !== this.hover) {
+          this.hover = h;
+          this.s3d.canvas.style.cursor = h ? (h.k === 'm' ? CURSORS.m : h.k === 'n' ? CURSORS.n : h.k === 'd' || h.k === 'c' ? CURSORS.d : 'pointer') : 'default';
+        }
+      }
+      const f = this.me || { rx: this.px, rz: this.pz };
+      this.s3d.update(dt, { x: f.rx, y: this.heightAt(f.rx, f.rz), z: f.rz });
+      this.world.update(dt, this.t, { x: f.rx, y: this.heightAt(f.rx, f.rz), z: f.rz });
+      this.fx.update(dt);
+      this.marker.update(dt, this.target, this.hover);
+      this.hud.frame(dt, now);
+      this.updateLabels();
+      this.s3d.render();
+    }
+    this.frames++;
+    this.fpsT += dt;
+    if (this.fpsT > 1) {
+      const fps = this.frames / this.fpsT;
+      const cut = performance.now() - 60000, D = this.diag;
+      D.net = D.net.filter((t) => t > cut); D.frame = D.frame.filter((t) => t > cut); D.pings = D.pings.filter((p) => p[0] > cut);
+      const maxPing = D.pings.reduce((a, p) => Math.max(a, p[1]), 0);
+      this.hud.fps(Math.round(fps), this.ping, this.s3d.q, { net: D.net.length, frame: D.frame.length, maxPing });
+      this.autoQuality(fps);
+      this.frames = 0; this.fpsT = 0;
+    }
+  }
+
+  // Automatische Grafikstufe in den ersten Minuten: ruckelt es, wird sie gesenkt; läuft es locker, angehoben.
+  // Sobald man selbst eine Stufe wählt (Klick auf die FPS-Anzeige), bleibt die eigene Wahl.
+  autoQuality(fps) {
+    if (!this.world || localStorage.getItem('wh-gfx-manual') || document.hidden) return;
+    this.aq ||= { t0: performance.now(), win: [] };
+    const age = (performance.now() - this.aq.t0) / 1000;
+    if (age < 4 || age > 180) return;
+    this.aq.win.push(fps);
+    if (this.aq.win.length < 4) return;
+    const avg = this.aq.win.reduce((a, b) => a + b, 0) / this.aq.win.length;
+    this.aq.win = [];
+    const order = ['niedrig', 'mittel', 'hoch'], i = order.indexOf(this.s3d.q);
+    let next = null;
+    if (avg < 32 && i > 0) next = order[i - 1];
+    else if (avg > 57 && i < 2 && !this.aq.downed) next = order[i + 1];
+    if (!next) return;
+    if (order.indexOf(next) < i) this.aq.downed = true;
+    this.s3d.setQuality(next);
+    localStorage.setItem('wh-gfx', next);
+  }
+
+  cycleQuality() {
+    const order = ['hoch', 'mittel', 'niedrig'];
+    const q = order[(order.indexOf(this.s3d.q) + 1) % 3];
+    this.s3d.setQuality(q);
+    localStorage.setItem('wh-gfx', q);
+    localStorage.setItem('wh-gfx-manual', '1');
+    this.hud.fps(0, this.ping, q);
+  }
+
+  updateLabels() {
+    const cam = this.s3d.camera;
+    const myLvl = this.data?.lvl || 1;
+    for (const e of this.ents.values()) {
+      if (!e.label) continue;
+      const far = Math.hypot(e.rx - this.px, e.rz - this.pz) > 40;
+      const s = far ? null : toScreen(cam, e.rx, (e.ry || 0) + e.headY(), e.rz);
+      if (!s || (e.k === 'm' && e.dead && e.deadT > 0.5)) { e.label.show(false); if (e.bubble) e.bubble.show(false); continue; }
+      e.label.show(true);
+      e.label.place(s[0], s[1]);
+      const sel = this.target === e, hov = this.hover === e;
+      let html = '';
+      if (e.k === 'm') {
+        const col = mobColor(myLvl, e.lvl);
+        const special = e.champ || e.def.rare;
+        const show = sel || hov || e.hp < e.mhp || e.def.boss || e.def.elite || special;
+        const hpPct = Math.max(0, Math.min(100, (e.hp / e.mhp) * 100));
+        const ncol = e.def.rare ? '#ffd23a' : e.champ ? CHAMPS[e.champ].color : col;
+        html = `<b style="color:${ncol}">${e.def.boss ? '★ ' : e.def.rare ? '👑 ' : e.champ ? '⚡ ' : e.def.elite ? '◆ ' : ''}${e.name}</b> <small>Lv${e.lvl}</small>` + (show ? `<i class="hp"><i style="width:${hpPct.toFixed(1)}%"></i></i>` : '');
+        e.label.el.className = 'wl name mob' + (sel ? ' sel' : '') + (show ? '' : ' faint');
+      } else if (e.k === 'p') {
+        const party = this.party && this.party.m.some((m) => m.id === e.id);
+        const hpPct = Math.max(0, Math.min(100, (e.hp / e.mhp) * 100));
+        const cls = e.cls && e.cls !== 'vagabund' ? CLS_ICON[e.cls] || '' : '';
+        html = (e.title ? `<small class="ttl ptitle">&lt;${e.title}&gt;</small>` : '') + `<b>${cls}${e.name}</b> <small>Lv${e.lvl}</small>` + (e !== this.me && (party || sel) ? `<i class="hp ally"><i style="width:${hpPct.toFixed(1)}%"></i></i>` : '');
+        e.label.el.className = 'wl name pl' + (e === this.me ? ' me' : '') + (party ? ' party' : '') + (sel ? ' sel' : '');
+      } else if (e.k === 'n') {
+        if (e.def.kind === 'gather') {
+          // Sammelstellen nur zeigen, wenn ein Auftrag sie braucht oder die Maus drauf ist
+          const want = this.hud.gatherActive?.has(e.def.gather);
+          if (!want && !hov) { e.label.show(false); continue; }
+          html = `<b>${want ? '✦ ' : ''}${e.name}</b>`;
+          e.label.el.className = 'wl name npc gather' + (want ? ' want' : '') + (hov ? ' sel' : '');
+          e.label.setHTML(html);
+          continue;
+        }
+        const mark = this.hud.npcMarks?.[e.npc];
+        html = (mark ? `<i class="qmark${mark === '?' ? ' turnin' : ''}">${mark}</i>` : '') + `<small class="ttl">&lt;${e.title}&gt;</small><b>${e.name}</b>`;
+        e.label.el.className = 'wl name npc' + (sel || hov ? ' sel' : '');
+      } else if (e.k === 'd') {
+        e.label.el.className = 'wl drop r' + e.r + (e.isSet ? ' set' : '') + (hov ? ' sel' : '');
+        if (e.bubble) e.bubble.show(false);
+        continue;
+      } else { continue; }
+      e.label.setHTML(html);
+      if (e.bubble) {
+        if (now() > e.bubbleUntil) { e.bubble.remove(); e.bubble = null; }
+        else { e.bubble.show(true); e.bubble.place(s[0], s[1] - 30); }
+      }
+    }
+  }
+}
+
+const now = () => performance.now();
+const CLS_ICON = { krieger: '🛡 ', magier: '✦ ', waldlaeufer: '➶ ', priester: '✚ ' };
+
+function mobColor(pl, ml) {
+  const d = ml - pl;
+  if (d >= 5) return '#ff4d4d';
+  if (d >= 3) return '#ff9a3a';
+  if (d >= -2) return '#ffffff';
+  if (d >= -6) return '#8fff8a';
+  return '#b0b0b0';
+}

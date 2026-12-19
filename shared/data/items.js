@@ -31,8 +31,8 @@ W('flammenklinge', 'Flammen-Großschwert', 20, 'greatsword', { atk: 74, crit: 4 
 W('drachenschlaechter', 'Drachenschlächter', 22, 'greatsword', { atk: 94, str: 5, critdmg: 15 }, { c: '#2a1a1a', c2: '#c0303a', glow: '#ff3a3a', size: 1.12 }, 6500, { cls: KRIEGER });
 // Schlagringe für Faustkämpfer (an beiden Händen)
 W('eisenfaeuste', 'Eisenfäuste', 15, 'knuckle', { atk: 33, aspd: 4 }, { c: '#c8ccd2', c2: '#8a3a2a' }, 1400, { cls: FAUST });
-W('tigerfaeuste', 'Tigerpranken', 20, 'knuckle', { atk: 47, crit: 4, aspd: 4 }, { c: '#ffb020', c2: '#2a1a10', glow: '#ffd060' }, 3200, { cls: FAUST });
-W('drachenfaeuste', 'Drachenfäuste', 22, 'knuckle', { atk: 61, str: 4, aspd: 6 }, { c: '#c0303a', c2: '#ffd23a', glow: '#ff5a3a' }, 6000, { cls: FAUST });
+W('tigerfaeuste', 'Tigerpranken', 20, 'knuckle', { atk: 47, crit: 4, aspd: 4 }, { c: '#ffb020', c2: '#2a1a10', glow: '#ffd060', st: 'kclaw' }, 3200, { cls: FAUST });
+W('drachenfaeuste', 'Drachenfäuste', 22, 'knuckle', { atk: 61, str: 4, aspd: 6 }, { c: '#c0303a', c2: '#ffd23a', glow: '#ff5a3a', st: 'kdragon' }, 6000, { cls: FAUST });
 W('lehrlingsstab', 'Lehrlingsstab', 15, 'staff', { matk: 42, mp: 30 }, { c: '#8b5a2b', c2: '#ff7a3a' }, 1400, { cls: MAGIER });
 W('mondstab', 'Mondstab', 20, 'staff', { matk: 58, mp: 60 }, { c: '#e8e8f5', c2: '#9ad1ff', glow: '#bfe4ff' }, 3200, { cls: MAGIER });
 W('sternenstab', 'Sternenstab', 22, 'staff', { matk: 78, int: 5 }, { c: '#3b2a6b', c2: '#ffe066', glow: '#fff3a0' }, 6000, { cls: MAGIER });

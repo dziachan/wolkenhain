@@ -26,10 +26,15 @@ const JOBS = [
   ['Krieger:Vagabund/Run With Sword.fbx', ['runSword']],
   ['Krieger:Vagabund/idle krieger big sowrd.fbx', ['gsIdle']],
   ['Krieger:Vagabund/big sword laufen .fbx', ['gsRun']],
-  ['Krieger:Vagabund/krieger big sword attack 1, 2 und 3.fbx', ['gs1', 'gs2', 'gs3']],
+  // Kombi-Dateien mit festen Schnittzeiten [Name, von s, bis s, Rückweg s]: der Rückweg blendet am Ende
+  // zurück in die Anfangshaltung (Deckung), damit ein Schlag nicht mitten in der Bewegung aufhört.
+  // Großschwert: Hieb 0,6 s / 1,35 s / 2,25 s, dazwischen jeweils mit erhobener Klinge
+  ['Krieger:Vagabund/krieger big sword attack 1, 2 und 3.fbx', [['gs1', 0, 0.95, 0], ['gs2', 0.95, 1.85, 0], ['gs3', 1.85, 3.25, 0]]],
   ['Puncher/puncher idle.fbx', ['punchIdle']],
-  ['Puncher/puncher attack 1 u 2 .fbx', ['punch1', 'punch2']],
-  ['Puncher/puncher attack 3.fbx', ['punch3']],
+  // linker Jab bei 0,4 s, rechte Gerade bei 0,67 s, danach nur Zurückgehen in die Deckung
+  ['Puncher/puncher attack 1 u 2 .fbx', [['punch1', 0.1, 0.5, 0.18], ['punch2', 0.47, 1.12, 0]], 0.3],
+  // Aufwärtshaken links bei 0,5–0,7 s
+  ['Puncher/puncher attack 3.fbx', [['punch3', 0.08, 1.2, 0]], 0.3],
   ['Mage:Vampir/Mage:Vampir attack skill.fbx', ['castSkill']],
 ];
 
@@ -59,7 +64,7 @@ for (const n of order) {
 const tHipsRest = TB.mixamorigHips.position.clone();
 
 const out = {};
-for (const [file, names] of JOBS) {
+for (const [file, names, hipKeep = 0.15] of JOBS) {
   const fp = path.join(DIR, file);
   if (!fs.existsSync(fp)) { console.log('fehlt:', file); continue; }
   const fbx = new FBXLoader().parse(ab(fp), '');
@@ -108,32 +113,44 @@ for (const [file, names] of JOBS) {
     }
     const d = worldP(SB.mixamorigHips).sub(sHipsRestW).multiplyScalar(k);
     // auf der Stelle: waagerechte Hüftbewegung (Ausfallschritte) stark gedämpft, Auf und Ab bleibt
-    HP.push(+(tHipsRest.x + d.x * 0.15).toFixed(4), +(tHipsRest.y + d.y).toFixed(4), +(tHipsRest.z + d.z * 0.15).toFixed(4));
+    HP.push(d.x, d.y, d.z);
     const hands = [worldP(SB.mixamorigRightHand), worldP(SB.mixamorigLeftHand)];
     handSpeed.push(lastHands ? hands[0].distanceTo(lastHands[0]) + hands[1].distanceTo(lastHands[1]) : 0);
     lastHands = hands;
   }
-  // Kombi teilen: Schnitt an der ruhigsten Handstelle nahe 1/n, 2/n …
-  const cuts = [0];
-  for (let i = 1; i < names.length; i++) {
-    const c = Math.round((frames * i) / names.length), w = Math.round(frames / names.length / 3);
-    let best = c, bv = 1e9;
-    for (let f = Math.max(1, c - w); f < Math.min(frames - 1, c + w); f++) {
-      const v = (handSpeed[f - 1] + handSpeed[f] + handSpeed[f + 1]);
-      if (v < bv) { bv = v; best = f; }
+  // Teile: entweder feste Zeiten aus JOBS oder (ohne Angabe) die ganze Datei
+  const segs = names.map((n) => (typeof n === 'string' ? [n, 0, clip.duration, 0] : n));
+  const fr = (t) => Math.max(0, Math.min(frames - 1, Math.round(t * FPS)));
+  for (const [name, t0, t1, back] of segs) {
+    const a = fr(t0), b = fr(t1);
+    const nb = Math.round(back * FPS);
+    const tt = [], hp = [];
+    for (let f = a; f <= b + nb; f++) tt.push(+((f - a) / FPS).toFixed(4));
+    // Hüfte: Teil beginnt mittig, waagerechte Bewegung gedämpft, Auf und Ab bleibt
+    const x0 = HP[a * 3], z0 = HP[a * 3 + 2];
+    const hipAt = (f) => [tHipsRest.x + (HP[f * 3] - x0) * hipKeep, tHipsRest.y + HP[f * 3 + 1], tHipsRest.z + (HP[f * 3 + 2] - z0) * hipKeep];
+    const ease = (u) => u * u * (3 - 2 * u);
+    for (let f = a; f <= b; f++) hp.push(...hipAt(f));
+    for (let i = 1; i <= nb; i++) {
+      const u = ease(i / nb), e = hipAt(b), s0 = hipAt(a);
+      hp.push(...e.map((v, j) => v + (s0[j] - v) * u));
     }
-    cuts.push(best);
-  }
-  cuts.push(frames - 1);
-  names.forEach((name, i) => {
-    const a = cuts[i], b = cuts[i + 1];
     const tracks = [];
-    const tt = times.slice(a, b + 1).map((t) => +(t - times[a]).toFixed(4));
-    for (const n of order) if (Q[n]) tracks.push({ name: n + '.quaternion', type: 'quaternion', times: tt, values: Q[n].slice(a * 4, (b + 1) * 4) });
-    tracks.push({ name: 'mixamorigHips.position', type: 'vector', times: tt, values: HP.slice(a * 3, (b + 1) * 3) });
+    const qa = new THREE.Quaternion(), qb = new THREE.Quaternion();
+    for (const n of order) {
+      if (!Q[n]) continue;
+      const vals = Q[n].slice(a * 4, (b + 1) * 4);
+      for (let i = 1; i <= nb; i++) {
+        qa.fromArray(Q[n], b * 4); qb.fromArray(Q[n], a * 4);
+        qa.slerp(qb, ease(i / nb));
+        vals.push(+qa.x.toFixed(4), +qa.y.toFixed(4), +qa.z.toFixed(4), +qa.w.toFixed(4));
+      }
+      tracks.push({ name: n + '.quaternion', type: 'quaternion', times: tt, values: vals });
+    }
+    tracks.push({ name: 'mixamorigHips.position', type: 'vector', times: tt, values: hp.map((v) => +v.toFixed(4)) });
     out[name] = { name, duration: tt[tt.length - 1], tracks };
     console.log(name.padEnd(10), 'aus', path.basename(file).padEnd(40), `${tt[tt.length - 1].toFixed(2)} s`);
-  });
+  }
 }
 fs.writeFileSync(path.join(DIR, 'anims.json'), JSON.stringify(out));
 console.log('geschrieben:', path.join(DIR, 'anims.json'), (fs.statSync(path.join(DIR, 'anims.json')).size / 1024).toFixed(0), 'KB');

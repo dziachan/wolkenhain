@@ -124,6 +124,85 @@ function scythe(W, o) {
   return mid(g, 0.15);
 }
 
+// ------------------------------------------------------------------ Panzerfäuste
+// Raum der Faust (rechte Hand): Schlagrichtung −Z, Unterarm +Z, Zeigefinger-Seite +Y, Handrücken +X.
+// Die linke Hand bekommt dasselbe Modell gespiegelt (scale.x = −1).
+// Abgerundeter Quader: Kugel, deren Punkte zur Würfelform gedrückt werden
+function roundBox(sx, sy, sz, p = 0.45) {
+  const g = new THREE.SphereGeometry(1, 20, 14), a = g.attributes.position;
+  for (let i = 0; i < a.count; i++) {
+    const v = [a.getX(i), a.getY(i), a.getZ(i)].map((c) => Math.sign(c) * Math.pow(Math.abs(c), p));
+    a.setXYZ(i, v[0] * sx / 2, v[1] * sy / 2, v[2] * sz / 2);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+const _mb = new THREE.Matrix4();
+// flache Form (XY, Tiefe Z) beliebig ausrichten: Bild der Form-Achsen x, y, z
+const orient = (o, x, y, z) => { o.quaternion.setFromRotationMatrix(_mb.makeBasis(x, y, z)); return o; };
+function knuckle(W, kind) {
+  const g = new THREE.Group();
+  const c = W.c || '#c8ccd2', c2 = W.c2 || '#8a3a2a', glow = W.glow;
+  const trim = kind === 'spike' ? STEEL : GOLD;
+  const em = glow ? { emissive: glow } : {};
+  const F = new THREE.Group(); F.position.set(0.008, -0.035, -0.02); g.add(F);   // Mitte der Faust
+  // Faustpanzer: deutlich größer als die Hand
+  F.add(part(geo('kn_shell', () => roundBox(0.135, 0.2, 0.17)), c, { ow: 0.006 }));
+  // Knöchelleiste vorne
+  const ridge = part(geo('kn_ridge', () => roundBox(0.11, 0.21, 0.05, 0.35)), shadeHex(c, -0.18), { ow: 0.005 });
+  ridge.position.set(0.012, 0, -0.08); F.add(ridge);
+  // Handrücken: verzierte Platte mit Edelstein
+  const plate = framed('kn_plate' + kind, mirror(poly(kind === 'dragon'
+    ? [[0, 0.1], [0.045, 0.07], [0.075, 0.02], [0.06, -0.04], [0.085, -0.09], [0.03, -0.06], [0, -0.08]]
+    : [[0, 0.09], [0.05, 0.06], [0.07, 0.0], [0.055, -0.05], [0.03, -0.075], [0, -0.065]])),
+  { frame: trim, fill: c2, depth: 0.02, w: 0.012, glow: kind === 'dragon' ? undefined : undefined });
+  orient(plate, V(0, -1, 0), V(0, 0, -1), V(1, 0, 0)); plate.position.set(0.07, 0, 0.005); F.add(plate);
+  const gm = setGem(glow || (kind === 'spike' ? '#e04a3a' : c2), 0.022, trim);
+  orient(gm, V(0, -1, 0), V(0, 0, -1), V(1, 0, 0)); gm.position.set(0.088, 0, 0.0); F.add(gm);
+  // vorne: Stacheln, Krallen oder Drachenzähne
+  if (kind === 'claw') {
+    const claw = mirror(poly([[0.016, 0], ['q', 0.03, 0.11, -0.045, 0.2], ['q', -0.012, 0.1, 0.0, 0.0]]));
+    for (let k = 0; k < 3; k++) {
+      const cl = framed('kn_claw', claw, { frame: '#f4f0e6', fill: glow || '#fff4c8', depth: 0.012, w: 0.008, glow });
+      // Klinge zeigt nach vorn (−Z), krümmt sich zur Handfläche (−X), flache Seiten ±Y
+      orient(cl, V(1, 0, 0), V(0, 0, -1), V(0, 1, 0)); cl.position.set(0.01, 0.055 - k * 0.055, -0.1); F.add(cl);
+    }
+  } else {
+    const n = kind === 'dragon' ? 4 : 4, len = kind === 'dragon' ? 0.1 : 0.065;
+    for (let k = 0; k < n; k++) {
+      const sp = part(geo('kn_sp' + len, () => new THREE.ConeGeometry(0.02, len, 6)), kind === 'dragon' ? '#fff2d8' : '#eef2f6', { ow: 0.004, ...em });
+      sp.rotation.x = -Math.PI / 2; sp.position.set(0.012, 0.072 - k * 0.048, -0.1 - len / 2); F.add(sp);
+    }
+  }
+  // Unterarmschiene mit Goldbändern
+  const B = new THREE.Group(); B.position.set(-0.008, -0.025, 0.07); B.rotation.set(-0.2, -0.12, 0); g.add(B);
+  const br = part(geo('kn_brace', () => new THREE.CylinderGeometry(0.088, 0.066, 0.2, 14)), c, { ow: 0.006 });
+  br.rotation.x = Math.PI / 2; br.position.z = 0.1; B.add(br);
+  const cuff = part(geo('kn_cuff', () => new THREE.CylinderGeometry(0.1, 0.092, 0.035, 14)), c2, { ow: 0.005 });
+  cuff.rotation.x = Math.PI / 2; cuff.position.z = 0.19; B.add(cuff);
+  for (const z of [0.012, 0.12]) { const r = part(geo('kn_band', () => new THREE.TorusGeometry(0.078, 0.011, 6, 18)), trim, { ow: 0.004 }); r.position.z = z; B.add(r); }
+  // Flossen am Unterarm: schwungvoll nach hinten gezogen
+  const fin = kind === 'dragon'
+    ? poly([[0, 0], [0.04, 0.05], ['q', 0.14, 0.11, 0.3, 0.12], [0.2, 0.07], [0.26, 0.05], [0.16, 0.025], [0.2, 0.0]])
+    : poly([[0, 0], [0.05, 0.045], ['q', 0.13, 0.08, 0.24, 0.085], [0.15, 0.03], [0.17, 0.0]]);
+  const fins = kind === 'spike' ? [0] : [-0.55, 0.55];
+  for (const a of fins) {
+    const holder = new THREE.Group(); holder.rotation.z = a; B.add(holder);
+    const f = framed('kn_fin' + kind, fin, { frame: trim, fill: kind === 'spike' ? c2 : (glow ? shadeHex(c, 0.1) : c), rim: glow, rimGlow: glow, depth: 0.014, w: 0.01 });
+    orient(f, V(0, 0, 1), V(1, 0, 0), V(0, 1, 0)); f.position.set(0.075, 0, 0.0); holder.add(f);
+  }
+  if (kind === 'dragon') {
+    // Hörner am Handrücken, nach hinten geschwungen
+    const horn = poly([[0, 0.015], ['q', 0.1, 0.03, 0.17, 0.09], ['q', 0.09, 0.0, 0.0, -0.015]]);
+    for (const s of [1, -1]) {
+      const h = framed('kn_horn', horn, { frame: GOLD, fill: '#fff2d8', depth: 0.016, w: 0.008 });
+      orient(h, V(0, 0, 1), V(1, 0, 0), V(0, 1, 0)); h.position.set(0.085, s * 0.06, -0.03); h.rotation.x += 0; F.add(h);
+    }
+  }
+  g.scale.setScalar(W.size || 0.95);
+  return g;
+}
+
 // ------------------------------------------------------------------ Katalog: jede Waffe einzeln
 export function buildOrnateWeapon(W) {
   const st = W.st || W.w;
@@ -150,15 +229,10 @@ export function buildOrnateWeapon(W) {
       const g = sword(W, { len: 1.35, blade: 'great', guard: 'spike', grip: 0.34, frame: glow ? GOLD : STEEL, guardFill: c2, edge: dark ? '#c8ccd2' : '#f4f8fc', fill: dark ? c : shadeHex(c || '#d8dee6', -0.15), rim: glow || '#ffffff', rimGlow: glow, gem: glow || c2, gripCol: '#2a1a14', bw: 0.018 });
       return g;
     }
-    // Schlagring: Handschuh mit Stachelplatte über den Knöcheln (wird an beide Hände gesetzt)
-    case 'knuckle': {
-      const g = new THREE.Group();
-      g.add(at(part(geo('kncuff', () => new THREE.CylinderGeometry(0.058, 0.064, 0.1, 10)), c2), 0, -0.03, 0));
-      g.add(at(part(geo('knband', () => new THREE.CylinderGeometry(0.066, 0.066, 0.025, 10)), GOLD), 0, 0.02, 0));
-      g.add(at(part(geo('knplate', () => new THREE.BoxGeometry(0.11, 0.09, 0.075)), c, { emissive: glow }), 0, 0.075, 0.035));
-      for (let k = 0; k < 4; k++) { const sp = part(geo('knspike', () => new THREE.ConeGeometry(0.014, 0.06, 5)), glow ? glow : '#e8eef4', { emissive: glow }); sp.position.set(-0.042 + k * 0.028, 0.1, 0.085); sp.rotation.x = Math.PI / 2; g.add(sp); }
-      return g;
-    }
+    // Schlagringe: große Panzerfäuste (Anime-Stil) mit Unterarmschiene, werden an beide Hände gesetzt
+    case 'knuckle': return knuckle(W, 'spike');
+    case 'kclaw': return knuckle(W, 'claw');
+    case 'kdragon': return knuckle(W, 'dragon');
     case 'axe': return axe(W, { shaft: '#2a1418', frame: GOLD, fill: c, fill2: '#1a0e12', rim: glow || c2, glow, gem: c2 });
     case 'waraxe': return axe(W, { shaft: '#3a2a20', frame: STEEL, fill: c, fill2: shadeHex(c, -0.4), rim: null, glow: null, gem: c2, double: true });
     case 'scythe': return scythe(W, { shaft: '#1a0e14', frame: GOLD, fill: c, fill2: '#1a0e12', rim: c2, glow, gem: c2 });

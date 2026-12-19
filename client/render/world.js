@@ -12,7 +12,7 @@ import { OUTLINE } from './toon.js';
 let gradientMap = null;
 export function toonGradient() {
   if (gradientMap) return gradientMap;
-  const data = new Uint8Array([90, 150, 210, 255]);
+  const data = new Uint8Array([95, 170, 255, 255]);
   gradientMap = new THREE.DataTexture(data, 4, 1, THREE.RedFormat);
   gradientMap.minFilter = gradientMap.magFilter = THREE.NearestFilter;
   gradientMap.needsUpdate = true;
@@ -156,7 +156,7 @@ const olMats = new Map();
 function worldOutlineMat(w) {
   let m = olMats.get(w);
   if (!m) {
-    m = new THREE.MeshBasicMaterial({ color: OUTLINE, side: THREE.BackSide });
+    m = new THREE.MeshBasicMaterial({ color: '#3a3428', side: THREE.BackSide });
     m.onBeforeCompile = (sh) => {
       sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n  transformed += normalize(normal) * ${w.toFixed(3)};`);
     };
@@ -190,7 +190,8 @@ function addOutlines(root) {
   for (const o of list) {
     if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
     const r = o.geometry.boundingSphere.radius;
-    const w = o.userData.olw ?? (r > 4 ? 0.07 : r > 1.5 ? 0.045 : 0.03);
+    // Hintergrund wie gemalt (Anime): nur feine Linien, die Figuren davor behalten ihre kräftigen Umrisse
+    const w = (o.userData.olw ?? (r > 4 ? 0.07 : r > 1.5 ? 0.045 : 0.03)) * 0.4;
     const og = outlineGeo(o.geometry);
     let ol;
     if (o.isInstancedMesh) {

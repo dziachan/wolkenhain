@@ -6,7 +6,7 @@ import { refineColor } from '../../shared/data/refine.js';
 import { SET_AURA } from '../../shared/data/sets.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
-import { GRAD, toon, outlineMat, geo, part, shadeHex } from './toon.js';
+import { GRAD, toon, outlineMat, geo, part, shadeHex, animeRim } from './toon.js';
 import { buildHair, buildHat, hatCover, buildArmor, buildWeapon, buildShield, buildBoots, HAIR_STYLES_3D } from './gear.js';
 
 export { toon, geo, part, HAIR_STYLES_3D };
@@ -79,6 +79,7 @@ function prepare(g) {
   const src = mesh.material;
   const mat = new THREE.MeshToonMaterial({ map: src.map || null, color: src.map ? 0xffffff : src.color, gradientMap: GRAD });
   mat.__keep = true;
+  animeRim(mat);
   mesh.geometry.__keep = true;
   let restHipY = 0;
   g.scene.traverse((o) => { if (o.isBone && o.name === 'mixamorigHips') restHipY = o.position.y; });
@@ -282,6 +283,7 @@ function skinMaterial(sk, ec, cl) {
   t.wrapS = base.srcMap.wrapS; t.wrapT = base.srcMap.wrapT;
   m = new THREE.MeshToonMaterial({ map: t, gradientMap: GRAD });
   m.__keep = true;
+  animeRim(m);
   skinCache.set(key, m);
   if (skinCache.size > 24) { const [k0, m0] = skinCache.entries().next().value; skinCache.delete(k0); m0.map.dispose(); m0.dispose(); }
   return m;
@@ -411,7 +413,7 @@ export class Avatar {
         this.mesh = o;
       }
     });
-    const ol = new THREE.SkinnedMesh(this.mesh.geometry, outlineMat(0.008));
+    const ol = new THREE.SkinnedMesh(this.mesh.geometry, outlineMat(0.006));
     ol.bind(this.mesh.skeleton, this.mesh.bindMatrix);
     ol.frustumCulled = false;
     ol.position.copy(this.mesh.position); ol.quaternion.copy(this.mesh.quaternion); ol.scale.copy(this.mesh.scale);
@@ -499,16 +501,21 @@ export class Avatar {
     // Waffe
     const W = buildWeapon(L.weapon);
     this.wtype = L.weapon?.w || 'fist';
+    // in Panzerfäusten: Hände kleiner, damit keine Finger aus dem Panzer ragen (Waffe gleicht das wieder aus)
+    const sh = W && W.userData.w === 'knuckle' ? 0.55 : 1;
+    for (const n of ['LeftHand', 'RightHand']) this.bones[B_(n)]?.scale.setScalar(CHIBI[n] * sh);
     if (W) {
       const left = W.userData.w === 'bow';
       const G = left ? GRIP_L : GRIP_R;
       W.position.copy(G.pos); W.rotation.copy(G.rot);
+      if (sh !== 1) { W.position.multiplyScalar(1 / sh); W.scale.multiplyScalar(1 / sh); }
       const bone = this.bones[B_(left ? 'LeftHand' : 'RightHand')];
       bone.add(W); this.attached.push(W);
       // Schlagringe an beiden Händen
       if (W.userData.w === 'knuckle') {
         const W2 = buildWeapon(L.weapon);
-        W2.position.set(-G.pos.x, G.pos.y, G.pos.z); W2.rotation.copy(G.rot);
+        W2.position.set(-G.pos.x, G.pos.y, G.pos.z).multiplyScalar(1 / sh); W2.rotation.copy(G.rot);
+        W2.scale.multiplyScalar(1 / sh); W2.scale.x *= -1;   // Spiegelbild: Handrücken-Platte und Flossen liegen auch links außen
         this.bones[B_('LeftHand')].add(W2); this.attached.push(W2);
       }
       if (L.wu > 0) this.wGlow = weaponGlow(W, Math.min(10, L.wu));
@@ -638,7 +645,10 @@ export class Avatar {
     this.lastHit = now;
     const key = seq[this.combo];
     const L = base.clips[key].duration;
-    // Schlag in 55–75 % der Originalzeit, Anlauf und Ausklang etwas kürzen
+    // Faust- und Großschwert-Kombos sind schon passend zugeschnitten (je ein Schlag mit Rückweg in die Deckung);
+    // die einzelnen Schwerthiebe sind ganze Dateien: Anlauf und Ausklang etwas kürzen
+    if (seq[0] === 'punch1') return this.fire(key, L / 1.15, { fade: 0.07 });
+    if (seq[0] === 'gs1') return this.fire(key, L / 1.35, { fade: 0.1 });
     const from = L * 0.06, to = L * 0.86;
     this.fire(key, Math.max(dur, (to - from) / 1.8), { from, to, fade: 0.1 });
   }

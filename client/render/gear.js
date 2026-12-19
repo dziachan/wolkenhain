@@ -714,8 +714,8 @@ const CLASS_ORN = {
     const c = B.c, c2 = B.c2 || shadeHex(c, -0.3);
     const metal = t >= 2 ? GOLD : '#c9a46a';
     const plate = framed('giSh' + t, SHIELD_SPIKY, { frame: metal, fill: c2, rim: t >= 2 ? shadeHex(c2, 0.35) : null, depth: 0.022, w: 0.012, bend: 0.13, glow: t >= 3 ? c2 : undefined });
-    plate.scale.setScalar(1.9 + t * 0.15); plate.position.copy(shoulderBase(1)).add(V(0.05, 0.03, 0));
-    orient(plate, V(1, -0.3, 0), V(0.5, 1, 0)); out.LeftArm.push(plate);
+    plate.scale.setScalar(1.45 + t * 0.1); plate.position.copy(shoulderBase(1)).add(V(0.04, 0.02, 0));
+    orient(plate, V(1, -0.45, 0), V(0.45, 1, 0)); out.LeftArm.push(plate);
     for (const sx of [1, -1]) { const v = box(metal, 0.016, 0.34, 0.026, V(sx * 0.072, 1.25, 0.17)); v.rotation.z = sx * 0.5; v.rotation.x = -0.12; out.Spine1.push(v); }
     const em = framed('giEm', SUN, { frame: metal, fill: c2, depth: 0.02, w: 0.008, glow: t >= 3 ? c2 : undefined }); em.position.set(0, 1.2, -0.19); em.rotation.y = Math.PI; out.Spine2.push(em);
     for (const [x, sd, len] of t >= 2 ? [[0.06, 0.3, 0.6], [-0.06, -0.3, 0.6], [0, 0, 0.75]] : [[0.05, 0.25, 0.5], [-0.05, -0.25, 0.5]]) out.Spine2.push(lock(t >= 3 ? '#ff7a2a' : c2, V(x, 1.4, -0.24), V(sd, -0.35, -1), V(0, 1, 0), len, 0.075, 0.016, -0.35, 0, t >= 3 ? { emissive: '#ff5a1a' } : undefined));

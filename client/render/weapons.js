@@ -140,66 +140,80 @@ function roundBox(sx, sy, sz, p = 0.45) {
 const _mb = new THREE.Matrix4();
 // flache Form (XY, Tiefe Z) beliebig ausrichten: Bild der Form-Achsen x, y, z
 const orient = (o, x, y, z) => { o.quaternion.setFromRotationMatrix(_mb.makeBasis(x, y, z)); return o; };
+// Riesige Kasten-Panzerfaust (Billposter-Art): umschließt den Unterarm vom Ellbogen bis über die Faust.
+// Raum: Schlagrichtung −Z, Ellbogen +Z, Handrücken +X, Zeigefinger-Seite +Y.
+const FACE = (o) => orient(o, V(0, -1, 0), V(0, 0, -1), V(1, 0, 0));   // flache Form auf den Handrücken legen (Form-Oben -> Faust)
 function knuckle(W, kind) {
   const g = new THREE.Group();
-  const c = W.c || '#c8ccd2', c2 = W.c2 || '#8a3a2a', glow = W.glow;
-  const trim = kind === 'spike' ? STEEL : GOLD;
-  const em = glow ? { emissive: glow } : {};
-  const F = new THREE.Group(); F.position.set(0.008, -0.035, -0.02); g.add(F);   // Mitte der Faust
-  // Faustpanzer: deutlich größer als die Hand
-  F.add(part(geo('kn_shell', () => roundBox(0.135, 0.2, 0.17)), c, { ow: 0.006 }));
-  // Knöchelleiste vorne
-  const ridge = part(geo('kn_ridge', () => roundBox(0.11, 0.21, 0.05, 0.35)), shadeHex(c, -0.18), { ow: 0.005 });
-  ridge.position.set(0.012, 0, -0.08); F.add(ridge);
-  // Handrücken: verzierte Platte mit Edelstein
-  const plate = framed('kn_plate' + kind, mirror(poly(kind === 'dragon'
-    ? [[0, 0.1], [0.045, 0.07], [0.075, 0.02], [0.06, -0.04], [0.085, -0.09], [0.03, -0.06], [0, -0.08]]
-    : [[0, 0.09], [0.05, 0.06], [0.07, 0.0], [0.055, -0.05], [0.03, -0.075], [0, -0.065]])),
-  { frame: trim, fill: c2, depth: 0.02, w: 0.012, glow: kind === 'dragon' ? undefined : undefined });
-  orient(plate, V(0, -1, 0), V(0, 0, -1), V(1, 0, 0)); plate.position.set(0.07, 0, 0.005); F.add(plate);
-  const gm = setGem(glow || (kind === 'spike' ? '#e04a3a' : c2), 0.022, trim);
-  orient(gm, V(0, -1, 0), V(0, 0, -1), V(1, 0, 0)); gm.position.set(0.088, 0, 0.0); F.add(gm);
-  // vorne: Stacheln, Krallen oder Drachenzähne
-  if (kind === 'claw') {
-    const claw = mirror(poly([[0.016, 0], ['q', 0.03, 0.11, -0.045, 0.2], ['q', -0.012, 0.1, 0.0, 0.0]]));
-    for (let k = 0; k < 3; k++) {
-      const cl = framed('kn_claw', claw, { frame: '#f4f0e6', fill: glow || '#fff4c8', depth: 0.012, w: 0.008, glow });
-      // Klinge zeigt nach vorn (−Z), krümmt sich zur Handfläche (−X), flache Seiten ±Y
-      orient(cl, V(1, 0, 0), V(0, 0, -1), V(0, 1, 0)); cl.position.set(0.01, 0.055 - k * 0.055, -0.1); F.add(cl);
+  const c = W.c || '#b8443a', c2 = W.c2 || '#3a3a40', glow = W.glow;
+  const L = 0.46, Z0 = -0.13, ZC = Z0 + L / 2, BX = 0.2, BY = 0.24, CX = -0.012, CY = -0.022;
+  const at3 = (m, x, y, z) => { m.position.set(x, y, z); g.add(m); return m; };
+  const metal = kind === 'rib' ? '#5a5a62' : GOLD;
+  // Grundkasten
+  at3(part(geo('kx_body', () => roundBox(BX, BY, L, 0.28)), c, { ow: 0.007 }), CX, CY, ZC);
+  // Ellbogen-Manschette
+  at3(part(geo('kx_cuff', () => roundBox(BX + 0.03, BY + 0.03, 0.06, 0.25)), kind === 'panel' ? '#2a2a32' : c2, { ow: 0.006 }), CX, CY, Z0 + L - 0.01);
+  // Faust vorne: Panzerfinger (gekrümmt) und Daumen
+  const fingers = (col) => {
+    for (let k = 0; k < 4; k++) {
+      const f = part(geo('kx_fing', () => roundBox(0.13, 0.054, 0.1, 0.3)), col, { ow: 0.005 });
+      f.position.set(CX + 0.01, CY + 0.085 - k * 0.057, Z0 - 0.035); f.rotation.y = 0.0; g.add(f);
+      const tip = part(geo('kx_tip', () => roundBox(0.06, 0.05, 0.07, 0.3)), shadeHex(col, -0.15), { ow: 0.004 });
+      tip.position.set(CX - 0.075, CY + 0.085 - k * 0.057, Z0 - 0.06); g.add(tip);
     }
-  } else {
-    const n = kind === 'dragon' ? 4 : 4, len = kind === 'dragon' ? 0.1 : 0.065;
-    for (let k = 0; k < n; k++) {
-      const sp = part(geo('kn_sp' + len, () => new THREE.ConeGeometry(0.02, len, 6)), kind === 'dragon' ? '#fff2d8' : '#eef2f6', { ow: 0.004, ...em });
-      sp.rotation.x = -Math.PI / 2; sp.position.set(0.012, 0.072 - k * 0.048, -0.1 - len / 2); F.add(sp);
+    const th = part(geo('kx_thumb', () => roundBox(0.06, 0.07, 0.14, 0.3)), col, { ow: 0.005 });
+    th.position.set(CX - 0.085, CY + 0.1, Z0 + 0.05); th.rotation.x = 0.3; g.add(th);
+  };
+  if (kind === 'rib') {   // Eisenfäuste: rote Querrippen mit Nieten, dunkle Panzerfinger
+    for (let i = 0; i < 6; i++) {
+      const z = Z0 + 0.06 + i * 0.062;
+      at3(part(geo('kx_rib', () => roundBox(BX + 0.022, BY + 0.022, 0.03, 0.22)), shadeHex(c, -0.2), { ow: 0.005 }), CX, CY, z);
+      for (const y of [-0.08, 0, 0.08]) at3(part(geo('kx_rivet', () => new THREE.SphereGeometry(0.011, 8, 6)), '#e8d8b0', { outline: false }), CX + BX / 2 + 0.012, CY + y, z);
     }
-  }
-  // Unterarmschiene mit Goldbändern
-  const B = new THREE.Group(); B.position.set(-0.008, -0.025, 0.07); B.rotation.set(-0.2, -0.12, 0); g.add(B);
-  const br = part(geo('kn_brace', () => new THREE.CylinderGeometry(0.088, 0.066, 0.2, 14)), c, { ow: 0.006 });
-  br.rotation.x = Math.PI / 2; br.position.z = 0.1; B.add(br);
-  const cuff = part(geo('kn_cuff', () => new THREE.CylinderGeometry(0.1, 0.092, 0.035, 14)), c2, { ow: 0.005 });
-  cuff.rotation.x = Math.PI / 2; cuff.position.z = 0.19; B.add(cuff);
-  for (const z of [0.012, 0.12]) { const r = part(geo('kn_band', () => new THREE.TorusGeometry(0.078, 0.011, 6, 18)), trim, { ow: 0.004 }); r.position.z = z; B.add(r); }
-  // Flossen am Unterarm: schwungvoll nach hinten gezogen
-  const fin = kind === 'dragon'
-    ? poly([[0, 0], [0.04, 0.05], ['q', 0.14, 0.11, 0.3, 0.12], [0.2, 0.07], [0.26, 0.05], [0.16, 0.025], [0.2, 0.0]])
-    : poly([[0, 0], [0.05, 0.045], ['q', 0.13, 0.08, 0.24, 0.085], [0.15, 0.03], [0.17, 0.0]]);
-  const fins = kind === 'spike' ? [0] : [-0.55, 0.55];
-  for (const a of fins) {
-    const holder = new THREE.Group(); holder.rotation.z = a; B.add(holder);
-    const f = framed('kn_fin' + kind, fin, { frame: trim, fill: kind === 'spike' ? c2 : (glow ? shadeHex(c, 0.1) : c), rim: glow, rimGlow: glow, depth: 0.014, w: 0.01 });
-    orient(f, V(0, 0, 1), V(1, 0, 0), V(0, 1, 0)); f.position.set(0.075, 0, 0.0); holder.add(f);
-  }
-  if (kind === 'dragon') {
-    // Hörner am Handrücken, nach hinten geschwungen
-    const horn = poly([[0, 0.015], ['q', 0.1, 0.03, 0.17, 0.09], ['q', 0.09, 0.0, 0.0, -0.015]]);
-    for (const s of [1, -1]) {
-      const h = framed('kn_horn', horn, { frame: GOLD, fill: '#fff2d8', depth: 0.016, w: 0.008 });
-      orient(h, V(0, 0, 1), V(1, 0, 0), V(0, 1, 0)); h.position.set(0.085, s * 0.06, -0.03); h.rotation.x += 0; F.add(h);
+    fingers(c2);
+    // Klinge an der Außenseite, nach hinten über den Ellbogen hinaus
+    const fin = framed('kx_fin', poly([[0, 0], [0.06, 0.03], [0.34, 0.1], [0.3, 0.02], [0.36, -0.01], [0.08, -0.03]]), { frame: '#8a8a92', fill: '#c8ccd2', depth: 0.014, w: 0.008 });
+    orient(fin, V(0, 0, 1), V(0, -1, 0), V(1, 0, 0)); fin.position.set(CX, CY - BY / 2 - 0.005, Z0 + 0.16); g.add(fin);
+  } else if (kind === 'panel') {   // Tigerpranken: weißer Kasten, verzierte Platte, Metallbänder, lange Krallen
+    const plate = framed('kx_plate', mirror(poly([[0, 0.17], [0.085, 0.17], [0.095, 0.15], [0.095, -0.15], [0.085, -0.17], [0, -0.17]])), { frame: GOLD, fill: c2, rim: null, depth: 0.016, w: 0.012 });
+    FACE(plate); plate.position.set(CX + BX / 2 + 0.004, CY, ZC + 0.04); g.add(plate);
+    const orn = framed('kx_orn', mirror(poly([[0, 0.12], [0.02, 0.06], [0.06, 0.09], [0.05, 0.03], [0.07, 0.0], [0.03, -0.02], [0.05, -0.08], [0.015, -0.05], [0, -0.12]])), { frame: GOLD, fill: '#f6e6a0', depth: 0.02, w: 0.006, glow: glow ? '#fff0a0' : undefined });
+    FACE(orn); orn.position.set(CX + BX / 2 + 0.014, CY, ZC + 0.04); g.add(orn);
+    for (const z of [Z0 + 0.03, Z0 + 0.085]) at3(part(geo('kx_band', () => roundBox(BX + 0.03, BY + 0.03, 0.035, 0.2)), '#2a2a32', { ow: 0.005 }), CX, CY, z);
+    for (const [y, z] of [[0.1, 0.33], [-0.1, 0.33], [0.1, -0.02], [-0.1, -0.02]]) at3(part(geo('kx_rivet2', () => new THREE.SphereGeometry(0.014, 8, 6)), '#c8ccd2', { outline: false }), CX + BX / 2 + 0.014, CY + y, Z0 + z + 0.07);
+    const claw = mirror(poly([[0.014, 0], ['q', 0.022, 0.12, -0.03, 0.24], ['q', -0.01, 0.12, 0.0, 0.0]]));
+    for (let k = 0; k < 4; k++) {
+      const cl = framed('kx_claw', claw, { frame: '#8a7a5a', fill: glow || '#e8e0d0', depth: 0.012, w: 0.008, glow });
+      orient(cl, V(1, 0, 0), V(0, 0, -1), V(0, 1, 0)); cl.position.set(CX + 0.03, CY + 0.085 - k * 0.057, Z0 - 0.01); g.add(cl);
     }
+    const fur = part(geo('kx_fur', () => roundBox(BX - 0.02, BY - 0.02, 0.05, 0.6)), shadeHex(c2, 0.3), { ow: 0.005 }); fur.position.set(CX, CY, Z0 - 0.005); g.add(fur);
+  } else {   // Drachenfäuste: Dämonengesicht mit Goldzähnen, große Hörner am Ellbogen, Stachelkranz vorne
+    const face = new THREE.Group(); face.position.set(CX + BX / 2 + 0.006, CY, ZC - 0.02); g.add(face);
+    const put2 = (o, sx, sy, depth = 0) => { FACE(o); o.position.set(depth, -sx, -sy); face.add(o); return o; };
+    put2(framed('kx_brow', mirror(poly([[0, 0.02], [0.05, 0.035], [0.1, 0.06], [0.095, 0.02], [0.04, -0.01], [0, -0.005]])), { frame: GOLD, fill: shadeHex(c, -0.35), depth: 0.02, w: 0.008 }), 0, 0.09);
+    for (const e of [1, -1]) { const eye = framed('kx_eye', poly([[0, 0.02], [0.05, 0.012], [0.06, -0.01], [0.01, -0.012]]), { frame: '#2a0a0a', fill: glow || '#ffd23a', depth: 0.024, w: 0.006, glow: glow || '#ffd23a' }); eye.scale.x = e; put2(eye, e * 0.012, 0.06, 0.004); }
+    const teeth = [];
+    for (let k = 0; k <= 8; k++) teeth.push([-0.09 + k * 0.0225, k % 2 ? -0.03 : 0.0]);
+    const mouth = framed('kx_mouth', poly([[-0.1, 0.03], [0.1, 0.03], ...teeth.slice().reverse().map(([x, y]) => [x, y]), [-0.1, -0.01]]), { frame: '#2a0a0a', fill: GOLD, depth: 0.02, w: 0.006 });
+    put2(mouth, 0, -0.03, 0.002);
+    const lower = framed('kx_mouth2', poly([[-0.1, -0.06], [0.1, -0.06], ...teeth.map(([x, y]) => [x, y - 0.035])]), { frame: '#2a0a0a', fill: GOLD, depth: 0.02, w: 0.006 });
+    put2(lower, 0, -0.045, 0.002);
+    at3(part(geo('kx_gband', () => roundBox(BX + 0.026, BY + 0.026, 0.03, 0.2)), GOLD, { ow: 0.005 }), CX, CY, Z0 + 0.19);
+    // Hörner am Ellbogen-Ende, nach außen und hinten geschwungen
+    const horn = poly([[0, 0.025], ['q', 0.12, 0.05, 0.2, 0.17], ['q', 0.1, 0.01, 0.0, -0.025]]);
+    for (const sy of [1, -1]) {
+      const h = framed('kx_horn', horn, { frame: '#8a5a3a', fill: '#f2e6c8', rim: glow, rimGlow: glow, depth: 0.03, w: 0.01 });
+      orient(h, V(0, 0, 1), V(0, sy, 0), V(sy, 0, 0).cross(V(0, 0, 1)).multiplyScalar(-1));
+      h.position.set(CX + 0.04, CY + sy * (BY / 2 - 0.01), Z0 + L - 0.08); g.add(h);
+    }
+    // Stachelkranz an der Faust
+    for (let k = 0; k < 10; k++) {
+      const a = (k / 10) * Math.PI * 2, sp = part(geo('kx_fr', () => new THREE.ConeGeometry(0.018, 0.09, 6)), k % 2 ? GOLD : '#f2e6c8', { ow: 0.004, ...(glow && k % 2 ? { emissive: glow } : {}) });
+      sp.rotation.x = -Math.PI / 2; sp.position.set(CX + Math.cos(a) * BX * 0.48, CY + Math.sin(a) * BY * 0.48, Z0 - 0.04); g.add(sp);
+    }
+    fingers(shadeHex(c, -0.25));
   }
-  g.scale.setScalar(W.size || 0.95);
+  g.scale.setScalar(W.size || 1.22);
   return g;
 }
 
@@ -230,9 +244,9 @@ export function buildOrnateWeapon(W) {
       return g;
     }
     // Schlagringe: große Panzerfäuste (Anime-Stil) mit Unterarmschiene, werden an beide Hände gesetzt
-    case 'knuckle': return knuckle(W, 'spike');
-    case 'kclaw': return knuckle(W, 'claw');
-    case 'kdragon': return knuckle(W, 'dragon');
+    case 'knuckle': return knuckle(W, 'rib');
+    case 'kclaw': return knuckle(W, 'panel');
+    case 'kdragon': return knuckle(W, 'demon');
     case 'axe': return axe(W, { shaft: '#2a1418', frame: GOLD, fill: c, fill2: '#1a0e12', rim: glow || c2, glow, gem: c2 });
     case 'waraxe': return axe(W, { shaft: '#3a2a20', frame: STEEL, fill: c, fill2: shadeHex(c, -0.4), rim: null, glow: null, gem: c2, double: true });
     case 'scythe': return scythe(W, { shaft: '#1a0e14', frame: GOLD, fill: c, fill2: '#1a0e12', rim: c2, glow, gem: c2 });

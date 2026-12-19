@@ -404,7 +404,7 @@ function crescent(fx, x, y, z, { yaw = 0, tilt = 0.3, r = 2.6, c = '#ffcf5a', li
   later(delay, () => {
     const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = yaw;
     const mk = (blend, op, sc) => {
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial({ map: WTEX.crescent(), color: c, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: blend, opacity: op }));
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial({ map: WTEX.crescent(), color: c, transparent: true, depthWrite: false, depthTest: !vertical, side: THREE.DoubleSide, blending: blend, opacity: op }));   // senkrechte Hiebe nicht im Boden abschneiden
       m.rotation.x = vertical ? 0 : -Math.PI / 2 + tilt; m.scale.setScalar(r * sc); m.renderOrder = 18; g.add(m); return m;
     };
     const body = mk(THREE.NormalBlending, 1, 1);

@@ -304,6 +304,159 @@ function feathers(fx, x, y, z, { n = 12, r = 1.6, c = '#fff6c0' } = {}) {
   }
 }
 // Spieler in der Nähe (für Gruppen-Fertigkeiten)
+// ------------------------------------------------------------------ Wucht-Bausteine
+// Feste (nicht nur leuchtende) Formen mit dunklem Rand: wirken auch auf hellem Boden und geben Treffern Gewicht.
+const DARK = 'rgba(34,18,8,1)';
+// Comic-Einschlag: gezackter Stern (weiß, wird eingefärbt) mit dunklem Rand
+const starPath = (x, cx, cy, n, r0, r1, seed) => {
+  let s = seed; const rnd = () => ((s = (s * 9301 + 49297) % 233280) / 233280);
+  x.beginPath();
+  for (let k = 0; k < n * 2; k++) { const a = (k / (n * 2)) * Math.PI * 2, r = k % 2 ? r1 * (0.8 + rnd() * 0.4) : r0 * (0.75 + rnd() * 0.5); x.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r); }
+  x.closePath();
+};
+const WTEX = {
+  bang: () => ctex('w_bang', 256, 256, (x) => { starPath(x, 128, 128, 16, 126, 34, 7); x.fillStyle = '#ffffff'; x.fill(); x.lineWidth = 5; x.strokeStyle = 'rgba(110,110,110,0.9)'; x.stroke(); }),
+  bangCore: () => ctex('w_bangc', 256, 256, (x) => {
+    const g = x.createRadialGradient(128, 128, 4, 128, 128, 80); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.45, 'rgba(255,255,255,0.9)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+    starPath(x, 128, 128, 12, 90, 26, 3); x.fillStyle = g; x.fill();
+  }),
+  // Fokuslinien (Anime-Speedlines) rund um ein Loch in der Mitte
+  focus: () => ctex('w_focus', 256, 256, (x) => {
+    for (let k = 0; k < 44; k++) {
+      const a = (k / 44) * Math.PI * 2 + Math.sin(k * 7.3) * 0.05, r0 = 70 + Math.abs(Math.sin(k * 3.1)) * 34, w = 0.012 + Math.abs(Math.sin(k * 5.7)) * 0.014;
+      x.beginPath(); x.moveTo(128 + Math.cos(a) * r0, 128 + Math.sin(a) * r0);
+      x.lineTo(128 + Math.cos(a - w) * 128, 128 + Math.sin(a - w) * 128); x.lineTo(128 + Math.cos(a + w) * 128, 128 + Math.sin(a + w) * 128); x.closePath();
+      x.fillStyle = 'rgba(255,255,255,0.8)'; x.fill();
+    }
+  }),
+  // Sichel: dunkler Rand, helle Kante innen; öffnet sich nach rechts
+  crescent: () => ctex('w_cres', 256, 256, (x) => {
+    const layer = (out, inn, dx, col) => {
+      const c = makeCanvas(256, 256), y = c.getContext('2d');
+      y.fillStyle = col; y.beginPath(); y.arc(128, 128, out, 0, Math.PI * 2); y.fill();
+      y.globalCompositeOperation = 'destination-out'; y.beginPath(); y.arc(128 + dx, 128, inn, 0, Math.PI * 2); y.fill();
+      x.drawImage(c, 0, 0);
+    };
+    layer(124, 100, 34, '#8a8a8a');   // Rand: dunklere Stufe der eigenen Farbe statt Schwarz
+    layer(118, 104, 30, '#d8d8d8');
+    layer(114, 110, 24, '#ffffff');
+  }),
+  // weiches Wölkchen (weiß, wird eingefärbt) für Staub
+  puff: () => ctex('w_puff', 64, 64, (x) => {
+    const g = x.createRadialGradient(30, 28, 3, 32, 32, 30);
+    g.addColorStop(0, 'rgba(255,255,255,0.95)'); g.addColorStop(0.6, 'rgba(240,240,240,0.6)'); g.addColorStop(1, 'rgba(230,230,230,0)');
+    x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+  }),
+  // Bodenriss: Krater und gezackte Risse (dunkel), innen leuchtende Linie (weiß, wird eingefärbt)
+  crack: () => ctex('w_crack', 512, 512, (x) => {
+    const g = x.createRadialGradient(256, 256, 10, 256, 256, 150);
+    g.addColorStop(0, 'rgba(40,24,12,0.75)'); g.addColorStop(0.6, 'rgba(60,40,20,0.35)'); g.addColorStop(1, 'rgba(60,40,20,0)');
+    x.fillStyle = g; x.fillRect(0, 0, 512, 512);
+    let s = 11; const rnd = () => ((s = (s * 9301 + 49297) % 233280) / 233280);
+    const lines = [];
+    for (let k = 0; k < 10; k++) {
+      let a = (k / 10) * Math.PI * 2 + rnd() * 0.4, px = 256, py = 256; const pts = [[px, py]];
+      const L = 150 + rnd() * 100;
+      for (let d = 0; d < L; d += 22) { a += (rnd() - 0.5) * 0.7; px += Math.cos(a) * 22; py += Math.sin(a) * 22; pts.push([px, py]); }
+      lines.push(pts);
+    }
+    for (const [w, col] of [[16, 'rgba(34,18,8,0.95)'], [5, 'rgba(255,255,255,0.95)']]) for (const pts of lines) {
+      for (let i = 1; i < pts.length; i++) { x.lineWidth = w * (1 - i / pts.length * 0.8); x.strokeStyle = col; x.lineCap = 'round'; x.beginPath(); x.moveTo(...pts[i - 1]); x.lineTo(...pts[i]); x.stroke(); }
+    }
+  }),
+  // langer Spalt im Boden (entlang +X)
+  fissure: () => ctex('w_fiss', 512, 128, (x) => {
+    let s = 5; const rnd = () => ((s = (s * 9301 + 49297) % 233280) / 233280);
+    const pts = []; for (let px = 8; px <= 504; px += 18) pts.push([px, 64 + (rnd() - 0.5) * 26]);
+    const branch = []; for (let k = 0; k < 9; k++) { const i = 2 + Math.floor(rnd() * (pts.length - 4)); const [bx, by] = pts[i]; branch.push([[bx, by], [bx + (rnd() - 0.3) * 50, by + (rnd() > 0.5 ? 1 : -1) * (20 + rnd() * 30)]]); }
+    for (const [w, col] of [[22, 'rgba(34,18,8,0.95)'], [7, 'rgba(255,255,255,1)']]) {
+      x.lineWidth = w; x.strokeStyle = col; x.lineCap = 'round'; x.lineJoin = 'round';
+      x.beginPath(); pts.forEach((p, i) => (i ? x.lineTo(...p) : x.moveTo(...p))); x.stroke();
+      x.lineWidth = w * 0.5; for (const [a, b] of branch) { x.beginPath(); x.moveTo(...a); x.lineTo(...b); x.stroke(); }
+    }
+  }),
+};
+// Einschlag-Stern: springt groß auf, steht kurz, schrumpft weg
+function bang(fx, x, y, z, { c = '#ffcf5a', size = 2.4, life = 0.32, delay = 0 } = {}) {
+  later(delay, () => {
+    const rot = Math.random() * 6.28;
+    const body = new THREE.Sprite(new THREE.SpriteMaterial({ map: WTEX.bang(), color: c, transparent: true, depthWrite: false, depthTest: false, rotation: rot }));
+    const core = new THREE.Sprite(new THREE.SpriteMaterial({ map: WTEX.bangCore(), color: '#ffffff', transparent: true, depthWrite: false, depthTest: false, rotation: rot + 0.3 }));
+    body.renderOrder = core.renderOrder = 20; core.renderOrder = 21;
+    const g = new THREE.Group(); g.add(body, core); g.position.set(x, y, z);
+    add(fx, g, life, (k) => {
+      const sc = k < 0.12 ? 0.35 + (k / 0.12) * 0.75 : k < 0.55 ? 1.1 - (k - 0.12) * 0.25 : 1 - (k - 0.55) * 1.6;
+      body.scale.setScalar(size * Math.max(0.05, sc)); core.scale.setScalar(size * 0.62 * Math.max(0.05, sc));
+      body.material.opacity = core.material.opacity = k < 0.6 ? 1 : 1 - (k - 0.6) / 0.4;
+    });
+  });
+}
+// Fokuslinien rund um einen Punkt (kurz, wie im Manga)
+function focusLines(fx, x, y, z, { c = '#ffffff', size = 5, life = 0.28, delay = 0 } = {}) {
+  later(delay, () => {
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: WTEX.focus(), color: c, transparent: true, depthWrite: false, depthTest: false, rotation: Math.random() * 6.28 }));
+    sp.renderOrder = 19; sp.position.set(x, y, z);
+    add(fx, sp, life, (k) => { sp.scale.setScalar(size * (1.25 - k * 0.35)); sp.material.opacity = 0.75 * (k < 0.2 ? k / 0.2 : 1 - (k - 0.2) / 0.8); });
+  });
+}
+// feste Sichel mit Leuchtsaum: schwingt einmal durch (vertical: senkrecht zur Kamera)
+function crescent(fx, x, y, z, { yaw = 0, tilt = 0.3, r = 2.6, c = '#ffcf5a', life = 0.34, spin = 1.3, roll = 0, vertical = false, delay = 0, glow = true } = {}) {
+  later(delay, () => {
+    const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = yaw;
+    const mk = (blend, op, sc) => {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial({ map: WTEX.crescent(), color: c, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: blend, opacity: op }));
+      m.rotation.x = vertical ? 0 : -Math.PI / 2 + tilt; m.scale.setScalar(r * sc); m.renderOrder = 18; g.add(m); return m;
+    };
+    const body = mk(THREE.NormalBlending, 1, 1);
+    const halo = glow ? mk(THREE.AdditiveBlending, 0.55, 1.12) : null;
+    add(fx, g, life, (k) => {
+      const e = 1 - Math.pow(1 - Math.min(1, k / 0.3), 3);
+      const a = roll + spin * (e - 0.5) + (k > 0.3 ? (k - 0.3) * 0.4 * Math.sign(spin) : 0);
+      body.rotation.z = a; if (halo) halo.rotation.z = a;
+      const s = r * (0.7 + e * 0.35 + Math.max(0, k - 0.3) * 0.2);
+      body.scale.setScalar(s); if (halo) halo.scale.setScalar(s * 1.12);
+      const op = k < 0.45 ? 1 : 1 - (k - 0.45) / 0.55;
+      body.material.opacity = op; if (halo) halo.material.opacity = op * 0.55;
+    });
+  });
+}
+// Bodenriss (rund) oder langer Spalt (dir = Richtung), bleibt kurz liegen
+function crack(fx, x, z, { r = 3, c = '#ffb04a', life = 2.4, dir = null, len = 8, delay = 0 } = {}) {
+  later(delay, () => {
+    const line = dir !== null;
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(line ? len : 2 * r, line ? len * 0.25 : 2 * r), new THREE.MeshBasicMaterial({ map: line ? WTEX.fissure() : WTEX.crack(), color: c, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+    m.rotation.x = -Math.PI / 2; if (line) m.rotation.z = -dir;
+    const px = line ? x + Math.sin(dir) * len / 2 : x, pz = line ? z + Math.cos(dir) * len / 2 : z;
+    m.position.set(px, H(fx, px, pz) + 0.07, pz);
+    add(fx, m, life, (k) => { const grow = Math.min(1, k / 0.06); m.scale.set(line ? grow : 0.4 + grow * 0.6, line ? 1 : 0.4 + grow * 0.6, 1); m.material.opacity = k < 0.7 ? 1 : 1 - (k - 0.7) / 0.3; });
+  });
+}
+// Staubwolke: dichte (nicht leuchtende) Wölkchen, die nach außen rollen
+function dust(fx, x, z, { r = 2, n = 14, c = '#fff2dc', sp = 5, size = 1.4, life = 0.9 } = {}) {
+  n = Math.max(5, Math.round(n * fx.q));
+  const y = H(fx, x, z) + 0.3;
+  for (let k = 0; k < n; k++) {
+    const a = (k / n) * Math.PI * 2 + Math.random() * 0.4, v = sp * (0.6 + Math.random() * 0.6);
+    fx.particle({ map: WTEX.puff(), x: x + Math.cos(a) * r * 0.4, y: y + Math.random() * 0.3, z: z + Math.sin(a) * r * 0.4, vx: Math.cos(a) * v, vz: Math.sin(a) * v, vy: 0.6 + Math.random(), g: -0.8, s: size, s1: size * 2.4, life: life * (0.8 + Math.random() * 0.4), normal: true, a: 0.75, tint: c, rot: Math.random() * 6, spin: (Math.random() - 0.5) * 2 });
+  }
+}
+// Windstreifen, die um einen Punkt kreisen (Wirbel)
+function swirl(fx, x, y, z, { r = 3, n = 12, c = '#ffffff', up = 1.5, speed = 7, life = 0.5 } = {}) {
+  n = Math.max(4, Math.round(n * fx.q));
+  for (let k = 0; k < n; k++) {
+    const a = (k / n) * 6.28;
+    fx.particle({ map: TEX.wind(), x: x + Math.cos(a) * r, y: y + Math.random() * 1.4, z: z + Math.sin(a) * r, vx: -Math.sin(a) * speed, vz: Math.cos(a) * speed, vy: up, s: 1.6, s1: 0.7, life, rot: -a + Math.PI / 2, tint: c });
+  }
+}
+// ein Faustschlag-Treffer: Stern, Funken, Licht
+function punchHit(fx, x, y, z, { c = '#ff9a3a', size = 2.2, delay = 0, big = false } = {}) {
+  later(delay, () => {
+    bang(fx, x + (Math.random() - 0.5) * 0.6, y + (Math.random() - 0.3) * 0.6, z + (Math.random() - 0.5) * 0.4, { c, size: big ? size * 1.5 : size });
+    fx.sparks(x, y, z, big ? '#fff2c0' : c, big ? 22 : 10, big ? 9 : 6);
+    if (big) { fx.flash(x, y, z, c, 4, 0.22); fx.shakeCam(0.55); } else fx.shakeCam(0.18);
+  });
+}
+
 function alliesNear(fx, src, r = 10) {
   const out = [];
   for (const e of fx.game.ents.values()) if (e.k === 'p' && !e.dead && Math.hypot(e.rx - src.rx, e.rz - src.rz) <= r) out.push(e);
@@ -321,10 +474,11 @@ export function skillVfx(fx, def, src, dst) {
     // ---------------- Vagabund
     case 'v_hieb':   // goldener Doppel-Sichelhieb
       if (!dst) return true;
-      arc(fx, t.x, th, t.z, { yaw: yawTo + Math.PI / 2, tilt: 0.5, r: 2.4, c: '#ffcf5a' });
-      arc(fx, t.x, th + 0.2, t.z, { yaw: yawTo + Math.PI / 2, tilt: -0.45, r: 2.0, c: '#ffffff', sweep: -1, delay: 90 });
-      fx.particle({ map: TEX.star4(), x: t.x, y: th, z: t.z, s: 1, s1: 3.4, life: 0.22, tint: '#ffe066' });
+      crescent(fx, t.x, th, t.z, { vertical: true, r: 2.2, c: '#ffcf5a', roll: 0.6, spin: -1.6 });
+      crescent(fx, t.x, th + 0.1, t.z, { vertical: true, r: 1.9, c: '#fff4d0', roll: 2.6, spin: 1.6, delay: 110 });
+      bang(fx, t.x, th, t.z, { c: '#ffcf5a', size: 2.2, delay: 60 });
       fx.sparks(t.x, th, t.z, '#ffe066', 16, 7);
+      fx.shakeCam(0.3);
       return true;
     case 'v_verschnaufen':   // Herzen und Pluszeichen steigen auf
       rise(fx, s.x, y + 0.6, s.z, TEX.heart(), { n: 9, r: 1, size: 0.6, vy: 1.6, life: 1.4 });
@@ -356,16 +510,21 @@ export function skillVfx(fx, def, src, dst) {
     case 'k_schildschlag':   // blaues Schild blitzt auf, Betäubungssterne kreisen
       if (!dst) return true;
       fx.particle({ map: TEX.shield(), x: t.x, y: th + 0.3, z: t.z, s: 2, s1: 3.6, life: 0.6, normal: true });
+      bang(fx, t.x, th, t.z, { c: '#8fc0ff', size: 2.6 });
+      focusLines(fx, t.x, th, t.z, { size: 5 });
       fx.ring(t.x, t.z, '#9ec5ff', 0.3, 2.4, 0.4);
+      fx.shakeCam(0.45);
       fx.sparks(t.x, th, t.z, '#bfe0ff', 16, 7);
       orbit(fx, dst, TEX.star4(), { n: 4, r: 0.55, c: '#ffe066', life: 1.1, size: 0.45 });
       return true;
     case 'k_erdstoss':   // Felsdornen brechen im Kreis aus dem Boden
       spikes(fx, s.x, s.z, { n: Math.round(14 * fx.q) + 4, r0: 1.2, r1: def.radius || 4, c: '#a87a4a', h: 2.2, delayStep: 18 });
+      crack(fx, s.x, s.z, { r: (def.radius || 4) * 0.8, c: '#ffb04a' });
+      bang(fx, s.x, y + 0.4, s.z, { c: '#d69a5a', size: 3.2 });
+      dust(fx, s.x, s.z, { r: 2, n: 16, sp: 6 });
       fx.debris(s.x, y + 0.3, s.z, 16, 7);
-      fx.burst(s.x, y + 0.3, s.z, '#c8a070', 30, 6, 1, 0.7, 0.5);
       fx.shock(s.x, s.z, '#d6a05a', def.radius || 4, 2, 100);
-      fx.shakeCam(0.6);
+      fx.shakeCam(0.9);
       return true;
     case 'k_bollwerk':   // blaue Wabenkuppel
       dome(fx, src, { r: 1.7, c: '#7fb0ff', life: 1.6 });
@@ -381,6 +540,83 @@ export function skillVfx(fx, def, src, dst) {
       }
       fx.shakeCam(0.4);
       return true;
+    // ---------------- Krieger mit Großschwert
+    case 'k_spalter': {   // riesiger senkrechter Hieb von oben, der Boden reißt in Schlagrichtung auf
+      if (!dst) return true;
+      crescent(fx, t.x, th + 1.2, t.z, { vertical: true, r: 3.6, c: '#cfe4ff', roll: 1.2, spin: -2.4, life: 0.4 });
+      later(140, () => {
+        crack(fx, s.x, s.z, { dir: yawTo, len: 9, c: '#8fc8ff' });
+        bang(fx, t.x, t.y + 0.5, t.z, { c: '#bfe0ff', size: 3.6 });
+        focusLines(fx, t.x, th, t.z, { size: 7 });
+        spikes(fx, t.x + Math.sin(yawTo) * 2, t.z + Math.cos(yawTo) * 2, { n: Math.round(6 * fx.q) + 3, r0: 0.3, r1: 1.8, c: '#9a8a7a', h: 1.4, life: 0.9 });
+        dust(fx, t.x, t.z, { r: 1.6, n: 12, sp: 5 });
+        fx.debris(t.x, t.y + 0.3, t.z, 14, 6);
+        fx.flash(t.x, th, t.z, '#bfe0ff', 5, 0.25);
+        fx.shakeCam(1.1);
+      });
+      return true;
+    }
+    case 'k_klingensturm': {   // drei feste Klingenringe drehen sich um den Krieger, Wind und Staub
+      const R = def.radius || 4.4;
+      for (let k = 0; k < 3; k++) crescent(fx, s.x, y + 0.7 + k * 0.35, s.z, { yaw: k * 2.1, tilt: k % 2 ? 0.18 : -0.12, r: R * (0.85 + k * 0.1), c: k === 1 ? '#ffffff' : '#bcd8ff', spin: 5.5, life: 0.5, delay: k * 90 });
+      later(60, () => swirl(fx, s.x, y + 0.3, s.z, { r: R * 0.7, n: 14, speed: 9, c: '#e8f2ff' }));
+      later(200, () => swirl(fx, s.x, y + 0.6, s.z, { r: R * 0.9, n: 10, speed: 10, c: '#ffffff' }));
+      dust(fx, s.x, s.z, { r: R * 0.6, n: 18, sp: 7, size: 1.2 });
+      fx.sparks(s.x, y + 1, s.z, '#e8f2ff', 30, 12);
+      fx.shakeCam(0.6);
+      return true;
+    }
+    // ---------------- Faustkämpfer (Ki: orange-gold)
+    case 'f_serie': {   // fünf schnelle Treffer, der letzte kracht
+      if (!dst) return true;
+      focusLines(fx, t.x, th, t.z, { size: 6.5, life: 0.5, c: '#fff2d8' });
+      for (let k = 0; k < 4; k++) punchHit(fx, t.x, th, t.z, { c: k % 2 ? '#ffd23a' : '#ff8a2a', size: 1.7, delay: k * 75 });
+      punchHit(fx, t.x, th, t.z, { c: '#ff6a1a', size: 2.4, delay: 330, big: true });
+      later(330, () => fx.shock(t.x, t.z, '#ff9a3a', 2.6, 2, 70));
+      return true;
+    }
+    case 'f_haken': {   // Aufwärtshaken: Sichel nach oben, Windsäule, Stern über dem Kopf, Betäubung
+      if (!dst) return true;
+      crescent(fx, t.x, th + 0.3, t.z, { vertical: true, r: 2.4, c: '#ffd23a', roll: -0.4, spin: 2.6, life: 0.35 });
+      punchHit(fx, t.x, th + 0.4, t.z, { c: '#ffb020', size: 2.2, big: true, delay: 70 });
+      for (let k = 0; k < Math.round(10 * fx.q) + 3; k++) { const a = Math.random() * 6.28; fx.particle({ map: TEX.wind(), x: t.x + Math.cos(a) * 0.6, y: t.y + 0.2, z: t.z + Math.sin(a) * 0.6, vy: 9 + Math.random() * 4, s: 1.4, s1: 0.5, life: 0.4, rot: Math.PI / 2, tint: '#fff2c0' }); }
+      bang(fx, t.x, t.y + headOf(dst) + 0.9, t.z, { c: '#ffe066', size: 1.8, delay: 180 });
+      orbit(fx, dst, TEX.star4(), { n: 4, r: 0.55, c: '#ffe066', life: 1.3, size: 0.45 });
+      return true;
+    }
+    case 'f_beben': {   // Faust in den Boden: Krater, Risse, Felsen, Staubwalze
+      const R = def.radius || 3.8;
+      later(80, () => {
+        crack(fx, s.x, s.z, { r: R * 0.85, c: '#ff8a2a' });
+        bang(fx, s.x, y + 0.3, s.z, { c: '#ff8a2a', size: 3.6 });
+        spikes(fx, s.x, s.z, { n: Math.round(10 * fx.q) + 4, r0: 1.4, r1: R, c: '#9a7a5a', h: 1.3, delayStep: 14, life: 0.9 });
+        dust(fx, s.x, s.z, { r: R * 0.5, n: 20, sp: 7, size: 1.5 });
+        fx.debris(s.x, y + 0.3, s.z, 18, 8);
+        fx.shock(s.x, s.z, '#ff9a3a', R, 3, 90);
+        fx.flash(s.x, y + 0.5, s.z, '#ff8a2a', 5, 0.25);
+        fx.shakeCam(1.2);
+      });
+      return true;
+    }
+    case 'f_rausch': {   // Kampfrausch: lodernde Ki-Aura, Fokuslinien, Bodenstoß
+      fx.pillar(s.x, s.z, '#ff6a1a', 4.5, 1.1, 1.1);
+      for (let k = 0; k < 4; k++) later(k * 160, () => rise(fx, s.x, y, s.z, TEX.flame(), { n: 12, r: 0.8, size: 1.5, vy: 4.5, life: 0.7, normal: false, c: k % 2 ? '#ffb020' : '#ff4a1a', delay: 15 }));
+      bang(fx, s.x, y + 1.1, s.z, { c: '#ff6a1a', size: 3 });
+      focusLines(fx, s.x, y + 1.1, s.z, { size: 7, life: 0.45, c: '#ffe0b0' });
+      dust(fx, s.x, s.z, { r: 1.2, n: 12, sp: 4, size: 1.1 });
+      fx.ring(s.x, s.z, '#ff8a2a', 0.4, 3.2, 0.5);
+      fx.shakeCam(0.5);
+      return true;
+    }
+    case 'f_tornado': {   // Wirbelfaust: Ki-Ringe, Schläge ringsum, Windhose
+      const R = def.radius || 4.6;
+      for (let k = 0; k < 2; k++) crescent(fx, s.x, y + 0.8 + k * 0.5, s.z, { yaw: k * 3, tilt: k ? 0.2 : -0.15, r: R * 0.8, c: k ? '#ffd23a' : '#ff8a2a', spin: 6.5, life: 0.55, delay: k * 120 });
+      for (let k = 0; k < 8; k++) { const a = (k / 8) * 6.28 + 0.3; punchHit(fx, s.x + Math.cos(a) * R * 0.6, y + 1, s.z + Math.sin(a) * R * 0.6, { c: k % 2 ? '#ffd23a' : '#ff8a2a', size: 1.6, delay: 40 + k * 45 }); }
+      later(40, () => swirl(fx, s.x, y + 0.3, s.z, { r: R * 0.55, n: 16, speed: 10, up: 3.5, c: '#fff0d0' }));
+      dust(fx, s.x, s.z, { r: R * 0.5, n: 16, sp: 6 });
+      later(400, () => { bang(fx, s.x, y + 1.4, s.z, { c: '#ff6a1a', size: 3.2 }); fx.shakeCam(0.8); });
+      return true;
+    }
     // ---------------- Magier
     case 'm_frostnova':   // Eiskristalle schießen ringförmig nach außen
       for (let ring = 0; ring < 3; ring++) later(ring * 90, () => spikes(fx, s.x, s.z, { n: Math.round((8 + ring * 4) * fx.q) + 3, r0: 1 + ring * 1.2, r1: 1.6 + ring * 1.2, c: '#bff0ff', h: 1.8 - ring * 0.3, ice: true, life: 1.3 }));

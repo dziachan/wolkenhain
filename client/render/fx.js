@@ -190,7 +190,7 @@ export class FX {
     this.particle({ x, y, z, c, s: size * 0.4, s1: size, life });
     this.particle({ x, y, z, c: '#ffffff', s: size * 0.25, s1: size * 0.55, life: life * 0.7 });
     const L = this.light;
-    if (L) { L.color.set(c); L.position.set(x, y + 1.5, z); L.userData.t = 0; L.userData.life = life * 1.6; L.userData.max = 40 + size * 12; L.intensity = L.userData.max; }
+    if (L) { L.color.set(c); L.position.set(x, y + 1.5, z); L.userData.t = 0; L.userData.life = life * 1.6; L.userData.max = 18 + size * 6; /* nicht zu hell, sonst färbt sich der ganze Boden ein */ L.intensity = L.userData.max; }
   }
   // Druckwelle: mehrere Ringe nacheinander, außen schneller
   shock(x, z, c, r, n = 3, step = 90, y = 0.15) {

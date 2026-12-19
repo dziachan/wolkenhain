@@ -290,7 +290,14 @@ export class Game {
     s.play(def.proj || def.magic || def.type === 'ally' || def.type === 'party' ? 'cast' : 'attack', 420);
     if (d && s !== this.me) s.f = Math.atan2(d.rx - s.rx, d.rz - s.rz);
     if (!def.cast) this.fx.shout(s, def.name + '!!', 'skill');
-    if (def.proj && d) this.fx.projectile(s, d, def.proj, Math.max(180, Math.hypot(d.rx - s.rx, d.rz - s.rz) / 20 * 1000));
+    // Geschosse je Fertigkeit: Kettenblitz als echter Blitz, Heiliges Licht als Strahl vom Himmel, Pfeile mit Leuchtspur
+    if (def.proj && d) {
+      if (def.id === 'm_kettenblitz') this.fx.chainBolt(s, d);
+      else if (def.id !== 'p_licht') {
+        const kind = def.id === 'w_gezielt' ? 'arrow2' : def.id === 'w_gift' ? 'arrowp' : def.proj;
+        this.fx.projectile(s, d, kind, Math.max(180, Math.hypot(d.rx - s.rx, d.rz - s.rz) / 20 * 1000), () => this.fx.skillHit(def, s, d));
+      }
+    }
     this.fx.skillFx(def, s, d, m.x, m.z);
     this.sound.play(def.magic || def.type === 'ally' || def.type === 'party' ? 'spell' : 'skill', m.s === this.myId ? 0.9 : 0.4);
   }
@@ -300,7 +307,7 @@ export class Game {
       case 'boom': this.fx.boom(m); this.sound.play('boom'); break;
       case 'summon': this.fx.summon(m.x, m.z); break;
       case 'enrage': { const e = this.ents.get(m.id); if (e) { e.enrage = performance.now() + 60000; this.fx.shout(e, 'RASEREI!', 'boss'); this.fx.ring(e.rx, e.rz, '#ff3a3a', 1, 8, 0.8); } this.sound.play('roar'); break; }
-      case 'chain': { const a = this.ents.get(m.a), b = this.ents.get(m.b); if (a && b) this.fx.line({ x: a.rx, y: (a.ry || 0) + 1, z: a.rz }, { x: b.rx, y: (b.ry || 0) + 1, z: b.rz }, '#fff06a'); break; }
+      case 'chain': { const a = this.ents.get(m.a), b = this.ents.get(m.b); if (a && b) this.fx.chainBolt(a, b); break; }
       case 'chest': { const e = this.ents.get(m.id); if (e) { e.opened = true; this.fx.sparkleUp(e.rx, e.ry || 0, e.rz, '#ffd45a', 30, 1); } break; }
       case 'mana': { const e = this.ents.get(m.id); if (e) this.fx.sparkleUp(e.rx, e.ry || 0, e.rz, '#8fb8ff', 12); break; }
       case 'equip': { const e = this.ents.get(m.id); if (e) this.fx.sparkleUp(e.rx, e.ry || 0, e.rz, '#ffffff', 8, 0.6); if (m.id === this.myId) this.sound.play('equip'); break; }

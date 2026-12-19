@@ -4,6 +4,7 @@ import { glowTex } from './world.js';
 import { runeCircleTexture, telegraphTexture, starTexture } from './textures.js';
 import { toScreen } from './entity.js';
 import { makeCanvas } from './paint.js';
+import { skillVfx, skillHit, chainBolt } from './skillfx.js';
 
 function tex(c) {
   const t = new THREE.CanvasTexture(c);
@@ -47,7 +48,7 @@ function makeSlashTex() {
 }
 
 export const PROJ = {
-  fire: { c: '#ff8a2a', s: 1.1, trail: '#ffcf5a' },
+  fire: { c: '#ff8a2a', s: 1.7, trail: '#ffb04a' },
   frost: { c: '#8fe8ff', s: 1.0, trail: '#ffffff' },
   bolt: { c: '#fff06a', s: 1.0, trail: '#ffffff' },
   holy: { c: '#fff6b0', s: 1.1, trail: '#ffe066' },
@@ -55,6 +56,8 @@ export const PROJ = {
   poison: { c: '#8fff5a', s: 0.9, trail: '#4fbf3a' },
   spirit: { c: '#9fe8ff', s: 1.0, trail: '#c8f4ff' },
   arrow: { c: '#ffffff', s: 0.5, arrow: true },
+  arrow2: { c: '#ffe066', s: 0.5, arrow: true, trail: '#ffd45a' },
+  arrowp: { c: '#8fe35a', s: 0.5, arrow: true, trail: '#8fe35a' },
   rock: { c: '#ffffff', s: 0.5, rock: true },
   shadow: { c: '#b06aff', s: 1.1, trail: '#5a2a8a' },
 };
@@ -241,6 +244,8 @@ export class FX {
     this.slash(x, y, z, crit ? '#ffe066' : '#ffffff', crit ? 2.2 : 1.6);
     this.sparks(x, y, z, crit ? '#ffe9a0' : '#ffffff', crit ? 12 : 6, crit ? 6 : 4.5);
   }
+  skillHit(def, src, dst) { skillHit(this, def, src, dst); }
+  chainBolt(a, b) { chainBolt(this, a, b); }
   shakeCam(v) { this.game.s3d.shake = Math.max(this.game.s3d.shake, v); }
 
   // ---------------------------------------------------------------- Schrift (HTML)
@@ -319,6 +324,7 @@ export class FX {
   // ---------------------------------------------------------------- Skill-Effekte
   skillFx(def, src, dst, x, z) {
     if (!def || !src) return;
+    if (skillVfx(this, def, src, dst)) return;   // eigener Effekt je Fertigkeit (skillfx.js)
     const y = (src.ry || 0);
     const col = def.icon?.c || '#ffffff';
     const T = dst || src, ty = (T.ry || 0) + 1;
@@ -558,6 +564,7 @@ export class FX {
       d.t += dt;
       const k = d.t / d.life;
       if (k >= 1) {
+        if (d.kind === 'custom') d.fn(1, dt, d);
         this.scene.remove(d.m);
         d.m.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
         this.decals.splice(i, 1);
@@ -572,6 +579,7 @@ export class FX {
       }
       else if (d.kind === 'pillar') { d.m.material.opacity = k < 0.2 ? k / 0.2 : 1 - (k - 0.2) / 0.8; d.m.scale.set(1 - k * 0.4, 1 + k * 0.3, 1 - k * 0.4); d.m.rotation.y += dt * 2; }
       else if (d.kind === 'fade') d.m.material.opacity = 1 - k;
+      else if (d.kind === 'custom') d.fn(k, dt, d);
       else if (d.kind === 'fade0') d.m.material.opacity = d.a0 * (k < 0.7 ? 1 : 1 - (k - 0.7) / 0.3);
       else if (d.kind === 'tele') {
         if (d.sh === 'line') d.fill.scale.set(1, k, 1);

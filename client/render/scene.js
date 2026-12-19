@@ -54,7 +54,8 @@ export class Scene3D {
         float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
         void main(){
           vec3 lin = texture2D(tDiffuse, vUv).rgb;
-          vec3 c = pow(max(lin, 0.0), vec3(1.0 / 2.2));
+          // sehr helle Effekte (über 1.0) begrenzen, sonst kippen die Farbkurven ins Gegenteil (Cyan/Blau)
+          vec3 c = pow(clamp(lin, 0.0, 1.0), vec3(1.0 / 2.2));
           float l = dot(c, vec3(0.299, 0.587, 0.114));
           c = mix(vec3(l), c, uSat);                                  // Sättigung (Oberwelt: kräftig, aber nicht grell)
           c *= mix(vec3(1.05, 1.02, 0.96), vec3(1.0), uDark);         // warmes, helles Sonnenlicht

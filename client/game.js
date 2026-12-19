@@ -224,7 +224,13 @@ export class Game {
         e.rx = this.px; e.rz = this.pz;
         this.hud.myLook(d.look);
       }
-      if (d.k === 'd') this.sound.play('drop', 0.5);
+      // Beute: je seltener, desto lauter (Unikat mit Fanfare und kurzem Beben)
+      if (d.k === 'd') {
+        const t = e.tier || 0, near = this.me ? Math.hypot(d.x - this.me.rx, d.z - this.me.rz) < 25 : false;
+        if (t >= 4 && near) { this.sound.play('jackpot'); this.s3d.shake = Math.max(this.s3d.shake, 0.5); this.fx.flash(d.x, this.heightAt(d.x, d.z) + 1, d.z, '#ffd23a', 6, 0.5); }
+        else if (t >= 2 && near) this.sound.play('rare', t >= 3 ? 1 : 0.6);
+        else this.sound.play('drop', 0.5);
+      }
     }
     if (m.d) for (const id of m.d) {
       const e = this.ents.get(id);
@@ -314,6 +320,8 @@ export class Game {
   onFx(m) {
     switch (m.fx) {
       case 'boom': this.fx.boom(m); this.sound.play('boom'); break;
+      case 'goblin': { const e = this.ents.get(m.id); if (e) { this.fx.shout(e, 'Schatzkobold!', 'multi'); this.fx.pillar(e.rx, e.rz, '#ffd23a', 6, 1.2, 1); } this.sound.play('rare'); break; }
+      case 'multi': { const e = this.ents.get(m.id); if (e) { this.fx.shout(e, `${m.n}× Mehrfach-Kill! +${m.pct} % EP`, 'multi'); this.fx.ring(e.rx, e.rz, '#ffd23a', 0.5, 3 + m.n * 0.3, 0.5); } this.sound.play(m.n >= 5 ? 'levelup' : 'coin'); break; }
       case 'summon': this.fx.summon(m.x, m.z); break;
       case 'enrage': { const e = this.ents.get(m.id); if (e) { e.enrage = performance.now() + 60000; this.fx.shout(e, 'RASEREI!', 'boss'); this.fx.ring(e.rx, e.rz, '#ff3a3a', 1, 8, 0.8); } this.sound.play('roar'); break; }
       case 'chain': { const a = this.ents.get(m.a), b = this.ents.get(m.b); if (a && b) this.fx.chainBolt(a, b); break; }

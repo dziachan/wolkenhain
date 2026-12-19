@@ -303,6 +303,7 @@ input:focus { border-color: var(--sky2); box-shadow: 0 0 0 3px #6cc4ff55; }
 .ftxt.shoutn { font-size: 17px; color: #fff; text-shadow: -2px -2px 0 #3a6ea8, 2px -2px 0 #3a6ea8, -2px 2px 0 #3a6ea8, 2px 2px 0 #3a6ea8, 0 3px 0 #2a4f88; font-family: var(--font); }
 .ftxt.shoutn.boss { font-size: 22px; color: #ffe066; text-shadow: -2px -2px 0 #6a0a1a, 2px -2px 0 #6a0a1a, -2px 2px 0 #6a0a1a, 2px 2px 0 #6a0a1a, 0 0 14px #ff3a3a; }
 .ftxt.shoutn.taunt { font-size: 40px; color: #ff4a3a; }
+.ftxt.shoutn.multi { font-size: 22px; color: #ffd23a; text-shadow: -2px -2px 0 #7a3a00, 2px -2px 0 #7a3a00, -2px 2px 0 #7a3a00, 2px 2px 0 #7a3a00, 0 0 12px #ffb020; }
 .ftxt.shoutn.lvlup { font-size: 30px; color: #ffe066; text-shadow: -2px -2px 0 #a85a14, 2px -2px 0 #a85a14, -2px 2px 0 #a85a14, 2px 2px 0 #a85a14, 0 0 18px #ffcf3a; }
 
 .hurt-flash { position: absolute; inset: 0; pointer-events: none !important; box-shadow: inset 0 0 120px rgba(255,40,60,.0); }

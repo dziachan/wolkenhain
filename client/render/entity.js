@@ -517,6 +517,20 @@ export class MobEnt extends SpriteEnt {
 }
 
 // ------------------------------------------------------------------ Bodenbeute
+// Verlauf für Lichtsäulen: unten hell, oben ausgeblendet, feine Längsstreifen
+let _beam = null;
+function beamTex() {
+  if (_beam) return _beam;
+  const c = document.createElement('canvas'); c.width = 64; c.height = 128;
+  const x = c.getContext('2d');
+  const g = x.createLinearGradient(0, 128, 0, 0); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.5, 'rgba(255,255,255,0.5)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+  x.fillStyle = g; x.fillRect(0, 0, 64, 128);
+  x.globalCompositeOperation = 'destination-out';
+  for (let i = 0; i < 9; i++) { x.fillStyle = 'rgba(0,0,0,0.45)'; x.fillRect(i * 7 + 2, 0, 3, 128); }
+  _beam = new THREE.CanvasTexture(c);
+  return _beam;
+}
+
 export class DropEnt extends Ent {
   constructor(game, d) {
     super(game, d);
@@ -539,6 +553,19 @@ export class DropEnt extends Ent {
       this.glow.position.y = 0.4;
       this.group.add(this.glow);
     }
+    // Jackpot: Lichtsäule in der Farbe der Seltenheit (Unikat golden und riesig), dazu Bodenring
+    this.tier = this.r >= 4 ? 4 : this.r === 3 || isSet ? 3 : this.r === 2 ? 2 : this.r === 1 ? 1 : 0;
+    if (this.tier) {
+      const H = [0, 2.2, 4, 6, 9][this.tier], W = [0, 0.18, 0.26, 0.34, 0.48][this.tier];
+      const beam = new THREE.Mesh(new THREE.CylinderGeometry(W, W * 1.4, H, 16, 1, true), new THREE.MeshBasicMaterial({ color: col, map: beamTex(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
+      beam.position.y = H / 2; this.group.add(beam); this.beam = beam;
+      if (this.tier >= 3) {
+        const core = new THREE.Mesh(new THREE.CylinderGeometry(W * 0.35, W * 0.5, H * 0.9, 10, 1, true), new THREE.MeshBasicMaterial({ color: '#ffffff', map: beamTex(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.8 }));
+        core.position.y = H * 0.45; this.group.add(core); this.core = core;
+        const ring = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.75, 32), new THREE.MeshBasicMaterial({ color: col, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
+        ring.rotation.x = -Math.PI / 2; ring.position.y = 0.05; this.group.add(ring); this.ring = ring;
+      }
+    }
     this.label = new Label(game.labelLayer, 'drop r' + this.r + (isSet ? ' set' : ''));
     this.isSet = isSet;
     this.label.setHTML(ITEMS[d.item]?.name + (this.n > 1 ? ` ×${this.n}` : ''));
@@ -551,6 +578,15 @@ export class DropEnt extends Ent {
     this.ry = this.game.heightAt(this.rx, this.rz);
     this.group.position.set(this.rx, this.ry, this.rz);
     this.sprite.position.y = hop + 0.05;
+    if (this.beam) {
+      const grow = Math.min(1, age / 0.35);
+      this.beam.scale.set(1, grow, 1); this.beam.position.y = this.beam.geometry.parameters.height * grow / 2;
+      this.beam.material.opacity = 0.75 + Math.sin(now / 220 + this.id) * 0.2;
+      this.beam.rotation.y += dt * 1.2;
+      if (this.core) this.core.material.opacity = 0.55 + Math.sin(now / 150) * 0.25;
+      if (this.ring) { const k = (now / 900 + this.id) % 1; this.ring.scale.setScalar(0.8 + k * 1.6); this.ring.material.opacity = 1 - k; }
+      if (this.tier >= 3 && Math.random() < dt * (this.tier === 4 ? 14 : 6)) this.game.fx.particle({ x: this.rx + (Math.random() - 0.5) * 0.6, y: this.ry + 0.2, z: this.rz + (Math.random() - 0.5) * 0.6, c: this.tier === 4 ? '#ffe680' : '#ffffff', vy: 2 + Math.random() * 2, s: 0.25, s1: 0.04, life: 1.1 });
+    }
   }
   headY() { return 1.1; }
 }

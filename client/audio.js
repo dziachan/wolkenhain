@@ -79,6 +79,8 @@ export class Sound {
       case 'holy': this.buf('holy', 0.7 * v); break;
       case 'power': this.buf('power', 0.8 * v); break;
       case 'hurt': this.buf('hurt', 0.7 * v); break;
+      case 'rare': this.buf('rare', 0.75 * v); break;
+      case 'jackpot': this.buf('jackpot', 0.9 * v); break;
       case 'miss': this.noise(0.1, 0.15 * v, 4000); break;
       case 'bow': T(500, 0.1, 'triangle', 0.15 * v, 0.4); this.noise(0.1, 0.12 * v, 3000); break;
       case 'cast': T(660, 0.18, 'sine', 0.12 * v, 1.6); break;
@@ -209,6 +211,9 @@ function makeSfx(ctx) {
   S.magic = mk(0.9, (d, n) => { chord(d, n, 0.7, [523, 659, 988, 1318], 0.02, 0.3, 1.2); whoosh(d, n, 0.5, 1200, 5000, 0.5); });
   S.holy = mk(1.3, (d, n) => { chord(d, n, 0.8, [784, 988, 1175, 1568], 0.03, 0.5, 0.4); ring(d, n, 0.25, 1568, 0.6); });
   S.power = mk(1.0, (d, n) => { whoosh(d, n, 0.8, 200, 2500, 0.7); thump(d, n, 0.7, 70, 40, 0.4); chord(d, n, 0.35, [196, 294, 392], 0.15, 0.4); });
+  // Beute: funkelnder Aufstieg (selten) und große Fanfare mit Glanz (Unikat)
+  S.rare = mk(1.0, (d, n) => { for (const [f, t0] of [[880, 0], [1175, 0.08], [1568, 0.16], [2093, 0.24]]) { const off = Math.floor(t0 * sr); for (let i = 0; i < n - off; i++) { const t = i / sr; d[i + off] += Math.sin(2 * Math.PI * f * t) * Math.exp(-t / 0.35) * 0.25 + Math.sin(2 * Math.PI * f * 2.01 * t) * Math.exp(-t / 0.15) * 0.08; } } });
+  S.jackpot = mk(2.2, (d, n) => { thump(d, n, 0.9, 80, 35, 0.5); for (const [f, t0] of [[523, 0], [659, 0.12], [784, 0.24], [1046, 0.36], [1318, 0.5], [1568, 0.62]]) { const off = Math.floor(t0 * sr); for (let i = 0; i < n - off; i++) { const t = i / sr; d[i + off] += (Math.sin(2 * Math.PI * f * t) + 0.4 * Math.sin(2 * Math.PI * f * 1.5 * t)) * Math.exp(-t / 0.7) * 0.18; } } whoosh(d, n, 0.25, 2000, 9000, 1.6); });
   S.hurt = mk(0.3, (d, n) => { noiseLP(d, n, 0.9, 1500, 300, 0.002, 0.06); thump(d, n, 0.9, 200, 80, 0.08); });
   return S;
 }

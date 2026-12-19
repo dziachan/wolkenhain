@@ -224,6 +224,16 @@ export function killMob(mob, killer) {
       }
     }
   }
+  // Mehrfach-Kill: mehrere Monster kurz hintereinander umgehauen -> Bonus-EP
+  if (killer && killer.c && n) {
+    const mk = killer.multi && now - killer.multi.t < 1300 ? killer.multi : (killer.multi = { n: 0, t: now });
+    mk.n++; mk.t = now;
+    if (mk.n >= 3) {
+      const pct = Math.min(60, (mk.n - 2) * 15);
+      giveXp(killer, Math.max(1, Math.round(mob.xp * XP_RATE * pct / 100)));
+      killer.send({ t: 'fx', fx: 'multi', id: killer.id, n: mk.n, pct });
+    }
+  }
   // Tempo-Rausch für den, der den letzten Treffer gesetzt hat
   if (killer && killer.s?.fx?.rush) {
     killer.rush.n = killer.rush.until > now ? Math.min(3, killer.rush.n + 1) : 1;
@@ -244,6 +254,15 @@ export function killMob(mob, killer) {
     if (mob.def.rare) { const it2 = worldItem(mob.level, 1, 2); if (it2) drop(it2); }
   }
   if (mob.champ && rnd() < 0.03) { const u = uniqueFor(mob.level); if (u) drop({ id: u, r: 4, b: {} }); }
+  // Schatzkobold: Beuteregen (mehrere gute Teile, Chance auf Set und Unikat)
+  if (mob.def.flee) {
+    for (let k = 0; k < 3 + Math.floor(rnd() * 3); k++) { const it = worldItem(mob.level, 1, rnd() < 0.35 ? 3 : 2); if (it) drop(it, 2.2); }
+    if (rnd() < 0.3) { const sets = Object.keys(SET_OF).filter((id) => Math.abs((ITEMS[id].lvl || 1) - mob.level) <= 5); if (sets.length) { const it = makeItem(sets[Math.floor(rnd() * sets.length)], 0.5, 1); if (it) drop(it, 2.2); } }
+    if (rnd() < 0.08) { const u = uniqueFor(mob.level); if (u) drop({ id: u, r: 4, b: {} }, 2.2); }
+    drop({ id: 'funkelstein', n: 2 + Math.floor(rnd() * 3) }, 2.2);
+    sendAll({ t: 'chat', ch: 'world', from: '💰', msg: `${killer?.name || 'Jemand'} hat den Schatzkobold erwischt!` });
+    if (inst.goblin === mob) inst.goblin = null;
+  }
   if (special) drop({ id: 'funkelstein', n: 1 + Math.floor(rnd() * 2) });
   // Beute auf den Boden
   const luck = mob.def.boss ? 0.6 : mob.def.elite ? 0.25 : 0;
@@ -523,7 +542,10 @@ export function execSkill(p, def, lv, target, x, z) {
     }
     case 'aoeSelf': {
       inst.later(120, () => {
-        for (const m of inst.mobsNear(p.x, p.z, def.radius)) hitMob(m, vals.dmg);
+        // Ziehen und Umhauen: je mehr Gegner getroffen werden, desto härter (bis +40 %)
+        const list = inst.mobsNear(p.x, p.z, def.radius);
+        const k = 1 + Math.min(0.4, 0.08 * Math.max(0, list.length - 1));
+        for (const m of list) hitMob(m, vals.dmg * k);
       });
       break;
     }
@@ -534,7 +556,9 @@ export function execSkill(p, def, lv, target, x, z) {
         inst.later(delay + w * 650, () => {
           if (p.inst !== inst) return;
           inst.near({ x, z }, { t: 'fx', fx: def.fx, x, z, r: def.radius, w });
-          for (const m of inst.mobsNear(x, z, def.radius)) hitMob(m, vals.dmg);
+          const list = inst.mobsNear(x, z, def.radius);
+          const k = 1 + Math.min(0.4, 0.08 * Math.max(0, list.length - 1));
+          for (const m of list) hitMob(m, vals.dmg * k);
         });
       break;
     }

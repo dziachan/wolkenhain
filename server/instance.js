@@ -1,7 +1,8 @@
 // Instanzen: die Oberwelt (dauerhaft) und Dungeon-Instanzen (pro Gruppe).
 import { G, sendAll } from './game.js';
 import { Mob, Npc, Chest, nextId } from './entities.js';
-import { getMap, DUNGEONS, ZONES, zoneAt } from '../shared/maps.js';
+import { getMap, DUNGEONS, ZONES, zoneAt, TOWN } from '../shared/maps.js';
+const TOWN_X = TOWN.x, TOWN_Z = TOWN.z;
 import { MOBS, CHAMPS, CHAMP_CHANCE } from '../shared/data/mobs.js';
 import { findPath, moveWithCollision } from '../shared/path.js';
 import { VIEW_RADIUS, ST_COMBAT } from '../shared/constants.js';
@@ -49,10 +50,12 @@ export class Instance {
         }
       }
     } else {
-      // mehr Monster pro Gebiet: ständig etwas zu tun
+      // viele Monster, aber mit Abstand zueinander: man kann einzeln kämpfen oder bewusst mehrere ziehen
       for (const sp of this.map.spawns)
-        for (let k = 0; k < (MOBS[sp.mob].rare ? sp.n : Math.round(sp.n * 1.5)); k++) {
-          const [x, z] = this.randomIn(sp);
+        for (let k = 0; k < (MOBS[sp.mob].rare ? sp.n : Math.round(sp.n * 1.2)); k++) {
+          const pos = this.placeIn(sp);
+          if (!pos) continue;
+          const [x, z] = pos;
           const m = new Mob(sp.mob, x, z, this);
           m.area = sp;
           rollChamp(m);
@@ -60,6 +63,23 @@ export class Instance {
         }
     }
     G.instances.set(this.id, this);
+  }
+
+  // Platz im Gebiet mit Mindestabstand zu anderen Monstern (bezogen auf ihren Heimatpunkt)
+  placeIn(sp, self = null, minD = 6) {
+    let best = null, bd = -1;
+    for (let k = 0; k < 30; k++) {
+      const [x, z] = this.randomIn(sp);
+      let d = Infinity;
+      for (const o of this.mobs.values()) {
+        if (o === self || !o.home) continue;
+        const dd = Math.hypot(o.home.x - x, o.home.z - z);
+        if (dd < d) { d = dd; if (d < 1) break; }
+      }
+      if (d >= minD) return [x, z];
+      if (d > bd) { bd = d; best = [x, z]; }
+    }
+    return bd >= minD * 0.8 || self ? best || [sp.x, sp.z] : null;   // Lager voll: lieber ein Monster weniger als ein Knäuel
   }
 
   randomIn(sp) {
@@ -173,7 +193,37 @@ export class Instance {
     for (const p of this.players.values()) this.updatePlayer(p, now, dt);
     for (const m of this.mobs.values()) this.updateMob(m, now, dt);
     for (const d of this.drops.values()) if (now > d.expire) this.drops.delete(d.id);
-    if (!this.dungeon) this.invasionTick(now);
+    if (!this.dungeon) { this.invasionTick(now); this.goblinTick(now); }
+  }
+
+  // ------------------------------------------------------------ Schatzkobold: alle paar Minuten bei einem Spieler in der Wildnis
+  goblinTick(now) {
+    if (!this.goblinAt) this.goblinAt = now + (4 + Math.random() * 4) * 60000;
+    if (this.goblin && !this.goblin.dead && this.mobs.has(this.goblin.id)) {
+      if (now > this.goblin.fleeUntil) {   // entkommen
+        const g = this.goblin; g.dead = true; g.removeAt = now; this.near(g, { t: 'die', id: g.id });
+        this.near(g, { t: 'chat', ch: 'world', from: '💨', msg: 'Der Schatzkobold ist mit seiner Beute entkommen!' }, 80);
+        this.goblin = null;
+      }
+      return;
+    }
+    if (now < this.goblinAt || !this.players.size) return;
+    this.goblinAt = now + (7 + Math.random() * 6) * 60000;
+    const cand = [...this.players.values()].filter((p) => !p.dead && Math.hypot(p.x - TOWN_X, p.z - TOWN_Z) > 35);
+    if (!cand.length) return;
+    const p = cand[Math.floor(Math.random() * cand.length)];
+    let x = p.x, z = p.z;
+    for (let k = 0; k < 20; k++) { const a = Math.random() * 6.28; const tx = p.x + Math.cos(a) * 11, tz = p.z + Math.sin(a) * 11; if (this.map.walkable(tx, tz)) { x = tx; z = tz; break; } }
+    const L = Math.max(1, p.c.level);
+    const id = 'schatzkobold_' + L;
+    MOBS[id] ||= { ...MOBS.schatzkobold, lvl: L, gold: [L * 30, L * 55] };
+    const m = new Mob(id, x, z, this);
+    m.fleeUntil = now + 45000;
+    this.addMob(m);
+    this.goblin = m;
+    const zone = ZONES[zoneAt(x, z)]?.name || 'der Wildnis';
+    sendAll({ t: 'chat', ch: 'world', from: '💰', msg: `Ein Schatzkobold ist in ${zone} aufgetaucht! Schnell, bevor er abhaut!` });
+    this.near(m, { t: 'fx', fx: 'goblin', id: m.id }, 80);
   }
 
   // ------------------------------------------------------------ Invasion: Monsterwelle mit Champion-Anführer
@@ -269,7 +319,7 @@ export class Instance {
     if (m.dead) {
       if (m.removeAt && now >= m.removeAt) this.mobs.delete(m.id);
       else if (m.respawnAt && now >= m.respawnAt) {
-        const [x, z] = m.area ? this.randomIn(m.area) : [m.home.x, m.home.z];
+        const [x, z] = m.area ? this.placeIn(m.area, m) : [m.home.x, m.home.z];
         m.x = x; m.z = z; m.home = { x, z };
         m.respawnAt = 0;
         if (!this.dungeon) rollChamp(m);
@@ -291,6 +341,18 @@ export class Instance {
       m.dots = m.dots.filter((d) => d.until > now);
     }
     if (m.def.boss) bossTick(m, now);
+    // Fliehende Monster (Schatzkobold): rennen vor dem nächsten Spieler weg, greifen nie an
+    if (m.def.flee) {
+      let near = null, nd = 13;
+      for (const p of this.players.values()) { if (p.dead) continue; const d = dist(p, m); if (d < nd) { nd = d; near = p; } }
+      if (near && !(now < m.stunUntil)) {
+        const dx = m.x - near.x, dz = m.z - near.z, d = Math.hypot(dx, dz) || 1;
+        const wob = Math.sin(now / 700 + m.id) * 0.8;
+        const ax = dx / d + (-dz / d) * wob, az = dz / d + (dx / d) * wob;
+        this.moveToward(m, m.x + ax * 3, m.z + az * 3, m.def.speed * (m.slowUntil > now ? m.slowF : 1), dt, now);
+      } else m.moving = false;
+      return;
+    }
     if (now < m.stunUntil || now < m.channelUntil) { m.moving = false; return; }
 
     for (const pid of m.threat.keys()) {
@@ -307,7 +369,7 @@ export class Instance {
       for (const [pid, v] of m.threat) if (v > best) { best = v; t = this.players.get(pid); }
     }
     if (!t && m.def.aggro && m.state !== 'return') {
-      const range = m.def.boss ? 9 : 5.5;   // kleinerer Sichtkreis: man zieht nicht gleich das ganze Lager
+      const range = m.def.boss ? 9 : 4.5;   // kleiner Sichtkreis: man zieht nur, wen man ziehen will
       let bd = range;
       for (const p of this.players.values()) {
         if (p.dead || p.c.level >= m.level + 10) continue;
@@ -382,7 +444,7 @@ export class Instance {
     // Herumwandern
     if (now >= m.wanderAt) {
       m.wanderAt = now + 4000 + Math.random() * 6000;
-      if (m.area) m.wanderTo = this.randomIn({ x: m.home.x, z: m.home.z, r: 4 });
+      if (m.area) m.wanderTo = this.randomIn({ x: m.home.x, z: m.home.z, r: 1.8 });   // nur wenig umherlaufen, damit der Abstand bleibt
       else if (!m.def.boss && Math.random() < 0.5) m.wanderTo = [m.home.x + (Math.random() - 0.5) * 2.5, m.home.z + (Math.random() - 0.5) * 2.5];
     }
     if (m.wanderTo) {

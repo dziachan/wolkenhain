@@ -480,7 +480,7 @@ function chat(p, raw) {
     case 'wer': case 'who': return sysMsg(p, `Online (${G.players.size}): ` + [...G.players.values()].map((o) => `${o.name} (${o.c.level})`).join(', '));
     case 'hilfe': case 'help':
       sysMsg(p, 'Befehle: /g Text (Gruppe) · /r Text (Welt) · /w Name Text (Flüstern) · /einladen Name · /handeln Name · /verlassen · /wer · /sitzen');
-      if (G.dev) sysMsg(p, 'Dev: /level N · /gold N · /item id [anzahl] · /heal · /xp N · /dungeon id · /tp x z · /toeten (Ziel) · /champ · /invasion');
+      if (G.dev) sysMsg(p, 'Dev: /level N · /gold N · /item id [anzahl] · /heal · /xp N · /dungeon id · /tp x z · /toeten (Ziel) · /champ · /invasion · /kobold · /jackpot');
       return;
   }
   if (!G.dev) return sysMsg(p, 'Unbekannter Befehl. /hilfe');
@@ -506,6 +506,13 @@ function chat(p, raw) {
       return;
     }
     case 'invasion': if (!p.inst.dungeon) { p.inst.invasion = null; p.inst.invasionAt = 1; } return;
+    case 'kobold': if (!p.inst.dungeon) { p.inst.goblin = null; p.inst.goblinAt = 1; } return;
+    case 'jackpot': {   // Testbeute auf den Boden: je ein Teil jeder Seltenheit, ein Set-Teil, ein Unikat
+      const pick = (f) => { const l = Object.values(ITEMS).filter(f); return l[Math.floor(Math.random() * l.length)]?.id; };
+      const ids = [[pick((d) => d.slot === 'weapon' && !d.uniq && !SET_OF[d.id]), 1], [pick((d) => d.slot === 'body' && !d.uniq && !SET_OF[d.id]), 2], [pick((d) => d.slot === 'head' && !d.uniq && !SET_OF[d.id]), 3], [pick((d) => SET_OF[d.id]), 0], [pick((d) => d.uniq), 4]];
+      ids.forEach(([id, r], k) => { if (!id) return; const it = makeItem(id, 0, r); if (r === 4) it.r = 4; const a = (k / ids.length) * Math.PI * 2; p.inst.addDrop(new Drop(it, p.x + Math.cos(a) * 2.2, p.z + Math.sin(a) * 2.2, p.tagKey())); });
+      return;
+    }
     case 'champ': { // nächstes Monster zum Champion machen
       let best = null, bd = 30;
       for (const m of p.inst.mobs.values()) { const d = dist(p, m); if (!m.dead && !m.def.boss && !m.def.rare && d < bd) { bd = d; best = m; } }
@@ -621,7 +628,10 @@ export function handle(p, m) {
       if (!addItem(p.c, d.item)) return p.send({ t: 'err', msg: 'Inventar ist voll' });
       inst.drops.delete(d.id);
       p.send({ t: 'got', item: d.item.id, r: d.item.r || 0, n: d.item.n || 1 });
+      // Jackpot-Ansage im Weltchat: Unikate, epische Teile und Set-Teile
       if (d.item.r === 4) sendAll({ t: 'chat', ch: 'world', from: '✦', msg: `${p.name} hat das Unikat „${ITEMS[d.item.id].name}“ gefunden!` });
+      else if (d.item.r === 3) sendAll({ t: 'chat', ch: 'world', from: '⭐', msg: `${p.name} hat „${ITEMS[d.item.id].name}“ (Episch) gefunden!` });
+      else if (SET_OF[d.item.id]) sendAll({ t: 'chat', ch: 'world', from: '🟢', msg: `${p.name} hat das Set-Teil „${ITEMS[d.item.id].name}“ gefunden!` });
       checkAch(p);
       p.dirtyMe = true;
       return;

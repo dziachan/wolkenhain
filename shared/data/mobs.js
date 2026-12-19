@@ -11,6 +11,11 @@ function mob(id, name, lvl, kind, c, c2, opt = {}) {
   };
 }
 
+// Schatzkobold: taucht ab und zu bei Spielern auf, rennt weg, platzt vor Beute (Stufe passt sich an)
+mob('schatzkobold', 'Schatzkobold', 1, 'goblin', '#ffd23a', '#8b5a2b', {
+  flee: true, aggro: false, hpMul: 5, defMul: 0.5, speed: 5.0, xpMul: 3, gold: [0, 0], respawn: 0, glow: '#ffd23a', scale: 1.05, drops: [],
+});
+
 // ---------- Oberwelt ----------
 mob('puschel', 'Puschel', 1, 'puff', '#ffe38a', '#f7b84b', {
   speed: 3, hpMul: 0.9, atkMul: 0.8,

@@ -41,8 +41,9 @@ Port ändern: `PORT=9000 npm start`
 ## Inhalte
 
 - **44 Aufträge** bis Stufe 25. Ein gelbes **!** markiert neue Aufträge, ein grünes **?** die Abgabe.
-  Mit **L** das Auftragsbuch öffnen und einen Auftrag markieren. Ein Klick auf das Ziel unter der Minikarte
-  lässt die Figur hinlaufen. WASD unterbricht den Weg.
+  Mit **L** das Auftragsbuch öffnen und einen aktiven Auftrag markieren. Nur angenommene Aufträge haben eine Route.
+  **Wegpfeile** unter der Minikarte oder in **F10** blendet die Pfeile und die Kartenroute ein und aus.
+  Der Browser merkt sich die Auswahl. Ein Klick auf das Ziel startet den Lauf, WASD unterbricht ihn.
 - Jede Waffe ist für eine Klasse bestimmt. Im Inventar zeigt **✓** tragbare Ausrüstung, **↑** eine fehlende Stufe und **×** eine andere Klasse.
 - **Oberwelt** „Wolkenhain-Tal“: Stadt, Sonnenwiesen (1–5), Flüsterwald (5–10), Kieselhügel (10–15), Nebelmoor (15–24)
 - **Dungeons** (eigene Instanz pro Gruppe):

@@ -15,6 +15,7 @@ export function syncSettings(w, game) {
   w.querySelector('[name="background"]').checked = sound.musicOn;
   w.querySelector('[name="shake"]').checked = s3d.shakeEnabled;
   w.querySelector('[name="fps"]').checked = !hud.fpsEl.hidden;
+  w.querySelector('[name="questArrows"]').checked = hud.guide.showArrows;
   const quality = localStorage.getItem('wh-gfx-manual') ? s3d.q : 'auto';
   for (const b of w.querySelectorAll('[data-quality]')) {
     b.setAttribute('aria-pressed', b.dataset.quality === quality);
@@ -61,7 +62,7 @@ export function buildSettings(w, game) {
       ${Object.entries({ auto: 'Auto', niedrig: 'Niedrig', mittel: 'Mittel', hoch: 'Hoch' }).map(
         ([key, title]) => `<button data-quality="${key}">${title}</button>`).join('')}
     </div>
-    <div class="pref-options">${toggle('shake', 'Kamerawackeln')}${toggle('fps', 'FPS & Ping')}</div>
+    <div class="pref-options">${toggle('shake', 'Kamerawackeln')}${toggle('fps', 'FPS & Ping')}${toggle('questArrows', 'Wegpfeile')}</div>
     <div class="pref-footer">
       <button class="pref-reset">Zurücksetzen</button>
       <button class="btn blue pref-done">Fertig</button>
@@ -82,9 +83,11 @@ export function buildSettings(w, game) {
   };
   body.querySelector('[name="shake"]').onchange = e => display(e.target.checked, !hud.fpsEl.hidden);
   body.querySelector('[name="fps"]').onchange = e => display(s3d.shakeEnabled, e.target.checked);
+  body.querySelector('[name="questArrows"]').onchange = e => hud.setQuestArrows(e.target.checked);
   body.querySelector('.pref-reset').onclick = () => {
     sound.resetMix();
     display(true, true);
+    hud.setQuestArrows(true);
     game.chooseQuality('auto');
   };
   body.querySelector('.pref-done').onclick = () => hud.close('settings');

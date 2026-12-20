@@ -388,6 +388,16 @@ input:focus { border-color: var(--sky2); box-shadow: 0 0 0 3px #6cc4ff55; }
 .guide-distance { color:#fff; font-variant-numeric:tabular-nums; white-space:nowrap; }
 .qtrack .qt-other { display:flex; border-top:1px solid #ffffff35; padding:7px 10px; justify-content:space-between; gap:4px; font-size:12px; }
 .qt-other b { color:#ffe289; }
+.qtrack .qt-arrows {
+  display:flex; align-items:center; justify-content:space-between; padding:6px 10px;
+  border-top:1px solid #ffffff35; font-size:12px; font-weight:600;
+}
+.qt-arrows span {
+  display:flex; align-items:center; justify-content:space-between; width:51px; padding:2px 4px;
+  border:1px solid #ffffff55; border-radius:12px; background:#504852; color:white; font-size:11px;
+}
+.qt-arrows span::before { content:""; width:12px; height:12px; border-radius:50%; background:#fff4db; }
+.qt-arrows[aria-checked=true] span { flex-direction:row-reverse; background:#19694e; border-color:#81e7ba; }
 .quest-trail { position:absolute; inset:0; pointer-events:none; }
 .quest-trail i { position:absolute; left:-11px; top:-7px; width:22px; height:14px; filter: drop-shadow(0 1px 2px #6a3c13); }
 .quest-trail i::before, .quest-trail i::after {

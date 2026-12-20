@@ -1114,18 +1114,18 @@ export class HUD {
     const { active, available } = this.questLists();
     const later = Object.keys(QUESTS).filter(id => !q.done[id] && q.active[id] === undefined && !available.includes(id));
     const lists = { active, available, later };
-    if (open || !this.questTab) this.questTab = available.includes(this.trackId) || !active.length ? 'available' : 'active';
+    if (open || !this.questTab) this.questTab = active.length ? 'active' : 'available';
     const scroll = b.querySelector('.journal-list')?.scrollTop || 0;
     const tab = this.questTab;
     const buttons = Object.entries({ active: 'Aktiv', available: 'Verfügbar', later: 'Später' }).map(([k, title]) =>
       `<button data-tab="${k}" aria-pressed="${tab === k}">${title} <b>${lists[k].length}</b></button>`).join('');
     let html = `<div class="journal-tabs">${buttons}</div><div class="journal-list">`;
     if (!lists[tab].length) html += `<p>${tab === 'active' ? 'Unter „Verfügbar“ findest du neue Aufträge.' : 'Hier gibt es gerade keine Aufträge.'}</p>`;
-    const priority = id => id === this.trackId && !this.guideOff ? 0 : QUESTS[id].lvl;
+    const priority = id => id === this.trackId ? 0 : QUESTS[id].lvl;
     for (const id of lists[tab].slice().sort((a,b) => priority(a) - priority(b))) {
       const d = QUESTS[id], n = q.active[id], giver = NPCS[questGiver(d)].name;
       const ready = tab === 'active' && this.questReady(id, n);
-      const selected = id === this.trackId && !this.guideOff;
+      const selected = id === this.trackId;
       const line = ready ? 'Fertig! Zurück zu ' + giver : this.questLine(id, n);
       const requires = d.after && !q.done[d.after] ? ' · nach „' + QUESTS[d.after].name + '“' : '';
       html += `<article class="quest-row${selected ? ' pinned' : ''}">
@@ -1133,10 +1133,10 @@ export class HUD {
         <div class="journal-giver">${giver}${requires}</div>
         <div class="journal-task${ready ? ' ready' : ''}">${line}</div>
         <div class="qr">${this.questReward(d)}</div>
-        <div class="journal-controls">
-        ${tab === 'active' ? `<button class="abandon" data-abort="${id}">Abbrechen</button>` : ''}
-        ${tab !== 'later' ? `<button class="btn small ${selected ? 'green' : 'blue'}" data-track="${id}">${selected ? '✓ Markiert' : tab === 'active' ? 'Ziel zeigen' : 'Anbieter zeigen'}</button>` : ''}
-        </div></article>`;
+        ${tab === 'active' ? `<div class="journal-controls">
+          <button class="abandon" data-abort="${id}">Abbrechen</button>
+          <button class="btn small ${selected ? 'green' : 'blue'}" data-track="${id}">${selected ? '✓ Markiert' : 'Ziel markieren'}</button>
+        </div>` : ''}</article>`;
     }
     const done = Object.keys(q.done).filter(id => QUESTS[id]).length;
     html += `</div><div class="journal-foot"><span>Abgeschlossen <b>${done} / ${Object.keys(QUESTS).length}</b></span><span><b>!</b> Neu &nbsp; <b>?</b> Abgeben</span></div>`;
@@ -1153,9 +1153,9 @@ export class HUD {
         this.renderQuests();
         b.querySelector('.journal-list').scrollTop = 0;
       }
-      if (action.track) {
+      if (action.track && this.me.quests.active[action.track] !== undefined) {
         this.trackId = action.track;
-        this.guideOff = false;
+        this.questsFolded = false;
         this.questTrack();
         this.close('quests');
       }
@@ -1169,6 +1169,12 @@ export class HUD {
     const available = Object.keys(QUESTS).filter(id => questAvailable(QUESTS[id], id, { level: me.lvl, quests: me.quests }));
     return { active, available };
   }
+  setQuestArrows(show) {
+    this.guide.showArrows = show;
+    localStorage.setItem('wh-quest-arrows', show ? '1' : '0');
+    this.questTrack();
+    this.syncSettings();
+  }
   questTrack() {
     const me = this.me;
     if (!me) return;
@@ -1177,7 +1183,8 @@ export class HUD {
       this.root.appendChild(this.qtrack);
       this.qtrack.onclick = e => {
         const action = e.target.closest('button')?.dataset;
-        if (action?.fold) { this.guideOff = !this.guideOff; this.questTrack(); }
+        if (action?.fold) { this.questsFolded = !this.questsFolded; this.questTrack(); }
+        else if (action?.arrows) this.setQuestArrows(!this.guide.showArrows);
         else if (action?.walk) this.guide.walk();
         else if (action?.pin) { this.trackId = action.pin; this.questTrack(); }
         else this.toggle('quests');
@@ -1195,39 +1202,41 @@ export class HUD {
     this.gatherActive = new Set(active.filter(id => QUESTS[id].gather && me.quests.active[id] < QUESTS[id].n).map(id => QUESTS[id].gather));
     if (this.lastActive) {
       const added = active.find(id => !this.lastActive.has(id));
-      if (added) { this.trackId = added; this.guideOff = false; this.questTab = 'active'; }
+      if (added) { this.trackId = added; this.questsFolded = false; this.questTab = 'active'; }
     }
     this.lastActive = new Set(active);
-    if (!active.includes(this.trackId) && !available.includes(this.trackId)) {
-      this.trackId = active.find(id => this.questReady(id, me.quests.active[id])) || active[0] || available[0];
+    if (!active.includes(this.trackId)) {
+      this.trackId = active.find(id => this.questReady(id, me.quests.active[id])) || active[0];
     }
     const id = this.trackId;
-    this.qtrack.hidden = !id;
-    if (!id) { this.guide.update(null, this.qtrack); return; }
-    const d = QUESTS[id], n = me.quests.active[id];
-    const ready = n !== undefined && this.questReady(id,n);
-    const task = n === undefined ? 'Auftrag annehmen' : ready ? 'Auftrag abgeben' : this.questLine(id,n);
-    const more = active.filter(key => key !== id).slice(0,2);
+    this.qtrack.hidden = !id && !available.length;
+    const folded = this.questsFolded;
+    const show = this.guide.showArrows;
     let html = `<div class="qt-top"><button title="Auftragsbuch öffnen (L)">Aufträge <kbd>L</kbd><small>${active.length} aktiv · ${available.length} neu</small></button>
-      <button data-fold="1" title="${this.guideOff ? 'Weg anzeigen' : 'Weg ausblenden'}">${this.guideOff ? '+' : '−'}</button></div>`;
-    if (!this.guideOff) {
-      html += `<button class="qt-current${ready ? ' ready' : ''}" title="Auftragsbuch öffnen">
+      ${id ? `<button data-fold="1" aria-expanded="${!folded}" title="Aufträge ${folded ? 'ausklappen' : 'einklappen'}">${folded ? '+' : '−'}</button>` : ''}</div>`;
+    if (id) {
+      const d = QUESTS[id], n = me.quests.active[id];
+      const ready = this.questReady(id,n);
+      const task = ready ? 'Auftrag abgeben' : this.questLine(id,n);
+      const more = active.filter(key => key !== id).slice(0,2);
+      html += `<div${folded ? ' hidden' : ''}>
+        <button class="qt-current${ready ? ' ready' : ''}" title="Auftragsbuch öffnen">
         <b>${ready ? '✓' : this.questIcon(d)} ${d.name}</b><span>${task}</span></button>
         <button class="qt-guide" data-walk="1" title="Zum Ziel laufen · WASD zum Anhalten"><span class="guide-arrow">➤</span><strong class="guide-name"></strong><span class="guide-distance"></span></button>`;
       for (const key of more) {
         const other = QUESTS[key];
         html += `<button class="qt-other" data-pin="${key}"><span>${other.name}</span><b>${other.to ? '✉' : questCount(other,me.quests.active[key],me.inv)+'/'+questNeed(other)}</b></button>`;
       }
+      html += `<button class="qt-arrows" data-arrows="1" role="switch" aria-checked="${show}" title="Wegpfeile ${show ? 'ausblenden' : 'einblenden'}">
+        Wegpfeile <span aria-hidden="true">${show ? 'An' : 'Aus'}</span></button></div>`;
     }
-    if (html !== this.qtrackHtml) {
-      this.qtrack.innerHTML = this.qtrackHtml = html;
-      this.guide.update(this.guideOff ? null : id, this.qtrack);
-    }
+    if (html !== this.qtrackHtml) this.qtrack.innerHTML = this.qtrackHtml = html;
+    this.guide.update(id, this.qtrack);
   }
   questProgress(m) {
     const d = QUESTS[m.q];
-    if (!d) return;
-    if (this.me) this.me.quests.active[m.q] = m.n;
+    if (!d || this.me?.quests.active[m.q] === undefined) return;
+    this.me.quests.active[m.q] = m.n;
     this.chat({ ch: 'sys', msg: `${d.name}: ${m.n}/${m.of}` });
     this.questTrack();
     if (this.wins.quests) this.renderQuests();
@@ -1246,7 +1255,7 @@ export class HUD {
       <kbd>Enter</kbd> Chat · <kbd>Rechtsklick</kbd> auf Spieler: einladen/flüstern · <kbd>Esc</kbd> Fenster schließen<br>
       <div class="sep"></div>
       <b>Tipps</b><br>
-      • Ein gelbes <b>!</b> zeigt neue Aufträge, ein grünes <b>?</b> die Abgabe. Markiere einen Auftrag mit <kbd>L</kbd> und klicke unter der Minikarte auf das Ziel, um hinzulaufen. WASD stoppt den Weg.<br>
+      • Ein gelbes <b>!</b> zeigt neue Aufträge, ein grünes <b>?</b> die Abgabe. Markiere mit <kbd>L</kbd> einen aktiven Auftrag. Unter der Minikarte kannst du die Wegpfeile umschalten oder das Ziel anklicken, um hinzulaufen. WASD stoppt den Weg.<br>
       • Im Inventar steht ✓ für tragbar, ↑ für eine höhere Stufe und × für eine andere Klasse.<br>
       • Bei Yuna am Brunnen kannst du Mützen, Rüstungen und Schuhe frei kombinieren. Streetwear ist geschenkt.<br>
       • Monster jagen ist der schnellste Weg nach oben. In der Gruppe gibt es Bonus-EP.<br>
@@ -1755,7 +1764,7 @@ export class HUD {
       }
     ctx.putImageData(img, 0, 0);
     this.miniBg = c;
-    this.guide.update(this.guideOff ? null : this.trackId, this.qtrack);
+    this.guide.update(this.trackId, this.qtrack);
     if (map.isDungeon) this.setZoneName(map.name, `Empfohlen: Stufe ${map.def.rec}`);
   }
   drawMinimap() {
@@ -1836,7 +1845,7 @@ export class HUD {
     this.miniT = (this.miniT || 0) + dt;
     if (this.miniT > 0.1) {
       this.miniT = 0;
-      this.guide.update(this.guideOff ? null : this.trackId, this.qtrack);
+      this.guide.update(this.trackId, this.qtrack);
       this.drawMinimap();
     }
     this.guide.draw();

@@ -20,6 +20,7 @@ export function questGoal(id, g, picked = new Map()) {
   const q = QUESTS[id], { map, data, px, pz } = g;
   if (!q || !map || !data) return null;
   const n = data.quests.active[id];
+  if (n === undefined) return null;
   const kind = questType(q);
   const ready = kind !== 'deliver' && questCount(q, n, data.inv) >= questNeed(q);
   const npc = (key, action) => {
@@ -28,8 +29,7 @@ export function questGoal(id, g, picked = new Map()) {
   };
   const giver = questGiver(q);
   const dungeon = packs[q.kill];
-  if (map.isDungeon && (n === undefined || ready || dungeon?.map !== map.id)) return npc('ausgang', 'Dungeon verlassen');
-  if (n === undefined) return npc(giver, 'Annehmen');
+  if (map.isDungeon && (ready || dungeon?.map !== map.id)) return npc('ausgang', 'Dungeon verlassen');
   if (ready) return npc(giver, 'Abgeben');
   if (kind === 'deliver') return npc(q.to, 'Ansprechen');
   if (dungeon && !map.isDungeon) {
@@ -77,9 +77,11 @@ export function questGoal(id, g, picked = new Map()) {
 export class QuestGuide {
   constructor(game) {
     this.g = game;
+    this.showArrows = localStorage.getItem('wh-quest-arrows') !== '0';
     this.picked = new Map();
     this.trail = document.createElement('div');
     this.trail.className = 'quest-trail';
+    this.trail.hidden = true;
     game.labelLayer.prepend(this.trail);
     this.dots = Array.from({ length: 10 }, () => this.trail.appendChild(document.createElement('i')));
   }
@@ -88,12 +90,20 @@ export class QuestGuide {
   }
   update(id, root) {
     const g = this.g, next = questGoal(id, g, this.picked);
+    // Bei Abbruch nur den Lauf dieser Quest stoppen. Manuelle Laufbefehle bleiben erhalten.
+    const walk = this.walking;
+    if (walk && g.data.quests.active[walk.id] === undefined) {
+      if (g.path === walk.path) g.path = null;
+      if (walk.intent && g.intent === walk.intent) g.intent = null;
+      this.walking = null;
+    }
+    this.id = id;
     this.goal = next;
-    this.trail.hidden = !next;
+    this.trail.hidden = true;
     if (!next) {
       this.route = null;
-      const label = root?.querySelector('.guide-name');
-      if (id && label) {
+      if (id && root && g.data?.quests.active[id] !== undefined) {
+        const label = root.querySelector('.guide-name');
         label.textContent = 'Warte auf neue Sammelstellen';
         root.querySelector('.guide-arrow').hidden = true;
         root.querySelector('.guide-distance').textContent = '';
@@ -101,6 +111,17 @@ export class QuestGuide {
       return;
     }
     const { px, pz, map } = g;
+    const dist = Math.hypot(px - next.x, pz - next.z);
+    const text = root.querySelector('.guide-name');
+    const label = next.action + ' · ' + next.name;
+    if (text.textContent !== label) text.textContent = label;
+    const near = dist <= (next.npc ? 4.5 : 2);
+    const length = root.querySelector('.guide-distance');
+    const hint = near ? (next.npc ? 'Anklicken' : 'Hier') : Math.round(dist) + ' m';
+    if (length.textContent !== hint) length.textContent = hint;
+    const arrow = root.querySelector('.guide-arrow');
+    arrow.hidden = near || !this.showArrows;
+    if (!this.showArrows) { this.route = null; return; }
     const [x, z] = map.nearestWalkable(next.x, next.z);
     if (!this.route || map !== this.map || Math.hypot(x - this.tx, z - this.tz) > 1.25 ||
         Math.hypot(px - this.sx, pz - this.sz) > 10 || !this.route.length) {
@@ -111,22 +132,12 @@ export class QuestGuide {
     while (this.route.length > 1 && map.los(px, pz, ...this.route[1])) this.route.shift();
     const [ax, az] = this.route[0] || [x, z];
     if (this.route.length && !map.los(px, pz, ax, az)) this.sx = Infinity;
-    const dist = Math.hypot(px - next.x, pz - next.z);
-    const text = root.querySelector('.guide-name');
-    const label = next.action + ' · ' + next.name;
-    if (text.textContent !== label) text.textContent = label;
-    const arrow = root.querySelector('.guide-arrow');
     arrow.style.transform = 'rotate(' + Math.atan2(az - pz, ax - px) + 'rad)';
-    const near = dist <= (next.npc ? 4.5 : 2);
-    arrow.hidden = near;
-    const length = root.querySelector('.guide-distance');
-    const hint = near ? (next.npc ? 'Anklicken' : 'Hier') : Math.round(dist) + ' m';
-    if (length.textContent !== hint) length.textContent = hint;
     this.trail.hidden = near;
   }
   walk() {
     const g = this.g, goal = this.goal;
-    if (!goal || !g.isAlive()) return;
+    if (!goal || g.data.quests.active[this.id] === undefined || !g.isAlive()) return;
     const { npc, x, z } = goal;
     const route = findPath(g.map, g.px, g.pz, x, z, 50000);
     if (!route?.length) return g.hud.note('Von hier gibt es keinen freien Weg.', 'warn');
@@ -138,6 +149,7 @@ export class QuestGuide {
     g.intent = npc ? { kind: 'npc', npc, x, z } : null;
     g.pathGoal = [x, z];
     g.path = route;
+    this.walking = { id: this.id, path: route, intent: g.intent };
   }
   // Kleine Pfeile über den begehbaren Boden projizieren, nicht durch Häuser hindurch.
   draw() {
@@ -161,7 +173,7 @@ export class QuestGuide {
     for (;i < this.dots.length;i++) this.dots[i].hidden = true;
   }
   drawMap(ctx, sc, radius) {
-    if (!this.goal) return;
+    if (!this.route) return;
     const { px, pz } = this.g;
     ctx.save();
     ctx.beginPath(); ctx.moveTo(0,0);

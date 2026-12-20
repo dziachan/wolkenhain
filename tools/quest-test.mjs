@@ -50,7 +50,8 @@ for (const [id, q] of quests) {
   }
   for (const [key, count] of q.items) assert.ok(ITEMS[key] && count > 0, id);
   const g = { map, data, px: giver.x, pz: giver.z, ents: new Map() };
-  assert.equal(questGoal(id, g).npc, giver.npc, id);
+  assert.equal(questGoal(id, g), null, id + ' vor der Annahme');
+  assert.equal(questGoal(id, { ...g, map: getMap('wurzelhoehle') }), null, id + ' vor der Annahme im Dungeon');
   visit(p, giver, { a: 'qaccept', q: id });
   assert.equal(data.quests.active[id], 0, id);
   const t = questGoal(id, g);
@@ -100,6 +101,7 @@ for (const [id, q] of quests) {
   }
   assert.equal(data.quests.done[id], true, id);
   assert.equal(data.quests.active[id], undefined, id);
+  assert.equal(questGoal(id, g), null, id + ' nach der Abgabe');
 }
 console.log(quests.length, 'Aufträge mit Annahme, Weg, Ziel und Abgabe geprüft.');
 

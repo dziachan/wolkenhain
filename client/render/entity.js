@@ -230,6 +230,7 @@ export class SpriteEnt extends Ent {
     const g = this.game;
     if (this.avatar) {
       this.updateAvatar(dt, now);
+      this.footfall = (this.mount || this.avatar).footfall;
       this.ry = g.heightAt(this.rx, this.rz);
       this.group.position.set(this.rx, this.ry, this.rz);
       this.shadow.position.y = 0.04;
@@ -240,6 +241,8 @@ export class SpriteEnt extends Ent {
     const view = Math.abs(rel) < Math.PI / 2 ? 'front' : 'back';
     const right = Math.sin(this.f - yaw) > 0;
     const [anim, fr] = this.animInfo();
+    // Die Sprite-Variante hat acht Laufbilder mit zwei Bodenkontakten.
+    this.footfall = anim === 'walk' && Math.floor(fr / 4) !== Math.floor((this.animT - dt) * 11 / 4);
     const cv = this.frameCanvas(view, anim, fr);
     if (cv) {
       const t = texFor(cv);

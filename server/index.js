@@ -13,10 +13,10 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = +process.env.PORT || 8080;
 
 // ------------------------------------------------------------ Statische Dateien
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.json': 'application/json', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.glb': 'model/gltf-binary', '.webp': 'image/webp' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.json': 'application/json', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.glb': 'model/gltf-binary', '.webp': 'image/webp', '.wav': 'audio/wav' };
 const ROUTES = [
   ['/vendor/', path.join(ROOT, 'vendor')],   // Three.js liegt im Repo (für GitHub Pages ohne Build)
-  ['/assets/', path.join(ROOT, 'assets')],   // 3D-Modelle
+  ['/assets/', path.join(ROOT, 'assets')],   // 3D-Modelle und Klänge
   ['/client/', path.join(ROOT, 'client')],
   ['/shared/', path.join(ROOT, 'shared')],
   ['/server/', path.join(ROOT, 'server')],

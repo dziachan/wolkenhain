@@ -31,6 +31,28 @@ def feather(m,x,y,z,s,w,h,c,edge):
              (x+s*w*.24,z+h*.56+.029),(x,z+.045)],.027,c,y,.17,edge)
 
 
+def seam(m, profile, rows, fabric, piping, gap=.006, side=-1):
+    """Eingefasste Stoffbahn. Zeilen von unten nach oben: Höhe, linker und rechter Rand."""
+    previous=None
+    for z,left,right in rows:
+        # Gleicher elliptischer Querschnitt wie der Wams, auch an den Schultern.
+        for a,b in zip(profile,profile[1:]):
+            if a[0]<=z<=b[0]:
+                t=(z-a[0])/(b[0]-a[0])
+                rx,ry,cy=(p+t*(q-p) for p,q in zip(a[1:4],b[1:4]))
+                break
+        def point(u):
+            x=left+(right-left)*u
+            return (x,cy+side*(ry*math.sqrt(1-(x/rx)**2)+gap),z)
+        edge=min(.2,.006/(right-left))
+        line=m.loop([point(u) for u in (0,edge,.5,1-edge,1)])
+        if previous:
+            for i,c in enumerate((piping,fabric,shade(fabric,.83),piping)):
+                face=[previous[i],previous[i+1],line[i+1],line[i]]
+                m.face(face if side<0 else face[::-1],c)
+        previous=line
+
+
 def torso(style):
     heavy=style=='plate'
     monk=style=='gi'
@@ -41,41 +63,55 @@ def torso(style):
     m=Mesh()
     accent=BRONZE if plain else GOLD
     # Taillierter Wams. Die weiche Mitte übernimmt die Wirbelsäulengewichte.
-    rings(m,[(.897,.189,.154,.009,accent),(.92,.186,.153,.009,shade(MAIN,.71)),
+    profile=[(.897,.189,.154,.009,accent),(.92,.186,.153,.009,shade(MAIN,.71)),
              (1.01,.167,.144,.01,MAIN),(1.119,.158,.136,.013,MAIN),
              (1.235,.187,.15,.018,MAIN),(1.316,.206,.15,.023,MAIN),
-             (1.384,.176,.125,.032,MAIN),(1.42,.099,.098,.039,INK)],16)
+             (1.384,.176,.125,.032,MAIN),(1.42,.099,.098,.039,INK)]
+    rings(m,profile,16)
     if heavy:
         for i in range(3):
             z=1.008+i*.06
             rings(m,[(z,.17+i*.009,.143+i*.005,.008,STEEL),
                      (z+.019,.179+i*.009,.15+i*.005,.008,MAIN),
                      (z+.078,.161+i*.009,.14+i*.005,.008,MAIN)])
-    if not plain:
-        for s in SIDES:
-            # Gestaffelte Revers und Wappen auf Vorder- und Rückseite
-            for sign in SIDES:
-                y=.016+sign*.151
-                tip=1.09 if monk else 1.14 if heavy else 1.18
-                pts=[(0,tip),(s*.147,1.295),(s*.143,1.394),(0,1.292)]
-                m.plate(pts,.019,TRIM,y,.095,accent)
-                if heavy or coat:
-                    m.plate([(0,tip+.034),(s*.159,1.326),(s*.14,1.362),
-                             (s*.038,1.28),(0,1.31)],.012,MAIN,y+.016*sign,.14,LIGHT)
-            if monk:
-                m.plate([(s*.14,1.39),(s*.096,1.39),(-s*.083,1.01),(-s*.136,1.01)],
-                        .02,TRIM,-.144,.08,GOLD)
-        if not monk:
-            badge(m,0,-.165,1.259,.061 if heavy else .046,CYAN if vestment else TRIM)
-            badge(m,0,.191,1.281,.056,TRIM)
+    archer=style in ('leather','vest')
+    if monk:
+        # Nur eine Bahn läuft bis zum Gürtel. Die kurze Seite endet im Überschlag.
+        seam(m,profile,[(1.202,-.01,.028),(1.235,-.008,.053),(1.278,.018,.082),
+             (1.316,.047,.109),(1.35,.067,.132),(1.384,.081,.144),(1.402,.071,.118)],TRIM,LIGHT)
+        seam(m,profile,[(.991,.07,.124),(1.01,.067,.124),(1.066,.045,.104),(1.119,.022,.083),
+             (1.178,-.008,.056),(1.235,-.041,.024),(1.278,-.078,-.01),(1.316,-.109,-.041),
+             (1.35,-.132,-.068),(1.384,-.144,-.081),(1.402,-.118,-.071)],TRIM,LIGHT,.012)
+        badge(m,-.009,-.15,1.235,.023,MAIN)
     else:
-        for s in SIDES:
-            m.plate([(s*.1,1.395),(s*.04,1.393),(0,1.258),(s*.084,1.304)],.02,TRIM,-.121,.08,BRONZE)
+        # Revers bis unter den Kragen, nicht bis über die Schulterpanzer.
+        for sign in SIDES:
+            if plain and sign>0: continue
+            for d in SIDES:
+                def lapel(rows,col,border,gap=.006):
+                    seam(m,profile,[(z,d*l,d*r) if d>0 else (z,d*r,d*l) for z,l,r in rows],
+                         col,border,gap,sign)
+                if plain or archer:
+                    lapel([(1.229,0,.012),(1.265,0,.056),(1.316,.036,.101),
+                           (1.364,.062,.133),(1.394,.074,.11)],TRIM,accent)
+                else:
+                    lapel([(1.186 if heavy else 1.203,0,.015),(1.24,0,.057),
+                           (1.287,0,.12),(1.316,.018,.146),(1.363,.062,.152),(1.396,.077,.134)],
+                          MAIN if sailor else TRIM,LIGHT if sailor else accent)
+                    if sailor or heavy or coat:
+                        lapel([(1.248,0,.018),(1.283,.009,.056),(1.316,.047,.099),
+                               (1.363,.09,.134),(1.384,.101,.132)],
+                              IVORY if sailor else MAIN,LIGHT,.011)
+            if not plain and not archer:
+                badge(m,0,.018+sign*.168,1.258,.046 if heavy else .034,CYAN if vestment or sailor else TRIM)
+    if plain and not archer:
         for z in (1.18,1.11,1.04):
-            m.jewel((0,-.126,z),.012,BRONZE,6)
-    if style in ('leather','vest'):
-        m.plate([(-.151,1.35),(-.108,1.39),(.132,1.04),(.082,1.019)],.026,LEATHER,-.159,.053,accent)
-        m.jewel((-.041,-.183,1.232),.031,LIGHT,4)
+            m.jewel((0,-.13,z),.012,BRONZE,6)
+    if archer:
+        seam(m,profile,[(.997,.059,.119),(1.01,.054,.114),(1.069,.018,.08),(1.119,-.015,.049),
+             (1.169,-.047,.015),(1.235,-.088,-.024),(1.277,-.112,-.05),(1.316,-.134,-.076),
+             (1.355,-.151,-.099),(1.385,-.143,-.105)],LEATHER,accent,.014)
+        badge(m,-.056,-.145,1.235,.026,LIGHT,accent)
         for i in range(4):
             x=-.126+i*.04
             m.rod((x+.08,.156,1.027),(x,.185,1.445),.008,.008,LEATHER)
@@ -83,13 +119,9 @@ def torso(style):
         m.rod((.052,.168,1.017),(-.051,.193,1.37),.061,.086,LEATHER)
         m.rod((-.048,.193,1.339),(-.052,.193,1.371),.092,.092,accent)
     if sailor:
-        for s in SIDES:
-            m.plate([(0,1.29),(s*.14,1.404),(s*.198,1.38),(s*.11,1.244),(0,1.15)],.02,MAIN,-.17,.08,LIGHT)
-            m.plate([(0,1.266),(s*.146,1.386),(s*.16,1.356),(0,1.215)],.012,IVORY,-.188)
-            m.plate([(0,1.28),(s*.092,1.21),(s*.053,1.167),(0,1.224)],.009,TRIM,-.204)
+        for d in SIDES:
             for i in range(3):
-                m.jewel((s*.056,-.12,1.065+i*.048),.013,LIGHT)
-        badge(m,0,-.209,1.258,.033,CYAN)
+                m.jewel((d*.056,-.119,1.065+i*.048),.013,LIGHT)
     collar=RED if style=='shirt' else TRIM
     rings(m,[(1.335,.123,.123,.032,shade(collar,.54)),(1.38,.152,.142,.03,collar),
              (1.425,.145,.131,.03,collar),(1.448,.153,.138,.027,accent if not plain else collar),
@@ -176,7 +208,25 @@ def pauldron(style):
             m.jewel((.17,-.057,.091),.016,LIGHT,4,1.41)
     def shoulder(x,y,z):
         return (.193+x*scale,.039+y*scale,1.307+z*scale-x*.43*scale)
-    m.emit(style+'__Arm',shoulder)
+    # Ärmel entlang des Oberarmknochens der Ruhepose, unabhängig von der Kappengröße.
+    # Der Saum reicht über den Ellbogen in die separat bewegliche Manschette.
+    m.vertices=[shoulder(*p) for p in m.vertices]
+    prev=None
+    for t,r,color in [(.047,.075,MAIN),(.121,.079,MAIN),(.164,.072,TRIM),
+                      (.178,.071,shade(MAIN,.7)),(.227,.068,shade(MAIN,.56)),(.279,.055,INK)]:
+        row=[]
+        for i in range(10):
+            a=math.tau*i/10
+            u=r*math.cos(a)
+            row.append((.134+.614*t+.79*u,.044+r*math.sin(a),1.336-.79*t+.614*u))
+        line=m.loop(row)
+        if prev:
+            m.bridge(prev,line,last)
+        else:
+            m.face(line,MAIN)
+        prev,last=line,color
+    m.face(prev[::-1],INK)
+    m.emit(style+'__Arm')
 
     # Zusätzliche Silhouette der höchsten Prunkstufe, falls kein Setwappen getragen wird.
     m=Mesh()
@@ -209,7 +259,7 @@ def pauldron(style):
                  (.066,.076,.076,0,MAIN),(.109,.079,.079,0,GOLD)])
     else:
         rings(m,[(-.129,.065,.065,0,INK),(-.097,.071,.071,0,metal),(-.077,.072,.072,0,MAIN),
-                 (.058,r,r,0,TRIM),(.086,r+.005,r+.005,0,metal),(.098,r,r,0,MAIN)])
+                 (.058,r,r,0,TRIM),(.086,r+.005,r+.005,0,metal),(.098,r,r,0,shade(MAIN,.6)),(.122,.07,.07,0,INK)])
     if not light:
         badge(m,0,-.081,.016,.028,TRIM)
     m.emit(style+'__ForeArm',lambda x,y,z:(.375+x*.747-z*.665,.022+y+.16*z,1.049+x*.665+z*.747))
@@ -372,10 +422,21 @@ def coat(style):
     r=.034 if roomy else 0
     base=INK if style=='nachtfels' else MAIN
     edge=SILVER if style in ('sturm','nachtfels','wolf') else GOLD
-    rings(m,[(.894,.19+r,.16+r,.009,base),(.968,.19+r,.16+r,.007,base),
+    profile=[(.894,.19+r,.16+r,.009,base),(.968,.19+r,.16+r,.007,base),
              (1.092,.17+r,.143+r,.013,base),(1.239,.193+r,.154+r,.018,base),
              (1.319,.207+r,.157+r,.021,base),(1.388,.176,.134,.023,base),
-             (1.423,.105,.106,.031,INK)],16)
+             (1.423,.105,.106,.031,INK)]
+    rings(m,profile,16)
+
+    # Eingefasste Flügel auf dem Brustpanzer, bis zur Schulter abgerundet.
+    def wing(direction,rows,c,border,gap):
+        seam(m,profile,[(z,l,h) if direction>0 else (z,-h,-l) for z,l,h in rows],c,border,gap)
+
+    def strap(direction,c,border):
+        wing(direction,[(.991,-.138,-.079),(1.04,-.117,-.055),(1.092,-.088,-.023),
+             (1.145,-.057,.011),(1.19,-.026,.041),(1.239,.009,.074),(1.28,.037,.103),
+             (1.319,.067,.131),(1.358,.088,.15),(1.388,.101,.144)],c,border,.012+.004*direction)
+
     if style=='sturm':
         # Stromlinienförmiger Kürass mit doppelter Flügelkante und Blitz.
         for k in range(3):
@@ -383,14 +444,17 @@ def coat(style):
             rings(m,[(z,.156+k*.012,.15,.014,STEEL),(z+.018,.173+k*.012,.157,.014,SNOW),
                      (z+.092,.182+k*.012,.158,.014,IVORY)])
         for s in SIDES:
-            m.plate([(0,1.121),(s*.169,1.265),(s*.19,1.396),(0,1.283)],.029,SNOW,-.149,.14,STEEL)
-            feather(m,0,-.17,1.153,s,.199,.221,TRIM,SILVER)
-            feather(m,.02*s,-.18,1.195,s,.121,.136,MAIN,SILVER)
+            wing(s,[(1.121,0,.013),(1.19,0,.092),(1.239,0,.149),(1.279,0,.17),
+                    (1.319,.052,.175),(1.362,.113,.166),(1.388,.144,.158)],SNOW,STEEL,.021)
+            wing(s,[(1.174,0,.014),(1.211,0,.065),(1.239,0,.102),(1.279,.036,.145),
+                    (1.319,.087,.16),(1.362,.143,.157)],TRIM,SILVER,.029)
+            wing(s,[(1.202,0,.013),(1.239,.004,.064),(1.279,.059,.106),
+                    (1.319,.114,.13)],MAIN,SILVER,.035)
             # Zwei schmale Windschnüre, die hinter dem Rücken auseinanderlaufen.
             m.lathe([(s*.37,.37,.57,.004,.006,SILVER),(s*.32,.32,.685,.057,.015,TRIM),
                      (s*.243,.303,.853,.065,.016,TRIM),(s*.159,.203,1.256,.058,.022,TRIM),
                      (s*.056,.158,1.41,.054,.03,SILVER)],6)
-        badge(m,0,-.197,1.262,.055,CYAN,INK)
+        badge(m,0,-.174,1.262,.055,CYAN,INK)
         rings(m,[(1.36,.134,.127,.017,TRIM),(1.413,.155,.156,.022,SNOW),(1.44,.151,.149,.023,TRIM)])
     elif style=='nachtfels':
         # Knochenbögen, violette Seele und hoher, gespaltener Kragen.
@@ -398,14 +462,14 @@ def coat(style):
             for i in range(4):
                 z=1.006+i*.076
                 w=.135+i*.011
-                m.plate([(s*.014,z+.036),(s*w,z+.129),(s*w,z+.079),(s*.055,z+.006),(0,z)],
-                        .033,IVORY,-.146,.21,STEEL)
+                wing(s,[(z,0,.024),(z+.026,0,w*.51),(z+.055,w*.22,w*.8),
+                        (z+.079,w*.5,w),(z+.12,w-.016,w)],IVORY,STEEL,.012)
             m.plate([(0,1.255),(s*.273,1.543),(s*.252,1.306),(s*.135,1.177)],.057,MAIN,.134,.13,PURPLE)
         m.plate([(0,1.395),(.045,1.311),(0,.981),(-.045,1.311)],.033,STEEL,-.17,.23,SILVER)
         badge(m,0,-.196,1.281,.066,PURPLE,INK)
     elif style in ('wolf','kiesel'):
         for s in SIDES:
-            m.rod((s*.132,-.104,1.36),(-s*.115,-.147,1.004),.032,.034,LEATHER,6)
+            strap(s,LEATHER,BRONZE)
             if style=='kiesel':
                 for k in range(3):
                     m.jewel((s*(.071+.006*k),-.134,1.093+.11*k),.093,STEEL,5,.88)
@@ -417,15 +481,17 @@ def coat(style):
         trim=RED if style=='elf' else TRIM
         for s in SIDES:
             if style=='festival':
-                m.rod((s*.134,-.123,1.395),(-s*.102,-.159,1.044),.037,.038,IVORY,7)
+                strap(s,IVORY,RED)
                 m.plate([(0,.991),(s*.192,.887),(s*.209,1.155),(0,1.061)],.102,TRIM,.207,.15,RED)
             else:
-                feather(m,0,-.155,1.137,s,.173,.254,trim,IVORY)
-                feather(m,0,-.17,1.177,s,.097,.171,MAIN,edge)
+                wing(s,[(1.145,0,.014),(1.19,0,.078),(1.239,0,.123),(1.279,.022,.143),
+                        (1.319,.067,.155),(1.36,.121,.152),(1.388,.14,.151)],trim,IVORY,.008)
+                wing(s,[(1.19,0,.014),(1.239,0,.061),(1.279,.038,.093),
+                        (1.319,.087,.116),(1.348,.116,.127)],MAIN,edge,.015)
         if style=='festival':
             rings(m,[(.957,.188,.164,.012,TRIM),(1.045,.187,.18,.012,TRIM),(1.129,.176,.161,.018,GOLD)])
         else:
-            badge(m,0,-.182,1.222,.047,trim)
+            badge(m,0,-.156,1.222,.047,trim)
             rings(m,[(1.364,.14,.132,.02,trim),(1.421,.164,.149,.017,TRIM),(1.437,.151,.147,.019,IVORY)])
     elif style=='street':
         # Kapuze mit Zugbändern, Bauchtasche und gesticktem Stern.

@@ -165,15 +165,18 @@ export class Mount {
     this.t += dt;
     this.move += ((moving ? 1 : 0) - this.move) * Math.min(1, dt * 8);
     const m = this.move, t = this.t;
+    const before = this.phase;
     this.phase += dt * this.gspeed * m;
     const ph = this.phase;
     if (this.gait === 'hop') {
+      this.footfall = moving && Math.sin(before) > 0 && Math.sin(ph) <= 0;
       const s = Math.sin(ph);
       this.bob.position.y = Math.max(0, s) * 0.38 * m + Math.sin(t * 2) * 0.01 * (1 - m);
       this.bob.rotation.x = -Math.cos(ph) * 0.12 * m;
       for (const l of this.legs) l.rotation.x = l.userData.front ? -Math.max(0, s) * 0.9 * m : Math.max(0, -Math.cos(ph)) * 0.8 * m;
       for (const e of this.head.userData.ears || []) e.rotation.x = -0.3 * m * Math.max(0, s) + Math.sin(t * 3 + e.userData.s) * 0.05;
     } else {
+      this.footfall = moving && Math.floor(before / Math.PI) !== Math.floor(ph / Math.PI);
       const amp = this.gait === 'gallop' ? 0.85 : 0.65;
       for (const l of this.legs) l.rotation.x = Math.sin(ph + l.userData.ph) * amp * m;
       this.bob.position.y = Math.abs(Math.sin(ph)) * 0.07 * m + Math.sin(t * 2) * 0.012 * (1 - m);

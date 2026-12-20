@@ -14,7 +14,8 @@ try {
   const result = await page.evaluate(async () => {
     const { loadAvatars, makeAvatar, HAIR_STYLES_3D, renderWeaponIcon } = await import('./render/avatar.js');
     const { ITEMS } = await import('../shared/data/items.js');
-    const { Vector3 } = await import('three');
+    const { Box3, Vector3 } = await import('three');
+    const { Mount } = await import('./render/mount.js');
     const { COSTUMES } = await import('../shared/data/costumes.js');
     const { SETS } = await import('../shared/data/sets.js');
     await loadAvatars();
@@ -31,6 +32,49 @@ try {
       av.root.updateMatrixWorld(true);
       for (const o of av.attached) check(o.matrixWorld.elements.every(Number.isFinite), o.name || 'Transformation');
     };
+    // Die Schrittmeldung muss abwechselnd vom linken und rechten Stiefel kommen.
+    for (const id of ['kurzschwert', 'zweihaender', 'wolkenreisser']) {
+      const runner = makeAvatar({ weapon: ITEMS[id].look, feet: ITEMS.wanderstiefel.look });
+      runner.setBase('run');
+      runner.update(.3);
+      const duration = runner.cur.getClip().duration;
+      for (const [speed, frames] of [[1, 100], [.6, 12], [1.25, 9]]) {
+        runner.setBase('run', speed);
+        runner.cur.time = 0;
+        let contacts = 0;
+        for (let frame = 0; frame < 3 * frames; frame++) {
+          runner.update(duration / (frames * speed));
+          if (!runner.footfall) continue;
+          if (frames === 100) {
+            runner.root.updateMatrixWorld(true);
+            const foot = runner.bones[contacts % 2 ? 'mixamorigRightFoot' : 'mixamorigLeftFoot'];
+            const height = new Box3().setFromObject(foot, true).min.y;
+            check(Math.abs(height) < .05, id + ' Bodenkontakt ' + height);
+          }
+          contacts++;
+        }
+        check(contacts === 6, id + ' Schritte ' + contacts);
+      }
+      runner.setBase('idle');
+      for (let i = 0; i < 10; i++) {
+        runner.update(.1);
+        check(!runner.footfall, id + ' Stand');
+      }
+      runner.dispose();
+    }
+    for (const id of ['schaf', 'fuchs', 'hase']) {
+      const mount = new Mount(id);
+      mount.move = 1;
+      let contacts = 0;
+      for (let i = 0; i < 121; i++) {
+        mount.update(Math.PI / (30 * mount.gspeed), true);
+        if (mount.footfall) contacts++;
+      }
+      check(contacts === (id === 'hase' ? 2 : 4), id + ' Landungen');
+      mount.update(.1, false);
+      check(!mount.footfall, id + ' Stand');
+      mount.dispose();
+    }
     for (const [i, d] of weapons.entries()) {
       const w = d.look.w;
       const body = bodies[i % bodies.length], feet = boots[i % boots.length];

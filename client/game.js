@@ -652,7 +652,6 @@ export class Game {
       if (!this.path.length) this.path = null;
     }
     const distance = alive && moving ? Math.hypot(this.px - this.me.rx, this.pz - this.me.rz) : 0;
-    this.sound.walk(distance, this.me.mountId, this.map.isDungeon ? this.map.theme : this.zoneKey, this.px, this.pz);
     this.me.moving = moving;
     this.me.rx = this.px; this.me.rz = this.pz;
     // ans Server melden
@@ -665,6 +664,7 @@ export class Game {
         this.lastSend = now;
       }
     }
+    return distance > 0 && distance <= 2;
   }
 
   // ------------------------------------------------------------------ Zonen
@@ -693,12 +693,15 @@ export class Game {
     this.t += dt;
     const now = performance.now();
     if (this.map) {
-      this.stepMe(dt);
+      const moved = this.stepMe(dt);
       this.checkZone();
       const rt = now - INTERP_MS;
       for (const e of this.ents.values()) {
         if (e !== this.me && e.buf.length) e.interp(rt);
         e.update(dt, now);
+      }
+      if (moved && this.me.footfall) {
+        this.sound.footstep(this.me.mountId, this.map.isDungeon ? this.map.theme : this.zoneKey, this.px, this.pz);
       }
       // Hover
       if (!this.mouse.rdown) {

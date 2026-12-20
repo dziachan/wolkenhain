@@ -1,6 +1,9 @@
 import { TOWN, distToPaths } from '../shared/maps.js';
 
-// Kleine Klangkulisse aus WebAudio — keine Dateien nötig.
+// Vier Aufnahmen pro Oberfläche in assets/audio/schritte.wav.
+const STEP_SURFACE = { stone: 0, dirt: 1, grass: 2, leaves: 3, gravel: 4, wet: 5 };
+const STEP_SLOT = .14;
+
 // Ebenen: Aufnahme, Pegel, Verzögerung in Sekunden, Tonhöhenfaktor.
 export const SKILL_SOUNDS = {
   v_hieb: [['whoosh', .42], ['slash', .42, .11]],
@@ -57,6 +60,7 @@ export class Sound {
       this.musicGain.connect(this.master);
       if (this.theme) this.startMusic();
       this.sfx = makeSfx(this.ctx);
+      this.loadFootsteps();
     } catch { this.ctx = null; }
   }
   // fertig berechneten Klang abspielen, leicht verstimmt, damit Wiederholungen nicht gleich klingen
@@ -153,19 +157,32 @@ export class Sound {
     if (!SKILL_SOUNDS[id]) return this.play('skill', gain);
     for (const [sound, level, delay, rate] of SKILL_SOUNDS[id]) this.buf(sound, level * gain, delay, rate);
   }
-  walk(distance, mount, zone, x, z) {
-    if (!distance || distance > 2 || !this.ctx || document.hidden) { this.stride = 0; return; }
-    this.stride = (this.stride || 0) + distance;
-    const length = mount ? 2.45 : 1.38;
-    if (this.stride < length) return;
-    this.stride %= length;
+  async loadFootsteps() {
+    try {
+      const res = await fetch(new URL('../assets/audio/schritte.wav', import.meta.url).href);
+      if (!res.ok) return;
+      this.steps = await this.ctx.decodeAudioData(await res.arrayBuffer());
+    } catch { /* Bei fehlender Aufnahme bleiben Musik und Effekte verfügbar. */ }
+  }
+  footstep(mount, zone, x, z) {
+    const c = this.ctx;
+    if (!this.steps || c.state !== 'running' || document.hidden) return;
+    if (c.currentTime - this.lastStep < .14) return;
+    this.lastStep = c.currentTime;
     const path = distToPaths(x, z);
     const paved = zone === 'town' && (path < 2.8 || Math.hypot(x - TOWN.x, z - TOWN.z) < 13.2);
     const surface = paved || zone === 'cave' || zone === 'crypt' ? 'stone' : path < 2.2 ? 'dirt'
       : zone === 'moor' ? 'wet' : zone === 'forest' ? 'leaves' : zone === 'hills' ? 'gravel' : 'grass';
-    this.left = !this.left;
-    this.buf(surface, mount ? .31 : .22, 0, (this.left ? .93 : 1.04) * (mount ? .75 : 1));
-    if (mount) this.buf(mount === 'schaf' ? 'stone' : 'dirt', .17, .087, .86);
+    // Nie dieselbe Aufnahme zweimal direkt hintereinander.
+    this.stepIndex = ((this.stepIndex ?? 0) + 1 + Math.floor(Math.random() * 3)) % 4;
+    const slot = STEP_SURFACE[surface] * 4 + this.stepIndex;
+    const source = c.createBufferSource(), gain = c.createGain();
+    source.buffer = this.steps;
+    source.playbackRate.value = (mount ? .84 : 1) * (.97 + Math.random() * .06);
+    gain.gain.value = (mount ? .074 : .055) * (.92 + Math.random() * .16);
+    source.connect(gain);
+    gain.connect(this.master);
+    source.start(c.currentTime, slot * STEP_SLOT, STEP_SLOT);
   }
   ambience(step) {
     // Kurze Rufe mit Pausen, unabhängig von der Melodie.
@@ -279,14 +296,12 @@ function makeSfx(ctx) {
     for (let i = 0; i < n; i++) { const t = i / sr; let v = 0; for (const f of freqs) v += Math.sin(2 * Math.PI * f * t + vib * Math.sin(2 * Math.PI * 6 * t)); d[i] += v * gain * env(t, a, dcy) / freqs.length; }
   };
   const S = {};
-  // Auftakt mit der Ferse, dann je nach Untergrund ein anderer Abrollklang.
-  for (const [id, f, length] of [['stone', 3600, .022], ['dirt', 1250, .041], ['grass', 2100, .062],
-    ['gravel', 2800, .054], ['leaves', 4200, .079], ['wet', 780, .07]]) {
+  // Rascheln, Kies und Spritzer für Fertigkeiten und Umgebung.
+  for (const [id, f, length] of [['gravel', 2800, .054], ['leaves', 4200, .079], ['wet', 780, .07]]) {
     S[id] = mk(.34, (d, n) => {
       noiseLP(d, n, .7, f, 340, .005, length);
       thump(d, n, .43, 145, 58, .039);
       noiseLP(d, n, .32, f, 560, .012, length, Math.floor(.052 * sr));
-      if (id === 'stone') ring(d, n, .21, 440, .024);
       if (id === 'wet') for (let i = 0; i < 4; i++) thump(d, n, .12, 240, 560 + 160 * i, .034, Math.floor(sr * .031 * i));
       if (id === 'leaves' || id === 'gravel') for (let i = 0; i < 9; i++) noiseHP(d, n, .28, f, .001, .009, Math.floor(sr * Math.abs(rnd()) * length * 2));
     });

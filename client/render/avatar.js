@@ -31,6 +31,12 @@ const CLIPS = {
   pickup: 'Collect_Object',
 };
 
+// Aufsetzen des linken und rechten Stiefels als Anteil des jeweiligen Laufzyklus.
+const FOOT_CONTACTS = {
+  run: [.02, .52],
+  runSword: [.247, .771],
+  gsRun: [.211, .71],
+};
 
 let base = null;
 let loading = null;
@@ -717,7 +723,16 @@ export class Avatar {
       this.bones[B_('Head')].quaternion.copy(this.headBeforeAim);
       this.aiming = false;
     }
+    const previous = this.cur?.time;
     this.mixer.update(dt);
+    this.footfall = false;
+    if (this.baseKey === 'run' && !this.shot && !this.ride && this.cur?.getEffectiveWeight() >= .5) {
+      const duration = this.cur.getClip().duration;
+      const from = previous / duration, to = this.cur.time / duration;
+      // Auch bei niedriger Bildrate und am Übergang vom letzten zum ersten Bild.
+      this.footfall = FOOT_CONTACTS[this.baseClip('run')].some(
+        t => from > to ? t > from || t <= to : t > from && t <= to);
+    }
     if (this.ride) {
       for (const [bn, r] of Object.entries(RIDE)) {
         const b = this.bones[B_(bn)];

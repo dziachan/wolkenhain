@@ -1,5 +1,48 @@
-// Zielmarkierung: drehender Ring unter dem Ziel, schwacher Ring beim Drüberfahren, Schwert-Mauszeiger.
+// Zielauswahl und Markierung in der Spielwelt.
 import * as THREE from 'three';
+import { toScreen } from './entity.js';
+
+// Feste Klickfläche in CSS-Pixeln, unabhängig von Modell, Grafikstufe und Zoom.
+const MOB_HALF_SIZE = 52;
+
+export function pickEntity(camera, entities, me, mx, my) {
+  let mob = null, other = null;
+  let mobDistance = Infinity, otherDistance = Infinity;
+  for (const e of entities) {
+    if (e === me || (e.k === 'm' && e.dead)) continue;
+    const y = e.ry || 0, h = e.headY();
+    const feet = toScreen(camera, e.rx, y + 0.1, e.rz);
+    const head = toScreen(camera, e.rx, y + h, e.rz);
+    if (!feet || !head) continue;
+    const cy = (feet[1] + head[1]) / 2;
+    if (e.k === 'm') {
+      const cx = (feet[0] + head[0]) / 2;
+      const dx = Math.abs(mx - cx), dy = Math.abs(my - cy);
+      // Bei Nahansicht und Bossen auch den Körper außerhalb des Quadrats treffen.
+      if (dx > MOB_HALF_SIZE || dy > MOB_HALF_SIZE) {
+        if (my < head[1] - 24) continue;
+        const side = toScreen(camera, e.rx + (e.scale || 1), y + 0.1, e.rz);
+        const radius = side ? Math.abs(side[0] - feet[0]) : 0;
+        if (dx > Math.max(radius, MOB_HALF_SIZE) || my > feet[1] + radius * .4) continue;
+      }
+      // Überlappungen nach der Nähe zur Körpermitte auflösen, unabhängig von der Spawn-Reihenfolge.
+      const distance = Math.hypot(dx, dy);
+      if (!mob || distance < mobDistance || (distance === mobDistance && e.id < mob.id)) {
+        mobDistance = distance;
+        mob = e;
+      }
+    } else {
+      const height = Math.max(20, feet[1] - head[1]);
+      const width = e.k === 'd' ? Math.max(26, height * .7) : Math.max(24, height * .45);
+      const dx = Math.abs(mx - feet[0]);
+      if (dx > width || my < head[1] - 6 || my > feet[1] + 8) continue;
+      const distance = dx + Math.abs(my - cy) * .5 - (e.k === 'd' ? 20 : 0);
+      if (distance < otherDistance) { otherDistance = distance; other = e; }
+    }
+  }
+  // Beute, Spieler und Händler bleiben auch am Rand eines Monsters erreichbar.
+  return other && otherDistance <= mobDistance ? other : mob;
+}
 
 const COLORS = { m: '#ff5a4a', n: '#5fd86a', p: '#5ab4ff', d: '#ffe066', c: '#ffe066' };
 
@@ -99,41 +142,8 @@ export class TargetMarker {
     this.hov.visible = !!showHov;
     if (showHov) {
       this.place(this.hov, hover);
-      this.hov.scale.setScalar(TargetMarker.radius(hover) * 1.05);
+      this.hov.material.opacity = hover.k === 'm' ? .92 : .55;
+      this.hov.scale.setScalar(TargetMarker.radius(hover) * (hover.k === 'm' ? 1.38 : 1.05));
     }
   }
 }
-
-// Mauszeiger als kleine Bilder (Schwert für Monster, Sprechblase für NPCs, Hand für Beute)
-function cursorUrl(draw, hx = 2, hy = 2) {
-  const c = document.createElement('canvas');
-  c.width = c.height = 32;
-  const x = c.getContext('2d');
-  x.lineJoin = 'round';
-  draw(x);
-  return `url(${c.toDataURL()}) ${hx} ${hy}, pointer`;
-}
-export const CURSORS = {
-  m: cursorUrl((x) => {
-    // Schwert, Spitze oben links
-    x.translate(16, 16); x.rotate(-Math.PI / 4);
-    x.fillStyle = '#e8f0ff'; x.strokeStyle = '#2a1810'; x.lineWidth = 2;
-    x.beginPath(); x.moveTo(0, -15); x.lineTo(3.5, -10); x.lineTo(3.5, 5); x.lineTo(-3.5, 5); x.lineTo(-3.5, -10); x.closePath(); x.fill(); x.stroke();
-    x.fillStyle = '#e9b84a';
-    x.beginPath(); x.rect(-8, 5, 16, 3.5); x.fill(); x.stroke();
-    x.fillStyle = '#8a5a32';
-    x.beginPath(); x.rect(-2.2, 8.5, 4.4, 6); x.fill(); x.stroke();
-  }, 3, 3),
-  n: cursorUrl((x) => {
-    x.fillStyle = '#ffffff'; x.strokeStyle = '#2a1810'; x.lineWidth = 2;
-    x.beginPath(); x.ellipse(17, 13, 13, 10, 0, 0, Math.PI * 2); x.fill(); x.stroke();
-    x.beginPath(); x.moveTo(8, 20); x.lineTo(4, 29); x.lineTo(14, 22); x.fill();
-    x.fillStyle = '#2a1810';
-    for (const dx of [-5, 0, 5]) { x.beginPath(); x.arc(17 + dx, 13, 1.8, 0, Math.PI * 2); x.fill(); }
-  }, 4, 28),
-  d: cursorUrl((x) => {
-    x.fillStyle = '#ffe066'; x.strokeStyle = '#2a1810'; x.lineWidth = 2;
-    x.beginPath(); x.moveTo(6, 12); x.lineTo(26, 12); x.lineTo(23, 28); x.lineTo(9, 28); x.closePath(); x.fill(); x.stroke();
-    x.beginPath(); x.moveTo(11, 12); x.quadraticCurveTo(16, 2, 21, 12); x.stroke();
-  }, 16, 16),
-};

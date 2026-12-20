@@ -1,8 +1,11 @@
 // Einstieg: Login, Charaktererstellung, Spielstart.
+import { installCursors } from './render/cursors.js';
 import { Net, LOCAL, ONLINE_URL } from './net.js';
 import { renderChibi, HAIR_STYLES, FS } from './render/chibi.js';
 import { ITEMS } from '../shared/data/items.js';
 import { loadAvatars, avatarsReady, makeAvatar, renderAvatarImage, HAIR_STYLES_3D } from './render/avatar.js';
+
+installCursors();
 
 // 3D-Figur schon beim Login im Hintergrund laden (bei Fehler: 2D-Figuren)
 const avatarLoad = loadAvatars().catch(() => null);

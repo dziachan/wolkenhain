@@ -4,7 +4,7 @@ import { Scene3D } from './render/scene.js';
 import { WorldView } from './render/world.js';
 import { makeEnt, toScreen, PlayerEnt } from './render/entity.js';
 import { FX } from './render/fx.js';
-import { TargetMarker, CURSORS } from './render/target.js';
+import { TargetMarker, pickEntity } from './render/target.js';
 import { HUD, SETTINGS_KEY } from './ui/hud.js';
 import { Sound } from './audio.js';
 import { getMap, DUNGEONS, zoneAt, ZONES } from '../shared/maps.js';
@@ -46,7 +46,7 @@ export class Game {
     this.keys = {};
     this.lastSend = 0;
     this.lastSent = '';
-    this.mouse = { x: 0, y: 0, rdown: false, rdrag: 0, ldown: false };
+    this.mouse = { x: 0, y: 0, overWorld: false, rdown: false, rdrag: 0, ldown: false };
     this.hover = null;
     this.party = null;
     this.cds = {};
@@ -73,6 +73,7 @@ export class Game {
     const newMap = !this.map || this.map.id !== m.map;
     for (const e of this.ents.values()) e.dispose();
     this.ents.clear();
+    this.setHover(null);
     this.fx.clear();
     this.target = null;
     this.intent = null;
@@ -246,7 +247,7 @@ export class Game {
       e.dispose();
       this.ents.delete(id);
       if (this.target === e) this.setTarget(null);
-      if (this.hover === e) this.hover = null;
+      if (this.hover === e) this.setHover(null);
     }
     for (const r of m.e) {
       const e = this.ents.get(r[0]);
@@ -481,28 +482,22 @@ export class Game {
 
   // ------------------------------------------------------------------ Eingabe
   pick(mx, my) {
-    // Figuren unter dem Mauszeiger: Bildschirm-Rechteck der Sprites
-    let best = null, bestD = 1e9;
-    const cam = this.s3d.camera;
-    for (const e of this.ents.values()) {
-      if (e === this.me) continue;
-      if (e.k === 'm' && e.dead) continue;
-      const h = e.headY();
-      const a = toScreen(cam, e.rx, (e.ry || 0) + 0.1, e.rz);
-      const b = toScreen(cam, e.rx, (e.ry || 0) + h, e.rz);
-      if (!a || !b) continue;
-      const hgt = Math.max(20, a[1] - b[1]);
-      const w = Math.max(e.k === 'd' ? 26 : 24, hgt * (e.k === 'd' ? 0.7 : 0.45));
-      if (mx > a[0] - w && mx < a[0] + w && my > b[1] - 6 && my < a[1] + 8) {
-        const d = Math.abs(mx - a[0]) + Math.abs(my - (a[1] + b[1]) / 2) * 0.5 + (e.k === 'd' ? -20 : 0);
-        if (d < bestD) { bestD = d; best = e; }
-      }
-    }
-    return best;
+    return pickEntity(this.s3d.camera, this.ents.values(), this.me, mx, my);
+  }
+
+  setHover(e) {
+    if (this.hover === e) return;
+    this.hover = e;
+    this.s3d.canvas.dataset.over = e?.k || '';
   }
 
   bindInput() {
     const cv = this.s3d.canvas;
+    cv.addEventListener('mouseenter', (e) => {
+      this.mouse.overWorld = true;
+      this.mouse.x = e.clientX; this.mouse.y = e.clientY;
+    });
+    cv.addEventListener('mouseleave', () => { this.mouse.overWorld = false; this.setHover(null); });
     cv.addEventListener('contextmenu', (e) => e.preventDefault());
     cv.addEventListener('mousedown', (e) => {
       this.sound.unlock();
@@ -739,16 +734,11 @@ export class Game {
       if (moved && this.me.footfall) {
         this.sound.footstep(this.me.mountId, this.map.isDungeon ? this.map.theme : this.zoneKey, this.px, this.pz);
       }
-      // Hover
-      if (!this.mouse.rdown) {
-        const h = this.pick(this.mouse.x, this.mouse.y);
-        if (h !== this.hover) {
-          this.hover = h;
-          this.s3d.canvas.style.cursor = h ? (h.k === 'm' ? CURSORS.m : h.k === 'n' ? CURSORS.n : h.k === 'd' || h.k === 'c' ? CURSORS.d : 'pointer') : 'default';
-        }
-      }
       const f = this.me || { rx: this.px, rz: this.pz };
       this.s3d.update(dt, { x: f.rx, y: this.heightAt(f.rx, f.rz), z: f.rz });
+      // Für Vorschau und Klick dieselbe Kameraposition verwenden, auch während des Zoomens.
+      this.s3d.camera.updateMatrixWorld();
+      if (this.mouse.overWorld && !this.mouse.rdown) this.setHover(this.pick(this.mouse.x, this.mouse.y));
       this.world.update(dt, this.t, { x: f.rx, y: this.heightAt(f.rx, f.rz), z: f.rz });
       this.fx.update(dt);
       this.marker.update(dt, this.target, this.hover);
@@ -828,7 +818,7 @@ export class Game {
         const hpPct = Math.max(0, Math.min(100, (e.hp / e.mhp) * 100));
         const ncol = e.def.rare ? '#ffd23a' : e.champ ? CHAMPS[e.champ].color : col;
         html = `<b style="color:${ncol}">${e.def.boss ? '★ ' : e.def.rare ? '👑 ' : e.champ ? '⚡ ' : e.def.elite ? '◆ ' : ''}${e.name}</b> <small>Lv${e.lvl}</small>` + (show ? `<i class="hp"><i style="width:${hpPct.toFixed(1)}%"></i></i>` : '');
-        e.label.el.className = 'wl name mob' + (objective ? ' objective' : '') + (sel ? ' sel' : '') + (show ? '' : ' faint');
+        e.label.el.className = 'wl name mob' + (hov ? ' hovered' : '') + (objective ? ' objective' : '') + (sel ? ' sel' : '') + (show ? '' : ' faint');
       } else if (e.k === 'p') {
         const party = this.party && this.party.m.some((m) => m.id === e.id);
         const hpPct = Math.max(0, Math.min(100, (e.hp / e.mhp) * 100));

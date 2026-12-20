@@ -300,6 +300,7 @@ export function buildOrnateWeapon(W) {
     // Schlagringe: große Panzerfäuste (Anime-Stil) mit Unterarmschiene, werden an beide Hände gesetzt
     case 'knuckle': return knuckle(W, 'rib');
     case 'kclaw': return knuckle(W, 'panel');
+    case 'kskull':
     case 'kdragon': return knuckle(W, 'demon');
     case 'axe': return axe(W, { shaft: '#2a1418', frame: GOLD, fill: c, fill2: '#1a0e12', rim: glow || c2, glow, gem: c2 });
     case 'waraxe': return axe(W, { shaft: '#3a2a20', frame: STEEL, fill: c, fill2: shadeHex(c, -0.4), rim: null, glow: null, gem: c2, double: true });

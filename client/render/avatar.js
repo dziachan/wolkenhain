@@ -651,8 +651,11 @@ export class Avatar {
   setBase(key, speed = 1) {
     if (key === this.baseKey && !this.shot) { if (this.cur) this.cur.timeScale = this.baseSpeed(key, speed); return; }
     this.baseKey = key;
-    if (this.shot) return;
-    this._applyBase(0.2, speed);
+    // Die Position ändert sich bereits im ersten Laufbild. Den Schlag ausblenden,
+    // auch wenn seine Rückholbewegung oder die Trefferreaktion noch läuft.
+    if (this.shot && key !== 'run' && key !== 'dead') return;
+    this.shot = null;
+    this._applyBase(key === 'run' ? 0.075 : 0.2, speed);
   }
   baseSpeed(key, speed) { return key === 'run' || key === 'sprint' ? speed : key === 'sit' ? 0 : 1; }
   // Dauerzustand je nach Waffe: Großschwert und Fäuste haben eigene Haltung, Schwerter laufen mit Waffe

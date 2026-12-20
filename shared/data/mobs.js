@@ -137,7 +137,7 @@ mob('golemherz', 'Uralter Golem', 25, 'golem', '#6a675e', '#ff7a3a', { ...RARE, 
   drops: [['golemfaust', 0.3], ['morgenroete', 0.15], ['sturmharnisch', 0.1], ['sturmhelm', 0.1]] });
 // Boss-Unikate
 M.pilzkoenig.drops.push(['morchelhut', 0.15]);
-M.knochenkoenig.drops.push(['varkhklinge', 0.12], ['blutmondsense', 0.1]);
+M.knochenkoenig.drops.push(['varkhklinge', 0.12], ['blutmondsense', 0.1], ['kettenschaedel', 0.1]);
 M.pilzkoenig.drops.push(['wurzelspalter', 0.15]);
 
 // Champions: zufällig verstärkte Monster in der Oberwelt (Vorsilbe, Aura, bessere Beute)

@@ -30,9 +30,9 @@ W('zweihaender', 'Zweihänder', 15, 'greatsword', { atk: 52, str: 2 }, { c: '#e0
 W('flammenklinge', 'Flammen-Großschwert', 20, 'greatsword', { atk: 74, crit: 4 }, { c: '#ffb36b', c2: '#7a1f1f', glow: '#ff7a3a', size: 1.05 }, 3600, { cls: KRIEGER });
 W('drachenschlaechter', 'Drachenschlächter', 22, 'greatsword', { atk: 94, str: 5, critdmg: 15 }, { c: '#2a1a1a', c2: '#c0303a', glow: '#ff3a3a', size: 1.12 }, 6500, { cls: KRIEGER });
 // Schlagringe für Faustkämpfer (an beiden Händen)
-W('eisenfaeuste', 'Eisenfäuste', 15, 'knuckle', { atk: 33, aspd: 4 }, { c: '#b8443a', c2: '#3a3a42' }, 1400, { cls: FAUST });
-W('tigerfaeuste', 'Tigerpranken', 20, 'knuckle', { atk: 47, crit: 4, aspd: 4 }, { c: '#f2eee6', c2: '#7a1f4a', glow: '#ffd060', st: 'kclaw' }, 3200, { cls: FAUST });
-W('drachenfaeuste', 'Drachenfäuste', 22, 'knuckle', { atk: 61, str: 4, aspd: 6 }, { c: '#9a1e22', c2: '#ffd23a', glow: '#ffb020', st: 'kdragon' }, 6000, { cls: FAUST });
+W('eisenfaeuste', 'Eisenfäuste', 15, 'knuckle', { atk: 33, aspd: 4 }, { c: '#c72a33', c2: '#373438' }, 1400, { cls: FAUST });
+W('tigerfaeuste', 'Tigerpranken', 20, 'knuckle', { atk: 47, crit: 4, aspd: 4 }, { c: '#cfdeef', c2: '#b51023', glow: '#ffcb52', st: 'kclaw' }, 3200, { cls: FAUST });
+W('drachenfaeuste', 'Drachenfäuste', 22, 'knuckle', { atk: 61, str: 4, aspd: 6 }, { c: '#821057', c2: '#f7e3ae', glow: '#5affef', st: 'kdragon' }, 6000, { cls: FAUST });
 W('lehrlingsstab', 'Lehrlingsstab', 15, 'staff', { matk: 42, mp: 30 }, { c: '#8b5a2b', c2: '#ff7a3a' }, 1400, { cls: MAGIER });
 W('mondstab', 'Mondstab', 20, 'staff', { matk: 58, mp: 60 }, { c: '#e8e8f5', c2: '#9ad1ff', glow: '#bfe4ff' }, 3200, { cls: MAGIER });
 W('sternenstab', 'Sternenstab', 22, 'staff', { matk: 78, int: 5 }, { c: '#3b2a6b', c2: '#ffe066', glow: '#fff3a0' }, 6000, { cls: MAGIER });
@@ -139,6 +139,7 @@ L('morgenroete', 'weapon', 'Morgenröte', 20, { matk: 66, heal: 40 }, { w: 'scep
 L('varkhklinge', 'weapon', 'Varkhs Seelenklinge', 23, { atk: 80, crit: 8 }, { w: 'sword', st: 'soul', c: '#c08cff', c2: '#3a1f5a', glow: '#d39bff', size: 1.0 }, { ls: 6, boom: 35 }, { lore: 'Der Knochenkönig wollte sie nie hergeben.' });
 L('wurzelspalter', 'weapon', 'Wurzelspalter', 14, { atk: 42, str: 4 }, { w: 'sword', st: 'axe', c: '#8a1a1a', c2: '#ffd26b', glow: '#ff8a4a', size: 1.25 }, { boom: 30, rush: 6 }, { cls: KRIEGER, lore: 'Morchels Axt. Spaltet Wurzeln, Panzer und Ausreden.' });
 L('blutmondsense', 'weapon', 'Blutmond-Sense', 23, { atk: 84, crit: 6, critdmg: 20 }, { w: 'sword', st: 'scythe', c: '#7a0e1a', c2: '#ff3a4a', glow: '#ff4a5a', size: 1.3 }, { ls: 5, exec: 25 }, { lore: 'Varkhs zweite Waffe. Mäht Knochen wie Weizen.' });
+L('kettenschaedel', 'weapon', 'Kettenschädel', 24, { atk: 76, aspd: 6, crit: 4 }, { w: 'knuckle', st: 'kskull', c: '#ffeadc', c2: '#382c42', glow: '#ff472c' }, { ls: 4, exec: 20 }, { cls: FAUST, lore: 'Varkhs Ketten rasseln bei jedem Schlag.' });
 L('golemfaust', 'weapon', 'Golemfaust', 24, { atk: 85, hp: 120 }, { w: 'club', st: 'golem', c: '#8d8a80', c2: '#6fd3ff', glow: '#6fd3ff' }, { boom: 50, exec: 25 }, { lore: 'Herausgebrochen aus dem Uralten Golem. Schwer. Sehr schwer.' });
 
 // ---------- Verbrauchsgüter ----------

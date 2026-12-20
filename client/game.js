@@ -291,6 +291,10 @@ export class Game {
     if (!s) return;
     if (d && s !== this.me) s.f = Math.atan2(d.rx - s.rx, d.rz - s.rz);
     s.play('attack', 380);
+    // Der Server kann den ersten Schlag schon kurz vor dem Ende des Anlaufwegs bestätigen.
+    if (s === this.me && this.intent?.kind === 'attack' && this.intent.e === d) {
+      this.intent.strikeUntil = s.action.until;
+    }
     if (d && s.avatar?.wtype === 'bow') s.action.aim = d;
     if (m.p && d) this.fx.projectile(s, d, m.p, m.tt || 300);
     else if (d && s.k === 'p' && s !== this.me) setTimeout(() => this.fx.slash(d.rx, (d.ry || 0) + 0.9, d.rz, '#ffffff', 1.3), 120);
@@ -381,6 +385,8 @@ export class Game {
 
   // Laufen beendet den Angriff (sonst haut die Figur weiter, sobald sie wieder in Reichweite ist)
   stopAttack() {
+    // Auch ein kurzer Schritt nach dem Sieg beendet die verzögerte Zielsuche.
+    if (this.target?.k === 'm' && this.target.dead) this.setTarget(null);
     if (this.intent && (this.intent.kind === 'attack' || this.intent.kind === 'skill')) this.intent = null;
     if (this.attacking) { this.send({ t: 'atk', id: 0 }); this.attacking = false; }
   }
@@ -614,7 +620,9 @@ export class Game {
         else if (I.kind === 'npc') need = I.e.k === 'c' ? 3.4 : 4.5;
         else if (I.kind === 'pick') need = PICKUP_RANGE - 0.2;
         else if (I.kind === 'skill') need = Math.max(1.2, I.range - 0.3);
-        if (d > need) {
+        // Nur den automatischen Anlauf für den bestätigten Schlag beenden.
+        // Ein neuer Laufbefehl löscht diese Absicht sofort.
+        if (d > need && performance.now() >= (I.strikeUntil || 0)) {
           if (!this.path || !this.pathGoal || Math.hypot(this.pathGoal[0] - tx, this.pathGoal[1] - tz) > 1.2) {
             this.walkTo(tx, tz);
             this.pathGoal = [tx, tz];

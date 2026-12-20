@@ -159,6 +159,7 @@ export class SpriteEnt extends Ent {
   animInfo() {
     const now = performance.now();
     if (this.dead) return ['dead', 0];
+    if (this.k === 'p' && this.moving) return ['walk', Math.floor(this.animT * 11)];
     if (this.action && now < this.action.until) {
       const a = this.action.anim;
       const n = a === 'attack' ? 6 : 4;
@@ -219,7 +220,7 @@ export class SpriteEnt extends Ent {
         av.attack(this.action.kind || (this.action.anim === 'cast' ? 'cast' : 'attack'), 0.6, this.action.releaseMs);
       }
       if (now < this.hurtUntil && this.hurtUntil !== this.lastHurt) av.hurt();
-      av.setBase(this.mount ? 'idle' : this.st & ST_CAST ? 'cast' : this.st & ST_SIT ? 'sit' : this.moving ? 'run' : 'idle');
+      av.setBase(this.mount ? 'idle' : this.moving ? 'run' : this.st & ST_CAST ? 'cast' : this.st & ST_SIT ? 'sit' : 'idle');
     }
     this.lastAction = this.action;
     this.lastHurt = this.hurtUntil;
@@ -266,6 +267,15 @@ export class PlayerEnt extends SpriteEnt {
     super(game, d);
     this.name = d.name;
     this.apply(d);
+  }
+  update(dt, now) {
+    if (this.moving) {
+      // Auch bei einem späten Kampfpaket weder das alte Ziel anvisieren noch
+      // beim Anhalten die unterbrochene Bewegung erneut abspielen.
+      this.action = null;
+      this.hurtUntil = 0;
+    }
+    super.update(dt, now);
   }
   apply(d) {
     super.apply(d);

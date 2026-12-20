@@ -556,58 +556,214 @@ lotus()
 phoenix()
 
 
-def gauntlet(key,base,trim,inset,stone):
-    begin()
-    tiger,dragon=key=='kclaw',key=='kdragon'
-    # Z misst hier vom Faustballen in Richtung Ellenbogen.
-    def cuff(z,r,h,c):
-        m.lathe([(0,0,z-h,r*.93,r*.93,c),(0,0,z,r,r,shade(c,.77)),
-                 (0,0,z+h,r,r,shade(c,.44)),(0,0,z+h*1.35,r*.95,r*.95,c)],10,math.pi/10)
-    m.lathe([(0,0,-.116,.085,.064,INK),(0,0,-.074,.12,.094,EBONY),
-             (0,0,.065,.114,.10,INK),(0,0,.109,.106,.091,base),
-             (0,0,.30,.126,.118,base),(0,0,.348,.12,.113,INK),
-             (0,0,.366,.083,.082,INK)],10,math.pi/10)
-    cuff(.045,.128,.021,trim)
-    cuff(.098,.121,.013,INK)
-    cuff(.319,.14,.018,trim)
-    cuff(.355,.135,.009,INK)
-    for i in range(4):
-        x=(i-1.5)*.056
-        z=-.134+(i-1.5)**2*.008
-        m.lathe([(x,.008,z,.023,.047,trim),(x,0,z+.026,.028,.074,base),
-                 (x,-.018,-.028,.028,.077,shade(base,.54)),(x,-.015,.009,.024,.066,base)],6)
-        if tiger or dragon:
-            m.rod((x,-.049,z+.032),(x*1.15,-.052,z-.064),.021,.014,SILVER,5)
-            m.rod((x*1.15,-.052,z-.064),(x*1.17,-.004,z-(.15 if tiger else .104)),.014,.001,LIGHT,5)
-    m.rod((-.088,0,.024),(-.102,.062,-.074),.042,.035,shade(base,.66))
-    if not tiger and not dragon:
-        for i in range(4):
-            cuff(.132+.046*i,.128+.004*i,.014,RED)
-        for x in (-.084,.084):
-            for i in range(4):
-                m.jewel((x,-.10,.145+.046*i),.012,trim,6)
-    else:
-        outline=mirror([(0,.066),(.091,.124),(.106,.298),(.079,.337),(0,.317)])
-        m.plate(outline,.037,inset,-.109,.115,trim)
-        for s in SIDES:
-            wing([(0,.175,.012),(.053*s,.206,.014),(.073*s,.281,.001)],BRASS,GOLD,LIGHT,.014,-.138)
-            if dragon:
-                wing([(.079*s,.226,.029),(.139*s,.322,.036),(.153*s,.421,.016),(.127*s,.495,.002)],
-                     BRASS,GOLD,LIGHT,.026,-.058)
-        crest(.0,.038,trim,stone,.105)
-        m.jewel((0,-.144,.205),.04,stone,4,1.85)
-        glow.jewel((0,-.171,.205),.015,ICE,4,1.91)
-        if tiger:
-            for z in (.136,.298):
-                for x in (-.069,.069):
-                    m.jewel((x,-.138,z),.014,LIGHT,6)
-    # Der Handrücken zeigt im lokalen Waffenraum nach X, der Schaft zum Handgelenk.
+# Panzerfäuste. Z verläuft von den Knöcheln zum Ellenbogen, -Y zeigt
+# nach außen. Im Spiel werden beide Exemplare am jeweiligen Unterarm ausgerichtet.
+def fist_end(key):
     finish(key,lambda x,y,z:(-y,-z,-x))
 
 
-gauntlet('knuckle','aa2031','8a92a2',INK,RED)
-gauntlet('kclaw','e6e5ec',GOLD,'8b1552','ffcd55')
-gauntlet('kdragon','a12024',GOLD,'372139','ff5d21')
+def cuff(z,r,h,metal,edge,depth=.88):
+    m.lathe([(0,0,z+h*t,r*k,r*k*depth,c) for t,k,c in
+             [(-1,.89,edge),(-.58,1,metal),(.64,1,edge),(1,.92,metal)]],10,math.pi/10)
+
+
+def glove(c,trim):
+    # Geschlossene Faust mit eingerollten Fingern und separat angesetztem Daumen.
+    m.lathe([(0,0,-.116,.091,.077,c),(0,0,-.084,.111,.092,c),
+             (0,0,.022,.104,.09,c),(0,0,.076,.085,.081,trim)],10,math.pi/10)
+    for i in range(4):
+        x=(i-1.5)*.056
+        z=-.158+(i-1.5)**2*.008
+        m.lathe([(x,.008,z,.023,.052,shade(c,.62)),(x,0,z+.022,.029,.081,c),
+                 (x,-.018,-.064,.029,.083,shade(c,.72)),(x,-.017,-.021,.025,.07,c)],6)
+        m.rod((x,.081,z+.012),(x,.086,-.072),.026,.028,shade(c,.7),6)
+    m.rod((-.088,0,.018),(-.109,.064,-.048),.039,.042,c)
+    m.rod((-.109,.064,-.048),(-.051,.095,-.08),.042,.029,c)
+    cuff(.029,.119,.018,trim,shade(trim,1.4))
+
+
+def iron_fists():
+    # Überlappende rote Lamellen, kräftige Messingwangen und ein dunkler Lederhandschuh.
+    begin()
+    glove('313335','53302a')
+    bronze='d89b61'
+    m.lathe([(0,0,.015,.101,.091,'362632'),(0,0,.064,.117,.102,BRASS),
+             (0,0,.121,.133,.119,'7f1926'),(0,0,.356,.14,.121,'99232a')],8,math.pi/8)
+    cuff(.089,.138,.027,bronze,'ffe7ae')
+    cuff(.348,.148,.019,'851c30','f45132')
+    for s in SIDES:
+        m.plate([(s*x,z) for x,z in [(.092,.044),(.139,.102),(.144,.36),(.099,.352)]],
+                .131,bronze,0,.12,LIGHT)
+    for j in range(5):
+        z=.111+.049*j
+        w=.112+j*.004
+        # Abgeschrägte Auflagekante, tiefe Schattenfuge und helle Lichtkante.
+        y=-.119-j*.003
+        slat=[]
+        for x,t in [(-w,.46),(-w+.016,1),(w-.016,1),(w,.46)]:
+            slat.append(m.loop([(x,y+t*d,z+q) for d,q in
+                                [(.048,0),(-.011,0),(-.028,.01),(-.027,.034),(-.015,.045),(.048,.045)]]))
+        m.face(slat[0],'98142a')
+        m.face(slat[-1],'98142a')
+        for k,r in enumerate(slat[1:]):
+            m.bridge(slat[k],r,lambda i: ['6e1226','94112b','cf2335','ff6443','881429','702030'][i])
+        for s in SIDES:
+            x=(w-.019)*s
+            m.rod((x,-.132-j*.003,z+.017),(x,-.155-j*.003,z+.017),.014,.011,'79202b',7)
+            m.jewel((x,-.154-j*.003,z+.017),.009,bronze,6)
+    fist_end('knuckle')
+
+
+def runic_fists():
+    # Flache Silberschiene mit spitzem Blatt, Rubin und goldenen Schriftbändern.
+    begin()
+    glove('572c28','9b562d')
+    brown='512739'
+    m.lathe([(0,0,.032,.102,.087,brown),(0,0,.197,.119,.103,'753b2b'),
+             (0,0,.346,.131,.112,brown)],10)
+    for z,r in [(.067,.126),(.214,.142),(.341,.146)]:
+        cuff(z,r,.017,SILVER,ICE)
+    leaf=mirror([(0,-.08),(.072,-.011),(.112,.107),(.116,.191),(.085,.232),(0,.247)])
+    m.plate(leaf,.049,SILVER,-.105,.075,ICE)
+    m.plate([(x*.89,(z-.095)*.9+.095) for x,z in leaf],.015,brown,-.139,.075,GOLD)
+    m.plate([(-.124,.233),(-.127,.329),(.127,.329),(.124,.233)],.047,brown,-.107,.11,SILVER)
+    for z in (.236,.324):
+        m.rod((-.114,-.136,z),(.114,-.136,z),.005,.005,GOLD,5)
+    signs=[[(-1,-1),(0,1),(1,-1),(0,-.46),(-1,-1)],[(.8,.85),(-.8,.16),(.8,-.25),(-.6,-.92)],
+           [(0,1),(-1,.17),(0,-1),(1,.17),(0,1)],[(-1,.8),(0,0),(1,.8),(0,0),(0,-1)]]
+    for i,sign in enumerate(signs):
+        x=.056*(i-1.5)
+        for a,b in zip(sign,sign[1:]):
+            def mark(p): return (x+p[0]*.017,-.138,.281+p[1]*.03)
+            glow.rod(mark(a),mark(b),.005,.005,ICE,4)
+    for s in SIDES:
+        wing([(0,-.044,.001),(s*.047,.016,.009),(s*.082,.116,.008),(s*.077,.191,.004)],
+             BRASS,GOLD,LIGHT,.008,-.153)
+        m.jewel((s*.083,-.153,.184),.011,GOLD,4,1.44)
+        m.jewel((s*.055,-.151,.053),.009,GOLD,4,1.44)
+    for r,y,col in [(.087,-.152,'d49932'),(.075,-.171,ICE),(.052,-.188,GOLD),(.045,-.202,RED)]:
+        m.jewel((0,y,.108),r,col,4,1.32)
+    fist_end('kclaw')
+
+
+def dragon_fists():
+    # Aufgeweiteter Prunkärmel, goldene Drachen und ein Türkiskern im offenen Stahlkäfig.
+    begin()
+    purple='821057'
+    pale='f7e3ae'
+    steel='484153'
+    m.lathe([(0,0,-.153,.076,.067,'168394'),(0,0,-.113,.119,.101,'40dcd7'),
+             (0,0,-.034,.112,.096,'10708a'),(0,0,.026,.097,.085,steel),
+             (0,0,.138,.119,.106,purple),(0,0,.335,.167,.144,steel)],10,math.pi/10)
+    for z,r,h in [(-.137,.115,.014),(.015,.132,.02),(.119,.149,.019),(.348,.177,.024)]:
+        cuff(z,r,h,steel,SILVER)
+    for i in range(10):
+        a=math.tau*i/10
+        x,y=math.sin(a),math.cos(a)*.89
+        glow.rod((x*.116,y*.116,.034),(x*.122,y*.122,.098),.012,.013,ICE,5)
+    for i in range(4):
+        x=(i-1.5)*.064
+        y=-.12+abs(x)*.25
+        m.rod((x,-.069,.023),(x,y,-.089),.019,.016,steel,6)
+        m.rod((x,y,-.089),(x,-.05,-.16),.016,.013,SILVER,6)
+        m.jewel((x,y,-.085),.019,ICE,4,1.3)
+    for s in SIDES:
+        m.rod((s*.106,.032,.011),(s*.134,.03,-.092),.03,.026,ICE,6)
+        m.rod((s*.134,.03,-.092),(s*.083,.018,-.155),.026,.018,steel,6)
+        m.plate([(s*x,z) for x,z in [(.092,.116),(.15,.128),(.188,.324),(.137,.372),(.092,.327)]],
+                .131,SILVER,0,.1,ICE)
+    panel=mirror([(0,.101),(.109,.13),(.154,.338),(.136,.363),(0,.347)])
+    m.plate(panel,.056,ICE,-.118,.085,SILVER)
+    m.plate([(x*.89,(z-.23)*.84+.23) for x,z in panel],.014,purple,-.156,.07,GOLD)
+    for s in SIDES:
+        # Gezackte Flügel, Hals und Schnauze.
+        m.plate([(s*x,z) for x,z in [(.01,.169),(.063,.22),(.077,.271),(.068,.291),(.04,.275),
+                 (.029,.286),(.079,.319),(.105,.273),(.098,.234),(.114,.242),(.09,.197),
+                 (.058,.211),(.056,.179)]],.008,pale,-.171)
+        m.jewel((s*.072,-.176,.298),.008,RED,4)
+        m.jewel((s*.126,-.152,.339),.012,'6b5b54',6)
+    wing([(0,.129,.001),(0,.209,.015),(0,.296,.009),(0,.335,.002)],BRASS,pale,GOLD,.012,-.175)
+    m.jewel((0,-.182,.232),.031,GOLD,4,1.64)
+    glow.jewel((0,-.196,.232),.018,AQUA,4,1.65)
+    m.lathe([(0,0,-.183,.027,.027,ICE),(0,0,-.168,.063,.063,'129790'),
+             (0,0,-.164,.073,.073,GOLD),(0,0,-.148,.09,.09,steel)],8)
+    glow.rod((0,0,-.184),(0,0,-.168),.024,.039,AQUA,6)
+    fist_end('kdragon')
+
+
+def chain_link(x,y,z,turn,angle):
+    # Schmiedeeiserne, abwechselnd verdrehte ovale Glieder entlang der Kette.
+    u,v=math.cos(angle),math.sin(angle)
+    c,d=math.cos(turn),math.sin(turn)
+    rings=[]
+    for i in range(8):
+        a=math.tau*i/8
+        pts=[]
+        for j in range(4):
+            t=math.tau*j/4
+            r=.0043*math.cos(t)
+            p=(.02+r)*math.cos(a)
+            q=(.011+r)*math.sin(a)*c-.0043*math.sin(t)*d
+            h=(.011+r)*math.sin(a)*d+.0043*math.sin(t)*c
+            pts.append((x+p*u-q*v,y+h,z+p*v+q*u))
+        rings.append(m.loop(pts))
+    for i,ring in enumerate(rings):
+        m.bridge(rings[i-1],ring,lambda j: [SILVER,BLUE,'465775',ICE][j])
+
+
+def skull_fists():
+    # Kettenschädel – kantige Knochenmaske, glühende Augen und Stahlstacheln.
+    begin()
+    glove('292636','595969')
+    bone='ffeadc'
+    silver='bbc6df'
+    m.lathe([(0,0,.002,.112,.088,INK),(0,0,.082,.135,.117,'65445b'),
+             (0,0,.21,.157,.128,'8c6474'),(0,0,.302,.13,.117,INK)],10,math.pi/10)
+    cuff(.318,.157,.047,'332b42',silver)
+    for s in SIDES:
+        m.rod((s*.114,0,.323),(s*.186,0,.323),.039,.044,BLUE,5)
+        m.rod((s*.186,0,.323),(s*.256,-.006,.323),.044,.001,silver,5)
+        m.rod((s*.066,-.108,.322),(s*.089,-.175,.345),.032,.001,ICE,5)
+        m.jewel((s*.131,-.073,.315),.022,SILVER,6)
+        for i in range(8):
+            t=i/7
+            chain_link(s*(.154+.045*math.sin(math.pi*t)), -.066-.014*t, .309-.199*t,
+                       .28 if i%2 else 1.39,math.atan2(-.199,s*.045*math.pi*math.cos(math.pi*t)))
+    crown=mirror([(0,-.043),(.073,-.049),(.081,.016),(.134,.063),(.153,.164),
+                  (.139,.246),(.083,.29),(0,.3)])
+    m.plate(crown,.099,'c493a6',-.081,.13,'f5c2c3')
+    m.plate([(x*.96,(z-.12)*.97+.12) for x,z in crown],.019,bone,-.137,.16,'e3b5bb')
+    for s in SIDES:
+        socket=[(.026,.093),(.04,.058),(.086,.048),(.114,.077),(.116,.127),
+                (.094,.207),(.072,.234),(.049,.207),(.032,.15)]
+        m.plate([(s*x,z) for x,z in socket],.009,'170e21',-.157,.16,'793750')
+        wing([(s*.074,.078,.001),(s*.071,.112,.016),(s*.066,.164,.002)],
+             WINE,RED,'ff623d',.01,-.166)
+        glow.jewel((s*.071,-.176,.115),.007,FIRE,4,2.4)
+        wing([(s*.016,.178,.002),(s*.032,.224,.014),(s*.088,.257,.012),(s*.14,.193,.001)],
+             'c78b9e',bone,ICE,.017,-.15)
+    for i in range(4):
+        x=(i-1.5)*.042
+        tip=-.115 if i in (0,3) else -.088
+        m.lathe([(x,-.095,tip,.01,.015,'e9b5b1'),(x,-.11,-.073,.02,.026,bone),
+                 (x,-.123,.013,.022,.028,bone)],6)
+    m.plate([(0,.055),(-.022,.008),(0,.016),(.022,.008)],.008,'281727',-.159)
+    for s in SIDES:
+        m.rod((s*.106,-.014,-.028),(s*.112,-.128,-.023),.012,.011,BLUE,6)
+        m.jewel((s*.11,-.129,-.023),.014,SILVER,6)
+        m.rod((s*.13,-.04,.108),(s*.158,-.085,.108),.016,.01,BLUE,6)
+        m.jewel((s*.155,-.084,.109),.012,SILVER,6)
+    for i in range(9):
+        x=(i-4)*.027
+        chain_link(x,-.151+.027*(x/.11)**2,-.051+.028*(x/.11)**2,.18 if i%2 else 1.3,x*4.6)
+    fist_end('kskull')
+
+
+iron_fists()
+runic_fists()
+dragon_fists()
+skull_fists()
+
 
 for key in ('club','golem','waraxe','axe','scythe'):
     begin()

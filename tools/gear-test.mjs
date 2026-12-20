@@ -14,7 +14,10 @@ try {
   const result = await page.evaluate(async () => {
     const { loadAvatars, makeAvatar, HAIR_STYLES_3D, renderWeaponIcon } = await import('./render/avatar.js');
     const { ITEMS, canUseItem } = await import('../shared/data/items.js');
-    const { Box3, Vector3 } = await import('three');
+    const { Box3, Vector3, Scene } = await import('three');
+    const { Game } = await import('./game.js');
+    const { PlayerEnt } = await import('./render/entity.js');
+    const { ST_CAST } = await import('../shared/constants.js');
     const { Mount } = await import('./render/mount.js');
     const { COSTUMES } = await import('../shared/data/costumes.js');
     const { SETS } = await import('../shared/data/sets.js');
@@ -32,6 +35,41 @@ try {
       av.root.updateMatrixWorld(true);
       for (const o of av.attached) check(o.matrixWorld.elements.every(Number.isFinite), o.name || 'Transformation');
     };
+    // Nach dem letzten Treffer darf kein Rest des Angriffs die Beine oder das Bogenziel festhalten.
+    const game = Object.assign(Object.create(Game.prototype), {
+      labelLayer: document.createElement('div'), s3d: { scene: new Scene(), yaw: 0 },
+      map: { walkable: () => true, heightAt: () => 0 }, vit: [1], myId: 1, lastSend: Infinity,
+      hud: { setTarget() {} }, sound: { play() {} }, send() {},
+    });
+    for (const id of ['kurzschwert', 'zweihaender', 'eisenfaeuste', 'wolkenreisser', 'sternenstab', 'lichtzepter']) {
+      const player = new PlayerEnt(game, { id: 1, k: 'p', x: 0, z: 0, look: { weapon: ITEMS[id].look } });
+      const rig = player.avatar;
+      const tick = dt => player.update(dt, performance.now());
+      tick(.3);
+      const enemy = { id: 2, k: 'm', rx: 2.9, rz: 0 };
+      Object.assign(game, { me: player, ents: new Map([[1, player], [2, enemy]]), keys: {}, px: 0, pz: 0,
+        target: enemy, intent: { kind: 'attack', e: enemy }, attacking: true, path: [[enemy.rx, enemy.rz]] });
+      game.onAtk({ s: 1, d: 2 });
+      game.stepMe(.016);
+      tick(.18);
+      check(!player.moving && rig.shot, id + ' bestätigter Schlag beim Anlaufen');
+      enemy.dead = true;
+      game.keys.a = true;
+      check(game.stepMe(1 / 60) && !game.target && !game.attacking, id + ' nach dem Sieg loslaufen');
+      player.st = ST_CAST; // Die letzte Servermeldung zeigt noch den Zauber.
+      tick(1 / 60);
+      const running = rig.acts[rig.baseClip('run')];
+      check(!rig.shot && rig.cur === running && running.time > 0 && player.f === -Math.PI / 2, id + ' erster Laufschritt');
+      player.st = 0;
+      player.hurt();
+      player.play('attack', 380);
+      tick(.08);
+      check(rig.cur === running && running.getEffectiveWeight() > .99 && !rig.aiming, id + ' Laufen trotz Treffer');
+      player.moving = false;
+      tick(.1);
+      check(!rig.shot && rig.cur === rig.acts[rig.baseClip('idle')], id + ' kein später Schlag');
+      player.dispose();
+    }
     // Die Schrittmeldung muss abwechselnd vom linken und rechten Stiefel kommen.
     for (const id of ['kurzschwert', 'zweihaender', 'wolkenreisser']) {
       const runner = makeAvatar({ weapon: ITEMS[id].look, feet: ITEMS.wanderstiefel.look });
@@ -135,6 +173,22 @@ try {
       combat.update(0.27);
       combat.root.updateMatrixWorld(true);
       check(combat.weapon.matrixWorld.elements.every(Number.isFinite), d.name + ' Angriff');
+      if (w === 'knuckle') {
+        check(d.cls?.length === 1 && canUseItem(d, { cls: 'faust', level: d.lvl }), d.name + ' Klassenbindung');
+        check(!canUseItem(d, { cls: 'faust', level: d.lvl - 1 }), d.name + ' Mindeststufe');
+        for (let frame = 0; frame < 24; frame++) {
+          combat.update(.035);
+          combat.root.updateMatrixWorld(true);
+          for (const fist of [combat.weapon, combat.secondFist]) {
+            const wrist = fist.parent.getWorldPosition(new Vector3());
+            const elbow = fist.parent.parent.getWorldPosition(new Vector3());
+            const axis = new Vector3(0, 0, 1).transformDirection(fist.matrixWorld);
+            check(axis.dot(elbow.sub(wrist).normalize()) > .999, d.name + ' Unterarm');
+            const wristLocal = fist.worldToLocal(wrist);
+            check(Math.hypot(wristLocal.x, wristLocal.y) < .001 && wristLocal.z > 0 && wristLocal.z < .1, d.name + ' Handgelenk');
+          }
+        }
+      }
       if (w === 'scepter') {
         for (const kind of ['cast', 'castp']) {
           combat.attack(kind);

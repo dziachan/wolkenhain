@@ -3,6 +3,7 @@
 // Spielstände liegen im localStorage dieses Browsers.
 import { createCore } from '../server/core.js';
 import { G } from '../server/game.js';
+import { applyRestore } from '../server/restore.js';
 
 const KEY = (name) => 'wh-acc:' + name.toLowerCase();
 
@@ -15,6 +16,7 @@ function hash(s) {
 }
 
 const store = {
+  applyRestore,
   loadAccount(name) {
     try { return JSON.parse(localStorage.getItem(KEY(name))); } catch { return null; }
   },

@@ -3,7 +3,6 @@
 // "store" liefert loadAccount, saveAccount, createAccount, checkPass.
 // Ein "sock" braucht nur readyState (1 = offen) und send(string).
 import { G, sendAll } from './game.js';
-import { applyRestore } from './restore.js';
 import * as trade from './trade.js';
 import * as friends from './friends.js';
 import * as board from './board.js';
@@ -41,7 +40,8 @@ export function createCore(store, { log = console.log } = {}) {
     sock.send(JSON.stringify({ t: 'ready', dev: G.dev }));
     G.overworld.addPlayer(p, p.c.x, p.c.z);
     p.send({ t: 'chat', ch: 'sys', msg: `Willkommen in Wolkenhain, ${p.name}! Linksklick: laufen & angreifen · Mausrad: Zoom · /hilfe` });
-    const restored = applyRestore(p);
+    // Nach dem Online-Neustart gehört ein wiederverwendeter Name einem neuen Konto.
+    const restored = store.applyRestore?.(p);
     if (restored) { p.send({ t: 'chat', ch: 'sys', msg: '🎁 ' + restored }); p.dirtyMe = true; }
     if (store.PERSISTENT === false) p.send({ t: 'chat', ch: 'sys', msg: '⚠ Achtung: Der Server hat noch keinen dauerhaften Speicher. Fortschritt geht beim nächsten Update verloren!' });
     sendAll({ t: 'chat', ch: 'world', from: '☁', msg: `${p.name} hat Wolkenhain betreten.` });

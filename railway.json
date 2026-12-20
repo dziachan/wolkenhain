@@ -19,7 +19,6 @@
     "healthcheckPath": "/health",
     "healthcheckTimeout": 60,
     "restartPolicyType": "ON_FAILURE",
-    "restartPolicyMaxRetries": 10,
-    "startCommand": "node tools/online-neustart.mjs"
+    "restartPolicyMaxRetries": 10
   }
 }

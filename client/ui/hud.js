@@ -1,6 +1,6 @@
 // Benutzeroberfläche: Status, Ziel, Hotbar, Chat, Minikarte, Gruppe, Fenster & Dialoge.
 import { COSTUMES, COSTUME_LABELS, COSTUME_SLOTS, costumePrice } from '../../shared/data/costumes.js';
-import { ITEMS } from '../../shared/data/items.js';
+import { ITEMS, WEAPON_TYPES } from '../../shared/data/items.js';
 import { SKILLS, skillsForClass, skillDesc, skillValues } from '../../shared/data/skills.js';
 import { CLASSES, CLASS_ORDER } from '../../shared/data/classes.js';
 import { QUESTS, NPCS, GATHER, questType, questGiver, questCount, questNeed, questAvailable } from '../../shared/data/npcs.js';
@@ -27,7 +27,7 @@ function portraitImg(look, size) {
 function figureImg(look, w, hgt) {
   if (avatarsReady()) {
     // Die Waffe in der breiten Ansicht zeigen, auch bei links geführten Bögen.
-    const yaw = { bow: -0.62, staff: -0.28, scepter: -0.25, knuckle: 0.91, sword: 0.13 }[look.weapon?.w] ?? 0.45;
+    const yaw = { bow: -0.62, staff: -0.28, scepter: 0.96, knuckle: 0.91, sword: 0.13 }[look.weapon?.w] ?? 0.45;
     const c = renderAvatarImage(look, w * 2, hgt * 2, { yaw });
     c.style.width = w + 'px'; c.style.height = hgt + 'px';
     return c;
@@ -739,7 +739,7 @@ export class HUD {
     const me = this.me;
     const setId = SET_OF[it.id];
     let s = `<div class="tt-name" style="color:${def.uniq ? '#ffd23a' : setId ? SET_COLOR : def.slot === 'etc' || def.slot === 'use' ? '#fff' : r.color}">${it.u ? `<span style="color:${refineColor(it.u)}">+${it.u}</span> ` : ''}${esc(def.name)}${it.n > 1 ? ' ×' + it.n : ''}</div>`;
-    const sub = def.slot === 'use' ? 'Verbrauchsgut' : def.slot === 'etc' ? 'Beute' : `${SLOT_NAMES[def.slot]}${def.wtype ? ' · ' + ({ club: 'Knüppel', sword: 'Schwert', staff: 'Stab', bow: 'Bogen', scepter: 'Zepter' })[def.wtype] : ''}${it.r ? ' · ' + r.name : ''}`;
+    const sub = def.slot === 'use' ? 'Verbrauchsgut' : def.slot === 'etc' ? 'Beute' : `${SLOT_NAMES[def.slot]}${def.wtype ? ' · ' + WEAPON_TYPES[def.wtype].name : ''}${it.r ? ' · ' + r.name : ''}`;
     s += `<div class="tt-sub">${sub}</div>`;
     if (def.stats) {
       const st = itemStats({ id: it.id, r: it.r || 0, u: it.u | 0, b: {} });

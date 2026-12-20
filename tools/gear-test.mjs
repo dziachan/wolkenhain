@@ -13,7 +13,7 @@ try {
   await page.goto(`http://localhost:${Number(process.argv[2] || 8091)}/client/?lokal`);
   const result = await page.evaluate(async () => {
     const { loadAvatars, makeAvatar, HAIR_STYLES_3D, renderWeaponIcon } = await import('./render/avatar.js');
-    const { ITEMS } = await import('../shared/data/items.js');
+    const { ITEMS, canUseItem } = await import('../shared/data/items.js');
     const { Box3, Vector3 } = await import('three');
     const { Mount } = await import('./render/mount.js');
     const { COSTUMES } = await import('../shared/data/costumes.js');
@@ -98,6 +98,12 @@ try {
       const icon = renderWeaponIcon(d.look, 96);
       const rgba = icon.getContext('2d').getImageData(0, 0, icon.width, icon.height).data;
       check(rgba.some((v, j) => j % 4 === 3 && v > 0), d.name + ' Symbol');
+      if (w === 'scepter') {
+        check(d.cls?.length === 1 && canUseItem(d, { cls: 'priester', level: d.lvl }), d.name + ' Klassenbindung');
+        const geo = av.weapon.children[0].geometry;
+        geo.computeBoundingBox();
+        check(geo.boundingBox.min.y < -.7 && geo.boundingBox.max.y > .7, d.name + ' Doppelkopf');
+      }
       if (w === 'bow') {
         const points = av.weapon.children[0].geometry.attributes.position;
         for (const link of av.weapon.userData.string) {
@@ -108,6 +114,8 @@ try {
           }
           check(gap < .028, 'Sehnenkerbe ' + d.name);
         }
+      }
+      if (w === 'bow' || w === 'scepter') {
         for (const pose of ['idle', 'sit', 'run']) {
           av.setBase(pose);
           for (let j = 0; j < 20; j++) {
@@ -127,6 +135,17 @@ try {
       combat.update(0.27);
       combat.root.updateMatrixWorld(true);
       check(combat.weapon.matrixWorld.elements.every(Number.isFinite), d.name + ' Angriff');
+      if (w === 'scepter') {
+        for (const kind of ['cast', 'castp']) {
+          combat.attack(kind);
+          for (let frame = 0; frame < 20; frame++) {
+            combat.update(.035);
+            combat.root.updateMatrixWorld(true);
+            const box = new Box3().setFromObject(combat.weapon.children[0], true);
+            check(box.min.y > 0, d.name + ' berührt den Boden bei ' + kind);
+          }
+        }
+      }
       if (w === 'bow') {
         for (const yaw of [0, .8, -2.3, Math.PI]) {
           combat.root.rotation.y = yaw;

@@ -348,9 +348,8 @@ def arc(x,z,r,a,b,w,col,rim,n=14):
 
 def staff(key,shaft_color,trim,stone):
     begin()
-    short=key in ('prayer','light','sun','dawn')
-    y=.58 if short else 1.02
-    foot=-.17 if short else -.64
+    y=1.02
+    foot=-.64
     shaft(foot,y-.13,.024,shaft_color,trim)
     shaft(-.096,.10,.026,INK,trim,True)
     crest(foot-.015,.035,trim,stone,.022)
@@ -388,18 +387,7 @@ def staff(key,shaft_color,trim,stone):
                 arc(0,y,.215,a,a+1.88,.052,'177e80','9bffe4')
                 m.jewel((.226*math.cos(a),0,y+.226*math.sin(a)),.044,AQUA)
                 wing([(.21*math.cos(a),y+.21*math.sin(a),.018),(.37*math.cos(a+.46),y+.37*math.sin(a+.46),.001)],BLUE,SILVER,ICE,.026)
-        if short:
-            if key!='prayer':
-                arc(0,y,.145,.05,math.tau,.018,BRASS,GOLD)
-                for i in range(3 if key=='light' else 7):
-                    a=math.pi/2+(i-(1 if key=='light' else 3))*.45
-                    wing([(.132*math.cos(a),y+.132*math.sin(a),.025),(.23*math.cos(a),y+.23*math.sin(a),.002)],BRASS,trim,LIGHT,.022)
-            for s in SIDES:
-                for i in range(2 if key=='prayer' else 3):
-                    wing([(0,y-.109,.021),(s*.127,y-.083+i*.022,.045),
-                          (s*.22,y-.10+i*.068,.037),(s*(.24+i*.04),y-.07+i*.123,.001)],
-                         SILVER if key!='dawn' else RED,ICE if key!='dawn' else 'ffb585',LIGHT,.021,-.014*i)
-        m.jewel((0,0,y),.086 if short else .113,stone,8,1.27)
+        m.jewel((0,0,y),.113,stone,8,1.27)
         for s in SIDES:
             glow.jewel((0,.062*s,y),.043,ICE,4,1.55)
     finish(key)
@@ -409,10 +397,163 @@ staff('apprentice','5b2b39',GOLD,'ff7e22')
 staff('moon',SILVER,ICE,'528afa')
 staff('star',INK,GOLD,'9242ff')
 staff('wisp','124754',ICE,'18eecd')
-staff('prayer','935936',GOLD,'eb4185')
-staff('light',SILVER,GOLD,'42c7e9')
-staff('sun',WINE,GOLD,'ff612b')
-staff('dawn','9e3253',LIGHT,'ff316c')
+
+
+# Priesterstäbe. Beide Enden tragen eigene geschliffene Aufsätze, der Griff
+# bleibt zentriert im Ursprung des Handknochens.
+def ferrule(s,z,r,length,metal,rim):
+    m.lathe([(0,0,s*(z+t*length),r*k,r*k,c) for t,k,c in
+             ((-.5,.76,metal),(-.32,1,rim),(-.18,1,metal),(.34,1,rim),(.5,.8,metal))],10)
+
+
+def vesper():
+    # Gebetszepter – zwei nach innen gebogene Sicheln und kleine Fledermausflügel.
+    begin()
+    shaft(-.165,.165,.025,'512535',BRASS,True)
+    copper=('301827','6b3128','b86d43')
+    for s in SIDES:
+        m.rod((0,0,s*.118),(0,0,s*.433),.026,.061,SILVER,10)
+        ferrule(s,.142,.037,.048,BRASS,GOLD)
+        ferrule(s,.302,.052,.025,BRASS,GOLD)
+        ferrule(s,.39,.066,.049,EBONY,BRASS)
+        ferrule(s,.474,.086,.129,EBONY,GOLD)
+        m.jewel((0,0,s*.503),.084,WINE,8,1.14)
+        for d in SIDES:
+            m.jewel((0,d*.064,s*.502),.058,GOLD,6)
+            m.jewel((0,d*.088,s*.502),.046,FIRE,6,1.17)
+            glow.jewel((0,d*.116,s*.502),.022,ICE,4,1.29)
+        def horn(rows,colors=copper,t=.044):
+            limb(s,rows,colors,t)
+        horn([(0,.492,.043),(-.046,.598,.049),(-.141,.665,.082),
+              (-.244,.614,.062),(-.32,.497,.033),(-.357,.339,.002)])
+        horn([(-.028,.667,.003),(-.115,.715,.041),(-.199,.70,.065),
+              (-.291,.617,.041),(-.346,.492,.003)],('412127','82442d','e49256'))
+        horn([(-.104,.646,.028),(-.13,.554,.044),(-.191,.493,.001)])
+        horn([(-.225,.598,.038),(-.224,.524,.028),(-.199,.432,.002)])
+        horn([(-.066,.58,.023),(.056,.667,.024),(.084,.736,.004)])
+        # Durchbrochene rote Pfeilspitze.
+        m.plate([(x,s*z) for x,z in [(-.039,.665),(.026,.697),(.071,.821),
+                 (.115,.712),(.182,.681),(.124,.659),(.071,.589),(.03,.649)]],
+                 .054,WINE,0,.2,'651328')
+        for d in SIDES:
+            m.jewel((.071,d*.032,s*.691),.028,RED,4,1.64)
+        horn([(-.159,.692,.018),(-.056,.752,.011),(.061,.711,.002)],(EBONY,BRASS,GOLD),.014)
+    finish('prayer')
+
+
+def prism():
+    # Lichtzepter – offene Runengabel um ein schwebendes rosafarbenes Prisma.
+    begin()
+    shaft(-.393,.393,.026,INK,'df4993')
+    shaft(-.111,.111,.03,EBONY,'ac6998',True)
+    violet=('28182e','503652','bd91b6')
+    for s in SIDES:
+        ferrule(s,.31,.043,.039,'6b3652','fa76be')
+        ferrule(s,.414,.079,.139,'342136','bb4591')
+        for x in SIDES:
+            limb(s,[(0,.445,.048),(x*.099,.519,.03),(x*.152,.626,.041),
+                    (x*.156,.728,.023),(x*.122,.805,.002)],violet,.029)
+            # Facettierte Außenklinge mit einem ins Metall eingelassenen Schriftband.
+            limb(s,[(x*.228,.387,.001),(x*.177,.5,.049),(x*.169,.624,.057),
+                    (x*.196,.738,.036),(x*.264,.856,.002)],violet,.045)
+            limb(s,[(x*.176,.543,.025),(x*.102,.542,.021),(x*.062,.497,.002)],
+                 (INK,'8d537e','db9bbe'),.019)
+            glyphs(x*.17,s*.517,0,s*.051,.015,4,.044)
+        # Kantiger Zweifarbkristall mit langem Abschluss und leuchtender Mittelachse.
+        limb(s,[(0,.506,.002),(0,.605,.085),(0,.715,.071),(0,.842,.002)],
+             ('b52b79','f683c2','ffd0d0'),.059)
+        for d in SIDES:
+            limb(s,[(0,.512,.001),(-.017,.605,.012),(-.013,.716,.008),(0,.824,.001)],
+                 violet,.007,.057*d,glow)
+            m.jewel((0,d*.071,s*.443),.036,'ff65c5',4,1.31)
+    finish('light')
+
+
+def lotus():
+    # Sonnenzepter – silberne Lotusblätter, irisierender Ring und drei Jadefächer.
+    begin()
+    jade=('136670','2ec6b5','bfffd4')
+    petal=('879ab9','e9f4ff',ICE)
+    pink=('922575','dc3d97','ff9cce')
+    shaft(-.421,.421,.032,'2b968e','bdffdd')
+    shaft(-.103,.103,.033,'145566','90e6c6',True)
+    for s in SIDES:
+        ferrule(s,.36,.065,.09,'bc2b80','fe68bf')
+        ferrule(s,.42,.075,.082,'45abac',ICE)
+        for x in SIDES:
+            limb(s,[(0,.401,.036),(x*.092,.467,.046),(x*.14,.545,.044),
+                    (x*.202,.623,.036),(x*.26,.652,.002)],petal,.043)
+            limb(s,[(0,.373,.016),(x*.108,.403,.025),(x*.153,.503,.004)],pink,.016)
+            limb(s,[(x*.108,.511,.022),(x*.229,.508,.038),(x*.271,.457,.002)],petal,.023)
+            limb(s,[(x*.068,.433,.009),(x*.18,.491,.024),(x*.232,.509,.001)],jade,.016,-.029)
+        # Ein geschlossener, facettierter Reif mit rosafarbenem Lichtsaum.
+        rings=[]
+        for k in range(16):
+            a=math.tau*k/16
+            rings.append(m.loop([((.125+r)*math.cos(a),y,s*(.587+(.104+r)*math.sin(a)))
+                                 for r,y in [(.038,0),(.026,.031),(-.012,.037),(-.033,.02),
+                                             (-.033,-.02),(-.012,-.037),(.026,-.031)]]))
+        for i,ring in enumerate(rings):
+            m.bridge(rings[i-1],ring,lambda j: [pink[2],pink[1],pink[0],'621050',pink[0],pink[1],pink[2]][j])
+        for d in SIDES:
+            limb(s,[(-.123,.628,.004),(-.063,.59,.023),(.006,.582,.029),
+                    (.089,.602,.025),(.146,.676,.002)],('223179','4966ae','a3d8ff'),.016,d*.046)
+            glow.jewel((0,d*.061,s*.59),.022,ICE,4,1.32)
+        # Drei Fächer mit klar getrennten Spitzen.
+        for j in (-1,0,1):
+            limb(s,[(j*.039,.656,.009),(j*.105,.721,.054),(j*.148,.787,.058),
+                    (j*.196,.829 if j else .922,.003)],jade,.025,.013*abs(j))
+            for d in SIDES:
+                limb(s,[(j*.055,.692,.002),(j*.115,.743,.032),
+                        (j*.174,.798 if j else .863,.001)],petal,.009,.013*abs(j)+.025*d)
+        m.jewel((0,0,.686*s),.052,'114788',7)
+    finish('sun')
+
+
+def phoenix():
+    # Morgenröte – vergoldete Doppellanze, Rubinherzen und gestaffelte Schwingen.
+    begin()
+    gold=('874021','e39836','ffe296')
+    flame=('692038','c12343','f87946')
+    shaft(-.451,.451,.026,INK,GOLD)
+    shaft(-.115,.115,.03,'54222b',BRASS,True)
+    for s in SIDES:
+        ferrule(s,.297,.046,.048,BRASS,LIGHT)
+        ferrule(s,.387,.063,.145,'732f2c',GOLD)
+        ferrule(s,.579,.085,.251,WINE,BRASS)
+        for x in SIDES:
+            # S-förmige goldene Ranken verbinden Griff und Federn.
+            limb(s,[(0,.273,.015),(x*.061,.358,.023),(x*.058,.443,.026),
+                    (x*.11,.532,.023),(x*.105,.609,.026),(x*.032,.71,.021)],gold,.023)
+            limb(s,[(x*.04,.477,.03),(x*.135,.461,.032),(x*.187,.387,.002)],gold,.026)
+            for i in range(4):
+                z=.525+.021*i
+                t=.23+.042*i
+                limb(s,[(x*.085,z,.012),(x*(t-.11),z-.028,.043),
+                        (x*(t-.044),z+.001*i,.029),(x*(t-.016),z+.053+i*.011,.015),
+                        (x*t,z+.085+i*.024,.001)],
+                     flame if i%2 else ('5c1935','991431','ee5266'),.024,(i-1)*.008)
+            limb(s,[(x*.073,.501,.023),(x*.142,.532,.04),
+                    (x*.179,.601,.023),(x*.214,.657,.001)],gold,.038)
+            for d in SIDES:
+                m.jewel((x*.128,.036*d,.533*s),.029,LIGHT,4,1.47)
+        m.jewel((0,0,s*.556),.107,BRASS,4,1.33)
+        for d in SIDES:
+            m.jewel((0,d*.041,s*.556),.096,GOLD,4,1.28)
+            m.jewel((0,d*.083,s*.556),.067,'aa0c32',5,1.21)
+            glow.jewel((0,d*.125,s*.56),.028,RED,4,1.45)
+        ferrule(s,.712,.049,.067,BRASS,LIGHT)
+        limb(s,[(0,.715,.028),(0,.788,.058),(0,.961,.001)],('780f2e','f5253b','ff795a'),.043)
+        for x in SIDES:
+            limb(s,[(0,.74,.018),(x*.078,.769,.029),(x*.109,.742,.002)],gold,.025)
+            limb(s,[(0,.72,.014),(x*.049,.797,.017),(x*.032,.871,.002)],gold,.024)
+    finish('dawn')
+
+
+vesper()
+prism()
+lotus()
+phoenix()
 
 
 def gauntlet(key,base,trim,inset,stone):

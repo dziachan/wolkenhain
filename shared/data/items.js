@@ -39,9 +39,9 @@ W('sternenstab', 'Sternenstab', 22, 'staff', { matk: 78, int: 5 }, { c: '#3b2a6b
 W('jagdbogen', 'Jagdbogen', 15, 'bow', { atk: 36, dex: 2 }, { c: '#9b6b3d', c2: '#e8d7b0' }, 1400, { cls: WALD });
 W('elfenbogen', 'Elfenbogen', 20, 'bow', { atk: 50, dex: 4 }, { c: '#e8f5e0', c2: '#5fbf5a', glow: '#b6ffb0' }, 3200, { cls: WALD });
 W('sturmbogen', 'Sturmbogen', 22, 'bow', { atk: 66, crit: 5 }, { c: '#341935', c2: '#d91d38', glow: '#ff7952' }, 6000, { cls: WALD });
-W('gebetszepter', 'Gebetszepter', 15, 'scepter', { matk: 36, heal: 10 }, { c: '#f5e6b0', c2: '#ff8fb1' }, 1400, { cls: PRIEST });
-W('lichtzepter', 'Lichtzepter', 20, 'scepter', { matk: 50, heal: 22 }, { c: '#fff6d6', c2: '#ffd45a', glow: '#fff1a0' }, 3200, { cls: PRIEST });
-W('sonnenzepter', 'Sonnenzepter', 22, 'scepter', { matk: 66, heal: 38 }, { c: '#ffd45a', c2: '#ff6a3a', glow: '#ffe08a' }, 6000, { cls: PRIEST });
+W('gebetszepter', 'Gebetszepter', 15, 'scepter', { matk: 36, heal: 10 }, { c: '#b4c9e5', c2: '#ff7232', glow: '#ffed91' }, 1400, { cls: PRIEST });
+W('lichtzepter', 'Lichtzepter', 20, 'scepter', { matk: 50, heal: 22 }, { c: '#432742', c2: '#ed5ca4', glow: '#ff9bea' }, 3200, { cls: PRIEST });
+W('sonnenzepter', 'Sonnenzepter', 22, 'scepter', { matk: 66, heal: 38 }, { c: '#2b968e', c2: '#dc308a', glow: '#92fff2' }, 6000, { cls: PRIEST });
 
 // Eigene Form je Waffe für die 3D-Figur (client/render/gear.js)
 const WEAPON_STYLE = {
@@ -135,7 +135,7 @@ L('fuerstenring', 'ring', 'Ring des Kieselfürsten', 13, { str: 3, dex: 3, critd
 L('morchelhut', 'head', 'Morchels Kronhut', 14, { def: 14, hp: 90, str: 3, int: 3 }, { h: 'mushroom', c: '#d94848', c2: '#ffe066' }, { ls: 4, rush: 6 }, { lore: 'Riecht nach Waldboden und Macht.' });
 L('irrlichtstab', 'weapon', 'Irrlichtstab', 19, { matk: 72, mp: 80 }, { w: 'staff', st: 'wisp', c: '#7fe0d0', c2: '#e9fffb', glow: '#9fffe8' }, { mana: 3, chain: 15 }, { cls: ['magier'], lore: 'Die Irrlichtmutter lebt darin weiter.' });
 L('wolkenreisser', 'weapon', 'Wolkenreißer', 20, { atk: 70, dex: 6 }, { w: 'bow', st: 'cloud', c: '#e8f4ff', c2: '#5ab4ff', glow: '#bfe8ff' }, { chain: 20, rush: 6 }, { cls: ['waldlaeufer'], lore: 'Jeder Schuss zerreißt den Himmel.' });
-L('morgenroete', 'weapon', 'Morgenröte', 20, { matk: 66, heal: 40 }, { w: 'scepter', st: 'dawn', c: '#ffb36b', c2: '#ff5a7a', glow: '#ffd0a0' }, { ls: 3, mana: 3 }, { cls: ['priester'], lore: 'Leuchtet auch in der tiefsten Gruft.' });
+L('morgenroete', 'weapon', 'Morgenröte', 20, { matk: 66, heal: 40 }, { w: 'scepter', st: 'dawn', c: '#af6526', c2: '#b31335', glow: '#ff926b' }, { ls: 3, mana: 3 }, { cls: ['priester'], lore: 'Leuchtet auch in der tiefsten Gruft.' });
 L('varkhklinge', 'weapon', 'Varkhs Seelenklinge', 23, { atk: 80, crit: 8 }, { w: 'sword', st: 'soul', c: '#c08cff', c2: '#3a1f5a', glow: '#d39bff', size: 1.0 }, { ls: 6, boom: 35 }, { lore: 'Der Knochenkönig wollte sie nie hergeben.' });
 L('wurzelspalter', 'weapon', 'Wurzelspalter', 14, { atk: 42, str: 4 }, { w: 'sword', st: 'axe', c: '#8a1a1a', c2: '#ffd26b', glow: '#ff8a4a', size: 1.25 }, { boom: 30, rush: 6 }, { cls: KRIEGER, lore: 'Morchels Axt. Spaltet Wurzeln, Panzer und Ausreden.' });
 L('blutmondsense', 'weapon', 'Blutmond-Sense', 23, { atk: 84, crit: 6, critdmg: 20 }, { w: 'sword', st: 'scythe', c: '#7a0e1a', c2: '#ff3a4a', glow: '#ff4a5a', size: 1.3 }, { ls: 5, exec: 25 }, { lore: 'Varkhs zweite Waffe. Mäht Knochen wie Weizen.' });
@@ -180,7 +180,7 @@ export const WEAPON_TYPES = {
   sword: { name: 'Schwert', range: 2.1, interval: 0.85, ranged: false, magic: false },
   staff: { name: 'Stab', range: 10, interval: 1.2, ranged: true, magic: true, proj: 'magic' },
   bow: { name: 'Bogen', range: 12, interval: 1.0, ranged: true, magic: false, proj: 'arrow' },
-  scepter: { name: 'Zepter', range: 9, interval: 1.1, ranged: true, magic: true, proj: 'holy' },
+  scepter: { name: 'Priesterstab', range: 9, interval: 1.1, ranged: true, magic: true, proj: 'holy' },
   greatsword: { name: 'Großschwert', range: 2.5, interval: 1.15, ranged: false, magic: false },
   knuckle: { name: 'Schlagring', range: 1.9, interval: 0.62, ranged: false, magic: false },
 };

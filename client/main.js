@@ -18,6 +18,7 @@ const show = (id) => {
 };
 
 $('l-name').value = localStorage.getItem('wh-name') || '';
+$('login-form').querySelector('.panel-title').textContent = LOCAL ? 'Einzelspieler · Anmelden' : 'Mehrspieler · Anmelden';
 
 // Einzelspieler: Spielstand als Datei sichern / laden (z. B. Arbeit <-> Zuhause)
 if (LOCAL) {
@@ -54,7 +55,7 @@ $('login-form').addEventListener('submit', async (e) => {
   try {
     if (!net.open) { connecting = connecting || net.connect(); await connecting; }
   } catch {
-    $('l-err').textContent = 'Server nicht erreichbar.';
+    $('l-err').textContent = 'Spielserver nicht erreichbar. Bitte versuche es erneut.';
     connecting = null;
     return;
   }

@@ -1,6 +1,6 @@
 // Verbindung zum Spielserver: WebSocket zum Node-Server, oder der lokale Einzelspieler-Kern im Browser.
 // Lokal wird gespielt auf GitHub Pages (*.github.io), bei file:// oder mit ?lokal in der Adresse.
-// Ist kein Spielserver erreichbar (statisches Hosting), wird ebenfalls lokal gespielt.
+// Nur auf anderen statischen Hosts ist ein Wechsel zum lokalen Modus zulässig.
 // Öffentlicher Spielserver (Railway) für das Mehrspieler-Spiel
 export const ONLINE_URL = 'https://wolkenhain-production.up.railway.app/client/';
 export let LOCAL = /\.github\.io$/.test(location.hostname) || location.protocol === 'file:' || /[?&]lokal\b/.test(location.search);
@@ -29,6 +29,8 @@ export class Net {
   }
   connect() {
     if (LOCAL) return this.connectLocal();
+    // Beim Online-Spiel nie versehentlich das Passwort eines Browser-Spielstands prüfen.
+    if (location.origin === new URL(ONLINE_URL).origin) return this.connectWs();
     return this.connectWs().catch(() => { LOCAL = true; return this.connectLocal(); });
   }
   connectWs() {

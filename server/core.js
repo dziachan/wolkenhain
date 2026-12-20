@@ -65,24 +65,33 @@ export function createCore(store, { log = console.log } = {}) {
   function handleAuth(sock, m) {
     const err = (msg) => sock.send(JSON.stringify({ t: 'autherr', msg }));
     if (m.t === 'auth') {
+      sock.acc = null;
       const name = String(m.name || '').trim();
       const pass = String(m.pass || '');
       if (!validName(name)) return err('Name: 3–14 Zeichen, Buchstaben/Zahlen, beginnt mit einem Buchstaben.');
       if (pass.length < 3) return err('Passwort: mindestens 3 Zeichen.');
       if (G.byName.has(name.toLowerCase())) return err('Dieser Charakter ist bereits eingeloggt.');
-      let acc = store.loadAccount(name);
-      if (!acc) {
-        acc = store.createAccount(name, pass);
-        store.saveAccount(acc);
-      } else if (!store.checkPass(acc, pass)) return err('Falsches Passwort.');
+      const saved = store.loadAccount(name);
+      if (saved && !store.checkPass(saved, pass)) return err('Falsches Passwort.');
+      // Erst die fertige Figur belegt den Namen. Ein verlassener Editor legt kein Konto an.
+      const acc = saved || store.createAccount(name, pass);
       sock.acc = acc;
+      sock.newAccount = !saved;
       if (!acc.char) return sock.send(JSON.stringify({ t: 'needchar', name: acc.name, opts: LOOK_OPTIONS }));
       return enterWorld(sock, acc);
     }
     if (m.t === 'create' && sock.acc && !sock.acc.char) {
-      sock.acc.char = newChar(sock.acc.name, sanitizeLook(m.look));
-      store.saveAccount(sock.acc);
-      return enterWorld(sock, sock.acc);
+      const acc = sock.acc;
+      // Zwei Spieler können denselben freien Namen gleichzeitig im Editor haben.
+      const current = store.loadAccount(acc.name);
+      if (current?.char || (sock.newAccount && current) || G.byName.has(acc.name.toLowerCase())) {
+        sock.acc = null;
+        return err('Dieser Name wurde inzwischen vergeben. Bitte wähle einen anderen.');
+      }
+      const created = { ...acc, char: newChar(acc.name, sanitizeLook(m.look)) };
+      store.saveAccount(created);
+      sock.acc = created;
+      return enterWorld(sock, created);
     }
   }
 

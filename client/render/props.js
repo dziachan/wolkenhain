@@ -778,6 +778,15 @@ export function landmarkGeo(t) {
       for (let k = 0; k < 12; k++) P.push(part(box(2.2, 0.15, 0.55), k % 2 ? '#a87a48' : '#9a6c3c', { y: 0.35, z: k * 0.6, dark: '#6a4a28' }));
       for (let k = 0; k < 4; k++) for (const s of [-1, 1]) P.push(part(cyl(0.1, 0.12, 1.6, 5), '#6a4a28', { x: s * 1.05, y: -0.2, z: k * 2.2 }));
       P.push(part(new THREE.SphereGeometry(1, 10, 6, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), '#8a5a32', { x: 2.4, y: 0.2, z: 5.5, sx: 0.8, sz: 2.2, dark: '#5a3a1e' }));
+      // Boden, Sitzbänke und ein eingelegtes Ruder über der Wasserlinie
+      P.push(part(cyl(1,1,.09,12), '#854931', { x:2.4, y:.08, z:5.5, sx:.77, sz:2.14, grad:.05 }));
+      for (let i=-3; i<=3; i++) {
+        const seat = Math.abs(i) === 2;
+        P.push(part(box(seat ? 1.31 : 1.45*Math.sqrt(1-i*i/13),.08,.48), seat ? '#e5a564' : '#a96338',
+          { x:2.4, y:seat ? .26 : .13, z:5.5+i*.53, dark:'#71412b' }));
+      }
+      P.push(part(box(.09,.08,3.15),'#eeca82',{x:2.38,y:.36,z:5.47,ry:.26}),
+        part(box(.3,.08,.54),'#eda954',{x:2.76,y:.37,z:6.9,ry:.26}));
       P.push(part(cyl(0.06, 0.06, 2, 4), '#3a3a3a', { x: 1, y: 1.4, z: 6.8 }), part(box(0.3, 0.4, 0.3), '#ffe9a0', { x: 1, y: 2.5, z: 6.8, grad: 0 }));
       break;
     }
@@ -795,4 +804,32 @@ export function crystalSpireGeo() {
     P.push(part(g, k % 3 ? '#9ae8ff' : '#c8a0ff', { x: Math.cos(a) * d, y: h / 2 - 0.3, z: Math.sin(a) * d, rx: (rnd() - 0.5) * 0.6, rz: (rnd() - 0.5) * 0.6, grad: 0.4 }));
   }
   return merge(P);
+}
+
+// Seerosen und Schilf in einem einzigen Mesh. Im Westen bleibt Platz für den Steg.
+export function lakePlantsGeo(rnd) {
+  const parts = [];
+  for (const a of [.18, .99, 1.48, 2.48, 2.86, 3.59, 4.17, 5.06, 5.64]) {
+    const x = Math.cos(a), z = Math.sin(a);
+    for (let j = 0; j < 6; j++) {
+      const d = 12.9 + rnd() * 1.8, b = a + .061 * (j - 3);
+      const px = Math.cos(b)*d, pz = Math.sin(b)*d, r = .22 + rnd()*.26;
+      parts.push(part(new THREE.CircleGeometry(r, 10, j, 5.85), j%2 ? '#6dba53' : '#419c65',
+        { x: px, z: pz, y: .052, rx: -Math.PI/2, grad: .18 }));
+      if (j === 1 || j === 4) {
+        for (let i=0; i<7; i++) {
+          const t = i*Math.PI*2/7;
+          parts.push(part(ico(.12, 0), '#fff4f1', { x: px+.13*Math.cos(t), y:.155, z:pz+.13*Math.sin(t), sy:1.55, ry:-t, rz:-.97, dark:'#ee5699' }));
+        }
+        parts.push(part(ico(.11,0), '#ffbf32', { x:px, y:.2, z:pz }));
+      }
+    }
+    for (let k=0; k<18; k++) {
+      const side = (rnd()-.5)*3, d=15.32+rnd()*.66;
+      const px=x*d-side*z, pz=z*d+side*x, h=.36+rnd()*.9;
+      parts.push(part(cone(.073,h+.32,4), '#bbd349', { x:px, y:h/2-.16, z:pz, rz:rnd()-.5, dark:'#387954' }));
+      if(k%5===0) parts.push(part(cyl(.05,.06,.33,6),'#a6592e',{x:px,z:pz,y:h, dark:'#623324'}));
+    }
+  }
+  return merge(parts);
 }

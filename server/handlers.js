@@ -12,7 +12,7 @@ import { completeSet, SET_OF } from '../shared/data/sets.js';
 import { addItem, removeItem, freeSlots, makeItem, sellPrice, isEquip, countItem } from './inventory.js';
 import * as party from './party.js';
 import * as trade from './trade.js';
-import { ITEMS, canUseItem } from '../shared/data/items.js';
+import { ITEMS, canUseItem, fitsClass } from '../shared/data/items.js';
 import { MOUNTS, MOUNT_LEVEL, MOUNT_PRICE } from '../shared/data/mounts.js';
 import { REFINE_MAX, REFINE_CHANCE, REFINE_STONES, REFINE_SAFE, refineGold } from '../shared/data/refine.js';
 import { SKILLS } from '../shared/data/skills.js';
@@ -309,7 +309,10 @@ function npcAction(p, msg) {
     case 'class': {
       if (!def.classMaster || p.c.cls !== 'vagabund' || p.c.level < CLASS_LEVEL) return;
       const cls = CLASSES[msg.cls];
-      if (!cls || msg.cls === 'vagabund') return;
+      if (!cls?.starter) return;
+      const slots = new Set(cls.starter.map(id => ITEMS[id].slot));
+      const needed = cls.starter.length - [...slots].filter(slot => !p.c.equip[slot]).length;
+      if (freeSlots(p.c) < needed) return p.send({ t: 'err', msg: `Für den Klassenwechsel brauchst du ${needed} freie Plätze im Inventar.` });
       p.c.cls = msg.cls;
       p.c.stats = { ...BASE_STATS };
       // Starter-Ausrüstung anlegen, alte Teile ins Inventar
@@ -421,8 +424,9 @@ function equip(p, slot) {
   const def = ITEMS[it.id];
   if (!isEquip(def)) return;
   if (!canUseItem(def, p.c)) {
-    if (def.lvl > p.c.level) return p.send({ t: 'err', msg: `Benötigt Stufe ${def.lvl}` });
-    return p.send({ t: 'err', msg: `Nur für ${def.cls.map((c) => CLASSES[c].name).join(', ')}` });
+    const msg = fitsClass(def, p.c.cls) ? `Benötigt Stufe ${def.lvl}`
+      : `${def.name} · Nur für ${def.cls?.map(c => CLASSES[c].name).join(', ') || 'freigegebene Klassen'}`;
+    return p.send({ t: 'err', msg });
   }
   const old = p.c.equip[def.slot];
   p.c.equip[def.slot] = it;
@@ -572,18 +576,21 @@ function chat(p, raw) {
 }
 
 // ---------------------------------------------------------------- Garderobe (nur Testmodus)
-// Beliebige Ausrüstung direkt anziehen (ohne Stufe/Klasse), Klasse und Stufe wechseln – zum Anschauen
+// Anprobe ohne Mindeststufe. Bei einer Waffe wechselt die Vorschau zur passenden Klasse.
 function devWear(p, m) {
   if (!G.dev) return;
   if (m.outfit !== undefined) return wearCostume(p, m, 'dev');
   if (m.cls !== undefined) {
     if (!CLASSES[m.cls]) return;
     p.c.cls = m.cls;
+    if (p.c.equip.weapon && !fitsClass(ITEMS[p.c.equip.weapon.id], m.cls)) p.c.equip.weapon = null;
   }
   if (m.lvl !== undefined) { p.c.level = Math.max(1, Math.min(MAX_LEVEL, m.lvl | 0)); p.c.xp = 0; p.inst.near(p, { t: 'lvl', id: p.id, lvl: p.c.level }, 60); }
   const put = (id) => {
     const def = ITEMS[id];
     if (!def || !isEquip(def)) return;
+    // In der Garderobe die passende Klasse mit anprobieren.
+    if (def.slot === 'weapon' && !fitsClass(def, p.c.cls)) p.c.cls = def.cls[0];
     const it = makeItem(id, 0, Math.max(0, Math.min(4, m.r | 0)));
     it.u = Math.max(0, Math.min(10, m.u | 0));
     p.c.equip[def.slot] = it;

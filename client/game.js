@@ -343,7 +343,7 @@ export class Game {
       case 'equip': { const e = this.ents.get(m.id); if (e) this.fx.sparkleUp(e.rx, e.ry || 0, e.rz, '#ffffff', 8, 0.6); if (m.id === this.myId) this.sound.play('equip'); break; }
       case 'refine': { const e = this.ents.get(m.id); if (e) { const c = refineColor(m.u); this.fx.pillar(e.rx, e.rz, c, 5 + m.u * 0.5, 1.1, 0.9 + m.u * 0.05); this.fx.sparkleUp(e.rx, e.ry || 0, e.rz, c, 10 + m.u * 4, 1); } break; }
       case 'mount': { const e = this.ents.get(m.id); if (e) { this.fx.burst(e.rx, (e.ry || 0) + 0.8, e.rz, '#ffffff', 16, 2.5, 0.9, 0.6, 0.6); this.fx.ring(e.rx, e.rz, '#ffffff', 0.5, 2.2, 0.4); } if (m.id === this.myId) this.sound.play(m.on ? 'equip' : 'click'); break; }
-      case 'gather': { const n = this.ents.get(m.n); if (n) { this.fx.sparkleUp(n.rx, n.ry || 0, n.rz, '#9dff7a', 16, 0.7); n.picked = performance.now(); } if (m.id === this.myId) this.sound.play('pickup'); break; }
+      case 'gather': { const n = this.ents.get(m.n); if (n) { this.fx.sparkleUp(n.rx, n.ry || 0, n.rz, '#9dff7a', 16, 0.7); if (m.id === this.myId) { n.picked = performance.now(); this.hud.guide.gathered(n); } } if (m.id === this.myId) this.sound.play('pickup'); break; }
       case 'quest': { const e = this.ents.get(m.id); if (e) { this.fx.sparkleUp(e.rx, e.ry || 0, e.rz, '#ffe066', 22, 1); this.fx.ring(e.rx, e.rz, '#ffe066', 0.5, 2.6, 0.6); } if (m.id === this.myId) this.sound.play('quest'); break; }
       case 'proc': { if (m.k === 'boom') { this.fx.ring(m.x, m.z, '#ffb03a', 0.4, 3.4, 0.35, 0.15); this.fx.burst(m.x, this.heightAt(m.x, m.z) + 0.8, m.z, '#ffcf5a', 16, 5, 0.6, 0.4); } break; }
       case 'leap': { const e = this.ents.get(m.id); if (e) { this.fx.ring(m.x, m.z, '#ff5a3a', 1.2, 0.3, 0.45, 0.12); this.fx.burst(e.rx, (e.ry || 0) + 0.3, e.rz, '#d8c8a8', 10, 3, 0.5, 0.4); } break; }
@@ -552,6 +552,12 @@ export class Game {
       }
       this.sound.unlock();
       this.keys[k] = true;
+      // Auch ein kurzes Antippen zwischen zwei Bildern stoppt den automatischen Lauf.
+      if (this.path && ['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'].includes(k)) {
+        this.path = null;
+        this.intent = null;
+        this.stopAttack();
+      }
       if (k === 'enter') { e.preventDefault(); this.hud.focusChat(); return; }
       if (k === '/') { e.preventDefault(); this.hud.focusChat('/'); return; }
       if (/^[0-9]$/.test(k)) { this.useHotbar(k === '0' ? 9 : Number(k) - 1); return; }
@@ -566,7 +572,7 @@ export class Game {
       }
       if (k === 'x') { this.toggleSit(); return; }
       if (k === 'r') { this.toggleMount(); return; }
-      if (k === 'escape') { if (!this.hud.closeTop()) { this.setTarget(null); this.intent = null; } return; }
+      if (k === 'escape') { if (!this.hud.closeTop()) { this.setTarget(null); this.intent = null; this.path = null; } return; }
       if (k === 'f' && this.target && this.target.k === 'm') { this.attack(this.target); return; }
       if (k === '+' || k === 'pageup') { this.s3d.zoom(0.88); return; }
       if (k === '-' || k === 'pagedown') { this.s3d.zoom(1.14); return; }
@@ -628,7 +634,7 @@ export class Game {
         const d = Math.hypot(tx - this.px, tz - this.pz);
         let need = 2;
         if (I.kind === 'attack') need = this.rangeTo(I.e);
-        else if (I.kind === 'npc') need = I.e.k === 'c' ? 3.4 : 4.5;
+        else if (I.kind === 'npc') need = I.e?.k === 'c' ? 3.4 : 4.5;
         else if (I.kind === 'pick') need = PICKUP_RANGE - 0.2;
         else if (I.kind === 'skill') need = Math.max(1.2, I.range - 0.3);
         // Nur den automatischen Anlauf für den bestätigten Schlag beenden.
@@ -641,7 +647,15 @@ export class Game {
         } else {
           this.path = null;
           if (I.e && I.e !== this.me) this.me.f = Math.atan2(tx - this.px, tz - this.pz);
-          if (I.kind === 'npc') { this.send({ t: 'npc', id: I.e.id }); this.intent = null; }
+          if (I.kind === 'npc') {
+            const npc = I.e || [...this.ents.values()].find(e => e.npc === I.npc && Math.hypot(e.rx-tx, e.rz-tz) < .5);
+            if (npc) {
+              if (I.npc) this.setTarget(npc);
+              this.me.f = Math.atan2(tx - this.px, tz - this.pz);
+              this.send({ t: 'npc', id: npc.id });
+            }
+            this.intent = null;
+          }
           else if (I.kind === 'pick') { this.send({ t: 'pick', id: I.e.id }); this.intent = null; }
           else if (I.kind === 'skill') {
             if (!casting && performance.now() > this.gcdUntil) {
@@ -678,7 +692,10 @@ export class Game {
     if (now - this.lastSend > 100) {
       const key = `${this.px.toFixed(2)},${this.pz.toFixed(2)},${moving ? 1 : 0}`;
       if (key !== this.lastSent || now - this.lastSend > 1000) {
-        this.send({ t: 'mv', x: Math.round(this.px * 100) / 100, z: Math.round(this.pz * 100) / 100, f: Math.round(this.me.f * 100) / 100, m: moving ? 1 : 0 });
+        // Beim Runden nie auf die andere Seite einer Mauerkante wechseln.
+        const x = Math.round(this.px * 100) / 100, z = Math.round(this.pz * 100) / 100;
+        const pos = this.map.walkable(x, z) ? { x, z } : { x: this.px, z: this.pz };
+        this.send({ t: 'mv', ...pos, f: Math.round(this.me.f * 100) / 100, m: moving ? 1 : 0 });
         this.lastSent = key;
         this.lastSend = now;
       }
@@ -802,15 +819,16 @@ export class Game {
       e.label.show(true);
       e.label.place(s[0], s[1]);
       const sel = this.target === e, hov = this.hover === e;
+      const objective = this.hud.guide.goal?.entity === e;
       let html = '';
       if (e.k === 'm') {
         const col = mobColor(myLvl, e.lvl);
         const special = e.champ || e.def.rare;
-        const show = sel || hov || e.hp < e.mhp || e.def.boss || e.def.elite || special;
+        const show = objective || sel || hov || e.hp < e.mhp || e.def.boss || e.def.elite || special;
         const hpPct = Math.max(0, Math.min(100, (e.hp / e.mhp) * 100));
         const ncol = e.def.rare ? '#ffd23a' : e.champ ? CHAMPS[e.champ].color : col;
         html = `<b style="color:${ncol}">${e.def.boss ? '★ ' : e.def.rare ? '👑 ' : e.champ ? '⚡ ' : e.def.elite ? '◆ ' : ''}${e.name}</b> <small>Lv${e.lvl}</small>` + (show ? `<i class="hp"><i style="width:${hpPct.toFixed(1)}%"></i></i>` : '');
-        e.label.el.className = 'wl name mob' + (sel ? ' sel' : '') + (show ? '' : ' faint');
+        e.label.el.className = 'wl name mob' + (objective ? ' objective' : '') + (sel ? ' sel' : '') + (show ? '' : ' faint');
       } else if (e.k === 'p') {
         const party = this.party && this.party.m.some((m) => m.id === e.id);
         const hpPct = Math.max(0, Math.min(100, (e.hp / e.mhp) * 100));
@@ -829,9 +847,21 @@ export class Game {
         }
         const mark = this.hud.npcMarks?.[e.npc];
         html = (mark ? `<i class="qmark${mark === '?' ? ' turnin' : ''}">${mark}</i>` : '') + `<small class="ttl">&lt;${e.title}&gt;</small><b>${e.name}</b>`;
-        e.label.el.className = 'wl name npc' + (sel || hov ? ' sel' : '');
+        if (mark && !e.label.el.onclick) e.label.el.onclick = () => {
+          this.stopAttack();
+          this.setTarget(e);
+          this.intent = { kind: 'npc', e };
+        };
+        e.label.el.className = 'wl name npc' + (mark ? ' has-quest' : '') + (sel || hov ? ' sel' : '');
       } else if (e.k === 'd') {
-        e.label.el.className = 'wl drop r' + e.r + (e.isSet ? ' set' : '') + (hov ? ' sel' : '');
+        const item = ITEMS[e.item];
+        if (item?.cls && this.data && (e.fitClass !== this.data.cls || e.fitLevel !== this.data.lvl)) {
+          e.fitClass = this.data.cls;
+          e.fitLevel = this.data.lvl;
+          const fit = this.hud.itemFit(item);
+          e.label.setHTML(`${item.name} <strong class="drop-fit ${fit.status}">${fit.symbol} ${fit.names}</strong>`);
+        }
+        e.label.el.className = 'wl drop r' + e.r + (objective ? ' objective' : '') + (e.isSet ? ' set' : '') + (hov ? ' sel' : '');
         if (e.bubble) e.bubble.show(false);
         continue;
       } else { continue; }

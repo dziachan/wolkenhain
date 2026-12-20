@@ -44,13 +44,23 @@ export class GameMap {
         if (Math.abs(lx) <= w / 2 + 0.2 && Math.abs(lz) <= d / 2 + 0.2) this.grid[j * this.w + i] = 0;
       }
   }
-  // Sichtlinie / freie Bahn zwischen zwei Punkten
+  // Jede vom Weg geschnittene Zelle prüfen. Stichproben überspringen schmale
+  // Ecken und der Server setzt die Figur beim Laufen an genau diesen Stellen zurück.
   los(x0, z0, x1, z1) {
-    const d = Math.hypot(x1 - x0, z1 - z0);
-    const n = Math.ceil(d / 0.35);
-    for (let k = 1; k <= n; k++) {
-      const t = k / n;
-      if (!this.walkable(x0 + (x1 - x0) * t, z0 + (z1 - z0) * t)) return false;
+    if (!this.walkable(x1, z1) || !this.walkable(x0, z0)) return false;
+    let i = Math.floor(x0), j = Math.floor(z0);
+    const endI = Math.floor(x1), endJ = Math.floor(z1);
+    const dx = x1 - x0, dz = z1 - z0, sx = Math.sign(dx), sz = Math.sign(dz);
+    while (i !== endI || j !== endJ) {
+      // Anteil der Strecke bis zur nächsten senkrechten bzw. waagerechten Gitterlinie.
+      const tx = i === endI ? Infinity : (i + (sx > 0 ? 1 : 0) - x0) / dx;
+      const tz = j === endJ ? Infinity : (j + (sz > 0 ? 1 : 0) - z0) / dz;
+      if (Math.abs(tx - tz) < 1e-10) {
+        if (!this.walkableCell(i + sx, j) || !this.walkableCell(i, j + sz)) return false;
+        i += sx; j += sz;
+      } else if (tx < tz) i += sx;
+      else j += sz;
+      if (!this.walkableCell(i, j)) return false;
     }
     return true;
   }
@@ -156,7 +166,7 @@ function buildOverworld() {
   m.theme = 'overworld';
   m.heightAt = overworldHeight;
   m.respawn = { ...RESPAWN };
-  m.water = { x: LAKE.x, z: LAKE.z, r: LAKE.r + 2, y: -0.75 };
+  m.water = { x: LAKE.x, z: LAKE.z, r: LAKE.r + 2, y: -1.24 };
 
   // Grundgitter
   for (let j = 0; j < H; j++)

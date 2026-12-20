@@ -1,6 +1,6 @@
 // Benutzeroberfläche: Status, Ziel, Hotbar, Chat, Minikarte, Gruppe, Fenster & Dialoge.
 import { COSTUMES, COSTUME_LABELS, COSTUME_SLOTS, costumePrice } from '../../shared/data/costumes.js';
-import { ITEMS, WEAPON_TYPES } from '../../shared/data/items.js';
+import { ITEMS, WEAPON_TYPES, fitsClass, canUseItem } from '../../shared/data/items.js';
 import { SKILLS, skillsForClass, skillDesc, skillValues } from '../../shared/data/skills.js';
 import { CLASSES, CLASS_ORDER } from '../../shared/data/classes.js';
 import { QUESTS, NPCS, GATHER, questType, questGiver, questCount, questNeed, questAvailable } from '../../shared/data/npcs.js';
@@ -16,6 +16,7 @@ import { effectText, TALENT_TIERS } from '../../shared/data/effects.js';
 import { ACHIEVEMENTS } from '../../shared/data/achievements.js';
 import { REFINE_MAX, REFINE_CHANCE, REFINE_STONES, REFINE_SAFE, refineGold, refineColor } from '../../shared/data/refine.js';
 import { Label } from '../render/entity.js';
+import { QuestGuide } from './quest-guide.js';
 import { gearIcon, buildSettings, syncSettings } from './settings.js';
 
 export const SETTINGS_KEY = 'F10';
@@ -63,6 +64,7 @@ const STAT_HELP = { str: 'Nahkampf-Angriff', vit: 'Leben & Verteidigung', dex: '
 export class HUD {
   constructor(game) {
     this.g = game;
+    this.guide = new QuestGuide(game);
     this.root = document.getElementById('ui');
     this.root.innerHTML = '';
     this.wins = {};
@@ -284,13 +286,13 @@ export class HUD {
     if (this.wins.inv) this.renderInv();
     if (this.wins.char) this.renderChar();
     if (this.wins.skills) this.renderSkills();
+    this.questTrack();
     if (this.wins.quests) this.renderQuests();
     if (this.wins.boutique) this.updateRack(this.wins.boutique);
     if (this.wins.dev) this.updateRack(this.wins.dev, true);
     if (this.wins.shop && this.shopMsg) this.shop(this.shopMsg, true);
     if (this.wins.refine) this.renderRefine();
     if (this.wins.coll) this.renderColl();
-    this.questTrack();
     // Hinweis-Abzeichen
     this.badge('char', m.fsp);
     this.badge('skills', m.fkp);
@@ -327,7 +329,7 @@ export class HUD {
     const def = ITEMS[m.item];
     if (!def) return;
     const r = RARITY[m.r || 0];
-    this.chat({ ch: 'loot', msg: `${m.buy ? 'Gekauft' : 'Erhalten'}: <span style="color:${r.color}">${esc(def.name)}</span>${m.n > 1 ? ' ×' + m.n : ''}` }, true, true);
+    this.chat({ ch: 'loot', msg: `${m.buy ? 'Gekauft' : 'Erhalten'}: <span style="color:${r.color}">${esc(def.name)}</span>${m.n > 1 ? ' ×' + m.n : ''}${def.cls ? ' · ' + this.itemFit(def).text : ''}` }, true, true);
     if (SET_OF[m.item] && !m.buy) this.note(`Set-Teil gefunden: ${def.name} (${SETS[SET_OF[m.item]].name})!`, 'level');
     else if ((m.r || 0) >= 2) this.note(`${r.name}er Fund: ${def.name}!`, 'level');
   }
@@ -750,6 +752,19 @@ export class HUD {
   }
 
   // ================================================================ Gegenstands-Tooltips
+  itemFit(def) {
+    if (!def || !EQUIP_SLOTS.includes(def.slot)) return null;
+    const cls = this.me?.cls;
+    const names = def.cls?.map(k => CLASSES[k].name).join(' / ') || 'Alle Klassen';
+    const match = !cls || fitsClass(def, cls);
+    const ok = match && (!this.me || canUseItem(def, { cls, level: this.me.lvl }));
+    const status = !match ? 'wrong' : ok ? 'fits' : 'later';
+    const symbol = !match ? '×' : ok ? '✓' : '↑';
+    const short = def.cls ? CLASSES[def.cls[0]].name.slice(0, 3) : 'Alle';
+    const label = !match ? 'Andere Klasse' : ok ? 'Tragbar' : 'Stufe zu niedrig';
+    return { status, ok, match, names, symbol, badge: symbol + ' ' + (status === 'later' ? 'Lv' + def.lvl : short),
+      text: `${symbol} ${names} · Lv ${def.lvl || 1}`, label };
+  }
   itemTip(it, opts = {}) {
     const def = ITEMS[it.id];
     if (!def) return '';
@@ -759,13 +774,15 @@ export class HUD {
     let s = `<div class="tt-name" style="color:${def.uniq ? '#ffd23a' : setId ? SET_COLOR : def.slot === 'etc' || def.slot === 'use' ? '#fff' : r.color}">${it.u ? `<span style="color:${refineColor(it.u)}">+${it.u}</span> ` : ''}${esc(def.name)}${it.n > 1 ? ' ×' + it.n : ''}</div>`;
     const sub = def.slot === 'use' ? 'Verbrauchsgut' : def.slot === 'etc' ? 'Beute' : `${SLOT_NAMES[def.slot]}${def.wtype ? ' · ' + WEAPON_TYPES[def.wtype].name : ''}${it.r ? ' · ' + r.name : ''}`;
     s += `<div class="tt-sub">${sub}</div>`;
+    const fit = this.itemFit(def);
+    if (fit) s += `<div class="tt-fit ${fit.status}"><strong>${fit.symbol} ${fit.label}</strong><br>${fit.names} · ab Stufe ${def.lvl || 1}</div>`;
     if (def.stats) {
       const st = itemStats({ id: it.id, r: it.r || 0, u: it.u | 0, b: {} });
       for (const [k, v] of Object.entries(st)) s += `<div>${STAT_NAMES[k] || k} +${v}</div>`;
       for (const [k, v] of Object.entries(it.b || {})) s += `<div class="tt-bonus">✦ ${STAT_NAMES[k] || k} +${v}</div>`;
       // Vergleich mit Angelegtem
       const cur = me?.equip?.[def.slot];
-      if (cur && !opts.equipped) {
+      if (cur && !opts.equipped && fit?.ok) {
         const a = itemStats(cur), bb = itemStats(it);
         const keys = new Set([...Object.keys(a), ...Object.keys(bb)]);
         const diffs = [];
@@ -777,14 +794,13 @@ export class HUD {
       const u = def.use;
       s += `<div>${u.hp ? `Heilt ${u.hp} Leben` : ''}${u.hp && u.mp ? ' · ' : ''}${u.mp ? `Stellt ${u.mp} Mana her` : ''}${u.home ? 'Teleportiert dich nach Wolkenhain' : ''}</div>`;
     }
-    if (def.lvl > 1) s += `<div class="${me && me.lvl < def.lvl ? 'tt-bad' : ''}">Benötigt Stufe ${def.lvl}</div>`;
-    if (def.cls) s += `<div class="${me && !def.cls.includes(me.cls) ? 'tt-bad' : ''}">Nur: ${def.cls.map((c) => CLASSES[c].name).join(', ')}</div>`;
+    if (!fit && def.lvl > 1) s += `<div class="${me && me.lvl < def.lvl ? 'tt-bad' : ''}">Benötigt Stufe ${def.lvl}</div>`;
     const fxs = { ...(def.fx || {}) };
     for (const [k, v] of Object.entries(it.e || {})) fxs[k] = (fxs[k] || 0) + v;
     for (const [k, v] of Object.entries(fxs)) s += `<div class="tt-fx">◆ ${effectText(k, v)}</div>`;
     if (def.uniq) s += '<div class="tt-sub" style="color:#ffd23a">Legendäres Unikat</div>';
     if (def.lore) s += `<div class="tt-lore">„${esc(def.lore)}“</div>`;
-    if (me && EQUIP_SLOTS.includes(def.slot) && !opts.equipped) {
+    if (me && fit?.ok && !opts.equipped) {
       const d = this.dpsWith(def.slot, it);
       if (d) s += `<div class="tt-desc">Schaden/Sek: ${Math.round(d[0])} → <b class="${d[1] >= d[0] ? 'tt-good' : 'tt-bad'}">${Math.round(d[1])}</b></div>`;
     }
@@ -792,7 +808,7 @@ export class HUD {
     if (def.desc) s += `<div class="tt-desc">${esc(def.desc)}</div>`;
     if (opts.price) s += `<div class="tt-price">Preis: ${fmt(opts.price)} Gold</div>`;
     else if (def.price) s += `<div class="tt-price">Verkaufswert: ${fmt(sellValue(it))} Gold</div>`;
-    if (opts.hint) s += `<div class="tt-sub" style="margin-top:4px">${opts.hint}</div>`;
+    if (opts.hint && (fit?.ok !== false || !opts.hint.includes('anlegen'))) s += `<div class="tt-sub" style="margin-top:4px">${opts.hint}</div>`;
     return s;
   }
   // geschätzter Schaden/Sek jetzt und mit einem anderen Teil im Slot
@@ -844,17 +860,20 @@ export class HUD {
       s.appendChild(cv);
       if (it.n > 1) s.appendChild(h('span', 'cnt', it.n));
       if (it.u) { const u = h('span', 'up', '+' + it.u); u.style.color = refineColor(it.u); s.appendChild(u); s.classList.add('glow' + Math.min(3, Math.ceil(it.u / 3))); }
-      if (def && this.me && ((def.lvl || 1) > this.me.lvl || (def.cls && !def.cls.includes(this.me.cls)))) {
-        s.classList.add('cant');
-        s.appendChild(h('span', 'req', (def.lvl || 1) > this.me.lvl ? 'Lv' + def.lvl : '✕'));
-      } else if (!opts.equipped && this.isUpgrade(it)) s.appendChild(h('span', 'better', '▲'));
+      const fit = this.itemFit(def);
+      if (fit) {
+        s.setAttribute('aria-label', def.name + ' · ' + fit.text + ' · ' + fit.label);
+        if (!fit.ok) s.classList.add('cant');
+        s.appendChild(h('span', 'fit-mark ' + fit.status, fit.badge));
+        if (fit.ok && !opts.equipped && this.isUpgrade(it)) s.appendChild(h('span', 'better', '▲'));
+      }
     }
     return s;
   }
   // Wäre dieses Teil besser als das angelegte? (Schaden/Sek, bei Gleichstand Verteidigung und Leben)
   isUpgrade(it) {
     const def = ITEMS[it.id], me = this.me;
-    if (!def || !EQUIP_SLOTS.includes(def.slot) || !me?.equip) return false;
+    if (!def || !me?.equip || !this.itemFit(def)?.ok) return false;
     const cur = me.equip[def.slot];
     if (!cur) return true;
     const d = this.dpsWith(def.slot, it);
@@ -867,6 +886,13 @@ export class HUD {
   invCat(it) {
     const d = ITEMS[it.id];
     return !d ? 'etc' : EQUIP_SLOTS.includes(d.slot) ? 'equip' : d.slot === 'use' ? 'use' : 'etc';
+  }
+  equipItem(slot) {
+    const def = ITEMS[this.me.inv[slot]?.id];
+    const fit = this.itemFit(def);
+    if (!fit) return;
+    if (!fit.ok) return this.note(def.name + ' · ' + (fit.match ? 'Ab Stufe ' + def.lvl : 'Nur für ' + fit.names), 'warn');
+    this.g.send({ t: 'equip', slot });
   }
   renderInv(open) {
     const w = this.window('inv', '🎒 Inventar', innerWidth - 400, 230);
@@ -905,7 +931,7 @@ export class HUD {
           if (this.wins.refine && EQUIP_SLOTS.includes(def.slot)) { this.refineSel = 's:' + i; this.refineMsg = null; return this.renderRefine(); }
           if (this.wins.shop) return this.sellAsk(i, it);
           if (def.slot === 'use') this.g.useItemId(it.id);
-          else if (EQUIP_SLOTS.includes(def.slot)) this.g.send({ t: 'equip', slot: i });
+          else if (EQUIP_SLOTS.includes(def.slot)) this.equipItem(i);
         };
         s.addEventListener('dblclick', act);
         s.addEventListener('contextmenu', (e) => { e.preventDefault(); act(); });
@@ -914,7 +940,7 @@ export class HUD {
       grid.appendChild(s);
     }
     b.appendChild(grid);
-    b.appendChild(h('div', 'inv-legend', '<span class="lg-better">▲</span> besser als angelegt · <span class="lg-req">Lv</span> Stufe zu niedrig · Rechtsklick: anlegen/benutzen'));
+    b.appendChild(h('div', 'inv-legend', '<span class="lg-better">✓ passt · ▲ stärker</span> &nbsp; ↑ Stufe fehlt &nbsp; <span class="lg-req">× andere Klasse</span>'));
     const g = h('div', 'gold', `<span>💰 <b>${fmt(this.me?.gold || 0)}</b> Gold</span><span class="trash" title="Gegenstand hierher ziehen zum Wegwerfen">🗑️</span>`);
     this.dropTarget(g.querySelector('.trash'), (d) => {
       if (!d.startsWith('inv:')) return;
@@ -943,7 +969,7 @@ export class HUD {
       if (!it) s.appendChild(h('span', 'lbl', SLOT_NAMES[slot]));
       s.draggable = !!it;
       s.addEventListener('dragstart', (e) => { e.dataTransfer.setData('text/plain', 'eq:' + slot); this.hideTip(); });
-      this.dropTarget(s, (d) => { if (d.startsWith('inv:')) this.g.send({ t: 'equip', slot: +d.slice(4) }); });
+      this.dropTarget(s, (d) => { if (d.startsWith('inv:')) this.equipItem(+d.slice(4)); });
       if (it) {
         s.addEventListener('contextmenu', (e) => { e.preventDefault(); this.g.send({ t: 'unequip', es: slot }); });
         s.addEventListener('dblclick', () => this.g.send({ t: 'unequip', es: slot }));
@@ -1081,56 +1107,130 @@ export class HUD {
 
   // ================================================================ Aufträge
   renderQuests(open) {
-    const w = this.window('quests', '📜 Aufträge', 80, 140);
+    const w = this.window('quests', '📜 Aufträge', Math.max(6, Math.min(80, innerWidth-440)), Math.max(8, Math.min(96, innerHeight-560)));
+    w.classList.add('journal');
     const b = w.querySelector('.wbody');
-    const q = this.me?.quests || { active: {}, done: {} };
-    let html = '<div style="width:340px;max-height:400px;overflow:auto">';
-    const act = Object.entries(q.active).filter(([id]) => QUESTS[id]);
-    if (!act.length) html += '<p style="font-size:13px">Keine aktiven Aufträge.<br><small>Ein gelbes <b>!</b> über einem Kopf heißt: Da gibt es einen Auftrag.</small></p>';
-    for (const [id, n] of act) {
-      const d = QUESTS[id];
-      const done = this.questReady(id, n);
-      html += `<div class="quest-row"><b>${this.questIcon(d)} ${d.name}</b> ${done ? `<span style="color:#2f9a22">✔ fertig – zu ${NPCS[questGiver(d)].name}!</span>` : ''}<div class="qr">${this.questLine(id, n)}</div><div class="qr">Belohnung: ${this.questReward(d)}</div><div class="qbtn"><button class="btn small red" data-abort="${id}" title="Auftrag abbrechen">✕</button></div></div>`;
+    const q = this.me.quests;
+    const { active, available } = this.questLists();
+    const later = Object.keys(QUESTS).filter(id => !q.done[id] && q.active[id] === undefined && !available.includes(id));
+    const lists = { active, available, later };
+    if (open || !this.questTab) this.questTab = available.includes(this.trackId) || !active.length ? 'available' : 'active';
+    const scroll = b.querySelector('.journal-list')?.scrollTop || 0;
+    const tab = this.questTab;
+    const buttons = Object.entries({ active: 'Aktiv', available: 'Verfügbar', later: 'Später' }).map(([k, title]) =>
+      `<button data-tab="${k}" aria-pressed="${tab === k}">${title} <b>${lists[k].length}</b></button>`).join('');
+    let html = `<div class="journal-tabs">${buttons}</div><div class="journal-list">`;
+    if (!lists[tab].length) html += `<p>${tab === 'active' ? 'Unter „Verfügbar“ findest du neue Aufträge.' : 'Hier gibt es gerade keine Aufträge.'}</p>`;
+    const priority = id => id === this.trackId && !this.guideOff ? 0 : QUESTS[id].lvl;
+    for (const id of lists[tab].slice().sort((a,b) => priority(a) - priority(b))) {
+      const d = QUESTS[id], n = q.active[id], giver = NPCS[questGiver(d)].name;
+      const ready = tab === 'active' && this.questReady(id, n);
+      const selected = id === this.trackId && !this.guideOff;
+      const line = ready ? 'Fertig! Zurück zu ' + giver : this.questLine(id, n);
+      const requires = d.after && !q.done[d.after] ? ' · nach „' + QUESTS[d.after].name + '“' : '';
+      html += `<article class="quest-row${selected ? ' pinned' : ''}">
+        <div class="journal-title"><b>${this.questIcon(d)} ${d.name}</b><small>Lv ${d.lvl}</small></div>
+        <div class="journal-giver">${giver}${requires}</div>
+        <div class="journal-task${ready ? ' ready' : ''}">${line}</div>
+        <div class="qr">${this.questReward(d)}</div>
+        <div class="journal-controls">
+        ${tab === 'active' ? `<button class="abandon" data-abort="${id}">Abbrechen</button>` : ''}
+        ${tab !== 'later' ? `<button class="btn small ${selected ? 'green' : 'blue'}" data-track="${id}">${selected ? '✓ Markiert' : tab === 'active' ? 'Ziel zeigen' : 'Anbieter zeigen'}</button>` : ''}
+        </div></article>`;
     }
-    html += `<div class="sep"></div><small>Abgeschlossen: ${Object.keys(q.done).length} / ${Object.keys(QUESTS).length}</small></div>`;
-    b.innerHTML = html;
-    b.querySelectorAll('[data-abort]').forEach((btn) => btn.addEventListener('click', () => {
-      if (confirm(`Auftrag „${QUESTS[btn.dataset.abort].name}“ abbrechen? Der Fortschritt geht verloren.`)) this.g.send({ t: 'qabort', q: btn.dataset.abort });
-    }));
+    const done = Object.keys(q.done).filter(id => QUESTS[id]).length;
+    html += `</div><div class="journal-foot"><span>Abgeschlossen <b>${done} / ${Object.keys(QUESTS).length}</b></span><span><b>!</b> Neu &nbsp; <b>?</b> Abgeben</span></div>`;
+    if (html !== b.journalHtml) {
+      b.journalHtml = html;
+      b.innerHTML = html;
+      b.querySelector('.journal-list').scrollTop = open ? 0 : scroll;
+    }
+    b.onclick = e => {
+      const action = e.target.closest('button')?.dataset;
+      if (!action) return;
+      if (action.tab) {
+        this.questTab = action.tab;
+        this.renderQuests();
+        b.querySelector('.journal-list').scrollTop = 0;
+      }
+      if (action.track) {
+        this.trackId = action.track;
+        this.guideOff = false;
+        this.questTrack();
+        this.close('quests');
+      }
+      if (action.abort && confirm(`Auftrag „${QUESTS[action.abort].name}“ abbrechen? Der Fortschritt geht verloren.`))
+        this.g.send({ t: 'qabort', q: action.abort });
+    };
   }
-  // Auftragsliste am Bildschirmrand, Zeichen über NPCs, Ziele auf der Karte
+  questLists() {
+    const me = this.me;
+    const active = Object.keys(me.quests.active).filter(id => QUESTS[id]);
+    const available = Object.keys(QUESTS).filter(id => questAvailable(QUESTS[id], id, { level: me.lvl, quests: me.quests }));
+    return { active, available };
+  }
   questTrack() {
     const me = this.me;
     if (!me) return;
-    if (!this.qtrack) { this.qtrack = h('div', 'qtrack'); this.root.appendChild(this.qtrack); this.qtrack.addEventListener('click', () => this.toggle('quests')); }
-    const act = Object.entries(me.quests.active).filter(([id]) => QUESTS[id]);
-    let html = '';
-    for (const [id, n] of act.slice(0, 6)) {
-      const d = QUESTS[id];
-      const ready = this.questReady(id, n);
-      html += `<div class="qt${ready ? ' ready' : ''}"><b>${this.questIcon(d)} ${d.name}</b><span>${ready ? `✔ zu ${NPCS[questGiver(d)].name}` : this.questLine(id, n)}</span></div>`;
+    if (!this.qtrack) {
+      this.qtrack = h('div', 'qtrack');
+      this.root.appendChild(this.qtrack);
+      this.qtrack.onclick = e => {
+        const action = e.target.closest('button')?.dataset;
+        if (action?.fold) { this.guideOff = !this.guideOff; this.questTrack(); }
+        else if (action?.walk) this.guide.walk();
+        else if (action?.pin) { this.trackId = action.pin; this.questTrack(); }
+        else this.toggle('quests');
+      };
     }
-    if (html !== this.qtrackHtml) { this.qtrackHtml = html; this.qtrack.innerHTML = html; }
-    this.qtrack.style.display = html ? '' : 'none';
-    // ? = abgeben, ! = neuer Auftrag
+    const { active, available } = this.questLists();
     const marks = {};
-    for (const [id, n] of act) {
+    for (const id of available) marks[questGiver(QUESTS[id])] = '!';
+    for (const id of active) {
       const d = QUESTS[id];
       if (questType(d) === 'deliver') marks[d.to] = '?';
-      else if (this.questReady(id, n)) marks[questGiver(d)] = '?';
+      else if (this.questReady(id, me.quests.active[id])) marks[questGiver(d)] = '?';
     }
-    for (const [id, d] of Object.entries(QUESTS)) if (!marks[questGiver(d)] && questAvailable(d, id, { level: me.lvl, quests: me.quests })) marks[questGiver(d)] = '!';
     this.npcMarks = marks;
-    this.gatherActive = new Set(act.filter(([id, n]) => questType(QUESTS[id]) === 'gather' && n < QUESTS[id].n).map(([id]) => QUESTS[id].gather));
-    this.exploreTargets = act.filter(([id, n]) => questType(QUESTS[id]) === 'explore' && !n).map(([id]) => QUESTS[id].at);
+    this.gatherActive = new Set(active.filter(id => QUESTS[id].gather && me.quests.active[id] < QUESTS[id].n).map(id => QUESTS[id].gather));
+    if (this.lastActive) {
+      const added = active.find(id => !this.lastActive.has(id));
+      if (added) { this.trackId = added; this.guideOff = false; this.questTab = 'active'; }
+    }
+    this.lastActive = new Set(active);
+    if (!active.includes(this.trackId) && !available.includes(this.trackId)) {
+      this.trackId = active.find(id => this.questReady(id, me.quests.active[id])) || active[0] || available[0];
+    }
+    const id = this.trackId;
+    this.qtrack.hidden = !id;
+    if (!id) { this.guide.update(null, this.qtrack); return; }
+    const d = QUESTS[id], n = me.quests.active[id];
+    const ready = n !== undefined && this.questReady(id,n);
+    const task = n === undefined ? 'Auftrag annehmen' : ready ? 'Auftrag abgeben' : this.questLine(id,n);
+    const more = active.filter(key => key !== id).slice(0,2);
+    let html = `<div class="qt-top"><button title="Auftragsbuch öffnen (L)">Aufträge <kbd>L</kbd><small>${active.length} aktiv · ${available.length} neu</small></button>
+      <button data-fold="1" title="${this.guideOff ? 'Weg anzeigen' : 'Weg ausblenden'}">${this.guideOff ? '+' : '−'}</button></div>`;
+    if (!this.guideOff) {
+      html += `<button class="qt-current${ready ? ' ready' : ''}" title="Auftragsbuch öffnen">
+        <b>${ready ? '✓' : this.questIcon(d)} ${d.name}</b><span>${task}</span></button>
+        <button class="qt-guide" data-walk="1" title="Zum Ziel laufen · WASD zum Anhalten"><span class="guide-arrow">➤</span><strong class="guide-name"></strong><span class="guide-distance"></span></button>`;
+      for (const key of more) {
+        const other = QUESTS[key];
+        html += `<button class="qt-other" data-pin="${key}"><span>${other.name}</span><b>${other.to ? '✉' : questCount(other,me.quests.active[key],me.inv)+'/'+questNeed(other)}</b></button>`;
+      }
+    }
+    if (html !== this.qtrackHtml) {
+      this.qtrack.innerHTML = this.qtrackHtml = html;
+      this.guide.update(this.guideOff ? null : id, this.qtrack);
+    }
   }
   questProgress(m) {
     const d = QUESTS[m.q];
     if (!d) return;
     if (this.me) this.me.quests.active[m.q] = m.n;
     this.chat({ ch: 'sys', msg: `${d.name}: ${m.n}/${m.of}` });
-    if (this.wins.quests) this.renderQuests();
     this.questTrack();
+    if (this.wins.quests) this.renderQuests();
   }
 
   // ================================================================ Hilfe
@@ -1146,6 +1246,8 @@ export class HUD {
       <kbd>Enter</kbd> Chat · <kbd>Rechtsklick</kbd> auf Spieler: einladen/flüstern · <kbd>Esc</kbd> Fenster schließen<br>
       <div class="sep"></div>
       <b>Tipps</b><br>
+      • Ein gelbes <b>!</b> zeigt neue Aufträge, ein grünes <b>?</b> die Abgabe. Markiere einen Auftrag mit <kbd>L</kbd> und klicke unter der Minikarte auf das Ziel, um hinzulaufen. WASD stoppt den Weg.<br>
+      • Im Inventar steht ✓ für tragbar, ↑ für eine höhere Stufe und × für eine andere Klasse.<br>
       • Bei Yuna am Brunnen kannst du Mützen, Rüstungen und Schuhe frei kombinieren. Streetwear ist geschenkt.<br>
       • Monster jagen ist der schnellste Weg nach oben. In der Gruppe gibt es Bonus-EP.<br>
       • Ab Stufe ${CLASS_LEVEL}: Klassenwahl bei Meisterin Elara (Stadt).<br>
@@ -1260,7 +1362,8 @@ export class HUD {
       const row = h('div', 'shop-item' + (can ? '' : ' cant'));
       const s = this.slotEl({ id });
       row.appendChild(s);
-      row.appendChild(h('div', '', `<div>${esc(def.name)}</div><div class="price">${fmt(def.price)} Gold</div><small style="color:#8a6a4a">${def.lvl > 1 ? 'Lv ' + def.lvl : ''}${def.cls ? ' · ' + def.cls.map((c) => CLASSES[c].name).join('/') : ''}</small>`));
+      const fit = this.itemFit(def);
+      row.appendChild(h('div', '', `<div>${esc(def.name)}</div><div class="price">${fmt(def.price)} Gold</div><small class="fit-text ${fit?.status || ''}">${fit?.text || (def.lvl > 1 ? 'Lv ' + def.lvl : '')}</small>`));
       row.addEventListener('click', (e) => {
         let n = 1;
         if (def.stack && e.shiftKey) n = Math.max(1, Math.min(99, parseInt(prompt('Wie viele?', '10') || '0', 10) || 0));
@@ -1429,7 +1532,7 @@ export class HUD {
       for (const d of list) {
         const e = h('div', 'dev-item' + (me.equip?.[st.tab]?.id === d.id ? ' on' : ''));
         const sl2 = this.slotEl({ id: d.id, r: d.uniq ? 4 : st.r, u: st.u }, '', { equipped: true });
-        sl2.classList.remove('cant'); sl2.querySelector('.req')?.remove();
+        sl2.classList.remove('cant'); sl2.querySelector('.fit-mark')?.remove();
         e.appendChild(sl2);
         e.appendChild(h('small', '', `${esc(d.name)}<br>Lv ${d.lvl || 1}${d.cls ? ' · ' + d.cls.map((c) => CLASSES[c]?.name || c).join('/') : ''}${SET_OF[d.id] ? ' · Set' : ''}${d.uniq ? ' · Legendär' : ''}`));
         e.addEventListener('click', () => send({ id: d.id, u: st.u, r: st.r }));
@@ -1559,7 +1662,7 @@ export class HUD {
     b.innerHTML = html;
     const foot = b.querySelector('.qdlg-foot');
     if (m.shop) { const sb = h('button', 'btn blue', '🛒 Zum Laden'); sb.addEventListener('click', () => { this.close('qdlg'); this.g.send({ t: 'npcact', id: m.id, a: 'shop' }); }); foot.appendChild(sb); }
-    if (m.more) { const mb = h('button', 'btn blue', '💬 Weiter'); mb.addEventListener('click', () => { this.close('qdlg'); this.g.send({ t: 'npcact', id: m.id, a: 'main' }); }); foot.appendChild(mb); }
+    if (m.more) { const mb = h('button', 'btn blue', NPCS[m.npc].stable ? 'Zum Stall' : 'Klasse & Talente'); mb.addEventListener('click', () => { this.close('qdlg'); this.g.send({ t: 'npcact', id: m.id, a: 'main' }); }); foot.appendChild(mb); }
     b.querySelectorAll('[data-acc]').forEach((btn) => btn.addEventListener('click', () => this.g.send({ t: 'npcact', id: m.id, a: 'qaccept', q: btn.dataset.acc })));
     b.querySelectorAll('[data-done]').forEach((btn) => btn.addEventListener('click', () => this.g.send({ t: 'npcact', id: m.id, a: 'qdone', q: btn.dataset.done })));
   }
@@ -1614,7 +1717,8 @@ export class HUD {
       const row = h('div', 'li');
       row.appendChild(this.slotEl(it));
       const r = RARITY[it.r || 0];
-      row.appendChild(h('div', '', `<span style="color:${it.r ? r.color : 'inherit'};text-shadow:${it.r ? '0 1px 0 #0006' : 'none'}">${esc(ITEMS[it.id]?.name)}</span>${it.n > 1 ? ' ×' + it.n : ''}<br><small>${it.r ? r.name : ''}</small>`));
+      const fit = this.itemFit(ITEMS[it.id]);
+      row.appendChild(h('div', '', `<span style="color:${it.r ? r.color : 'inherit'};text-shadow:${it.r ? '0 1px 0 #0006' : 'none'}">${esc(ITEMS[it.id]?.name)}</span>${it.n > 1 ? ' ×' + it.n : ''}<br><small class="fit-text ${fit?.status || ''}">${[it.r ? r.name : '', fit?.text].filter(Boolean).join(' · ')}</small>`));
       this.tipOn(row, () => this.itemTip(it));
       list.appendChild(row);
     }
@@ -1651,6 +1755,7 @@ export class HUD {
       }
     ctx.putImageData(img, 0, 0);
     this.miniBg = c;
+    this.guide.update(this.guideOff ? null : this.trackId, this.qtrack);
     if (map.isDungeon) this.setZoneName(map.name, `Empfohlen: Stufe ${map.def.rec}`);
   }
   drawMinimap() {
@@ -1687,8 +1792,21 @@ export class HUD {
       ctx.beginPath(); ctx.moveTo(x, z - 5); ctx.lineTo(x + 4, z); ctx.lineTo(x, z + 5); ctx.lineTo(x - 4, z); ctx.closePath();
       ctx.fillStyle = '#d8a8ff'; ctx.fill(); ctx.strokeStyle = '#3a1a5a'; ctx.lineWidth = 1.2; ctx.stroke();
     }
-    // Erkundungsziele (am Rand, wenn außerhalb)
-    for (const t of [...(this.exploreTargets || []), ...(this.eventTarget ? [this.eventTarget] : [])]) {
+    this.guide.drawMap(ctx, sc, S / 2);
+    // Auftraggeber unabhängig von der Sichtweite des Servers einzeichnen.
+    for (const spot of this.map.npcs) {
+      const mark = this.npcMarks?.[spot.npc];
+      if (!mark) continue;
+      const x = (spot.x-g.px)*sc, y = (spot.z-g.pz)*sc;
+      if (Math.hypot(x,y) > S/2-5) continue;
+      ctx.fillStyle = mark === '?' ? '#78ffad' : '#ffdb46';
+      ctx.beginPath(); ctx.arc(x,y,7,0,Math.PI*2); ctx.fill();
+      ctx.strokeStyle = '#533319'; ctx.lineWidth = 1.5; ctx.stroke();
+      ctx.fillStyle = '#3a2216'; ctx.textAlign = 'center'; ctx.font = 'bold 13px sans-serif'; ctx.fillText(mark,x,y+4.5);
+    }
+    // Ereignisse am Kartenrand
+    if (this.eventTarget) {
+      const t = this.eventTarget;
       let dx = (t.x - g.px) * sc, dz = (t.z - g.pz) * sc;
       const L = Math.hypot(dx, dz), max = S / 2 - 8;
       if (L > max) { dx *= max / L; dz *= max / L; }
@@ -1716,7 +1834,12 @@ export class HUD {
     this.frameCooldowns(now);
     this.frameBuffs(now);
     this.miniT = (this.miniT || 0) + dt;
-    if (this.miniT > 0.1) { this.miniT = 0; this.drawMinimap(); }
+    if (this.miniT > 0.1) {
+      this.miniT = 0;
+      this.guide.update(this.guideOff ? null : this.trackId, this.qtrack);
+      this.drawMinimap();
+    }
+    this.guide.draw();
     if (this.castDur) {
       const k = Math.min(1, (now - this.castStart) / this.castDur);
       this.castbar.querySelector('.f').style.width = k * 100 + '%';

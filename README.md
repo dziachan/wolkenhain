@@ -1,8 +1,8 @@
 # ☁ Wolkenhain Online
 
 Ein kleines Browser-MMORPG im Chibi-Anime-Stil (inspiriert von NosTale und Ragnarok Online).
-Alle starten als **Vagabund**, leveln durch Monsterjagd und wählen ab **Stufe 15** eine Klasse:
-Krieger, Magier, Waldläufer oder Priester. Der Kern sind die **Gruppen-Dungeons** mit Endbossen.
+Alle starten als **Vagabund**, leveln durch Monsterjagd und wählen ab **Stufe 15** zwischen
+Krieger, Faustkämpfer, Magier, Waldläufer und Priester. Der Kern sind die **Gruppen-Dungeons** mit Endbossen.
 
 ## Spielen
 
@@ -40,6 +40,10 @@ Port ändern: `PORT=9000 npm start`
 
 ## Inhalte
 
+- **44 Aufträge** bis Stufe 25. Ein gelbes **!** markiert neue Aufträge, ein grünes **?** die Abgabe.
+  Mit **L** das Auftragsbuch öffnen und einen Auftrag markieren. Ein Klick auf das Ziel unter der Minikarte
+  lässt die Figur hinlaufen. WASD unterbricht den Weg.
+- Jede Waffe ist für eine Klasse bestimmt. Im Inventar zeigt **✓** tragbare Ausrüstung, **↑** eine fehlende Stufe und **×** eine andere Klasse.
 - **Oberwelt** „Wolkenhain-Tal“: Stadt, Sonnenwiesen (1–5), Flüsterwald (5–10), Kieselhügel (10–15), Nebelmoor (15–24)
 - **Dungeons** (eigene Instanz pro Gruppe):
   - Wurzelhöhle (ab Stufe 8, empfohlen 10–14), Endboss: Pilzkönig Morchel

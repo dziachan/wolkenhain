@@ -33,6 +33,7 @@ export function createCore(store, { log = console.log } = {}) {
     // Welt wurde vergrößert (Version 2): alte Positionen passen nicht mehr -> einmalig in die Stadt setzen
     const ch = acc.char;
     if (ch && ch.wv !== 2) { ch.map = 'welt'; ch.x = RESPAWN.x + (Math.random() - 0.5) * 4; ch.z = RESPAWN.z + 2; ch.wv = 2; }
+    const wasArmed = !!ch.equip.weapon;
     const p = new Player(sock, acc);
     sock.player = p;
     G.players.set(p.id, p);
@@ -45,6 +46,8 @@ export function createCore(store, { log = console.log } = {}) {
     if (restored) { p.send({ t: 'chat', ch: 'sys', msg: '🎁 ' + restored }); p.dirtyMe = true; }
     if (store.PERSISTENT === false) p.send({ t: 'chat', ch: 'sys', msg: '⚠ Achtung: Der Server hat noch keinen dauerhaften Speicher. Fortschritt geht beim nächsten Update verloren!' });
     sendAll({ t: 'chat', ch: 'world', from: '☁', msg: `${p.name} hat Wolkenhain betreten.` });
+    if (p.c.returnWeapons?.length) p.send({ t: 'note', kind: 'warn', msg: 'Klassenfremde Waffe abgelegt. Schaffe Platz im Inventar, um sie zurückzuerhalten.' });
+    else if (wasArmed && !p.c.equip.weapon) p.send({ t: 'note', kind: 'info', msg: 'Deine bisherige Waffe ist für eine andere Klasse. Du findest sie im Inventar.' });
     friends.onLogin(p);
     log(`[+] ${p.name} (Stufe ${p.c.level}) — ${G.players.size} online`);
   }
@@ -127,7 +130,11 @@ export function createCore(store, { log = console.log } = {}) {
     if (now - lastSnap >= SNAP_MS) {
       lastSnap = now;
       for (const inst of G.instances.values()) if (inst.players.size) inst.snapshot(now);
-      for (const p of G.players.values()) if (p.dirtyMe) { p.dirtyMe = false; p.send(meData(p)); }
+      for (const p of G.players.values()) if (p.dirtyMe) {
+        p.returnWeapons();
+        p.dirtyMe = false;
+        p.send(meData(p));
+      }
     }
     if (now - lastParty >= 1000) {
       lastParty = now;

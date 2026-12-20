@@ -1,7 +1,7 @@
 // Server-Entitäten: Spieler, Monster, Bodenbeute, NPCs.
 import { COSTUMES, wardrobe } from '../shared/data/costumes.js';
 import { computeStats, mobStats } from '../shared/formulas.js';
-import { ITEMS } from '../shared/data/items.js';
+import { ITEMS, fitsClass } from '../shared/data/items.js';
 import { MOBS, CHAMPS } from '../shared/data/mobs.js';
 import { ST_SIT, ST_DEAD, ST_CAST, ST_COMBAT, PLAYER_SPEED, INVENTORY_SIZE } from '../shared/constants.js';
 import { completeSet, SET_OF } from '../shared/data/sets.js';
@@ -43,6 +43,13 @@ export class Player {
     this.chestsOpened = new Set();
     // ältere Spielstände ergänzen
     while (this.c.inv.length < INVENTORY_SIZE) this.c.inv.push(null);
+    // Alte Spielstände: Die vollständige Waffe mit Veredelung und Boni behalten.
+    const weapon = this.c.equip.weapon;
+    if (weapon && !fitsClass(ITEMS[weapon.id], this.c.cls)) {
+      this.c.equip.weapon = null;
+      this.c.returnWeapons = [...(this.c.returnWeapons || []), weapon];
+    }
+    this.returnWeapons();
     this.c.talents ||= {};
     this.c.kills ||= {};
     this.c.ach ||= {};
@@ -52,6 +59,14 @@ export class Player {
     this.recalc();
     this.hp = Math.min(this.c.hp ?? this.s.maxHp, this.s.maxHp) || this.s.maxHp;
     this.mp = Math.min(this.c.mp ?? this.s.maxMp, this.s.maxMp);
+  }
+  returnWeapons() {
+    while (this.c.returnWeapons?.length) {
+      const slot = this.c.inv.indexOf(null);
+      if (slot < 0) return;
+      this.c.inv[slot] = this.c.returnWeapons.shift();
+      if (!this.c.returnWeapons.length) delete this.c.returnWeapons;
+    }
   }
   recalc() {
     this.s = computeStats(this.c, this.buffs.map((b) => b.mods));

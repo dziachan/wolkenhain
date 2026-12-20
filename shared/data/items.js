@@ -14,13 +14,13 @@ function E(id, name, icon, price) {
   I[id] = { id, name, slot: 'etc', lvl: 1, icon, price, stack: 99, desc: 'Kann beim Händler verkauft werden.' };
 }
 
-const KRIEGER = ['krieger'], MAGIER = ['magier'], WALD = ['waldlaeufer'], PRIEST = ['priester'], FAUST = ['faust'];
+const VAGABUND = ['vagabund'], KRIEGER = ['krieger'], MAGIER = ['magier'], WALD = ['waldlaeufer'], PRIEST = ['priester'], FAUST = ['faust'];
 
 // ---------- Waffen ----------
-W('holzknueppel', 'Holzknüppel', 1, 'club', { atk: 7 }, { c: '#a8733f', c2: '#6e4422' }, 20);
-W('kurzschwert', 'Kurzschwert', 5, 'sword', { atk: 15 }, { c: '#d9e2ea', c2: '#8a5a2b', size: 0.82 }, 180);
-W('eisenschwert', 'Eisenschwert', 10, 'sword', { atk: 25 }, { c: '#eef4fb', c2: '#4a6fa5', size: 1 }, 650);
-W('dornenklinge', 'Dornenklinge', 12, 'sword', { atk: 33, crit: 3 }, { c: '#9be36b', c2: '#5a3a80', size: 1.05, glow: '#b8ff7a' }, 900);
+W('holzknueppel', 'Holzknüppel', 1, 'club', { atk: 7 }, { c: '#a8733f', c2: '#6e4422' }, 20, { cls: VAGABUND });
+W('kurzschwert', 'Kurzschwert', 5, 'sword', { atk: 15 }, { c: '#d9e2ea', c2: '#8a5a2b', size: 0.82 }, 180, { cls: VAGABUND });
+W('eisenschwert', 'Eisenschwert', 10, 'sword', { atk: 25 }, { c: '#eef4fb', c2: '#4a6fa5', size: 1 }, 650, { cls: VAGABUND });
+W('dornenklinge', 'Dornenklinge', 12, 'sword', { atk: 33, crit: 3 }, { c: '#9be36b', c2: '#5a3a80', size: 1.05, glow: '#b8ff7a' }, 900, { cls: VAGABUND });
 W('ritterschwert', 'Ritterschwert', 15, 'sword', { atk: 38, hp: 40 }, { c: '#f2f6fa', c2: '#c0392b', size: 1.1 }, 1400, { cls: KRIEGER });
 W('runenklinge', 'Runenklinge', 20, 'sword', { atk: 52, hp: 80 }, { c: '#bfe6ff', c2: '#2e5fa8', size: 1.18, glow: '#7fd4ff' }, 3200, { cls: KRIEGER });
 W('drachenzahn', 'Drachenzahn', 22, 'sword', { atk: 68, hp: 150, str: 4 }, { c: '#ffb36b', c2: '#7a1f1f', size: 1.3, glow: '#ff7a3a' }, 6000, { cls: KRIEGER });
@@ -130,17 +130,17 @@ function L(id, slot, name, lvl, stats, look, fx, extra = {}) {
 }
 L('koenigsflaum', 'head', 'Krone des Flauschkönigs', 4, { def: 4, hp: 50, crit: 3 }, { h: 'crown', c: '#ffe38a', c2: '#ff8fb1' }, { ls: 3 }, { lore: 'Weich wie eine Wolke, eitel wie ein König.' });
 L('borkenherz', 'body', 'Borkenherz', 8, { def: 18, hp: 70, vit: 3 }, { s: 'leather', c: '#6b4a2a', c2: '#7cc95a', cape: '#3d6b2a', deco: 'sporen' }, { thorns: 25 }, { lore: 'Die Rinde der Alten Borke. Wer zuschlägt, splittert.' });
-L('graufang', 'weapon', 'Graufangs Biss', 11, { atk: 34, crit: 4 }, { w: 'sword', st: 'fang', c: '#cfd6e0', c2: '#4a4a5a', glow: '#bfe0ff', size: 1.1 }, { rush: 8, exec: 20 }, { lore: 'Ein Reißzahn, so lang wie ein Unterarm.' });
+L('graufang', 'weapon', 'Graufangs Biss', 11, { atk: 34, crit: 4 }, { w: 'sword', st: 'fang', c: '#cfd6e0', c2: '#4a4a5a', glow: '#bfe0ff', size: 1.1 }, { rush: 8, exec: 20 }, { cls: VAGABUND, lore: 'Ein Reißzahn, so lang wie ein Unterarm.' });
 L('fuerstenring', 'ring', 'Ring des Kieselfürsten', 13, { str: 3, dex: 3, critdmg: 25 }, { c: '#ff7a4a' }, { boom: 30 }, { lore: 'Funkt, wenn man ihn gegen Stein schlägt. Und gegen Köpfe.' });
 L('morchelhut', 'head', 'Morchels Kronhut', 14, { def: 14, hp: 90, str: 3, int: 3 }, { h: 'mushroom', c: '#d94848', c2: '#ffe066' }, { ls: 4, rush: 6 }, { lore: 'Riecht nach Waldboden und Macht.' });
 L('irrlichtstab', 'weapon', 'Irrlichtstab', 19, { matk: 72, mp: 80 }, { w: 'staff', st: 'wisp', c: '#7fe0d0', c2: '#e9fffb', glow: '#9fffe8' }, { mana: 3, chain: 15 }, { cls: ['magier'], lore: 'Die Irrlichtmutter lebt darin weiter.' });
 L('wolkenreisser', 'weapon', 'Wolkenreißer', 20, { atk: 70, dex: 6 }, { w: 'bow', st: 'cloud', c: '#e8f4ff', c2: '#5ab4ff', glow: '#bfe8ff' }, { chain: 20, rush: 6 }, { cls: ['waldlaeufer'], lore: 'Jeder Schuss zerreißt den Himmel.' });
 L('morgenroete', 'weapon', 'Morgenröte', 20, { matk: 66, heal: 40 }, { w: 'scepter', st: 'dawn', c: '#af6526', c2: '#b31335', glow: '#ff926b' }, { ls: 3, mana: 3 }, { cls: ['priester'], lore: 'Leuchtet auch in der tiefsten Gruft.' });
-L('varkhklinge', 'weapon', 'Varkhs Seelenklinge', 23, { atk: 80, crit: 8 }, { w: 'sword', st: 'soul', c: '#c08cff', c2: '#3a1f5a', glow: '#d39bff', size: 1.0 }, { ls: 6, boom: 35 }, { lore: 'Der Knochenkönig wollte sie nie hergeben.' });
-L('wurzelspalter', 'weapon', 'Wurzelspalter', 14, { atk: 42, str: 4 }, { w: 'sword', st: 'axe', c: '#8a1a1a', c2: '#ffd26b', glow: '#ff8a4a', size: 1.25 }, { boom: 30, rush: 6 }, { cls: KRIEGER, lore: 'Morchels Axt. Spaltet Wurzeln, Panzer und Ausreden.' });
-L('blutmondsense', 'weapon', 'Blutmond-Sense', 23, { atk: 84, crit: 6, critdmg: 20 }, { w: 'sword', st: 'scythe', c: '#7a0e1a', c2: '#ff3a4a', glow: '#ff4a5a', size: 1.3 }, { ls: 5, exec: 25 }, { lore: 'Varkhs zweite Waffe. Mäht Knochen wie Weizen.' });
+L('varkhklinge', 'weapon', 'Varkhs Seelenklinge', 23, { atk: 80, crit: 8 }, { w: 'sword', st: 'soul', c: '#c08cff', c2: '#3a1f5a', glow: '#d39bff', size: 1.0 }, { ls: 6, boom: 35 }, { cls: KRIEGER, lore: 'Der Knochenkönig wollte sie nie hergeben.' });
+L('wurzelspalter', 'weapon', 'Wurzelspalter', 15, { atk: 42, str: 4 }, { w: 'sword', st: 'axe', c: '#8a1a1a', c2: '#ffd26b', glow: '#ff8a4a', size: 1.25 }, { boom: 30, rush: 6 }, { cls: KRIEGER, lore: 'Morchels Axt. Spaltet Wurzeln, Panzer und Ausreden.' });
+L('blutmondsense', 'weapon', 'Blutmond-Sense', 23, { atk: 84, crit: 6, critdmg: 20 }, { w: 'sword', st: 'scythe', c: '#7a0e1a', c2: '#ff3a4a', glow: '#ff4a5a', size: 1.3 }, { ls: 5, exec: 25 }, { cls: KRIEGER, lore: 'Varkhs zweite Waffe. Mäht Knochen wie Weizen.' });
 L('kettenschaedel', 'weapon', 'Kettenschädel', 24, { atk: 76, aspd: 6, crit: 4 }, { w: 'knuckle', st: 'kskull', c: '#ffeadc', c2: '#382c42', glow: '#ff472c' }, { ls: 4, exec: 20 }, { cls: FAUST, lore: 'Varkhs Ketten rasseln bei jedem Schlag.' });
-L('golemfaust', 'weapon', 'Golemfaust', 24, { atk: 85, hp: 120 }, { w: 'club', st: 'golem', c: '#8d8a80', c2: '#6fd3ff', glow: '#6fd3ff' }, { boom: 50, exec: 25 }, { lore: 'Herausgebrochen aus dem Uralten Golem. Schwer. Sehr schwer.' });
+L('golemfaust', 'weapon', 'Golemfaust', 24, { atk: 85, hp: 120 }, { w: 'club', st: 'golem', c: '#8d8a80', c2: '#6fd3ff', glow: '#6fd3ff' }, { boom: 50, exec: 25 }, { cls: KRIEGER, lore: 'Herausgebrochen aus dem Uralten Golem. Schwer. Sehr schwer.' });
 
 // ---------- Verbrauchsgüter ----------
 U('trank_klein', 'Kleiner Heiltrank', 1, { hp: 90 }, { k: 'potion', c: '#ff4d5e' }, 15, 'Stellt 90 Leben wieder her.');
@@ -189,9 +189,11 @@ export const WEAPON_TYPES = {
 // Mögliche Zusatzwerte bei magischen/seltenen/epischen Gegenständen
 export const BONUS_POOL = ['str', 'vit', 'dex', 'int', 'hp', 'mp', 'crit', 'def', 'aspd', 'critdmg', 'atk', 'matk'];
 
+// Waffen brauchen immer eine ausdrückliche Freigabe. Ungebundene Rüstung bleibt universell.
+export function fitsClass(def, cls) {
+  return !!def && (def.cls ? def.cls.includes(cls) : def.slot !== 'weapon');
+}
+
 export function canUseItem(def, char) {
-  if (!def) return false;
-  if (def.lvl > char.level) return false;
-  if (def.cls && !def.cls.includes(char.cls)) return false;
-  return true;
+  return fitsClass(def, char.cls) && (def.lvl || 1) <= char.level;
 }

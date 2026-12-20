@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { mulberry32, fbm } from '../../shared/rng.js';
 import { distToPaths, TOWN, LAKE, PATHS, WORLD, zoneAt, zoneWeights } from '../../shared/maps.js';
 import * as P from './props.js';
+import { buildLake } from './lake.js';
 import { groundDetail, paintOverworldGround, paintDungeonFloor, wallTexture, stuccoTexture, tileTexture, glowTexture } from './textures.js';
 import { makeAvatar, avatarsReady, dequant } from './avatar.js';
 import { makeCanvas } from './paint.js';
@@ -250,8 +251,9 @@ export class WorldView {
           float r = length(vP) / uR;
           // Ringwellen von der Mitte (fallendes Wasser) und von den Rändern, dazu Kreuzwellen
           float w = sin(r * 34.0 - uTime * 5.0) * 0.5 + sin((vP.x + vP.y) * 7.0 + uTime * 1.7) * 0.25 + sin((vP.x - vP.y) * 9.0 - uTime * 2.1) * 0.25;
-          vec3 deep = vec3(0.16, 0.55, 0.74), light = vec3(0.55, 0.88, 0.96);
-          vec3 c = mix(light, deep, smoothstep(0.0, 1.0, r * 0.9));
+          vec3 deep = vec3(.012, .31, .56), light = vec3(.13, .78, .76);
+          vec3 c = mix(deep, light, smoothstep(.25, 1., r + w*.09));
+          c += vec3(.33,.51,.49)*smoothstep(.62,.85,w);
           c += vec3(1.0) * smoothstep(0.72, 1.0, w) * 0.45;          // Lichtglanz auf den Wellenkämmen
           c += vec3(0.9, 1.0, 1.0) * smoothstep(0.9, 1.0, r) * 0.35; // heller Rand
           gl_FragColor = vec4(c, 0.88);
@@ -275,8 +277,8 @@ export class WorldView {
         void main(){
           vec4 t = texture2D(uMap, vec2(vUv.x * 6.0, vUv.y * 1.5 + uTime * uSpeed));
           vec4 t2 = texture2D(uMap, vec2(vUv.x * 9.0 + 0.37, vUv.y * 1.1 + uTime * uSpeed * 1.4));
-          float a = max(t.a, t2.a * 0.8) * smoothstep(0.0, 0.12, vUv.y) * (0.55 + 0.45 * smoothstep(1.0, 0.7, vUv.y));
-          gl_FragColor = vec4(mix(vec3(0.55, 0.86, 1.0), vec3(1.0), a), a * 0.75 + 0.05 * smoothstep(0.0, 0.1, vUv.y));
+          float a = max(t.a, t2.a * 0.8) * smoothstep(0.0, 0.12, vUv.y) * (0.55 + 0.45 * (1. - smoothstep(.7, 1., vUv.y)));
+          gl_FragColor = vec4(mix(vec3(.035,.49,.79), vec3(.90,1.,1.), a*a), a * 0.64 + 0.13 * smoothstep(0.0, 0.1, vUv.y));
           #include <colorspace_fragment>
         }`,
     });
@@ -379,40 +381,14 @@ export class WorldView {
     ground.receiveShadow = true;
     ground.userData.noSee = true;
     this.group.add(ground);
-    // Umland
+    // Die Fernfläche muss unter dem tiefsten Tal liegen, auch unter dem Seeboden.
     const outer = new THREE.Mesh(new THREE.PlaneGeometry(900, 900), new THREE.MeshLambertMaterial({ color: '#5a9a48' }));
     outer.rotation.x = -Math.PI / 2;
-    outer.position.set(WORLD / 2, 3.5, WORLD / 2);
+    outer.position.set(WORLD / 2, -6, WORLD / 2);
     outer.userData.noSee = true;
-    const hole = new THREE.Mesh(new THREE.PlaneGeometry(900, 900), new THREE.MeshBasicMaterial({ color: '#5a9a48' }));
-    hole.visible = false;
-    this.group.add(outer);
     outer.renderOrder = -1;
-    outer.material.depthWrite = true;
-    outer.position.y = -0.4;
-    // Wasser
-    const w = map.water;
-    const waterMat = new THREE.ShaderMaterial({
-      transparent: true,
-      uniforms: { uTime: { value: 0 } },
-      vertexShader: 'varying vec2 vUv; varying vec3 vW; void main(){ vUv=uv; vec4 w=modelMatrix*vec4(position,1.0); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }',
-      fragmentShader: `uniform float uTime; varying vec2 vUv; varying vec3 vW;
-        void main(){
-          float r = length(vUv-0.5)*2.0;
-          vec3 deep = vec3(0.16,0.55,0.86), shallow = vec3(0.45,0.85,0.98);
-          vec3 c = mix(deep, shallow, smoothstep(0.35, 1.0, r));
-          float wv = sin(vW.x*1.3+uTime*1.6)*sin(vW.z*1.1-uTime*1.2) + sin((vW.x+vW.z)*2.1+uTime*2.3)*0.5;
-          c += smoothstep(1.05, 1.4, wv) * 0.45;
-          c += smoothstep(0.86, 0.94, r) * 0.55 * (0.6+0.4*sin(uTime*2.0+vW.x));
-          float a = 0.82 * (1.0 - smoothstep(0.96, 1.0, r));
-          gl_FragColor = vec4(c, a);
-        }`,
-    });
-    const water = new THREE.Mesh(new THREE.CircleGeometry(w.r, 48), waterMat);
-    water.rotation.x = -Math.PI / 2;
-    water.position.set(w.x, w.y, w.z);
-    this.group.add(water);
-    this.waterMat = waterMat;
+    this.group.add(outer);
+    buildLake(this, map.water, h);
 
     // Requisiten nach Typ gruppieren
     const byType = {};
@@ -429,7 +405,7 @@ export class WorldView {
     }
     // Sehenswürdigkeiten mit leuchtenden und bewegten Teilen
     for (const d of map.decor.filter((o) => o.lm)) {
-      const y0 = h(d.x, d.z);
+      const y0 = d.t === 'jetty' ? map.water.y + .05 : h(d.x, d.z);
       const g = new THREE.Group();
       g.position.set(d.x, y0, d.z);
       g.rotation.y = d.rot || 0;
@@ -1067,7 +1043,6 @@ export class WorldView {
     for (const fn of this.animated) fn(dt, t);
     this.updateVillagers(dt);
     for (const m of this.windMats) if (m.userData.shader) m.userData.shader.uniforms.uTime.value = t;
-    if (this.waterMat) this.waterMat.uniforms.uTime.value = t;
     for (const l of this.lights) l.L.intensity = l.base * (0.85 + Math.sin(t * 7 + l.ph) * 0.08 + Math.sin(t * 13 + l.ph) * 0.05);
     for (const f of this.flames) { const s = f.userData.base || (f.userData.base = f.scale.x); f.scale.setScalar(s * (0.9 + Math.sin(t * 11 + f.id) * 0.08 + Math.random() * 0.06)); }
     if (this.points && focus) {

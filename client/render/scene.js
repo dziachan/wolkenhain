@@ -24,6 +24,7 @@ export class Scene3D {
     this.distTarget = 30;
     this.target = new THREE.Vector3(100, 0, 150);
     this.shake = 0;
+    this.shakeEnabled = localStorage.getItem('wh-shake') !== '0';
 
     this.hemi = new THREE.HemisphereLight(0xe8f6ff, 0x7a9a5a, 1.9);
     this.scene.add(this.hemi);
@@ -143,6 +144,7 @@ export class Scene3D {
     const cz = this.target.z + Math.cos(this.yaw) * Math.cos(this.pitch) * d;
     const cy = this.target.y + Math.sin(this.pitch) * d;
     let sx = 0, sz = 0;
+    if (!this.shakeEnabled) this.shake = 0;
     if (this.shake > 0) {
       this.shake = Math.max(0, this.shake - dt * 2.5);
       sx = (Math.random() - 0.5) * this.shake * 0.6;

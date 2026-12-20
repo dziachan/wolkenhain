@@ -40,31 +40,92 @@ export const SKILL_SOUNDS = {
   p_wiederbeleben: [['power', .32, 0, .85], ['rare', .28, .29], ['holy', .31, .64]],
 };
 
+// Die Standardwerte erhalten die bisherige Abmischung. Auch die leisen
+// Schritte und die Hintergrundspur lassen sich unabhängig lauter stellen.
+const DEFAULT_LEVELS = { master: 50, music: 40, ambience: 40, effects: 80, skills: 80, steps: 35, ui: 70 };
+const UI_SOUNDS = new Set(['rare', 'jackpot', 'levelup', 'coin', 'pickup', 'drop', 'potion', 'open',
+  'click', 'equip', 'quest', 'whisper', 'error', 'target', 'chest', 'victory']);
+
 export class Sound {
   constructor() {
     this.ctx = null;
-    this.vol = 0.5;
+    this.levels = { ...DEFAULT_LEVELS };
+    this.muted = false;
     this.musicOn = localStorage.getItem('wh-music') !== '0';
+    try {
+      const saved = JSON.parse(localStorage.getItem('wh-audio'));
+      this.muted = saved?.muted === true;
+      for (const key of Object.keys(DEFAULT_LEVELS)) {
+        const v = saved?.[key];
+        if (Number.isInteger(v) && v >= 0 && v <= 100) this.levels[key] = v;
+      }
+    } catch { /* Beschädigte Einstellungen ignorieren. */ }
     this.theme = null;
     this.last = {};
+  }
+  gainFor(key) {
+    if (key === 'master') return this.muted ? 0 : this.levels.master / 100;
+    const background = key === 'music' || key === 'ambience';
+    if (background && !this.musicOn) return 0;
+    return (background ? .16 : 1) * this.levels[key] / DEFAULT_LEVELS[key];
+  }
+  applyMix() {
+    if (this.ctx) {
+      for (const [key, node] of Object.entries(this.channels)) {
+        node.gain.setTargetAtTime(this.gainFor(key), this.ctx.currentTime, .012);
+      }
+    }
+    try {
+      localStorage.setItem('wh-audio', JSON.stringify({ ...this.levels, muted: this.muted }));
+      localStorage.setItem('wh-music', this.musicOn ? '1' : '0');
+    } catch { /* Ohne Speicherplatz gilt die Änderung für diese Sitzung. */ }
+  }
+  setLevel(key, value) {
+    if (!Object.hasOwn(DEFAULT_LEVELS, key) || !Number.isFinite(value)) return;
+    this.levels[key] = Math.max(0, Math.min(100, Math.round(value)));
+    if (key === 'music' || key === 'ambience') this.musicOn = true;
+    this.applyMix();
+  }
+  setMuted(muted) {
+    this.muted = muted;
+    this.applyMix();
+  }
+  resetMix() {
+    this.levels = { ...DEFAULT_LEVELS };
+    this.musicOn = true;
+    this.setMuted(false);
+  }
+  preview(key) {
+    this.unlock();
+    if (!this.ctx || this.muted || !this.gainFor(key)) return;
+    const out = this.channels[key];
+    if (key === 'steps') return this.stepLoad.then(() => this.footstep(null, 'town', TOWN.x, TOWN.z));
+    if (key === 'skills') return this.skill('v_hieb', .9);
+    if (key === 'effects') return this.play('punch', .8);
+    if (key === 'ui') return this.play('pickup');
+    if (key === 'ambience') return this.buf('bird', .26, 0, 1, out);
+    this.tone(523, .35, 'triangle', .17, 1, 0, out);
+    this.tone(784, .45, 'triangle', .13, 1, .14, out);
   }
   unlock() {
     if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
     try {
       this.ctx = new (window.AudioContext || window.webkitAudioContext)();
-      this.master = this.ctx.createGain();
-      this.master.gain.value = this.vol;
-      this.master.connect(this.ctx.destination);
-      this.musicGain = this.ctx.createGain();
-      this.musicGain.gain.value = this.musicOn ? 0.16 : 0;
-      this.musicGain.connect(this.master);
+      this.channels = {};
+      for (const key of Object.keys(DEFAULT_LEVELS)) {
+        const node = this.channels[key] = this.ctx.createGain();
+        node.gain.value = this.gainFor(key);
+      }
+      for (const [key, node] of Object.entries(this.channels)) {
+        node.connect(key === 'master' ? this.ctx.destination : this.channels.master);
+      }
       if (this.theme) this.startMusic();
       this.sfx = makeSfx(this.ctx);
-      this.loadFootsteps();
+      this.stepLoad = this.loadFootsteps();
     } catch { this.ctx = null; }
   }
   // fertig berechneten Klang abspielen, leicht verstimmt, damit Wiederholungen nicht gleich klingen
-  buf(name, vol = 1, delay = 0, rate = 1, dest = this.master) {
+  buf(name, vol = 1, delay = 0, rate = 1, dest = this.channels.effects) {
     const b = this.sfx && this.sfx[name];
     if (!b) return;
     const c = this.ctx, s = c.createBufferSource(), g = c.createGain();
@@ -73,7 +134,7 @@ export class Sound {
     s.connect(g); g.connect(dest);
     s.start(c.currentTime + delay);
   }
-  tone(freq, dur, type = 'sine', vol = 0.3, slide = 0, delay = 0, dest = null) {
+  tone(freq, dur, type = 'sine', vol = 0.3, slide = 0, delay = 0, dest = this.channels.effects) {
     const c = this.ctx;
     const t = c.currentTime + delay;
     const o = c.createOscillator();
@@ -84,10 +145,10 @@ export class Sound {
     g.gain.setValueAtTime(0.0001, t);
     g.gain.exponentialRampToValueAtTime(vol, t + 0.01);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(g); g.connect(dest || this.master);
+    o.connect(g); g.connect(dest);
     o.start(t); o.stop(t + dur + 0.05);
   }
-  noise(dur, vol = 0.3, freq = 1200, delay = 0, q = 1) {
+  noise(dur, vol = 0.3, freq = 1200, delay = 0, q = 1, dest = this.channels.effects) {
     const c = this.ctx;
     const t = c.currentTime + delay;
     const n = Math.floor(c.sampleRate * dur);
@@ -100,7 +161,7 @@ export class Sound {
     f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = q;
     const g = c.createGain();
     g.gain.value = vol;
-    s.connect(f); f.connect(g); g.connect(this.master);
+    s.connect(f); f.connect(g); g.connect(dest);
     s.start(t);
   }
   play(name, v = 1) {
@@ -108,26 +169,28 @@ export class Sound {
     const now = performance.now();
     if (now - (this.last[name] || 0) < 45) return;
     this.last[name] = now;
-    const T = (...a) => this.tone(...a);
+    const out = UI_SOUNDS.has(name) ? this.channels.ui : this.channels.effects;
+    const T = (freq, dur, type, vol, slide, delay) => this.tone(freq, dur, type, vol, slide, delay, out);
+    const B = (sound, vol, delay, rate) => this.buf(sound, vol, delay, rate, out);
     switch (name) {
-      case 'swing': this.buf('whoosh', 0.45 * v); break;
-      case 'hit': this.buf('hit', 0.9 * v); break;
-      case 'slash': this.buf('slash', 0.85 * v); break;
-      case 'punch': this.buf('punch', 1.0 * v); break;
-      case 'crit': this.buf('crit', 1.0 * v); break;
-      case 'heavy': this.buf('heavy', 1.0 * v); break;
-      case 'quake': this.buf('boom', 1.0 * v); break;
-      case 'magic': this.buf('magic', 0.7 * v); break;
-      case 'holy': this.buf('holy', 0.7 * v); break;
-      case 'power': this.buf('power', 0.8 * v); break;
-      case 'hurt': this.buf('hurt', 0.7 * v); break;
-      case 'rare': this.buf('rare', 0.75 * v); break;
-      case 'jackpot': this.buf('jackpot', 0.9 * v); break;
+      case 'swing': B('whoosh', 0.45 * v); break;
+      case 'hit': B('hit', 0.9 * v); break;
+      case 'slash': B('slash', 0.85 * v); break;
+      case 'punch': B('punch', 1.0 * v); break;
+      case 'crit': B('crit', 1.0 * v); break;
+      case 'heavy': B('heavy', 1.0 * v); break;
+      case 'quake': B('boom', 1.0 * v); break;
+      case 'magic': B('magic', 0.7 * v); break;
+      case 'holy': B('holy', 0.7 * v); break;
+      case 'power': B('power', 0.8 * v); break;
+      case 'hurt': B('hurt', 0.7 * v); break;
+      case 'rare': B('rare', 0.75 * v); break;
+      case 'jackpot': B('jackpot', 0.9 * v); break;
       case 'miss': this.noise(0.1, 0.15 * v, 4000); break;
-      case 'bow': this.buf('string', .76 * v, .12); break;
+      case 'bow': B('string', .76 * v, .12); break;
       case 'cast': T(660, 0.18, 'sine', 0.12 * v, 1.6); break;
       case 'spell': T(523, 0.12, 'sine', 0.15 * v); T(784, 0.18, 'sine', 0.14 * v, 1, 0.07); T(1046, 0.25, 'sine', 0.12 * v, 1, 0.14); break;
-      case 'skill': this.buf('whoosh', 0.7 * v, 0, 0.8); break;
+      case 'skill': B('whoosh', 0.7 * v, 0, 0.8); break;
       case 'die': T(400, 0.25, 'triangle', 0.18, 0.4); T(300, 0.12, 'sine', 0.12, 1, 0.08); break;
       case 'bossdie': for (let k = 0; k < 4; k++) this.noise(0.4, 0.4, 300 + k * 200, k * 0.12); T(110, 1.2, 'sawtooth', 0.2, 0.4); break;
       case 'death': T(392, 0.4, 'triangle', 0.2); T(330, 0.4, 'triangle', 0.2, 1, 0.3); T(262, 0.8, 'triangle', 0.2, 1, 0.6); break;
@@ -138,24 +201,23 @@ export class Sound {
       case 'potion': T(400, 0.25, 'sine', 0.15, 2.2); break;
       case 'teleport': T(300, 0.6, 'sine', 0.18, 4); T(450, 0.6, 'triangle', 0.1, 3, 0.1); break;
       case 'open': case 'click': T(880, 0.05, 'triangle', 0.1 * v); break;
-      case 'equip': this.noise(0.12, 0.2, 2000); T(700, 0.1, 'square', 0.06); break;
+      case 'equip': this.noise(0.12, 0.2, 2000, 0, 1, out); T(700, 0.1, 'square', 0.06); break;
       case 'quest': [784, 988, 1175].forEach((f, i) => T(f, 0.25, 'triangle', 0.14, 1, i * 0.1)); break;
       case 'whisper': T(1046, 0.12, 'sine', 0.12); T(1318, 0.16, 'sine', 0.1, 1, 0.1); break;
       case 'error': T(200, 0.12, 'square', 0.08); break;
       case 'target': T(1500, 0.04, 'sine', 0.06 * v); break;
       case 'warn': T(880, 0.12, 'square', 0.08); T(880, 0.12, 'square', 0.08, 1, 0.18); break;
-      case 'boom': this.buf('boom', 1.0); break;
+      case 'boom': B('boom', 1.0); break;
       case 'roar': T(110, 0.7, 'sawtooth', 0.15, 0.6); this.noise(0.6, 0.25, 400); break;
       case 'chest': [523, 659, 784, 1046].forEach((f, i) => T(f, 0.3, 'square', 0.07, 1, i * 0.07)); break;
       case 'victory': [523, 523, 523, 659, 784, 659, 784, 1046].forEach((f, i) => T(f, 0.3, 'square', 0.08, 1, [0, 0.12, 0.24, 0.36, 0.6, 0.84, 0.96, 1.08][i])); break;
     }
   }
 
-  // ---------------------------------------------------------------- Hintergrundmelodie
   skill(id, gain) {
     if (!this.ctx || gain <= 0 || document.hidden) return;
-    if (!SKILL_SOUNDS[id]) return this.play('skill', gain);
-    for (const [sound, level, delay, rate] of SKILL_SOUNDS[id]) this.buf(sound, level * gain, delay, rate);
+    if (!SKILL_SOUNDS[id]) return this.buf('whoosh', .7 * gain, 0, .8, this.channels.skills);
+    for (const [sound, level, delay, rate] of SKILL_SOUNDS[id]) this.buf(sound, level * gain, delay, rate, this.channels.skills);
   }
   async loadFootsteps() {
     try {
@@ -181,12 +243,12 @@ export class Sound {
     source.playbackRate.value = (mount ? .84 : 1) * (.97 + Math.random() * .06);
     gain.gain.value = (mount ? .074 : .055) * (.92 + Math.random() * .16);
     source.connect(gain);
-    gain.connect(this.master);
+    gain.connect(this.channels.steps);
     source.start(c.currentTime, slot * STEP_SLOT, STEP_SLOT);
   }
   ambience(step) {
     // Kurze Rufe mit Pausen, unabhängig von der Melodie.
-    const play = (name, gain, delay, rate) => this.buf(name, gain, delay, rate, this.musicGain);
+    const play = (name, gain, delay, rate) => this.buf(name, gain, delay, rate, this.channels.ambience);
     if (step % 16 === 0) play('wind', .27, 0, this.theme === 'moor' ? .26 : .4);
     if (step % 24 !== 3) return;
     const r = .9 + Math.random() * .24;
@@ -207,8 +269,7 @@ export class Sound {
   }
   toggleMusic() {
     this.musicOn = !this.musicOn;
-    localStorage.setItem('wh-music', this.musicOn ? '1' : '0');
-    if (this.musicGain) this.musicGain.gain.value = this.musicOn ? 0.16 : 0;
+    this.applyMix();
     return this.musicOn;
   }
   startMusic() {
@@ -235,10 +296,10 @@ export class Sound {
       this.ambience(step);
       const bar = Math.floor(step / 8) % SC.chords.length;
       const ch = SC.chords[bar];
-      if (step % 8 === 0) for (const n of ch) this.tone(mtof(SC.root - 12 + n), beat * 7.5, SC.wave, 0.18, 1, 0, this.musicGain);
-      if (step % 2 === 0) this.tone(mtof(SC.root - 24 + ch[0]), beat * 1.8, 'sine', 0.22, 1, 0, this.musicGain);
+      if (step % 8 === 0) for (const n of ch) this.tone(mtof(SC.root - 12 + n), beat * 7.5, SC.wave, 0.18, 1, 0, this.channels.music);
+      if (step % 2 === 0) this.tone(mtof(SC.root - 24 + ch[0]), beat * 1.8, 'sine', 0.22, 1, 0, this.channels.music);
       const m = melody[step % melody.length];
-      if (m !== null) this.tone(mtof(SC.root + 12 + m), beat * 1.6, 'triangle', 0.13, 1, 0, this.musicGain);
+      if (m !== null) this.tone(mtof(SC.root + 12 + m), beat * 1.6, 'triangle', 0.13, 1, 0, this.channels.music);
       step++;
     }, beat * 1000);
   }

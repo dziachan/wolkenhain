@@ -16,6 +16,7 @@ import { effectText, TALENT_TIERS } from '../../shared/data/effects.js';
 import { ACHIEVEMENTS } from '../../shared/data/achievements.js';
 import { REFINE_MAX, REFINE_CHANCE, REFINE_STONES, REFINE_SAFE, refineGold, refineColor } from '../../shared/data/refine.js';
 import { Label } from '../render/entity.js';
+import { gearIcon, buildSettings, syncSettings } from './settings.js';
 
 // Bilder der Figur: 3D-Modell, falls geladen, sonst 2D-Chibi (doppelte Auflösung für scharfe Kanten)
 function portraitImg(look, size) {
@@ -148,6 +149,14 @@ export class HUD {
     // Minikarte
     this.mini = h('div', 'minimap panel', `<div class="zone"></div><canvas width="174" height="174"></canvas><div class="coords"></div>`);
     this.miniCv = this.mini.querySelector('canvas');
+    const gear = this.menuBtn.settings = h('button', 'settings-open', gearIcon);
+    gear.title = 'Einstellungen (E)';
+    gear.setAttribute('aria-label', 'Einstellungen');
+    gear.setAttribute('aria-keyshortcuts', 'E');
+    gear.setAttribute('aria-haspopup', 'dialog');
+    gear.setAttribute('aria-expanded', 'false');
+    gear.onclick = () => this.toggle('settings');
+    this.mini.appendChild(gear);
     R.appendChild(this.mini);
     // Gruppe
     this.pframes = h('div', 'party-frames');
@@ -160,6 +169,7 @@ export class HUD {
     this.notes = h('div', 'notes');
     R.appendChild(this.notes);
     this.fpsEl = h('div', 'fps');
+    this.fpsEl.hidden = localStorage.getItem('wh-fps') === '0';
     this.fpsEl.title = 'Klicken: Grafikstufe wechseln (hoch / mittel / niedrig)';
     this.fpsEl.onclick = () => game.cycleQuality();
     R.appendChild(this.fpsEl);
@@ -215,6 +225,7 @@ export class HUD {
     w.remove();
     delete this.wins[id];
     this.hideTip();
+    if (id === 'settings') this.menuBtn.settings.setAttribute('aria-expanded', 'false');
     if (id === 'shop' || id === 'dlg' || id === 'qdlg') this.shopNpc = null;
     if (id === 'trade' && this.tradeData && !this.tradeClosing) this.g.send({ t: 'trade', a: 'cancel' });
     return true;
@@ -229,12 +240,17 @@ export class HUD {
       case 'skills': return this.renderSkills(true);
       case 'quests': return this.renderQuests(true);
       case 'party': return this.renderParty(true);
+      case 'settings':
+        this.g.sound.unlock();
+        this.menuBtn.settings.setAttribute('aria-expanded', 'true');
+        return buildSettings(this.window('settings', gearIcon + 'Einstellungen', 0, 0), this.g);
       case 'help': return this.renderHelp();
       case 'coll': return this.renderColl(true);
       case 'dev': return this.renderDev();
       case 'friends': return this.renderFriends();
     }
   }
+  syncSettings() { syncSettings(this.wins.settings, this.g); }
   closeTop() {
     if (this.ctx) { this.closeCtx(); return true; }
     let top = null, z = -1;
@@ -243,7 +259,7 @@ export class HUD {
     return false;
   }
   hotkey(k) {
-    const map = { i: 'inv', b: 'inv', c: 'char', k: 'skills', l: 'quests', p: 'party', h: 'help', o: 'coll', n: 'friends', ...(this.g.dev ? { g: 'dev' } : {}) };
+    const map = { e: 'settings', i: 'inv', b: 'inv', c: 'char', k: 'skills', l: 'quests', p: 'party', h: 'help', o: 'coll', n: 'friends', ...(this.g.dev ? { g: 'dev' } : {}) };
     if (map[k]) { this.toggle(map[k]); return true; }
     return false;
   }
@@ -1124,7 +1140,7 @@ export class HUD {
       <kbd>1</kbd>–<kbd>0</kbd> Hotbar · <kbd>Tab</kbd> nächstes Monster · <kbd>F</kbd> Ziel angreifen<br>
       <kbd>Leertaste</kbd> Beute aufheben · <kbd>X</kbd> hinsetzen (schnellere Erholung) · <kbd>R</kbd> Reittier (ab Stufe 10)<br>
       <kbd>I</kbd> Inventar · <kbd>C</kbd> Charakter · <kbd>K</kbd> Fertigkeiten · <kbd>L</kbd> Aufträge · <kbd>P</kbd> Gruppe<br>
-      <kbd>M</kbd> Musik und Umgebung an/aus · <kbd>C</kbd> Kostümteile wechseln<br>
+      <kbd>E</kbd> Einstellungen · <kbd>M</kbd> Musik und Umgebung an/aus · <kbd>C</kbd> Kostümteile wechseln<br>
       <kbd>Enter</kbd> Chat · <kbd>Rechtsklick</kbd> auf Spieler: einladen/flüstern · <kbd>Esc</kbd> Fenster schließen<br>
       <div class="sep"></div>
       <b>Tipps</b><br>

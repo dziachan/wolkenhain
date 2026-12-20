@@ -537,12 +537,15 @@ export class Game {
       this.s3d.zoom(e.deltaY > 0 ? 1.1 : 0.9);
     }, { passive: false });
     window.addEventListener('keydown', (e) => {
-      if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT')) {
+      const k = e.key.toLowerCase();
+      const inSettings = e.target?.closest?.('.settings-window, .settings-open');
+      if (inSettings && (k.startsWith('arrow') || [' ', 'enter', 'tab', 'home', 'end', 'pageup', 'pagedown'].includes(k))) return;
+      if (!inSettings && e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT')) {
         if (e.key === 'Escape') e.target.blur();
         return;
       }
+      if (k === 'e' && e.repeat) return;
       this.sound.unlock();
-      const k = e.key.toLowerCase();
       this.keys[k] = true;
       if (k === 'enter') { e.preventDefault(); this.hud.focusChat(); return; }
       if (k === '/') { e.preventDefault(); this.hud.focusChat('/'); return; }
@@ -550,7 +553,10 @@ export class Game {
       if (k === 'tab') { e.preventDefault(); this.tabTarget(); return; }
       if (k === ' ') { e.preventDefault(); this.pickupNearest(); return; }
       if (k === 'm') {
-        if (!e.repeat) this.hud.note(this.sound.toggleMusic() ? 'Musik und Umgebung an' : 'Musik und Umgebung aus');
+        if (!e.repeat) {
+          this.hud.note(this.sound.toggleMusic() ? 'Musik und Umgebung an' : 'Musik und Umgebung aus');
+          this.hud.syncSettings();
+        }
         return;
       }
       if (k === 'x') { this.toggleSit(); return; }
@@ -764,11 +770,20 @@ export class Game {
 
   cycleQuality() {
     const order = ['hoch', 'mittel', 'niedrig'];
-    const q = order[(order.indexOf(this.s3d.q) + 1) % 3];
-    this.s3d.setQuality(q);
-    localStorage.setItem('wh-gfx', q);
-    localStorage.setItem('wh-gfx-manual', '1');
-    this.hud.fps(0, this.ping, q);
+    this.chooseQuality(order[(order.indexOf(this.s3d.q) + 1) % order.length]);
+  }
+
+  chooseQuality(q) {
+    if (q === 'auto') {
+      localStorage.removeItem('wh-gfx-manual');
+      this.aq = null;
+    } else {
+      this.s3d.setQuality(q);
+      localStorage.setItem('wh-gfx', q);
+      localStorage.setItem('wh-gfx-manual', '1');
+    }
+    this.hud.fps(0, this.ping, this.s3d.q);
+    this.hud.syncSettings();
   }
 
   updateLabels() {

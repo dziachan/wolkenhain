@@ -1,4 +1,42 @@
+import { TOWN, distToPaths } from '../shared/maps.js';
+
 // Kleine Klangkulisse aus WebAudio — keine Dateien nötig.
+// Ebenen: Aufnahme, Pegel, Verzögerung in Sekunden, Tonhöhenfaktor.
+export const SKILL_SOUNDS = {
+  v_hieb: [['whoosh', .42], ['slash', .42, .11]],
+  v_stein: [['gravel', .48], ['hit', .34, .18, 1.4]],
+  v_verschnaufen: [['wind', .34, 0, 1.6], ['holy', .17, .16, .6]],
+  v_wirbel: [['whoosh', .44, 0, .8], ['whoosh', .34, .2, 1.1]],
+  v_mut: [['power', .42], ['bell', .22, .25, .75]],
+  k_spott: [['horn', .48, 0, .92], ['metal', .31, .12]],
+  k_schildschlag: [['metal', .65], ['heavy', .45, .05]],
+  k_erdstoss: [['gravel', .44, 0, .66], ['boom', .64, .1]],
+  k_bollwerk: [['metal', .42, 0, .65], ['power', .32, .12, .8]],
+  k_schrei: [['horn', .6], ['horn', .3, .18, 1.5]],
+  k_klingensturm: [['whoosh', .45], ['slash', .37, .1], ['slash', .4, .26, .8], ['metal', .3, .4]],
+  k_spalter: [['whoosh', .42, 0, .63], ['crit', .61, .22, .7]],
+  f_serie: [['punch', .46], ['punch', .48, .105, 1.3], ['heavy', .5, .22]],
+  f_haken: [['whoosh', .49, 0, 1.5], ['punch', .72, .12, .78]],
+  f_beben: [['punch', .65], ['thunder', .47, .12, .7]],
+  f_rausch: [['power', .42, 0, 1.25], ['horn', .2, .14, 1.5]],
+  f_tornado: [['wind', .52, 0, 1.3], ['whoosh', .5, .13], ['punch', .37, .34]],
+  m_feuerball: [['flame', .63], ['whoosh', .25, .04, .8]],
+  m_frostnova: [['ice', .54], ['ice', .3, .1, 1.32], ['wind', .34, .1, 2]],
+  m_kettenblitz: [['thunder', .6], ['thunder', .31, .105, 1.5], ['thunder', .25, .21, 1.7]],
+  m_manaschild: [['magic', .38, 0, .79], ['bell', .22, .23, 1.5]],
+  m_meteor: [['flame', .53, 0, .7], ['boom', .65, .42], ['gravel', .34, .51]],
+  w_gezielt: [['whoosh', .25], ['string', .56, .17, .83]],
+  w_gift: [['string', .5, .14], ['wet', .33, .24, 1.52]],
+  w_hagel: [['string', .39, .14], ['string', .34, .22, 1.18], ['string', .31, .29, 1.45], ['wind', .3]],
+  w_salto: [['whoosh', .4, 0, .95], ['leaves', .45, .32]],
+  w_adlerauge: [['bird', .27, 0, .57], ['bell', .2, .21, 1.6]],
+  p_heilung: [['holy', .37], ['bell', .2, .18, 1.5]],
+  p_licht: [['magic', .4], ['ice', .29, .15, .66]],
+  p_segen: [['bell', .26], ['bell', .23, .14, 1.25], ['holy', .29, .28, .75]],
+  p_heilkreis: [['wind', .26], ['holy', .28, .1], ['holy', .21, .37, 1.5]],
+  p_wiederbeleben: [['power', .32, 0, .85], ['rare', .28, .29], ['holy', .31, .64]],
+};
+
 export class Sound {
   constructor() {
     this.ctx = null;
@@ -22,13 +60,13 @@ export class Sound {
     } catch { this.ctx = null; }
   }
   // fertig berechneten Klang abspielen, leicht verstimmt, damit Wiederholungen nicht gleich klingen
-  buf(name, vol = 1, delay = 0, rate = 1) {
+  buf(name, vol = 1, delay = 0, rate = 1, dest = this.master) {
     const b = this.sfx && this.sfx[name];
     if (!b) return;
     const c = this.ctx, s = c.createBufferSource(), g = c.createGain();
     s.buffer = b; s.playbackRate.value = rate * (0.93 + Math.random() * 0.14);
     g.gain.value = vol;
-    s.connect(g); g.connect(this.master);
+    s.connect(g); g.connect(dest);
     s.start(c.currentTime + delay);
   }
   tone(freq, dur, type = 'sine', vol = 0.3, slide = 0, delay = 0, dest = null) {
@@ -82,7 +120,7 @@ export class Sound {
       case 'rare': this.buf('rare', 0.75 * v); break;
       case 'jackpot': this.buf('jackpot', 0.9 * v); break;
       case 'miss': this.noise(0.1, 0.15 * v, 4000); break;
-      case 'bow': T(500, 0.1, 'triangle', 0.15 * v, 0.4); this.noise(0.1, 0.12 * v, 3000); break;
+      case 'bow': this.buf('string', .76 * v, .12); break;
       case 'cast': T(660, 0.18, 'sine', 0.12 * v, 1.6); break;
       case 'spell': T(523, 0.12, 'sine', 0.15 * v); T(784, 0.18, 'sine', 0.14 * v, 1, 0.07); T(1046, 0.25, 'sine', 0.12 * v, 1, 0.14); break;
       case 'skill': this.buf('whoosh', 0.7 * v, 0, 0.8); break;
@@ -110,6 +148,41 @@ export class Sound {
   }
 
   // ---------------------------------------------------------------- Hintergrundmelodie
+  skill(id, gain) {
+    if (!this.ctx || gain <= 0 || document.hidden) return;
+    if (!SKILL_SOUNDS[id]) return this.play('skill', gain);
+    for (const [sound, level, delay, rate] of SKILL_SOUNDS[id]) this.buf(sound, level * gain, delay, rate);
+  }
+  walk(distance, mount, zone, x, z) {
+    if (!distance || distance > 2 || !this.ctx || document.hidden) { this.stride = 0; return; }
+    this.stride = (this.stride || 0) + distance;
+    const length = mount ? 2.45 : 1.38;
+    if (this.stride < length) return;
+    this.stride %= length;
+    const path = distToPaths(x, z);
+    const paved = zone === 'town' && (path < 2.8 || Math.hypot(x - TOWN.x, z - TOWN.z) < 13.2);
+    const surface = paved || zone === 'cave' || zone === 'crypt' ? 'stone' : path < 2.2 ? 'dirt'
+      : zone === 'moor' ? 'wet' : zone === 'forest' ? 'leaves' : zone === 'hills' ? 'gravel' : 'grass';
+    this.left = !this.left;
+    this.buf(surface, mount ? .31 : .22, 0, (this.left ? .93 : 1.04) * (mount ? .75 : 1));
+    if (mount) this.buf(mount === 'schaf' ? 'stone' : 'dirt', .17, .087, .86);
+  }
+  ambience(step) {
+    // Kurze Rufe mit Pausen, unabhängig von der Melodie.
+    const play = (name, gain, delay, rate) => this.buf(name, gain, delay, rate, this.musicGain);
+    if (step % 16 === 0) play('wind', .27, 0, this.theme === 'moor' ? .26 : .4);
+    if (step % 24 !== 3) return;
+    const r = .9 + Math.random() * .24;
+    switch (this.theme) {
+      case 'town': play('bell', .24, 0, .68); play('bell', .14, .65, 1.02); break;
+      case 'meadow': play('bird', .21, 0, r); play('bird', .16, .24, 1.2 * r); break;
+      case 'forest': play('bird', .21, 0, .6 * r); play('bird', .18, .35, .48 * r); play('leaves', .36, 1.4, .45); break;
+      case 'hills': play('wind', .48, .1, .7); play('bird', .16, .54, .4 * r); break;
+      case 'moor': for (let i = 0; i < 5; i++) play('bird', .1, i * .11, 1.62 * r); play('wet', .25, 1.3, .55); break;
+      case 'cave': play('drop', .34, 0, r); play('drop', .16, .31, r); play('drop', .2, .88, .75 * r); break;
+      case 'crypt': play('horn', .18, 0, .42); play('metal', .15, 1, .45); break;
+    }
+  }
   music(theme) {
     if (theme === this.theme) return;
     this.theme = theme;
@@ -124,7 +197,11 @@ export class Sound {
   startMusic() {
     clearInterval(this.mTimer);
     const SC = {
-      overworld: { scale: [0, 2, 4, 7, 9, 12, 14, 16], root: 60, bpm: 96, chords: [[0, 4, 7], [5, 9, 12], [7, 11, 14], [0, 4, 7], [9, 12, 16], [5, 9, 12], [2, 5, 9], [7, 11, 14]], wave: 'triangle' },
+      meadow: { scale: [0, 2, 4, 7, 9, 12], root: 62, bpm: 105, chords: [[0, 4, 7], [7, 11, 14], [9, 12, 16], [5, 9, 12]], wave: 'sine' },
+      forest: { scale: [0, 2, 3, 5, 7, 9, 12], root: 57, bpm: 80, chords: [[0, 3, 7], [5, 9, 12], [3, 7, 10], [0, 3, 7]], wave: 'sine' },
+      hills: { scale: [0, 4, 6, 7, 9, 11, 14], root: 55, bpm: 111, chords: [[0, 4, 7], [2, 6, 9], [7, 11, 14], [2, 6, 9]], wave: 'triangle' },
+      moor: { scale: [0, 2, 3, 7, 8, 10], root: 53, bpm: 65, chords: [[0, 3, 7], [-2, 2, 5], [-4, 0, 3], [-5, -2, 2]], wave: 'sine' },
+      town: { scale: [0, 2, 4, 7, 9, 12, 14, 16], root: 60, bpm: 96, chords: [[0, 4, 7], [5, 9, 12], [7, 11, 14], [0, 4, 7], [9, 12, 16], [5, 9, 12], [2, 5, 9], [7, 11, 14]], wave: 'triangle' },
       cave: { scale: [0, 3, 5, 7, 10, 12, 15], root: 55, bpm: 72, chords: [[0, 3, 7], [8, 12, 15], [5, 8, 12], [7, 10, 14]], wave: 'sine' },
       crypt: { scale: [0, 1, 5, 7, 8, 12, 13], root: 50, bpm: 66, chords: [[0, 3, 7], [1, 5, 8], [0, 3, 7], [-2, 1, 5]], wave: 'sine' },
     }[this.theme] || null;
@@ -132,18 +209,19 @@ export class Sound {
     const beat = 60 / SC.bpm / 2;
     let step = 0;
     const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
-    let seed = 7;
+    let seed = SC.bpm;
     const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
     const melody = [];
     for (let k = 0; k < 64; k++) melody.push(rnd() < 0.62 ? SC.scale[Math.floor(rnd() * SC.scale.length)] : null);
     this.mTimer = setInterval(() => {
       if (!this.ctx || !this.musicOn || document.hidden) { step++; return; }
+      this.ambience(step);
       const bar = Math.floor(step / 8) % SC.chords.length;
       const ch = SC.chords[bar];
       if (step % 8 === 0) for (const n of ch) this.tone(mtof(SC.root - 12 + n), beat * 7.5, SC.wave, 0.18, 1, 0, this.musicGain);
       if (step % 2 === 0) this.tone(mtof(SC.root - 24 + ch[0]), beat * 1.8, 'sine', 0.22, 1, 0, this.musicGain);
       const m = melody[step % melody.length];
-      if (m !== null && step % 1 === 0) this.tone(mtof(SC.root + 12 + m), beat * 1.6, 'triangle', 0.13, 1, 0, this.musicGain);
+      if (m !== null) this.tone(mtof(SC.root + 12 + m), beat * 1.6, 'triangle', 0.13, 1, 0, this.musicGain);
       step++;
     }, beat * 1000);
   }
@@ -201,6 +279,28 @@ function makeSfx(ctx) {
     for (let i = 0; i < n; i++) { const t = i / sr; let v = 0; for (const f of freqs) v += Math.sin(2 * Math.PI * f * t + vib * Math.sin(2 * Math.PI * 6 * t)); d[i] += v * gain * env(t, a, dcy) / freqs.length; }
   };
   const S = {};
+  // Auftakt mit der Ferse, dann je nach Untergrund ein anderer Abrollklang.
+  for (const [id, f, length] of [['stone', 3600, .022], ['dirt', 1250, .041], ['grass', 2100, .062],
+    ['gravel', 2800, .054], ['leaves', 4200, .079], ['wet', 780, .07]]) {
+    S[id] = mk(.34, (d, n) => {
+      noiseLP(d, n, .7, f, 340, .005, length);
+      thump(d, n, .43, 145, 58, .039);
+      noiseLP(d, n, .32, f, 560, .012, length, Math.floor(.052 * sr));
+      if (id === 'stone') ring(d, n, .21, 440, .024);
+      if (id === 'wet') for (let i = 0; i < 4; i++) thump(d, n, .12, 240, 560 + 160 * i, .034, Math.floor(sr * .031 * i));
+      if (id === 'leaves' || id === 'gravel') for (let i = 0; i < 9; i++) noiseHP(d, n, .28, f, .001, .009, Math.floor(sr * Math.abs(rnd()) * length * 2));
+    });
+  }
+  S.wind = mk(1.7, (d, n) => whoosh(d, n, 1, 520, 1130, 1.7));
+  S.bird = mk(.23, (d, n) => thump(d, n, 1, 1380, 2570, .058));
+  S.drop = mk(.42, (d, n) => thump(d, n, 1, 450, 1280, .07));
+  S.bell = mk(1.65, (d, n) => ring(d, n, .5, 784, .46));
+  S.metal = mk(.62, (d, n) => { ring(d, n, .45, 349, .18); noiseHP(d, n, .8, 1400, .001, .035); thump(d, n, .7, 180, 98, .12); });
+  S.string = mk(.44, (d, n) => { thump(d, n, .62, 412, 174, .058); noiseHP(d, n, .55, 1340, .002, .018); whoosh(d, n, .32, 2900, 590, .34); });
+  S.flame = mk(.87, (d, n) => { noiseLP(d, n, .85, 3200, 190, .07, .19); whoosh(d, n, .68, 210, 920, .38); });
+  S.ice = mk(.83, (d, n) => { noiseHP(d, n, .48, 4600, .005, .081); for (let i = 0; i < 5; i++) ring(d, n, .14, 850 + 310 * i, .16, Math.floor(.037 * sr * i)); });
+  S.horn = mk(.96, (d, n) => chord(d, n, .8, [146, 219, 292, 438, 584], .1, .22, .31));
+  S.thunder = mk(.84, (d, n) => { noiseLP(d, n, 1, 4700, 75, .002, .136); noiseHP(d, n, .67, 1440, .001, .02, Math.floor(.056 * sr)); thump(d, n, .87, 124, 32, .19); });
   S.hit = mk(0.28, (d, n) => { noiseHP(d, n, 0.6, 2500, 0.001, 0.008); noiseLP(d, n, 0.9, 3000, 400, 0.002, 0.05); thump(d, n, 0.9, 160, 55, 0.09); });
   S.slash = mk(0.45, (d, n) => { noiseHP(d, n, 0.8, 3500, 0.001, 0.04); ring(d, n, 0.25, 1650, 0.22); noiseLP(d, n, 0.5, 4000, 900, 0.002, 0.05); thump(d, n, 0.6, 140, 60, 0.07); });
   S.punch = mk(0.32, (d, n) => { noiseHP(d, n, 0.5, 1800, 0.001, 0.006); noiseLP(d, n, 1.0, 1800, 250, 0.002, 0.06); thump(d, n, 1.2, 130, 42, 0.12); });

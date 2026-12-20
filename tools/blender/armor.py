@@ -351,4 +351,327 @@ for s in SIDES:
                  (s*(.098+i*.051),1.824),(s*(.061+i*.051),1.824)],.018,TRIM,-.238+i*i*.01,.12,BRONZE)
 badge(m,0,-.247,1.79,.047,CYAN)
 m.emit('cap__Head')
+
+# Beutesets und Kostüme. Der Rumpf folgt der Wirbelsäule, Schöße und Ärmel
+# drehen einzeln mit den Gliedmaßen. Alle Schnitte schließen an denselben Bund an.
+COSTUMES = ('street','panda','festival','elf')
+SETS = ('sturm','nachtfels','wolf','sporen','kiesel','puschel','irrlicht')
+SNOW, MINT, PURPLE = 'fffafa','65f7f1','af53e5'
+
+
+def tufts(m,z,rx,ry,r,depth,count,col):
+    for i in range(count):
+        a=math.tau*i/count
+        x,y=rx*math.sin(a),ry*math.cos(a)
+        m.rod((x,y+.018,z),(x*1.17,y*1.19+.016,z-depth*(1+.18*(i%2))),r,.003,col,6)
+
+
+def coat(style):
+    m=Mesh()
+    roomy=style in ('street','panda','puschel')
+    r=.034 if roomy else 0
+    base=INK if style=='nachtfels' else MAIN
+    edge=SILVER if style in ('sturm','nachtfels','wolf') else GOLD
+    rings(m,[(.894,.19+r,.16+r,.009,base),(.968,.19+r,.16+r,.007,base),
+             (1.092,.17+r,.143+r,.013,base),(1.239,.193+r,.154+r,.018,base),
+             (1.319,.207+r,.157+r,.021,base),(1.388,.176,.134,.023,base),
+             (1.423,.105,.106,.031,INK)],16)
+    if style=='sturm':
+        # Stromlinienförmiger Kürass mit doppelter Flügelkante und Blitz.
+        for k in range(3):
+            z=1.025+.078*k
+            rings(m,[(z,.156+k*.012,.15,.014,STEEL),(z+.018,.173+k*.012,.157,.014,SNOW),
+                     (z+.092,.182+k*.012,.158,.014,IVORY)])
+        for s in SIDES:
+            m.plate([(0,1.121),(s*.169,1.265),(s*.19,1.396),(0,1.283)],.029,SNOW,-.149,.14,STEEL)
+            feather(m,0,-.17,1.153,s,.199,.221,TRIM,SILVER)
+            feather(m,.02*s,-.18,1.195,s,.121,.136,MAIN,SILVER)
+            # Zwei schmale Windschnüre, die hinter dem Rücken auseinanderlaufen.
+            m.lathe([(s*.37,.37,.57,.004,.006,SILVER),(s*.32,.32,.685,.057,.015,TRIM),
+                     (s*.243,.303,.853,.065,.016,TRIM),(s*.159,.203,1.256,.058,.022,TRIM),
+                     (s*.056,.158,1.41,.054,.03,SILVER)],6)
+        badge(m,0,-.197,1.262,.055,CYAN,INK)
+        rings(m,[(1.36,.134,.127,.017,TRIM),(1.413,.155,.156,.022,SNOW),(1.44,.151,.149,.023,TRIM)])
+    elif style=='nachtfels':
+        # Knochenbögen, violette Seele und hoher, gespaltener Kragen.
+        for s in SIDES:
+            for i in range(4):
+                z=1.006+i*.076
+                w=.135+i*.011
+                m.plate([(s*.014,z+.036),(s*w,z+.129),(s*w,z+.079),(s*.055,z+.006),(0,z)],
+                        .033,IVORY,-.146,.21,STEEL)
+            m.plate([(0,1.255),(s*.273,1.543),(s*.252,1.306),(s*.135,1.177)],.057,MAIN,.134,.13,PURPLE)
+        m.plate([(0,1.395),(.045,1.311),(0,.981),(-.045,1.311)],.033,STEEL,-.17,.23,SILVER)
+        badge(m,0,-.196,1.281,.066,PURPLE,INK)
+    elif style in ('wolf','kiesel'):
+        for s in SIDES:
+            m.rod((s*.132,-.104,1.36),(-s*.115,-.147,1.004),.032,.034,LEATHER,6)
+            if style=='kiesel':
+                for k in range(3):
+                    m.jewel((s*(.071+.006*k),-.134,1.093+.11*k),.093,STEEL,5,.88)
+        if style=='wolf':
+            tufts(m,1.364,.165,.141,.069,.17,14,IVORY)
+            tufts(m,1.41,.144,.139,.058,.095,14,'f7faf6')
+        badge(m,0,-.181,1.243,.053,RED if style=='wolf' else 'ff8425',edge)
+    elif style in ('sporen','elf','festival','irrlicht'):
+        trim=RED if style=='elf' else TRIM
+        for s in SIDES:
+            if style=='festival':
+                m.rod((s*.134,-.123,1.395),(-s*.102,-.159,1.044),.037,.038,IVORY,7)
+                m.plate([(0,.991),(s*.192,.887),(s*.209,1.155),(0,1.061)],.102,TRIM,.207,.15,RED)
+            else:
+                feather(m,0,-.155,1.137,s,.173,.254,trim,IVORY)
+                feather(m,0,-.17,1.177,s,.097,.171,MAIN,edge)
+        if style=='festival':
+            rings(m,[(.957,.188,.164,.012,TRIM),(1.045,.187,.18,.012,TRIM),(1.129,.176,.161,.018,GOLD)])
+        else:
+            badge(m,0,-.182,1.222,.047,trim)
+            rings(m,[(1.364,.14,.132,.02,trim),(1.421,.164,.149,.017,TRIM),(1.437,.151,.147,.019,IVORY)])
+    elif style=='street':
+        # Kapuze mit Zugbändern, Bauchtasche und gesticktem Stern.
+        rings(m,[(1.297,.14,.17,.082,INK),(1.369,.207,.199,.049,TRIM),
+                 (1.428,.181,.172,.037,MAIN),(1.452,.155,.161,.022,MAIN)])
+        m.plate([(-.133,1.019),(-.075,1.139),(.075,1.139),(.133,1.019)],.028,SOFT,-.162,.08,TRIM)
+        for s in SIDES:
+            m.rod((s*.069,-.143,1.397),(s*.047,-.188,1.203+s*.034),.007,.008,IVORY,6)
+        badge(m,.105,-.162,1.274,.036,TRIM,SNOW)
+        badge(m,0,.22,1.185,.104,TRIM,IVORY)
+    else:
+        for i in range(3):
+            m.jewel((0,-.179,1.06+i*.098),.023,TRIM,7)
+        if style=='panda':
+            rings(m,[(1.31,.228,.191,.011,TRIM),(1.38,.202,.176,.017,TRIM),(1.413,.164,.164,.017,TRIM)])
+            m.jewel((0,.229,.947),.083,TRIM,9)
+        else:
+            tufts(m,1.365,.17,.17,.081,.099,12,IVORY)
+    m.emit(style+'__Spine1')
+
+    m=Mesh()
+    belt=RED if style in ('elf','wolf','sporen') else TRIM if style in COSTUMES else INK
+    rings(m,[(.915,.201+r,.169+r,.008,edge if not roomy else belt),
+             (.932,.203+r,.17+r,.008,belt),(.992,.193+r,.164+r,.008,belt),
+             (1.013,.185+r,.16+r,.008,edge)])
+    if not roomy:
+        for s in SIDES:
+            badge(m,0,.008+s*.176,.963,.047,PURPLE if style=='nachtfels' else TRIM,edge)
+    if style=='nachtfels':
+        for s in SIDES:
+            for i in range(8):
+                m.jewel((s*(.022+.026*i),-.17+.001*i*i,.916-.083*math.sin(math.pi*i/7)),.016,SILVER,6)
+    if style in ('elf','sporen','festival'):
+        for i in range(12):
+            a=math.tau*i/12
+            x,y=.17*math.sin(a),.145*math.cos(a)
+            m.rod((x,y,.923),(x*1.6,y*1.6,.762),.07,.008 if style=='elf' else .058,belt,6)
+            if style=='elf': m.jewel((x*1.6,y*1.6,.759),.023,GOLD,7)
+    m.emit(style+'__Hips')
+
+    m=Mesh()
+    # Basishose – die Beinringe reichen bis unter die Stiefelschäfte.
+    r=.031 if roomy else 0
+    c=MAIN if style=='panda' else INK
+    m.lathe([(.148,.006,.48,.088,.092,c),(.143,.006,.56,.091+r,.095+r,c),
+             (.13,.004,.681,.103+r,.113+r,c),(.113,.006,.822,.123+r,.137+r,c),
+             (.09,.006,.96,.114+r,.138+r,c)],12)
+    if style=='sturm':
+        for i in range(2):
+            z=.685+i*.105
+            m.plate([(.092,z+.067),(.17,z),(.259,z+.088),(.218,z+.198),(.089,z+.149)],.045,SNOW,-.109,.145,STEEL)
+            feather(m,.138,-.144,z+.03,1,.12,.132,TRIM,SILVER)
+    elif style in ('nachtfels','irrlicht','festival','sporen'):
+        long=style in ('nachtfels','irrlicht')
+        hem=.459 if long else .677
+        color=PURPLE if style=='nachtfels' else TRIM
+        m.lathe([(.166,.024,hem,.146,.175,color),(.157,.017,hem+.042,.156,.185,MAIN),
+                 (.136,.01,.79,.146,.176,MAIN),(.088,.007,.948,.12,.152,MAIN)],12)
+        for side in SIDES:
+            if style=='nachtfels':
+                for i in range(3):
+                    x=.039+.103*i
+                    z=.455-.112*i
+                    m.plate([(.027+.057*i,.921),(.124+.055*i,.916),(x+.069,z+.17),(x+.036,z),(x-.016,z+.13)],
+                            .035,INK,side*(.157+.012*i),.084,STEEL)
+                    badge(m,x+.024,side*(.186+.012*i),z+.156,.026,PURPLE,STEEL)
+            elif style=='irrlicht':
+                feather(m,.115,side*.174,hem-.095,1,.129,.421,TRIM,IVORY)
+            elif style=='festival':
+                for i in range(3):
+                    m.jewel((.077+.064*i,side*.166,.756+.04*(i%2)),.027,IVORY,5)
+            else:
+                for i in range(3):
+                    m.jewel((.084+.071*i,side*.162,.733+i*.031),.041,IVORY,8)
+    elif style=='wolf':
+        m.lathe([(.148,.015,.69,.129,.152,LEATHER),(.115,.012,.856,.142,.159,LEATHER),(.09,.007,.95,.117,.127,LEATHER)])
+        for i in range(5):
+            m.rod((.035+i*.048,-.124,.797),(.046+i*.054,-.138,.614+.035*(i%2)),.051,.004,IVORY,6)
+    elif style=='kiesel':
+        for i in range(3):
+            m.jewel((.132,-.099,.602+.097*i),.112,STEEL,6,.83)
+    elif style=='street':
+        m.rod((.232,-.077,.896),(.245,-.067,.554),.018,.017,TRIM)
+        m.plate([(.102,.782),(.24,.795),(.24,.661),(.102,.642)],.051,SOFT,-.114,.105,STEEL)
+    elif style=='elf':
+        for i in range(3):
+            m.rod((.14,0,.527+i*.098),(.14,0,.572+i*.098),.113,.113,RED,12)
+    m.emit(style+'__UpLeg')
+
+
+def sleeves(style):
+    m=Mesh()
+    col=TRIM if style=='panda' else MAIN
+    # Bouffante Ärmel, Flügel bzw. gezackte Schulterflügel.
+    rings(m,[(-.195,.092,.097,0,col),(-.132,.107,.112,0,col),(-.065,.123,.123,0,col),(.025,.128,.129,0,col),
+             (.098,.08,.096,0,col),(.114,.042,.054,0,col)])
+    if style=='nachtfels':
+        for i in range(3):
+            x=.097+i*.066
+            m.plate([(.016,.039),(x,.192-i*.023),(x+.096,.254-i*.116),
+                     (x+.058,.045-i*.079),(.102,-.067)],.066,INK,.048+i*.017,.113,STEEL)
+        m.rod((.156,-.032,.105),(.242,-.065,.323),.05,.002,IVORY)
+    if style=='sturm':
+        for i in range(3):
+            feather(m,.02,.03+i*.029,.087-i*.065,1,.294-i*.037,.261-i*.043,SNOW,SILVER)
+    if style=='street':
+        rings(m,[(-.162,.118,.115,0,TRIM),(-.131,.116,.118,0,TRIM),(-.123,.111,.111,0,MAIN)])
+    if style=='festival':
+        for i in range(5):
+            a=i*math.tau/5
+            m.jewel((.05+.037*math.cos(a),-.122,.036*math.sin(a)),.03,IVORY,6)
+    m.emit(style+'__Arm',lambda x,y,z:(.193+x*.93,.039+y*.93,1.307+z*.93-x*.43*.93))
+    m=Mesh()
+    cuff=.139 if style in ('festival','irrlicht') else .09
+    edge=IVORY if style in ('elf','wolf','panda','puschel') else TRIM
+    rings(m,[(-.148,cuff,cuff,0,edge),(-.102,cuff+.006,cuff+.005,0,col),
+             (-.068,cuff,cuff,0,col),(.057,.104,.106,0,col),(.156,.097,.097,0,col)])
+    if style in ('sturm','nachtfels','kiesel'):
+        m.plate([(-.069,.055),(0,.179),(.069,.055),(.048,-.108),(-.048,-.108)],.04,
+                INK if style=='nachtfels' else SILVER,-.09,.135,STEEL)
+        badge(m,0,-.119,.043,.039,TRIM,SILVER)
+    m.emit(style+'__ForeArm',lambda x,y,z:(.375+x*.747-z*.665,.022+y+.16*z,1.049+x*.665+z*.747))
+
+
+for style in SETS+COSTUMES:
+    coat(style)
+    sleeves(style)
+
+
+def footwear(style):
+    m=Mesh()
+    accent=IVORY if style in COSTUMES else SILVER
+    shaft=INK if style=='street' else TRIM if style=='elf' else MAIN
+    rings(m,[(.079,.075,.078,.042,MAIN),(.134,.087,.089,.045,MAIN),
+             (.219,.094,.095,.049,accent),(.248,.097,.097,.049,shaft),
+             (.339,.094,.096,.043,shaft),(.428,.107,.108,.027,shaft),
+             (.479,.111,.111,.011,TRIM),(.519,.112,.111,.009,shaft),(.538,.109,.106,.007,INK)])
+    if style=='nachtfels':
+        m.plate([(0,.145),(.082,.356),(.103,.497),(0,.617),(-.103,.497),(-.082,.356)],.038,INK,-.067,.13,STEEL)
+        for i in range(3):
+            z=.292+i*.079
+            m.plate([(0,z-.045),(.073,z+.053),(0,z+.025),(-.073,z+.053)],.017,IVORY,-.092,.1,STEEL)
+        m.rod((.077,.02,.432),(.167,0,.616),.046,.003,IVORY)
+    elif style=='sturm':
+        for k in range(3):
+            feather(m,.059,-.023+.026*k,.286+.053*k,1,.129+.023*k,.163,SNOW,STEEL)
+        m.plate([(.004,.179),(.08,.422),(0,.572),(-.08,.422)],.028,SNOW,-.077,.18,STEEL)
+        badge(m,0,-.099,.423,.047,CYAN,SILVER)
+    elif style=='elf':
+        for k in range(3):
+            z=.264+.084*k
+            m.rod((0,.042,z),(0,.035,z+.042),.112,.111,RED,12)
+    elif style=='street':
+        for z in (.154,.195):
+            m.rod((-.069,-.049,z),(.069,-.049,z),.014,.014,TRIM,7)
+    elif style in ('wolf','panda'):
+        tufts(m,.503,.098,.103,.038,.103,11,IVORY if style=='wolf' else TRIM)
+    m.emit(style+'__Leg',lambda x,y,z:(x+.212-.119*z,y,z))
+    m=Mesh()
+    rings(m,[(.008,.098,.186,-.052,INK),(.021,.116,.201,-.052,accent),
+             (.056,.116,.204,-.052,MAIN),(.101,.119,.191,-.052,MAIN),
+             (.143,.096,.164,-.026,MAIN),(.171,.085,.116,.018,MAIN),(.196,.081,.084,.037,MAIN)])
+    if style=='elf':
+        m.rod((0,-.187,.088),(0,-.288,.191),.071,.009,MAIN,8)
+        m.jewel((0,-.288,.191),.033,GOLD,8)
+    elif style in ('nachtfels','wolf','panda'):
+        for x in (-.06,0,.06):
+            m.rod((x,-.183,.094),(x,-.292+abs(x),.029),.043,.005,IVORY,6)
+    else:
+        for i in range(3):
+            m.rod((-.078,-.162+.036*i,.124+.013*i),(.078,-.162+.036*i,.124+.013*i),.015,.015,TRIM)
+    m.emit(style+'__Foot',lambda x,y,z:(x+.204-y*.129,y,z))
+
+
+for style in ('sturm','nachtfels','wolf')+COSTUMES:
+    footwear(style)
+
+# Kopfbedeckungen
+m=Mesh()
+rings(m,[(1.749,.251,.259,.023,TRIM),(1.777,.263,.268,.023,MAIN),
+         (1.884,.254,.26,.023,MAIN),(1.969,.173,.187,.035,MAIN),(2.005,.047,.048,.036,MAIN)],14)
+m.lathe([(0,-.214,1.746,.229,.149,TRIM),(0,-.214,1.771,.227,.15,MAIN)],14)
+badge(m,0,-.245,1.857,.062,TRIM,IVORY)
+m.emit('street__Head')
+m=Mesh()
+m.lathe([(0,.023,1.75,.243,.254,MAIN),(0,.022,1.882,.257,.268,MAIN),
+         (.016,.017,1.975,.218,.221,MAIN),(.078,.02,2.075,.152,.147,MAIN),
+         (.22,.028,2.109,.078,.088,MAIN),(.269,.012,2.128,.034,.045,MAIN)],14)
+m.rod((.224,.035,2.092),(.34,-.065,1.926),.091,.021,MAIN,9)
+m.jewel((.34,-.065,1.925),.071,SNOW,10)
+rings(m,[(1.742,.253,.262,.025,SNOW),(1.771,.272,.272,.025,IVORY),(1.825,.271,.274,.025,SNOW),
+         (1.839,.247,.251,.023,SNOW)],16)
+for s in SIDES:
+    feather(m,.117,-.219,1.808,s,.115,.082,'277a48','388b52')
+m.jewel((.117,-.231,1.806),.03,RED,7)
+m.emit('elf__Head')
+m=Mesh()
+rings(m,[(1.742,.26,.263,.023,TRIM),(1.763,.267,.272,.029,MAIN),
+         (1.897,.282,.276,.022,MAIN),(2.011,.209,.204,.023,MAIN),(2.046,.111,.104,.018,MAIN)],16)
+for s in SIDES:
+    m.jewel((s*.217,.023,1.987),.108,TRIM,10)
+    m.jewel((s*.104,-.219,1.895),.062,TRIM,9,1.18)
+    m.jewel((s*.088,-.279,1.91),.015,SNOW,7)
+    m.jewel((s*.126,-.239,1.817),.026,'ff8c9c',7,.64)
+m.jewel((0,-.256,1.845),.031,INK,7,.71)
+m.emit('panda__Head')
+m=Mesh()
+# Blütenkamm statt Helm. Die Frisur bleibt sichtbar.
+for x,y,z,r in ((.215,-.112,1.839,.058),(.127,-.196,1.887,.038),(.241,-.082,1.756,.035)):
+    for i in range(5):
+        a=i*math.tau/5
+        m.jewel((x+r*math.sin(a),y-.027,z+r*math.cos(a)),.73*r,MAIN,7)
+    m.jewel((x,y-.054,z),r*.44,TRIM,8)
+for i in range(2):
+    x=.227+.046*i
+    m.rod((x,-.132,1.795),(x,-.145,1.554+.064*i),.009,.007,GOLD)
+    m.jewel((x,-.145,1.554+.064*i),.019,MAIN,6,2)
+m.emit('festival__Head')
+# Der Schild liegt mit der Griffmitte auf dem Ursprung der linken Hand.
+for style in ('sturm','nachtfels'):
+    m=Mesh()
+    storm=style=='sturm'
+    m.rod((0,0,-.116),(0,0,.116),.023,.023,LEATHER)
+    for s in SIDES:
+        m.rod((0,0,s*.105),(0,-.146,s*.105),.024,.036,STEEL)
+        m.jewel((0,0,s*.113),.031,GOLD,7)
+    if storm:
+        m.plate([(0,.312),(.228,.181),(.174,-.11),(0,-.369),(-.174,-.11),(-.228,.181)],
+                .046,MAIN,-.146,.117,SILVER)
+        for s in SIDES:
+            for j in range(3):
+                feather(m,s*.039,-.188-j*.009,.019-j*.071,s,.254-j*.035,.269-.037*j,IVORY,STEEL)
+        m.plate([(0,.234),(.094,.026),(0,-.307),(-.094,.026)],.024,TRIM,-.222,.206,SILVER)
+        badge(m,0,-.252,.015,.066,CYAN,MAIN)
+    else:
+        m.plate([(0,.253),(.209,.24),(.238,.009),(0,-.367),(-.238,.009),(-.209,.24)],
+                .052,INK,-.146,.118,STEEL)
+        for s in SIDES:
+            m.lathe([(s*.153,-.199,.132,.054,.04,STEEL),(s*.232,-.2,.191,.054,.048,IVORY),
+                     (s*.265,-.199,.284,.032,.029,IVORY),(s*.258,-.19,.368,.001,.001,IVORY)],7)
+            for i in range(3):
+                z=.104-i*.072
+                m.plate([(0,z-.134),(s*(.239-.043*i),z+.025),(s*(.21-.043*i),z-.05),(0,z-.182)],
+                        .027,IVORY,-.194,.127,STEEL)
+        m.plate([(0,.29),(.121,.126),(0,-.266),(-.121,.126)],.032,MAIN,-.212,.139,TRIM)
+        badge(m,0,-.25,.069,.076,PURPLE,STEEL)
+    m.emit(style+'__Shield')
+
 save('ruestung')

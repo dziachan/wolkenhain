@@ -224,6 +224,24 @@ let MODELS = null;
 export function setWeaponModels(m) { MODELS = m; }
 let wMat = null;
 const glowMats = new Map();
+const stringAxis = V(0, 1, 0), pull = V(0, 0, 0), delta = V(0, 0, 0);
+export function drawString(bow, hand, amount) {
+  const links = bow.userData.string;
+  if (!links) return;
+  pull.set(.165, 0, 0);
+  if (amount > 0) {
+    hand.localToWorld(delta.set(0, .103, 0));
+    bow.worldToLocal(delta);
+    pull.lerp(delta, amount);
+  }
+  for (const link of links) {
+    const end = link.userData.end;
+    link.position.lerpVectors(end, pull, .5);
+    link.scale.y = delta.subVectors(end, pull).length();
+    link.quaternion.setFromUnitVectors(stringAxis, delta.normalize());
+  }
+}
+
 function modeledWeapon(W, key) {
   const M = MODELS && MODELS[key];
   if (!M) return null;
@@ -237,6 +255,16 @@ function modeledWeapon(W, key) {
     let gm = glowMats.get(col);
     if (!gm) { gm = new THREE.MeshBasicMaterial({ color: col }); gm.__keep = true; glowMats.set(col, gm); }
     g.add(new THREE.Mesh(M.glow, gm));
+  }
+  if (W.w === 'bow') {
+    const h = key === 'hunt' ? .65 : .79;
+    g.userData.string = [-1, 1].map(s => {
+      const link = part(geo('bowString', () => new THREE.CylinderGeometry(.003, .003, 1, 5)), '#d3efff', { outline: false });
+      link.userData.end = V(.165, s * (h - .018), 0);
+      g.add(link);
+      return link;
+    });
+    drawString(g, null, 0);
   }
   g.scale.setScalar(W.size || 1);
   return g;

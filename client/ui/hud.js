@@ -1,4 +1,5 @@
 // Benutzeroberfläche: Status, Ziel, Hotbar, Chat, Minikarte, Gruppe, Fenster & Dialoge.
+import { COSTUMES } from '../../shared/data/costumes.js';
 import { ITEMS } from '../../shared/data/items.js';
 import { SKILLS, skillsForClass, skillDesc, skillValues } from '../../shared/data/skills.js';
 import { CLASSES, CLASS_ORDER } from '../../shared/data/classes.js';
@@ -246,7 +247,7 @@ export class HUD {
     if (map[k]) { this.toggle(map[k]); return true; }
     return false;
   }
-  hideDialogs() { for (const id of ['dlg', 'shop', 'qdlg', 'classpick']) this.close(id); }
+  hideDialogs() { for (const id of ['dlg', 'shop', 'qdlg', 'classpick', 'boutique']) this.close(id); }
 
   // ================================================================ Eigene Daten
   onMe(m, old) {
@@ -266,6 +267,7 @@ export class HUD {
     if (this.wins.char) this.renderChar();
     if (this.wins.skills) this.renderSkills();
     if (this.wins.quests) this.renderQuests();
+    if (this.wins.boutique) this.updateBoutique();
     if (this.wins.shop && this.shopMsg) this.shop(this.shopMsg, true);
     if (this.wins.refine) this.renderRefine();
     if (this.wins.coll) this.renderColl();
@@ -938,6 +940,16 @@ export class HUD {
     else { cv = document.createElement('canvas'); cv.width = 150; cv.height = 170; }
     mid.appendChild(cv);
     mid.appendChild(h('div', '', `<b>${esc(me.name)}</b> · Lv ${me.lvl} ${CLASSES[me.cls].name}`));
+    if (me.costumes?.length) {
+      const closet = h('select', 'costume-select');
+      closet.setAttribute('aria-label', 'Kostüm wechseln');
+      closet.add(new Option('Ausrüstung zeigen', ''));
+      for (const id of me.costumes) closet.add(new Option(COSTUMES[id].name, id));
+      closet.value = me.costume || '';
+      closet.addEventListener('change', () => this.g.send({ t: 'costume', outfit: closet.value || null }));
+      closet.addEventListener('change', () => closet.blur());
+      mid.appendChild(closet);
+    }
     body.append(left, mid, right);
     b.appendChild(body);
     // Angelegte Teile auf einen Blick: Name in Qualitätsfarbe, Veredelung, wichtigste Werte
@@ -1099,9 +1111,11 @@ export class HUD {
       <kbd>1</kbd>–<kbd>0</kbd> Hotbar · <kbd>Tab</kbd> nächstes Monster · <kbd>F</kbd> Ziel angreifen<br>
       <kbd>Leertaste</kbd> Beute aufheben · <kbd>X</kbd> hinsetzen (schnellere Erholung) · <kbd>R</kbd> Reittier (ab Stufe 10)<br>
       <kbd>I</kbd> Inventar · <kbd>C</kbd> Charakter · <kbd>K</kbd> Fertigkeiten · <kbd>L</kbd> Aufträge · <kbd>P</kbd> Gruppe<br>
+      <kbd>M</kbd> Musik und Umgebung an/aus · <kbd>C</kbd> Kostüm wechseln<br>
       <kbd>Enter</kbd> Chat · <kbd>Rechtsklick</kbd> auf Spieler: einladen/flüstern · <kbd>Esc</kbd> Fenster schließen<br>
       <div class="sep"></div>
       <b>Tipps</b><br>
+      • Kostüme gibt es bei Yuna am Brunnen. Streetwear ist geschenkt.<br>
       • Monster jagen ist der schnellste Weg nach oben. In der Gruppe gibt es Bonus-EP.<br>
       • Ab Stufe ${CLASS_LEVEL}: Klassenwahl bei Meisterin Elara (Stadt).<br>
       • Dungeons: Wurzelhöhle (Flüsterwald, ab 8) und Gruft von Nachtfels (Nebelmoor, ab 17). Rote Kreise am Boden: rauslaufen!<br>
@@ -1138,6 +1152,41 @@ export class HUD {
       opts.appendChild(btn);
     }
     this.dlgNpc = m.id;
+  }
+  boutique(m) {
+    this.hideDialogs();
+    this.boutiqueNpc = m.id;
+    const w = this.window('boutique', 'Kostüme bei ' + esc(m.name), Math.max(6, innerWidth / 2 - 321), 70);
+    const b = w.querySelector('.wbody');
+    b.innerHTML = '<div class="outfit-info"><b>Dein Kleiderschrank</b><strong></strong></div>' +
+      '<div class="dtext">Kostüme ändern nur dein Aussehen. Wechseln kannst du sie im Charakterfenster (C).</div>';
+    const rack = h('div', 'outfit-rack');
+    for (const [id, def] of Object.entries(COSTUMES)) {
+      const card = h('div', 'outfit-card');
+      card.append(figureImg({ ...this.me.look, ...def.look }, 128, 172), h('b', '', esc(def.name)));
+      const button = h('button', 'btn small');
+      button.dataset.outfit = id;
+      button.addEventListener('click', () => {
+        if (this.me.costumes.includes(id)) this.g.send({ t: 'costume', outfit: this.me.costume === id ? null : id });
+        else this.g.send({ t: 'npcact', id: m.id, a: 'outfit', outfit: id });
+      });
+      card.appendChild(button);
+      rack.appendChild(card);
+    }
+    b.appendChild(rack);
+    this.updateBoutique();
+  }
+  updateBoutique() {
+    const w = this.wins.boutique, me = this.me;
+    w.querySelector('.outfit-info strong').textContent = fmt(me.gold) + ' Gold';
+    for (const btn of w.querySelectorAll('[data-outfit]')) {
+      const id = btn.dataset.outfit, owned = me.costumes.includes(id), active = me.costume === id;
+      const price = COSTUMES[id].price;
+      btn.disabled = !owned && me.gold < price;
+      btn.textContent = active ? 'Ablegen' : owned ? 'Anziehen' : price ? fmt(price) + ' Gold' : 'Geschenkt';
+      btn.classList.toggle('green', !owned);
+      btn.parentElement.classList.toggle('active', active);
+    }
   }
   shop(m, refresh) {
     this.shopMsg = m;
@@ -1299,14 +1348,23 @@ export class HUD {
     r = row('Seltenheit');
     RARITY.forEach((R, i) => { const x = btn(r, R.name, st.r === i, () => { st.r = i; this.renderDev(); }); x.style.color = R.color; });
     const tabs = h('div', 'coll-tabs');
-    for (const [id, name] of [['weapon', 'Waffen'], ['head', 'Kopf'], ['body', 'Körper'], ['feet', 'Füße'], ['ring', 'Ringe'], ['sets', 'Sets']]) {
+    for (const [id, name] of [['weapon', 'Waffen'], ['head', 'Kopf'], ['body', 'Körper'], ['feet', 'Füße'], ['ring', 'Ringe'], ['sets', 'Sets'], ['outfits', 'Kostüme']]) {
       const t = h('button', 'btn small' + (st.tab === id ? ' blue' : ''), name);
       t.addEventListener('click', () => { st.tab = id; this.renderDev(); });
       tabs.appendChild(t);
     }
     b.appendChild(tabs);
     const box = h('div', 'dev-grid');
-    if (st.tab === 'sets') {
+    if (st.tab === 'outfits') {
+      box.classList.add('sets');
+      for (const [id, def] of Object.entries(COSTUMES)) {
+        const card = h('div', 'dev-set');
+        card.append(figureImg({ ...me.look, ...def.look }, 116, 145), h('b', '', esc(def.name)));
+        btn(card, 'Anziehen', false, () => send({ outfit: id }));
+        box.appendChild(card);
+      }
+      btn(b, 'Kostüm ablegen', false, () => send({ outfit: null }));
+    } else if (st.tab === 'sets') {
       for (const [sid, S] of Object.entries(SETS)) {
         const e = h('div', 'dev-set', `<b>${esc(S.name)}</b><small>Stufe ${S.lvl} · ${S.items.length} Teile</small>`);
         const x = h('button', 'btn small green', 'anziehen');
@@ -1616,6 +1674,10 @@ export class HUD {
       this.castbar.querySelector('.f').style.width = k * 100 + '%';
     }
     // Ladenfenster schließen, wenn man wegläuft
+    if (this.wins.boutique) {
+      const npc = this.g.ents.get(this.boutiqueNpc);
+      if (!npc || Math.hypot(npc.rx - this.g.px, npc.rz - this.g.pz) > 7) this.close('boutique');
+    }
     if ((this.wins.shop || this.wins.dlg || this.wins.qdlg) && this.g.target && this.g.target.k === 'n') {
       if (Math.hypot(this.g.target.rx - this.g.px, this.g.target.rz - this.g.pz) > 9) this.hideDialogs();
     }

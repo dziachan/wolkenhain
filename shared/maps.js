@@ -174,10 +174,10 @@ function buildOverworld() {
 
   // ---- Stadt: kleiner Platz, dicht bebaut, verwinkelt (Ghibli-artig) ----
   add({ t: 'fountain', x: TOWN.x, z: TOWN.z, block: 3.2 });
-  const NPC_SPOTS = [[85, 141], [115, 141], [88, 160], [112, 160], [100, 162], [95, 124], [100, 137.5], [120, 150], [100, 144]].map(([x, z]) => T(x, z));
+  const NPC_SPOTS = [[85, 141], [115, 141], [106, 147], [88, 160], [112, 160], [100, 162], [95, 124], [100, 137.5], [120, 150], [100, 144]].map(([x, z]) => T(x, z));
   const MILL = T(70, 182);
   const WALLS = ['#f6e8cc', '#f4d2b2', '#eeb898', '#fbf2e0', '#f6dc96', '#f2c4b4', '#fce2c2'];
-  const ROOFS = ['#d8693f', '#cc5a3c', '#e8844a', '#d27050', '#4f98b0'];
+  const ROOFS = ['#c96050', '#a94b4a', '#41959b', '#d87a59', '#507a98'];
   const houses = [];
   const hrnd = mulberry32(777);
   const fits = (x, z, w, d) => {
@@ -340,7 +340,7 @@ function buildOverworld() {
         else if (r1 < 0.53 * dens) add({ t: 'rock', x, z, s: 0.6 + r3 * 0.7, r: r2 * 6.28, v, block: 0.8 });
         else if (r1 < 0.62) deco.push({ t: 'bush', x, z, s: 0.7 + r3 * 0.5, r: r2 * 6.28, v });
       } else if (zone === 'meadow') {
-        if (r1 < 0.055 * dens) add({ t: 'tree', x, z, s: 1 + r3 * 0.5, r: r2 * 6.28, v, block: 0.7 });
+        if (r1 < 0.055 * dens) add({ t: r2 < .17 ? 'blossom' : 'tree', x, z, s: 1 + r3 * 0.5, r: r2 * 6.28, v, block: 0.7 });
         else if (r1 < 0.085 * dens) add({ t: 'rock', x, z, s: 0.5 + r3 * 0.6, r: r2 * 6.28, v, block: 0.7 });
         else if (r1 < 0.14) deco.push({ t: 'bush', x, z, s: 0.6 + r3 * 0.5, r: r2 * 6.28, v });
       } else if (zone === 'hills') {
@@ -356,9 +356,18 @@ function buildOverworld() {
       }
     }
 
+  // Vier Windtore quer zu den Ausfallstraßen. Nur die beiden Sockel blockieren.
+  m.gates = PATHS.slice(0, 4).map(([, [x, z]]) => {
+    const r = Math.atan2(x - TOWN.x, z - TOWN.z);
+    const dx = Math.sin(r), dz = Math.cos(r);
+    const gate = { x: TOWN.x + dx * 30.5, z: TOWN.z + dz * 30.5, r };
+    for (const side of [-3.5, 3.5]) m.block(gate.x + side * dz, gate.z - side * dx, .68);
+    return gate;
+  });
+
   // ---- NPCs ----
   m.npcs = [
-    ...[['bruno', 85, 141, 0.9], ['mira', 115, 141, -0.9], ['lotte', 88, 160, 2.2], ['elara', 112, 160, -2.2], ['tobi', 100, 162, 3.14],
+    ...[['bruno', 85, 141, 0.9], ['mira', 115, 141, -0.9], ['yuna', 106, 147, -0.92], ['lotte', 88, 160, 2.2], ['elara', 112, 160, -2.2], ['tobi', 100, 162, 3.14],
       ['hanni', 120, 150, -1.57], ['wache', 95, 124, 0], ['kristall', 100, 137.5, 0]].map(([npc, x, z, f]) => { const [px, pz] = T(x, z); return { npc, x: px, z: pz, f }; }),
     { npc: 'hoehlenportal', x: CAVE[0], z: CAVE[1] + 4.5, f: 0 },
     { npc: 'gruftportal', x: CRYPT[0], z: CRYPT[1] + 4.5, f: 0 },

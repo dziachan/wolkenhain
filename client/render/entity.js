@@ -206,13 +206,17 @@ export class SpriteEnt extends Ent {
     const av = this.avatar;
     const mid = (this.look && this.look.mount) || null;
     if (mid !== (this.mountId || null)) this.setMount(mid);
+    const aim = this.action?.aim;
+    if (aim && !this.dead && av.wtype === 'bow' && now < this.action.until + 200) {
+      this.f = this.avYaw = Math.atan2(aim.rx - this.rx, aim.rz - this.rz);
+    }
     this.avYaw += angDiff(this.f, this.avYaw) * Math.min(1, dt * (this.mount ? 9 : 14));
     if (this.mount) { this.mount.root.rotation.y = this.avYaw; this.mount.update(dt, this.moving && !this.dead); }
     else av.root.rotation.y = this.avYaw;
     if (this.dead) av.setBase('dead');
     else {
       if (this.action && this.action !== this.lastAction && now < this.action.until) {
-        av.attack(this.action.kind || (this.action.anim === 'cast' ? 'cast' : 'attack'), 0.6);
+        av.attack(this.action.kind || (this.action.anim === 'cast' ? 'cast' : 'attack'), 0.6, this.action.releaseMs);
       }
       if (now < this.hurtUntil && this.hurtUntil !== this.lastHurt) av.hurt();
       av.setBase(this.mount ? 'idle' : this.st & ST_CAST ? 'cast' : this.st & ST_SIT ? 'sit' : this.moving ? 'run' : 'idle');

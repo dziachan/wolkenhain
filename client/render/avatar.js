@@ -2,13 +2,13 @@
 // Blender-Modelle für Haare, Waffen und Rüstung. Bei Ladefehlern bleiben die prozeduralen Varianten verfügbar.
 // Alle Maße unten sind in Modell-Metern in der Ruhepose (Figur 1,9 m, schaut nach +Z).
 import * as THREE from 'three';
-import { refineColor } from '../../shared/data/refine.js';
+import { weaponGlow, bodyAura, animateAura } from './refinement.js';
 import { SET_AURA } from '../../shared/data/sets.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { GRAD, toon, outlineMat, geo, part, shadeHex } from './toon.js';
 import { gripGlove, hasTailoredBoots, buildHair, buildHat, hatCover, buildArmor, buildWeapon, buildShield, buildBoots, HAIR_STYLES_3D, setArmorModels } from './gear.js';
-import { setWeaponModels } from './weapons.js';
+import { drawString, setWeaponModels } from './weapons.js';
 
 export { toon, geo, part, HAIR_STYLES_3D };
 
@@ -166,80 +166,11 @@ function glowTex() {
   }
   return glowTexture;
 }
-function shellMat(color, w, opacity) {
-  const m = new THREE.MeshBasicMaterial({ color, transparent: true, opacity, side: THREE.BackSide, blending: THREE.AdditiveBlending, depthWrite: false });
-  m.onBeforeCompile = (sh) => {
-    sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n  transformed += normalize(normal) * ${w.toFixed(4)};`);
-  };
-  m.customProgramCacheKey = () => 'shell' + w.toFixed(4);
-  return m;
-}
 function glowSpr(color, size, opacity) {
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false }));
   s.scale.setScalar(size);
   s.userData.base = { size, opacity };
   return s;
-}
-// Leuchten an der Waffe (Waffen-Raum: Griff im Nullpunkt, Klinge entlang +Y)
-function weaponGlow(W, u) {
-  const col = refineColor(u);
-  const fx = { shells: [], sprites: [], sparks: [], u };
-  const meshes = [];
-  W.traverse((o) => { if (o.isMesh && o.material.side !== THREE.BackSide) meshes.push(o); });
-  const w = 0.004 + u * 0.0032;
-  for (const m of meshes) {
-    const sh = new THREE.Mesh(m.geometry, shellMat(col, w, Math.min(0.75, 0.16 + u * 0.06)));
-    sh.renderOrder = 3;
-    m.add(sh);
-    fx.shells.push(sh);
-  }
-  // Umriss der Waffe im eigenen Raum
-  W.updateMatrixWorld(true);
-  const inv = W.matrixWorld.clone().invert(), box = new THREE.Box3(), bb = new THREE.Box3(), mm = new THREE.Matrix4();
-  for (const m of meshes) {
-    if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
-    bb.copy(m.geometry.boundingBox).applyMatrix4(mm.multiplyMatrices(inv, m.matrixWorld));
-    box.union(bb);
-  }
-  const y0 = Math.max(0.05, box.min.y), y1 = box.max.y;
-  const n = u >= 2 ? 1 + Math.ceil(u / 2) : 0;
-  for (let i = 0; i < n; i++) {
-    const t = n === 1 ? 0.7 : 0.2 + (i / (n - 1)) * 0.8;
-    const sp = glowSpr(col, 0.1 + u * 0.035, Math.min(0.85, 0.2 + u * 0.06));
-    sp.position.set((box.min.x + box.max.x) / 2, y0 + (y1 - y0) * t, (box.min.z + box.max.z) / 2);
-    W.add(sp);
-    fx.sprites.push(sp);
-  }
-  for (let i = 0; i < Math.max(0, u - 4) * 2; i++) {
-    const sp = glowSpr(u >= 10 ? '#fff3b0' : '#ffffff', 0.05, 0.9);
-    sp.userData.ph = Math.random();
-    sp.userData.span = [y0, y1, box];
-    W.add(sp);
-    fx.sparks.push(sp);
-  }
-  return fx;
-}
-// Aura um den Körper bei veredelter Rüstung (Modellraum)
-function bodyAura(u) {
-  const col = refineColor(u);
-  const g = new THREE.Group();
-  const fx = { group: g, orbs: [], ground: null, u };
-  for (let i = 0; i < u; i++) {
-    const sp = glowSpr(col, 0.12 + u * 0.014, Math.min(1, 0.5 + u * 0.06));
-    sp.userData.ph = i / u;
-    sp.userData.h = 0.5 + ((i * 0.37) % 1) * 1.1;
-    g.add(sp);
-    fx.orbs.push(sp);
-  }
-  if (u >= 5) {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: glowTex(), color: col, transparent: true, opacity: 0.25 + (u - 5) * 0.08, blending: THREE.AdditiveBlending, depthWrite: false }));
-    m.rotation.x = -Math.PI / 2;
-    m.position.y = 0.03;
-    m.scale.setScalar(0.9 + u * 0.08);
-    g.add(m);
-    fx.ground = m;
-  }
-  return fx;
 }
 // eigene (nicht geteilte) Materialien der Leuchteffekte freigeben
 function freeGlow(o) {
@@ -277,29 +208,6 @@ function animateSetAura(fx, t) {
     sp.material.opacity = Math.sin(k * Math.PI);
   }
 }
-function animateGlow(fx, t, body) {
-  const hue = fx.u >= 10 ? new THREE.Color().setHSL((0.02 + 0.07 * (0.5 + 0.5 * Math.sin(t * 2))), 1, 0.6) : null;
-  if (!body) {
-    const pulse = 0.7 + 0.3 * Math.sin(t * (2 + fx.u * 0.25));
-    for (const sh of fx.shells) { sh.material.opacity = Math.min(0.85, 0.16 + fx.u * 0.06) * pulse; if (hue) sh.material.color.copy(hue); }
-    for (const sp of fx.sprites) { const b = sp.userData.base; sp.scale.setScalar(b.size * (0.85 + 0.3 * pulse)); sp.material.opacity = b.opacity * pulse; if (hue) sp.material.color.copy(hue); }
-    for (const sp of fx.sparks) {
-      const [y0, y1, box] = sp.userData.span;
-      const k = (t * 0.6 + sp.userData.ph) % 1;
-      sp.position.set((box.min.x + box.max.x) / 2 + Math.sin((k + sp.userData.ph) * 20) * 0.06, y0 + (y1 - y0) * k, (box.min.z + box.max.z) / 2 + Math.cos((k + sp.userData.ph) * 17) * 0.06);
-      sp.material.opacity = Math.sin(k * Math.PI);
-    }
-  } else {
-    for (const sp of fx.orbs) {
-      const a = (t * 0.8 + sp.userData.ph) * Math.PI * 2;
-      const r = 0.34 + 0.05 * Math.sin(t * 2 + sp.userData.ph * 9);
-      sp.position.set(Math.cos(a) * r, sp.userData.h + Math.sin(t * 1.5 + sp.userData.ph * 6) * 0.08, Math.sin(a) * r);
-      if (hue) sp.material.color.copy(hue);
-    }
-    if (fx.ground) { fx.ground.material.opacity = (0.25 + (fx.u - 5) * 0.08) * (0.75 + 0.25 * Math.sin(t * 2.5)); if (hue) fx.ground.material.color.copy(hue); }
-  }
-}
-
 // ------------------------------------------------------------------ Haut, Augen, Unterkleidung
 // Die Modell-Textur wird pro Kombination umgefärbt: Hautton, Augenfarbe und die Farbe der
 // Grundkleidung (passend zur Rüstung, damit alles wie aus einem Guss wirkt).
@@ -506,10 +414,23 @@ const idleGrips = {
   bow: restGrip([0.54, -0.69, 0.49], [0.81, 0.39, -0.45]),
 };
 
+// Drehung des Knochens im Raum der Figur, unabhängig von Kamera, Sitz und Weltrichtung.
+const _relative = new THREE.Quaternion();
+function boneRotation(bone, root) {
+  _relative.identity();
+  for (let b = bone; b && b !== root; b = b.parent) _relative.premultiply(b.quaternion);
+  return _relative;
+}
+const shieldFacing = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.09, 0.52, -0.09));
+const bowFacing = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.PI / 2, 0));
+const vertical = new THREE.Vector3(0, 1, 0);
+const _look = new THREE.Quaternion();
+
 export class Avatar {
   constructor(look) {
     this.root = new THREE.Group();
     this.model = cloneSkinned(base.scene);
+    this.headBeforeAim = new THREE.Quaternion();
     this.bones = {};
     this.model.traverse((o) => {
       if (o.isBone) this.bones[o.name] = o;
@@ -620,9 +541,11 @@ export class Avatar {
     const sh = fists ? 0.55 : 1;
     this.weapon = W;
     this.secondFist = null;
+    this.shield = null;
+    const shielded = L.cls === 'krieger' && (!W || ['sword', 'club'].includes(this.wtype));
     if (hasTailoredBoots()) {
       const both = fists || this.wtype === 'greatsword';
-      const mask = !W ? 0 : both ? 3 : this.wtype === 'bow' ? 1 : 2;
+      const mask = (shielded ? 1 : 0) | (!W ? 0 : both ? 3 : this.wtype === 'bow' ? 1 : 2);
       this.mesh.geometry = this.bodyOutline.geometry = fittedBody(this.bodyGeo, mask);
     }
     if (previousType !== this.wtype && !this.shot && (this.baseKey === 'idle' || this.baseKey === 'run')) {
@@ -667,12 +590,13 @@ export class Avatar {
       this.attached.push(this.sAura.group);
     }
     if (L.bu > 0) {
-      this.bGlow = bodyAura(Math.min(10, L.bu));
-      this.model.add(this.bGlow.group);
-      this.attached.push(this.bGlow.group);
+      this.bGlow = bodyAura(this, Math.min(10, L.bu));
     }
-    if (L.cls === 'krieger' && L.weapon?.w !== 'greatsword') {   // mit Großschwert kein Schild
-      this.attach('LeftForeArm', buildShield(L.body?.c2 || '#2e5fa8', L.body?.c || '#dde4ec'));
+    if (shielded) {
+      this.shield = buildShield(L.body);
+      this.shield.position.copy(GRIP_L.pos);
+      this.bones[B_('LeftHand')].add(this.shield);
+      this.attached.push(this.shield);
     }
   }
 
@@ -746,6 +670,9 @@ export class Avatar {
   }
 
   updateGrip() {
+    if (this.shield) {
+      this.shield.quaternion.copy(boneRotation(this.shield.parent, this.root)).invert().multiply(shieldFacing);
+    }
     if (!this.weapon) return;
     if (this.secondFist) {
       // Den Schaft der Panzerfaust auf den Unterarm ausrichten, auch bei gebeugtem Handgelenk.
@@ -761,6 +688,20 @@ export class Avatar {
       const weight = idle?.isRunning() ? idle.getEffectiveWeight() : 0;
       _q.identity().slerp(idleGrips[this.wtype], weight);
       this.weapon.quaternion.setFromEuler(grip.rot).multiply(_q);
+      if (this.wtype === 'bow' && this.acts.bow?.isRunning()) {
+        // Im Clip zeigt der ausgestreckte Arm nach +X. Die Sehne liegt im Modell auf +X,
+        // daher zeigt die Schussrichtung des Bogens selbst entlang seiner lokalen -X-Achse.
+        const k = this.acts.bow.getEffectiveWeight();
+        const head = this.bones[B_('Head')];
+        this.headBeforeAim.copy(head.quaternion);
+        this.aiming = true;
+        this.model.rotation.y = -1.65 * k;
+        const parent = boneRotation(head.parent, this.root);
+        _look.setFromAxisAngle(vertical, 1.65 * k);
+        head.quaternion.premultiply(_q.copy(parent).invert().multiply(_look).multiply(parent));
+        _q.copy(boneRotation(this.weapon.parent, this.root)).invert().multiply(bowFacing);
+        this.weapon.quaternion.slerp(_q, k);
+      }
     }
   }
 
@@ -770,6 +711,11 @@ export class Avatar {
       this.cur && this.cur.fadeOut(0.2);
       this.cur = null;
       this._applyBase(0.2);
+    }
+    if (this.aiming) {
+      this.model.rotation.y = 0;
+      this.bones[B_('Head')].quaternion.copy(this.headBeforeAim);
+      this.aiming = false;
     }
     this.mixer.update(dt);
     if (this.ride) {
@@ -781,10 +727,15 @@ export class Avatar {
       if (hips) hips.position.y = base.restHipY;
     }
     this.updateGrip();
+    if (this.weapon?.userData.string) {
+      const action = this.acts.bow;
+      const draw = this.aiming ? action.getEffectiveWeight() * THREE.MathUtils.smoothstep(action.time / action.getClip().duration, 0.08, 0.23) : 0;
+      drawString(this.weapon, this.bones[B_('RightHand')], draw * THREE.MathUtils.smoothstep((this.shot?.release || 0) - performance.now(), 0, 36));
+    }
     this.glowT = (this.glowT || 0) + dt;
-    if (this.wGlow) animateGlow(this.wGlow, this.glowT, false);
-    if (this.leftGlow) animateGlow(this.leftGlow, this.glowT, false);
-    if (this.bGlow) animateGlow(this.bGlow, this.glowT, true);
+    if (this.wGlow) this.wGlow.value = this.glowT;
+    if (this.leftGlow) this.leftGlow.value = this.glowT;
+    if (this.bGlow) animateAura(this.bGlow, this.glowT);
     if (this.sAura) animateSetAura(this.sAura, this.glowT);
     if (this.cape) {
       const running = this.baseKey === 'run' || this.baseKey === 'sprint';
@@ -797,11 +748,16 @@ export class Avatar {
   // Angriff passend zur Waffe
   // Angriffe: Auto-Angriffe laufen als Schlagfolge 1-2-3 (je Waffe eigene Kombo), Fertigkeiten nehmen den
   // stärksten Schlag, Zauber mit Geschoss eine eigene Wurf-Animation
-  attack(kind, dur = 0.7) {
+  attack(kind, dur = 0.7, releaseMs = 250) {
+    if (this.wtype === 'bow' && kind !== 'buff') {
+      this.fire('bow', dur, { fade: 0.09 });
+      if (this.shot) this.shot.release = performance.now() + releaseMs;
+      return;
+    }
+    if (kind === 'buff') kind = 'cast';
     if (kind === 'castp' && base.clips.castSkill) return this.fire('castSkill', 0.85, { from: 0.25, to: 1.55 });
     if (kind === 'cast' || kind === 'castp') return this.fire('cast', 0.75, { from: 0.4, to: 1.7 });
     const w = this.wtype;
-    if (w === 'bow') return this.fire('bow', dur);
     if (w === 'staff' || w === 'scepter') return this.fire('cast', dur, { from: 0.5, to: 1.6 });
     const seq = w === 'greatsword' ? ['gs1', 'gs2', 'gs3'] : w === 'knuckle' || w === 'fist' ? ['punch1', 'punch2', 'punch3'] : ['sword1', 'sword2', 'sword3'];
     if (!base.clips[seq[0]]) return this.fire('melee', dur, { from: 0.25, to: 1.25 });
@@ -886,7 +842,7 @@ function frameEquipment(cam, av) {
   const sy = Math.tan(cam.fov * Math.PI / 360) * 0.92, sx = sy * cam.aspect;
   let left = -0.8, right = 0.8, low = -0.08, high = 2.92;
   av.root.traverse((o) => {
-    if (!o.isMesh || o.isSkinnedMesh || o.material.side === THREE.BackSide) return;
+    if (!o.isMesh || o.geometry.isInstancedBufferGeometry || o.isSkinnedMesh || o.material.side === THREE.BackSide) return;
     const pos = o.geometry.attributes.position;
     for (let i = 0; i < pos.count; i++) {
       v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld);

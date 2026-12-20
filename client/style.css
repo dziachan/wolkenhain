@@ -514,3 +514,13 @@ input:focus { border-color: var(--sky2); box-shadow: 0 0 0 3px #6cc4ff55; }
 .rank-row small { opacity: 0.7; font-size: 11px; }
 .rank-row .rank-n { width: 26px; text-align: center; }
 .rank-row .rank-v { margin-left: auto; font-weight: 700; font-size: 12px; }
+
+/* Yunas Kostüme */
+.costume-select { max-width: 154px; padding: 3px; margin-top: 5px; font: inherit; border: 1px solid #bba78c; border-radius: 6px; background: #fff9ec; color: #594032; }
+.outfit-info { display: flex; justify-content: space-between; margin-bottom: 6px; }
+.outfit-info strong { color: #a45b0f; }
+.outfit-rack { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+.outfit-card { display: grid; justify-items: center; gap: 7px; background: linear-gradient(#e9f4f4, #fffbeb); border: 2px solid #cfbea5; border-radius: 10px; padding: 6px 6px 12px; font-size: 13px; }
+.outfit-card.active { border-color: #399778; background: #dff9df; }
+.outfit-card .btn { min-width: 106px; }
+@media (max-width: 670px) { .outfit-rack { grid-template-columns: repeat(2, 1fr); } .window:has(.outfit-rack) { width: min(96vw, 350px); } }

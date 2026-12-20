@@ -270,7 +270,7 @@ export function buildHair(hs, c, cover = 'none') {
 // Wie viel Haar der Hut verdeckt: full = alles oben weg, top = nur Stacheln weg, none = Haar bleibt
 export function hatCover(H) {
   if (!H) return 'none';
-  if (['helm', 'bonecrown', 'beanie', 'wizard', 'mushroom', 'cap', 'straw', 'feather'].includes(H.h)) return 'full';
+  if (['street', 'panda', 'elf', 'helm', 'bonecrown', 'beanie', 'wizard', 'mushroom', 'cap', 'straw', 'feather'].includes(H.h)) return 'full';
   if (H.h === 'crown') return 'top';
   return 'none';
 }
@@ -420,7 +420,7 @@ export function buildBoots(F, cls) {
   if (!F) return out;
   const c = F.c || '#5a3a24', c2 = F.c2 || shadeHex(c, 0.25);
   const heavy = cls === 'krieger';
-  const model = ARMOR?.[heavy || F.tier >= 2 ? 'sabatons' : 'boots'];
+  const model = ARMOR?.[F.cut] || ARMOR?.[heavy || F.tier >= 2 ? 'sabatons' : 'boots'];
   if (model) {
     for (const side of ['Left', 'Right']) for (const bone of ['Leg', 'Foot']) {
       out[side + bone].push(tailored(model[bone], { c, c2 }, side === 'Right'));
@@ -485,7 +485,7 @@ export function buildArmor(B, out, cls) {
   const c = B.c, c2 = B.c2 || shadeHex(c, -0.3);
   const acc = B.t || (['plate', 'vestment', 'robe'].includes(B.s) ? GOLD : shadeHex(c2, -0.15));
   const S1 = out.Spine1, S2 = out.Spine2, H = out.Hips;
-  const model = ARMOR?.[B.cut || B.s];
+  const model = { ...ARMOR?.[B.s], ...ARMOR?.[B.cut] };
   if (model?.Spine1) {
     const look = { c, c2 };
     S1.push(tailored(model.Spine1, look));
@@ -1165,7 +1165,7 @@ function bowLimbs(g, c, c2, half, depth, r, tipFn) {
   g.add(gr);
 }
 
-export function buildShield(c, c2) {
+function basicShield(c, c2) {
   const g = new THREE.Group();
   const s = part(flat((sh) => { sh.moveTo(0, 0.26); sh.quadraticCurveTo(0.22, 0.26, 0.2, 0.08); sh.quadraticCurveTo(0.18, -0.18, 0, -0.3); sh.quadraticCurveTo(-0.18, -0.18, -0.2, 0.08); sh.quadraticCurveTo(-0.22, 0.26, 0, 0.26); }, 'kshield', 0.04, 0.01), c);
   g.add(s);
@@ -1174,9 +1174,27 @@ export function buildShield(c, c2) {
   const emb = part(flat((sh) => { sh.moveTo(0, 0.16); sh.lineTo(0.05, 0.02); sh.lineTo(0.12, 0.0); sh.lineTo(0.05, -0.04); sh.lineTo(0, -0.2); sh.lineTo(-0.05, -0.04); sh.lineTo(-0.12, 0); sh.lineTo(-0.05, 0.02); }, 'kemblem', 0.02, 0.004), c2);
   emb.position.z = 0.03;
   g.add(emb);
-  // am linken Unterarm, Vorderseite nach außen (+X)
-  g.rotation.y = Math.PI / 2;
-  g.position.set(0.47, 1.05, -0.02);
-  g.rotation.z = 0.0;
+  // Ursprung im Handballen. Der gepolsterte Griff verbindet die Faust mit dem Schildbuckel.
+  for (const plate of g.children) plate.position.z += 0.145;
+  g.add(rod('#603729', V(0, -0.115, 0), V(0, 0.115, 0), 0.023));
+  for (const sign of [-1, 1]) {
+    const y = sign * 0.103;
+    g.add(rod(DARK, V(0, y, 0), V(0, y, 0.15), 0.024, 0.036));
+    g.add(sphere(GOLD, V(0, y, 0), 0.029));
+    for (const top of [-1, 1]) g.add(sphere(GOLD, V(sign * 0.155, top * 0.087, 0.173), 0.016));
+  }
+  g.add(sphere(GOLD, V(0, 0, 0.19), 0.065, 1, 1.15, 0.57));
+  g.add(sphere(c, V(0, 0, 0.215), 0.046, 1, 1.24, 0.61));
+  return g;
+}
+
+export function buildShield(body) {
+  const c = body?.c || '#dde4ec', c2 = body?.c2 || '#2e5fa8';
+  const shield = ARMOR?.[body?.cut]?.Shield;
+  const g = shield ? new THREE.Group() : basicShield(c2, c);
+  if (shield) g.add(tailored(shield, { c, c2 }));
+  const glove = gripGlove() || sphere('#683528', V(0, 0, 0), 0.066);
+  glove.scale.x *= -1;
+  g.add(glove);
   return g;
 }

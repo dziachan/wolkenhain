@@ -14,6 +14,9 @@ try {
   const result = await page.evaluate(async () => {
     const { loadAvatars, makeAvatar, HAIR_STYLES_3D, renderWeaponIcon } = await import('./render/avatar.js');
     const { ITEMS } = await import('../shared/data/items.js');
+    const { Vector3 } = await import('three');
+    const { COSTUMES } = await import('../shared/data/costumes.js');
+    const { SETS } = await import('../shared/data/sets.js');
     await loadAvatars();
     const check = (v, label) => { if (!v) throw new Error(label); };
     const bySlot = slot => Object.values(ITEMS).filter(d => d.slot === slot);
@@ -21,7 +24,7 @@ try {
     const models = new Set(), cuts = new Map(), hair = new Map();
     const av = makeAvatar({});
     const empty = av.mesh.geometry;
-    const onBone = key => av.attached.filter(o => o.parent === av.bones['mixamorig' + key]);
+    const onBone = key => av.attached.filter(o => !o.isSprite && o.parent === av.bones['mixamorig' + key]);
     const modeled = o => !!o.geometry?.attributes.color;
     const step = dt => {
       av.update(dt);
@@ -31,7 +34,7 @@ try {
     for (const [i, d] of weapons.entries()) {
       const w = d.look.w;
       const body = bodies[i % bodies.length], feet = boots[i % boots.length];
-      const both = w === 'knuckle' || w === 'greatsword';
+      const both = w === 'knuckle' || w === 'greatsword' || (d.cls?.[0] === 'krieger' && ['sword', 'club'].includes(w));
       av.setLook({ weapon: d.look, cls: d.cls?.[0], body: body.look, wu: 6,
         feet: { ...feet.look, tier: feet.lvl >= 12 ? 2 : 0 } });
       step(0.35);
@@ -57,10 +60,21 @@ try {
       step(0.42);
       const combat = makeAvatar({ weapon: d.look, body: body.look, feet: feet.look });
       combat.update(0.35);
-      combat.attack('auto');
+      combat.attack(w === 'bow' && i % 2 ? 'cast' : 'auto');
       combat.update(0.27);
       combat.root.updateMatrixWorld(true);
       check(combat.weapon.matrixWorld.elements.every(Number.isFinite), d.name + ' Angriff');
+      if (w === 'bow') {
+        for (const yaw of [0, .8, -2.3, Math.PI]) {
+          combat.root.rotation.y = yaw;
+          combat.root.updateMatrixWorld(true);
+          const target = new Vector3(Math.sin(yaw), 0, Math.cos(yaw));
+          const dir = new Vector3(-1, 0, 0).transformDirection(combat.weapon.matrixWorld);
+          check(dir.dot(target) > .999, 'Bogenrichtung ' + d.name);
+          const pos = side => combat.bones['mixamorig' + side + 'Hand'].getWorldPosition(new Vector3());
+          check(pos('Left').sub(pos('Right')).normalize().dot(target) > .94, 'Schussarm ' + d.name);
+        }
+      }
       combat.dispose();
     }
     check(models.size === weapons.length, 'Fehlendes oder geteiltes Waffenmodell');
@@ -77,6 +91,32 @@ try {
       }
     }
     check(new Set(hair.values()).size === HAIR_STYLES_3D.length, 'Fehlende Frisur');
+    const outfits = Object.values(COSTUMES).map(c => c.look);
+    for (const set of Object.values(SETS)) {
+      const look = {};
+      for (const id of set.items) if (ITEMS[id].look) look[ITEMS[id].slot] = ITEMS[id].look;
+      outfits.push(look);
+    }
+    const legs = new Set(), shields = new Set();
+    for (const [i, look] of outfits.entries()) {
+      av.setLook({ ...look, cls: 'krieger', weapon: ITEMS.kurzschwert.look, bu: i, wu: i });
+      step(.28);
+      check(av.shield?.parent === av.bones.mixamorigLeftHand, 'Schildhand');
+      check(av.shield.children.some(modeled), 'Hand am Schild');
+      check(av.shield.position.distanceTo(av.weapon.position) < .02, 'Schildgriff');
+      check(onBone('LeftUpLeg').some(modeled), 'Beinkleid');
+      if (['sturm', 'nachtfels'].includes(look.body.cut)) {
+        const panel = av.shield.children[0];
+        check(modeled(panel), 'Passender Schild');
+        shields.add(panel.geometry);
+      }
+      legs.add(onBone('LeftUpLeg')[0].geometry);
+      check((av.bGlow?.filter(b => b.kind === 'ring').length || 0) === (i >= 8 ? 2 : 0), 'Ringe');
+      av.setBase('run'); step(.3);
+      av.setBase('idle'); step(.3);
+    }
+    check(legs.size === outfits.length, 'Verschiedene Schnitte');
+    check(shields.size === 2, 'Zwei eigene Schildformen');
     av.dispose();
     return { Waffen: models.size, Oberteile: bodies.length, Schuhe: boots.length,
       Frisuren: HAIR_STYLES_3D.length, Kopfbedeckungen: hats.length };

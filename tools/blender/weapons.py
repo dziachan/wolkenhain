@@ -188,7 +188,7 @@ def bow(key, main, light, trim, stone):
             glyphs(-.112,s*.264,.004,.067*s,.023,4,.047)
         crest(.207*s,.035,trim,stone,.035,-.086)
         curve([(.061,h-.085,.027),(.163,h-.025,.022),(.223,h+.012,.001)],main,trim,ICE,.021)
-    m.rod((.165,0,-h+.018),(.165,0,h-.018),.003,.003,'e5faff',5)
+    # Die Sehne wird am Spielerrig gespannt (client/render/weapons.js).
     for s in SIDES:
         wing([(-.018,s*.112,.019),(-.137,s*.119,.033),(-.218,s*.027,.003)],main,trim,LIGHT if not ice else ICE,.027)
     crest(0,.072,trim,stone,.039,-.126)

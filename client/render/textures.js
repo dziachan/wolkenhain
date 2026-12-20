@@ -65,18 +65,13 @@ export function paintOverworldGround(map) {
     if (Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r + 2) continue;
     if (w.meadow + w.forest > 0.5) {
       if (r < 0.55) {
-        ctx.strokeStyle = rnd() < 0.5 ? 'rgba(58,96,44,0.45)' : 'rgba(196,206,128,0.4)';
+        ctx.strokeStyle = rnd() < 0.5 ? 'rgba(58,96,44,0.19)' : 'rgba(196,206,128,0.24)';
         ctx.lineWidth = 1.4;
         ctx.beginPath();
         for (let b = 0; b < 3; b++) { ctx.moveTo(px + b * 2 - 2, pz); ctx.lineTo(px + b * 2 - 3 + rnd() * 2, pz - 4 - rnd() * 4); }
         ctx.stroke();
-      } else if (r < 0.66 && w.meadow > 0.5) {
-        const cols = ['#f4f0e2', '#ecd98a', '#e8b8c0', '#b8a8d8', '#f4f0e2'];
-        const col = cols[Math.floor(rnd() * cols.length)];
-        for (let p = 0; p < 5; p++) { const a = (p / 5) * 6.28; circ(ctx, px + Math.cos(a) * 1.8, pz + Math.sin(a) * 1.8, 1.4); fill(ctx, col); }
-        circ(ctx, px, pz, 1.2); fill(ctx, '#ffcf3a');
       } else if (r < 0.72 && w.forest > 0.5) {
-        ell(ctx, px, pz, 3, 1.8, rnd() * 3); fill(ctx, rnd() < 0.5 ? 'rgba(200,140,60,0.55)' : 'rgba(120,90,40,0.5)');
+        ell(ctx, px, pz, 3, 1.8, rnd() * 3); fill(ctx, rnd() < 0.5 ? 'rgba(200,140,60,0.32)' : 'rgba(120,90,40,0.5)');
       } else if (r < 0.75) {
         for (let p = 0; p < 3; p++) { circ(ctx, px + (p - 1) * 2.4, pz + (p === 1 ? -2 : 0), 2); fill(ctx, 'rgba(70,150,50,0.6)'); }
       }
@@ -183,15 +178,26 @@ export function paintOverworldGround(map) {
   }
   // inneres Muster um den Brunnen
 
-  // 5) Blumenwiesen-Flecken und Feldchen in der Nähe der Stadt
-  for (let k = 0; k < 40; k++) {
-    const a = rnd() * 6.28, r = 30 + rnd() * 40;
-    const x = TOWN.x + Math.cos(a) * r, z = TOWN.z + Math.sin(a) * r * 0.8;
-    if (zoneWeights(x, z).meadow < 0.7) continue;
-    const col = ['#ffffff', '#ffe066', '#ff9ac0', '#c8a0ff'][k % 4];
-    for (let p = 0; p < 50; p++) { circ(ctx, P(x + (rnd() - 0.5) * 7), P(z + (rnd() - 0.5) * 5), 1.6); fill(ctx, col); }
-  }
   return c;
+}
+
+// Feine Pinselstriche kacheln unabhängig von der großen Geländetextur.
+// Helligkeitswerte liegen um 50 % und werden im Material um diesen Wert gewichtet.
+export function groundDetail() {
+  const size = 512, tile = makeCanvas(size, size), c = tile.getContext('2d');
+  const random = mulberry32(39);
+  c.fillStyle = '#808080'; c.fillRect(0, 0, size, size);
+  for (let i = 0; i < 1450; i++) {
+    const x = random() * size, y = random() * size;
+    const r = 1.5 + random() ** 3 * 18, a = random() * 2 - 1;
+    c.fillStyle = random() < .5 ? '#52525250' : '#bababa50';
+    for (const dx of [0, x < 20 ? size : -size]) for (const dy of [0, y < 20 ? size : -size]) {
+      const px = x + dx, py = y + dy;
+      if (px < -r || py < -r || px > size + r || py > size + r) continue;
+      ell(c, px, py, r, r * .42, a); c.fill();
+    }
+  }
+  return tile;
 }
 
 // ------------------------------------------------------------ Dungeon-Boden

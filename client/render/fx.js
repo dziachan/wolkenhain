@@ -274,7 +274,10 @@ export class FX {
     else if (P.rock) sp = this.particle({ map: rockTex, x: src.rx, y: 1, z: src.rz, s: 0.5, life: 99, normal: true, spin: 10 });
     else sp = this.particle({ x: src.rx, y: 1, z: src.rz, c: P.c, s: P.s, life: 99 });
     const core = !P.arrow && !P.rock ? this.particle({ x: src.rx, y: 1, z: src.rz, c: '#ffffff', s: P.s * 0.45, life: 99 }) : null;
-    this.projs.push({ sp, core, src, dst, P, t: 0, dur: Math.max(0.12, ms / 1000), sx: src.rx, sz: src.rz, sy: (src.ry || 0) + 1.0, onHit, kind, arc: P.rock ? 1.4 : 0.3 });
+    const draw = P.arrow && src.avatar?.wtype === 'bow' ? Math.min(0.25, ms * 0.00055) : 0;
+    if (draw && src.action) src.action.releaseMs = draw * 1000;
+    sp.visible = !draw;
+    this.projs.push({ sp, core, src, dst, P, draw, t: 0, dur: Math.max(0.12, ms / 1000), sx: src.rx, sz: src.rz, sy: (src.ry || 0) + 1.0, onHit, kind, arc: P.rock ? 1.4 : 0.3 });
   }
 
   // ---------------------------------------------------------------- Telegraphs
@@ -537,7 +540,16 @@ export class FX {
     for (let i = this.projs.length - 1; i >= 0; i--) {
       const p = this.projs[i];
       p.t += dt;
-      const k = Math.min(1, p.t / p.dur);
+      if (p.t < p.draw) continue;
+      if (!p.sp.visible) {
+        const bow = p.src.avatar;
+        if (bow?.wtype === 'bow' && bow.weapon) {
+          bow.weapon.getWorldPosition(p.sp.position);
+          p.sx = p.sp.position.x; p.sy = p.sp.position.y; p.sz = p.sp.position.z;
+        }
+        p.sp.visible = true;
+      }
+      const k = Math.min(1, (p.t - p.draw) / (p.dur - p.draw));
       const tx = p.dst.rx, tz = p.dst.rz, ty = (p.dst.ry || 0) + Math.min(1.6, p.dst.headY() * 0.5);
       const x = p.sx + (tx - p.sx) * k, z = p.sz + (tz - p.sz) * k;
       const y = p.sy + (ty - p.sy) * k + Math.sin(k * Math.PI) * p.arc;

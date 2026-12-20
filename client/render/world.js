@@ -1,14 +1,15 @@
 // Baut die 3D-Darstellung einer Karte: Boden, Wasser, Requisiten, Gras, Licht, Partikel.
 import * as THREE from 'three';
 import { mulberry32, fbm } from '../../shared/rng.js';
-import { distToPaths, TOWN, LAKE, PATHS, WORLD, zoneWeights } from '../../shared/maps.js';
+import { distToPaths, TOWN, LAKE, PATHS, WORLD, zoneAt, zoneWeights } from '../../shared/maps.js';
 import * as P from './props.js';
-import { paintOverworldGround, paintDungeonFloor, wallTexture, stuccoTexture, tileTexture, glowTexture } from './textures.js';
+import { groundDetail, paintOverworldGround, paintDungeonFloor, wallTexture, stuccoTexture, tileTexture, glowTexture } from './textures.js';
 import { makeAvatar, avatarsReady, dequant } from './avatar.js';
 import { makeCanvas } from './paint.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { OUTLINE } from './toon.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+const GATE_URL = new URL('../../assets/models/welt/windtor.glb', import.meta.url).href;
 const FOUNTAIN_URL = new URL('../../assets/models/welt/brunnen.glb', import.meta.url).href;
 
 let gradientMap = null;
@@ -366,7 +367,15 @@ export class WorldView {
     for (let i = 0; i < pos.count; i++) pos.setY(i, h(pos.getX(i), pos.getZ(i)));
     geo.computeVertexNormals();
     const groundTex = canvasTex(paintOverworldGround(map));
-    const ground = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map: groundTex }));
+    const grain = this.groundGrain = canvasTex(groundDetail(), true);
+    grain.colorSpace = THREE.NoColorSpace;
+    const surface = new THREE.MeshLambertMaterial({ map: groundTex });
+    surface.onBeforeCompile = shader => {
+      shader.uniforms.grain = { value: grain };
+      shader.fragmentShader = 'uniform sampler2D grain;\n' + shader.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+        diffuseColor.rgb *= .38 + texture2D(grain, vMapUv * 40.).r * 1.24;`);
+    };
+    const ground = new THREE.Mesh(geo, surface);
     ground.receiveShadow = true;
     ground.userData.noSee = true;
     this.group.add(ground);
@@ -543,8 +552,36 @@ export class WorldView {
       const zw = zoneWeights(x, z);
       if (zw.hills > 0.6 && rnd() < 0.6) continue;
       const r = rnd();
-      if (r < 0.88) grass.push({ x, z, r: rnd() * 6.28, s: 0.6 + rnd() * 0.7, y: -0.05 });
+      if (r < 0.82) grass.push({ x, z, r: rnd() * 6.28, s: 0.6 + rnd() * 0.7, y: -0.05 });
       else if (zw.meadow > 0.5 || (zw.forest > 0.5 && r > 0.97)) flowers[Math.floor(rnd() * 4)].push({ x, z, r: rnd() * 6.28, s: 0.5 + rnd() * 0.35, y: -0.03 });
+    }
+    // Blüteninseln an Feld- und Waldrändern, gelber Ginster im Gebirge,
+    // blassviolette Blüten neben dem Schilf. Bei geringer Qualität mit dem Gras ausblendbar.
+    for (let i = 0; i < 840; i++) {
+      const x = rnd() * WORLD, z = rnd() * WORLD;
+      const zone = zoneAt(x, z);
+      if (zone === 'town' || !this.map.walkable(x, z) || distToPaths(x, z) < 3.1) continue;
+      const color = { forest: 3, hills: 1, moor: 2 }[zone] ?? Math.floor(rnd() * 4);
+      for (let j = 0; j < 8; j++) {
+        const a = j * 2.4, d = Math.sqrt(j) * .38;
+        flowers[color].push({ x: x + d * Math.cos(a), z: z + d * Math.sin(a), r: a, s: .48 + rnd() * .48, y: -.022 });
+      }
+    }
+    // Kleine Gruppen entlang der Straßenränder, mit freier Fahrbahn.
+    for (const path of PATHS) for (let j = 1; j < path.length; j++) {
+      const [x0, z0] = path[j - 1], dx = path[j][0] - x0, dz = path[j][1] - z0;
+      const len = Math.hypot(dx, dz);
+      for (let k = 0; k < len; k += 2.2 + rnd() * 4) {
+        const d = (rnd() < .5 ? -1 : 1) * (3.3 + rnd() * 1.3);
+        const x = x0 + (dx * k - dz * d) / len, z = z0 + (dz * k + dx * d) / len;
+        const zone = zoneAt(x, z);
+        if (zone === 'town' || !this.map.walkable(x, z)) continue;
+        const color = { forest: 3, hills: 1, moor: 2 }[zone] ?? (rnd() < .5 ? 2 : 0);
+        for (let i = 0; i < 12; i++) {
+          const a = i * 2.4, r = .34 * Math.sqrt(i);
+          (i % 3 ? flowers[color] : grass).push({ x: x + Math.cos(a) * r, z: z + Math.sin(a) * r, r: a, s: .59 + rnd() * .52, y: -.022 });
+        }
+      }
     }
     const gm = windMaterial(canvasTex(grassTexture()));
     this.windMats.push(gm);
@@ -553,7 +590,7 @@ export class WorldView {
     ['#ffffff', '#ffe066', '#ff9ac0', '#c8a0ff'].forEach((col, i) => {
       const fm = windMaterial(canvasTex(flowerTexture(col)));
       this.windMats.push(fm);
-      this.grassMeshes.push(...this.addInstanced(flowers[i], crossQuad(0.55, 0.6), { mat: fm, shadow: false }));
+      this.grassMeshes.push(...this.addInstanced(flowers[i], crossQuad(.81, .78), { mat: fm, shadow: false }));
     });
   }
 
@@ -628,14 +665,14 @@ export class WorldView {
     const ring = (r0, r1, cols, len = 0.62) => {
       const rr = (r0 + r1) / 2, n = Math.max(8, Math.round((2 * Math.PI * rr) / len));
       for (let i = 0; i < n; i++) {
-        const a0 = (i / n) * Math.PI * 2 + 0.008, a1 = ((i + 1) / n) * Math.PI * 2 - 0.008 - 0.06 / rr;
+        const a0 = (i / n) * Math.PI * 2 + .018 / rr, a1 = ((i + 1) / n) * Math.PI * 2 - .018 / rr;
         px.fillStyle = cols[Math.floor(rnd() * cols.length)];
-        px.beginPath(); px.arc(c0, c0, (r1 - 0.05) * K, a0, a1); px.arc(c0, c0, (r0 + 0.05) * K, a1, a0, true); px.closePath(); px.fill();
+        px.beginPath(); px.arc(c0, c0, (r1 - .018) * K, a0, a1); px.arc(c0, c0, (r0 + .018) * K, a1, a0, true); px.closePath(); px.fill();
         const g2 = px.createRadialGradient(c0, c0, r0 * K, c0, c0, r1 * K); g2.addColorStop(0, 'rgba(60,40,20,0.18)'); g2.addColorStop(1, 'rgba(255,250,235,0.18)');
         px.fillStyle = g2; px.fill();
       }
     };
-    const TERRA = ['#b8714a', '#c47e55', '#a9653f'], DARKS = ['#9a8a70', '#8c7c62', '#a39276'], LIGHT = ['#ddcdb0', '#e2d4b8', '#d6c6a8'];
+    const TERRA = ['#368b90', '#4c9390', '#6ca399'], DARKS = ['#be755b', '#a66450', '#b07452'], LIGHT = ['#ddcdb0', '#e2d4b8', '#d6c6a8'];
     for (let r = 3.7; r < RP - 0.3; r += 0.52) {
       const band = (r > 5.4 && r < 6.5) ? TERRA : (r > 10.9 && r < 11.9) ? DARKS : COLS;
       ring(r, r + 0.5, band, band === COLS ? 0.6 : 0.42);
@@ -646,7 +683,12 @@ export class WorldView {
       px.fillStyle = LIGHT[i % 3];
       px.beginPath(); px.moveTo(c0 + Math.cos(a - w) * 6.6 * K, c0 + Math.sin(a - w) * 6.6 * K); px.lineTo(c0 + Math.cos(a) * 10.8 * K, c0 + Math.sin(a) * 10.8 * K); px.lineTo(c0 + Math.cos(a + w) * 6.6 * K, c0 + Math.sin(a + w) * 6.6 * K); px.closePath(); px.fill();
       px.strokeStyle = 'rgba(120,100,70,0.8)'; px.lineWidth = 4; px.stroke();
-      px.fillStyle = TERRA[i % 3]; px.beginPath(); px.arc(c0 + Math.cos(a) * 8.2 * K, c0 + Math.sin(a) * 8.2 * K, 0.28 * K, 0, Math.PI * 2); px.fill();
+      px.save(); px.translate(c0, c0); px.rotate(a);
+      for (const [radius, col] of [[.61, '#a96934'], [.51, '#f8cc72'], [.42, TERRA[i % 3]], [.2, '#c7ffed']]) {
+        px.fillStyle = col; px.beginPath(); px.moveTo((8.2 - radius) * K, 0);
+        px.lineTo(8.2 * K, radius * K * .73); px.lineTo((8.2 + radius * 1.5) * K, 0); px.lineTo(8.2 * K, -radius * K * .73); px.fill();
+      }
+      px.restore();
     }
     const pg = px.createRadialGradient(c0, c0, (RP - 0.8) * K, c0, c0, RP * K); pg.addColorStop(0, 'rgba(0,0,0,0)'); pg.addColorStop(1, 'rgba(0,0,0,1)');
     px.globalCompositeOperation = 'destination-out'; px.fillStyle = pg; px.fillRect(0, 0, D, D); px.globalCompositeOperation = 'source-over';
@@ -662,8 +704,34 @@ export class WorldView {
     this.group.add(disc);
   }
 
+  buildGates(h) {
+    const group = new THREE.Group();
+    this.group.add(group);
+    new GLTFLoader().loadAsync(GATE_URL).then(({ scene }) => {
+      if (!this.group.parent) return;
+      scene.updateMatrixWorld(true);
+      const model = scene.getObjectByName('Windtor');
+      const geo = dequant(model.geometry.clone()).applyMatrix4(model.matrixWorld);
+      for (const { x, z, r } of this.map.gates) {
+        const gate = new THREE.Mesh(geo, this.propMat);
+        gate.userData.olw = .029;
+        gate.position.set(x, h(x, z), z);
+        gate.rotation.y = r;
+        gate.receiveShadow = gate.castShadow = true;
+        group.add(gate);
+        for (const side of [-1, 1]) {
+          const light = glowSprite('#ffcb75', 1.75, .68);
+          light.position.set(side * 2.56, 4.05, 0);
+          gate.add(light);
+        }
+      }
+      addOutlines(group);
+    }).catch(err => console.warn('Stadttor', err));
+  }
+
   buildTown(h) {
     this.buildPaving(h);
+    this.buildGates(h);
     const map = this.map;
     const houses = map.houses || map.decor.filter((d) => d.t === 'house');
     const wallMats = new Map(), roofMats = new Map();
@@ -987,7 +1055,7 @@ export class WorldView {
     this.pdata = [];
     for (let i = 0; i < N; i++) this.pdata.push({ x: Math.random() * 60 - 30, y: Math.random() * 10, z: Math.random() * 60 - 30, s: Math.random() * 6.28 });
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    const col = this.map.theme === 'overworld' ? '#ffd0e8' : this.map.theme === 'cave' ? '#9fe8ff' : '#d8b8ff';
+    const col = this.map.theme === 'overworld' ? '#ffffff' : this.map.theme === 'cave' ? '#9fe8ff' : '#d8b8ff';
     const mat = new THREE.PointsMaterial({ size: this.map.theme === 'overworld' ? 0.28 : 0.2, map: glowTex(col), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: col });
     this.points = new THREE.Points(geo, mat);
     this.points.frustumCulled = false;
@@ -1005,10 +1073,18 @@ export class WorldView {
     if (this.points && focus) {
       const arr = this.points.geometry.attributes.position.array;
       const over = this.map.theme === 'overworld';
+      const zone = over && zoneAt(focus.x, focus.z);
+      if (zone && this.particleZone !== zone) {
+        this.particleZone = zone;
+        const mat = this.points.material;
+        mat.color.set({ town: '#ffb2ce', meadow: '#ffe389', forest: '#bdff83', hills: '#98eaff', moor: '#96ffea' }[zone]);
+        mat.size = zone === 'town' ? .4 : zone === 'moor' ? .44 : .275;
+      }
       this.pdata.forEach((p, i) => {
-        if (over) { p.y -= dt * 0.6; p.x += Math.sin(t + p.s) * dt * 0.8; p.z += dt * 0.3; }
+        if (zone === 'moor' || zone === 'forest') { p.y += dt * .34; p.x += Math.sin(t * 1.2 + p.s) * dt * .4; }
+        else if (over) { p.y -= dt * 0.6; p.x += Math.sin(t + p.s) * dt * 0.8; p.z += dt * 0.3; }
         else { p.y += Math.sin(t * 0.8 + p.s) * dt * 0.2; p.x += Math.cos(t * 0.5 + p.s) * dt * 0.3; }
-        if (p.y < 0 || p.y > 11) p.y = over ? 10 : Math.random() * 4;
+        if (p.y < 0 || p.y > 11) p.y = over ? (p.y < 0 ? 10 : 0) : Math.random() * 4;
         if (p.x > 30) p.x -= 60; if (p.x < -30) p.x += 60;
         if (p.z > 30) p.z -= 60; if (p.z < -30) p.z += 60;
         arr[i * 3] = focus.x + p.x; arr[i * 3 + 1] = (over ? focus.y : 0) + p.y; arr[i * 3 + 2] = focus.z + p.z;
@@ -1018,6 +1094,7 @@ export class WorldView {
   }
 
   dispose() {
+    this.groundGrain?.dispose();
     this.s3d.scene.remove(this.group);
     this.group.traverse((o) => {
       if (o.geometry) o.geometry.dispose();

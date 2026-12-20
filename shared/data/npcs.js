@@ -1,6 +1,12 @@
 // NPCs, Läden und (kleine, optionale) Aufträge.
 
+import { COSTUMES } from './costumes.js';
+
 export const NPCS = {
+  yuna: {
+    name: 'Yuna', title: 'Kostüme', kind: 'chibi', boutique: true,
+    look: { hs: 3, hc: '#462536', ec: '#844da4', sk: '#ffe0c8', g: 'f', ...COSTUMES.festival.look },
+  },
   bruno: {
     name: 'Schmied Bruno', title: 'Waffen & Rüstungen', kind: 'chibi',
     look: { hs: 0, hc: '#5a3a24', ec: '#5a3a24', sk: '#f2c9a0', g: 'm',

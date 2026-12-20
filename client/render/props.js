@@ -62,11 +62,11 @@ const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
 const sph = (r, ws = 10, hs = 8) => new THREE.SphereGeometry(r, ws, hs);
 
 // ------------------------------------------------------------ Natur
-const TREE_GREENS = [['#6a9e4e', '#2f5a34'], ['#86a852', '#3c6234'], ['#5a8e4c', '#2a5232']];
+const TREE_GREENS = [['#88bc56', '#296258'], ['#acbe5c', '#377653'], ['#60ab63', '#20544e']];
 export function treeGeo(v = 0) {
   // runder Anime-Baum: geschwungener Stamm mit Wurzeln, Krone aus weichen Laubbällen
   const [c, d] = TREE_GREENS[v % 3];
-  const leaf = (r, x, y, z, k) => part(ico(r, 3), c, { x, y, z, jitter: 0.05, seed: k + v, dark: d, smooth: true, grad: 0.32 });
+  const leaf = (r, x, y, z, k) => part(ico(r, 2), c, { x, y, z, sy: .86, jitter: .14, seed: k + v, dark: d, smooth: true, grad: 0.32 });
   return merge([
     part(cyl(0.2, 0.36, 2.0, 9), '#8a5a32', { y: 1.0, dark: '#5a3a1e', rz: 0.04 }),
     part(cyl(0.06, 0.16, 0.7, 6), '#7a4e2a', { x: 0.3, y: 0.15, z: 0.1, rz: -1.1, dark: '#5a3a1e' }),
@@ -79,6 +79,9 @@ export function treeGeo(v = 0) {
     leaf(0.8, -0.25, 2.45, 0.9, 11),
     leaf(0.75, 0.35, 2.5, -0.85, 13),
     leaf(0.6, 0.85, 3.2, -0.2, 15),
+    leaf(.62, -.88, 3.04, .36, 16),
+    leaf(.58, .86, 2.92, .74, 17),
+    leaf(.46, -.42, 3.42, -.52, 18),
   ]);
 }
 export function pineGeo(v = 0) {
@@ -169,7 +172,18 @@ export function fenceGeo() {
 }
 export function lampGeo() {
   return merge([
-    part(cyl(0.07, 0.1, 2.6, 6), '#3a4a5a', { y: 1.3 }),
+    part(cyl(0.074, 0.14, 2.65, 8), '#1f5062', { y: 1.32 }),
+    part(cyl(.185, .19, .16), '#e4a344', { y: .64 }),
+    part(cyl(.27, .14, .19), '#e4a344', { y: 2.48 }),
+    part(cyl(.24, .26, .12), '#e4a344', { y: 2.98 }),
+    part(ico(.12), '#f9c98b', { y: 3.43, sy: 1.7 }),
+    ...[-1, 1].flatMap(s => [
+      part(box(.51, .92, .055), '#1f7284', { x: s * .37, y: 1.871 }),
+      part(box(.366, .366, .05), '#edd078', { x: s * .37, y: 1.427, rz: .785 }),
+      part(box(.244, .244, .068), '#ffe9a7', { x: s * .37, y: 1.835, rz: .785 }),
+      part(box(.162, .162, .08), '#40cec5', { x: s * .37, y: 1.835, rz: .785 }),
+      part(box(.68, .067, .077), '#e4a344', { x: s * .364, y: 2.353 }),
+    ]),
     part(cyl(0.2, 0.26, 0.15, 6), '#3a4a5a', { y: 0.07 }),
     part(box(0.36, 0.42, 0.36), '#ffe9a0', { y: 2.75, grad: 0 }),
     part(cone(0.32, 0.3, 4), '#2a6a7a', { y: 3.1, ry: Math.PI / 4 }),
@@ -231,13 +245,33 @@ export function anvilGeo() {
   ]);
 }
 export function flowerbedGeo(v = 0) {
-  const parts = [part(cyl(1.2, 1.3, 0.35, 12), '#a89a86', { y: 0.17 }), part(cyl(1.05, 1.05, 0.1, 12), '#6a4a2a', { y: 0.36 })];
+  // Miniatur-Kirschbaum mit Papierlaternen in den beiden vorhandenen Pflanzkübeln.
+  const parts = [
+    part(cyl(1.2, 1.31, .35, 12), '#9a7b67', { y: .17 }),
+    part(cyl(1.24, 1.21, .16, 12), '#f6d69d', { y: .38 }),
+    part(cyl(1.09, 1.09, .1, 12), '#466c58', { y: .46 }),
+    part(cyl(.123, .26, 2.65), '#884150', { y: 1.72, rz: -.095, dark: '#4c2440' }),
+    beam([0, 1.92, 0], [-1.12, 3.19, .03], .098, '#713946'),
+    beam([.087, 2.08, 0], [.98, 3.31, .55], .126, '#713946'),
+  ];
   const r = mulberry32(70 + v);
-  const cols = ['#ff5a7a', '#ffe066', '#ff9ac0', '#c8a0ff', '#ffffff'];
-  for (let k = 0; k < 14; k++) {
-    const a = r() * 6.28, d = Math.sqrt(r()) * 0.85;
-    parts.push(part(cyl(0.02, 0.02, 0.35, 3), '#4a8a3a', { x: Math.cos(a) * d, y: 0.55, z: Math.sin(a) * d }));
-    parts.push(part(ico(0.13, 0), cols[k % 5], { x: Math.cos(a) * d, y: 0.75, z: Math.sin(a) * d, grad: 0 }));
+  const cols = ['#fa5c7e', '#ffe475', '#ffafcc', '#c8a0ff', '#ffffff'];
+  for (let k = 0; k < 19; k++) {
+    const a = k * 2.4, d = Math.sqrt((k + 1) / 19) * .96;
+    const x = Math.cos(a) * d, z = Math.sin(a) * d;
+    parts.push(part(ico(.29, 0), '#77b056', { x, y: .56, z, dark: '#245352', sy: .7 }));
+    parts.push(part(ico(.135, 0), cols[k % 5], { x, y: .715 + r() * .099, z, grad: .24, sy: .76 }));
+  }
+  for (let k = 0; k < 10; k++) {
+    const a = k * 2.4, d = Math.sqrt(k / 10) * 1.61;
+    parts.push(part(ico(1.04 - .04 * k, 1), ['#ffc1cd', '#ffe4d7', '#fa9fb8'][k % 3],
+      { x: d * Math.cos(a), y: 4.12 - d * .51, z: d * Math.sin(a), dark: '#ac537b', sy: .79, smooth: true, jitter: .12 }));
+    if (k < 5 || k % 2 === 0) continue;
+    const x = d * Math.cos(a), y = 2.19 + k % 3 * .19, z = d * Math.sin(a);
+    parts.push(part(cyl(.017, .017, 1), '#723540', { x, y: y + .5, z }),
+      part(sph(.22, 8, 6), '#ffad76', { x, y, z, sy: 1.26, dark: '#d83f5c' }),
+      part(cyl(.027, .059, .24, 6), '#f0b746', { x, y: y - .36, z }),
+      ...[-.256, .256].map(dy => part(cyl(.11, .11, .075), '#763d43', { x, y: y + dy, z })));
   }
   return merge(parts);
 }

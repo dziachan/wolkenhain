@@ -1,4 +1,5 @@
 // Verarbeitung aller Client-Nachrichten eines eingeloggten Spielers.
+import { COSTUMES } from '../shared/data/costumes.js';
 import { G, sysMsg, notice, sendAll } from './game.js';
 import { Instance } from './instance.js';
 import { Drop } from './entities.js';
@@ -29,6 +30,7 @@ export function meData(p) {
   const now = G.now;
   return {
     t: 'me', name: c.name, cls: c.cls, lvl: c.level, xp: c.xp, xpn: xpToNext(c.level), gold: c.gold, par: c.paragon || 0, pxp: c.pxp || 0, pxpn: c.level >= MAX_LEVEL ? paragonNeed(c.paragon || 0) : 0,
+    costumes: c.costumes, costume: c.costume,
     stats: c.stats, d: p.s, fsp: freeStatPoints(c), fkp: freeSkillPoints(c), skills: c.skills,
     inv: c.inv, equip: c.equip, hotbar: c.hotbar, quests: c.quests, look: c.look,
     talents: c.talents, kills: c.kills, ach: c.ach, found: c.found, title: c.title || '', rush: p.rush.until > now ? p.rush.n : 0,
@@ -193,6 +195,7 @@ function questInfo(p, npcId) {
 function npcDialog(p, n) {
   const def = NPCS[n.npc];
   const D = { t: 'dlg', id: n.id, npc: n.npc, name: def.name, title: def.title, text: def.greet || '', opts: [] };
+  if (def.boutique) return p.send({ t: 'boutique', id: n.id, name: def.name });
   if (def.gather) return gather(p, n, def);
   // Botengänge: Ansprechen schließt den Auftrag ab
   for (const qid of Object.keys(p.c.quests.active)) {
@@ -260,11 +263,30 @@ function npcMain(p, n, def, D) {
   p.send(D);
 }
 
+function wearCostume(p, id) {
+  if (id === p.c.costume || (id !== null && !p.c.costumes.includes(id))) return;
+  p.c.costume = id;
+  p.version++;
+  p.dirtyMe = true;
+}
+
 function npcAction(p, msg) {
   const n = p.inst.npcs.get(msg.id);
   if (!n || dist(p, n) > 7) return;
   const def = NPCS[n.npc];
   switch (msg.a) {
+    case 'outfit': {
+      const id = msg.outfit;
+      if (!def.boutique || typeof id !== 'string' || !Object.hasOwn(COSTUMES, id)) return;
+      if (!p.c.costumes.includes(id)) {
+        const { price } = COSTUMES[id];
+        if (p.c.gold < price) return p.send({ t: 'err', msg: 'Nicht genug Gold.' });
+        p.c.gold -= price;
+        p.c.costumes.push(id);
+      }
+      wearCostume(p, id);
+      break;
+    }
     case 'enter':
       if (def.dungeon) enterDungeon(p, def.dungeon, msg.tier);
       break;
@@ -549,6 +571,12 @@ function chat(p, raw) {
 // Beliebige Ausrüstung direkt anziehen (ohne Stufe/Klasse), Klasse und Stufe wechseln – zum Anschauen
 function devWear(p, m) {
   if (!G.dev) return;
+  if (m.outfit !== undefined) {
+    if (typeof m.outfit === 'string' && Object.hasOwn(COSTUMES, m.outfit) && !p.c.costumes.includes(m.outfit)) {
+      p.c.costumes.push(m.outfit);
+    }
+    return wearCostume(p, m.outfit);
+  }
   if (m.cls !== undefined) {
     if (!CLASSES[m.cls]) return;
     p.c.cls = m.cls;
@@ -560,6 +588,7 @@ function devWear(p, m) {
     const it = makeItem(id, 0, Math.max(0, Math.min(4, m.r | 0)));
     it.u = Math.max(0, Math.min(10, m.u | 0));
     p.c.equip[def.slot] = it;
+    if (['head', 'body', 'feet'].includes(def.slot)) p.c.costume = null;
   };
   if (typeof m.id === 'string') put(m.id);
   if (Array.isArray(m.ids)) for (const id of m.ids.slice(0, 8)) put(id);
@@ -604,6 +633,7 @@ export function handle(p, m) {
       return;
     }
     case 'skill': setRiding(p, false); return useSkill(p, m.k, m.id, m.x, m.z);
+    case 'costume': return wearCostume(p, m.outfit);
     case 'devwear': return devWear(p, m);
     case 'mount':
       if (!p.c.mounts?.length) return p.send({ t: 'err', msg: `Noch kein Reittier – ab Stufe ${MOUNT_LEVEL} bei Stallmeisterin Hanni` });

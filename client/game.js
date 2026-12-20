@@ -96,7 +96,7 @@ export class Game {
       this.sound.music(this.map.theme);
     } else {
       this.zoneKey = null;
-      this.sound.music('overworld');
+      this.sound.music(zoneAt(m.x, m.z));
     }
     this.hud.setMap(this.map);
     this.hud.hideDialogs();
@@ -193,6 +193,7 @@ export class Game {
     on('treq', (m) => { this.hud.tradeRequest(m); this.sound.play('whisper'); });
     on('trade', (m) => this.hud.trade(m));
     on('dlg', (m) => { this.hud.dialog(m); this.sound.play('open'); });
+    on('boutique', (m) => { this.hud.boutique(m); this.sound.play('open'); });
     on('shop', (m) => { this.hud.shop(m); this.sound.play('open'); });
     on('quests', (m) => { this.hud.questDialog(m); this.sound.play('open'); });
     on('qp', (m) => this.hud.questProgress(m));
@@ -290,6 +291,7 @@ export class Game {
     if (!s) return;
     if (d && s !== this.me) s.f = Math.atan2(d.rx - s.rx, d.rz - s.rz);
     s.play('attack', 380);
+    if (d && s.avatar?.wtype === 'bow') s.action.aim = d;
     if (m.p && d) this.fx.projectile(s, d, m.p, m.tt || 300);
     else if (d && s.k === 'p' && s !== this.me) setTimeout(() => this.fx.slash(d.rx, (d.ry || 0) + 0.9, d.rz, '#ffffff', 1.3), 120);
     if (m.s === this.myId) this.sound.play(m.p === 'arrow' ? 'bow' : m.p ? 'cast' : 'swing', 0.5);
@@ -304,6 +306,11 @@ export class Game {
     if (m.s === this.myId) this.hud.castEnd(false);
     const castAnim = def.proj || def.magic || def.type === 'ally' || def.type === 'party';
     s.play(castAnim ? 'cast' : 'attack', 420, def.proj && def.magic ? 'castp' : castAnim ? 'cast' : 'skill');
+    if (s.avatar?.wtype === 'bow') {
+      if (d && d !== s) s.action.aim = d;
+      else if (def.type === 'ground') s.action.aim = { rx: m.x, rz: m.z };
+      else s.action.kind = 'buff';
+    }
     if (d && s !== this.me) s.f = Math.atan2(d.rx - s.rx, d.rz - s.rz);
     if (!def.cast) this.fx.shout(s, def.name + '!!', 'skill');
     // Geschosse je Fertigkeit: Kettenblitz als echter Blitz, Heiliges Licht als Strahl vom Himmel, Pfeile mit Leuchtspur
@@ -315,12 +322,8 @@ export class Game {
       }
     }
     this.fx.skillFx(def, s, d, m.x, m.z);
-    // Klang je Fertigkeit: Heilung/Segen hell, Stärkungen anschwellend, Zauber funkelnd, Nahkampf mit Luftzug (Einschläge kommen aus den Effekten)
-    const sv = m.s === this.myId ? 0.9 : 0.35;
-    if (def.type === 'ally' || def.type === 'party' || def.heal) this.sound.play('holy', sv);
-    else if (def.type === 'self' && def.buff) this.sound.play('power', sv);
-    else if (def.magic) this.sound.play('magic', sv);
-    else this.sound.play('skill', sv);
+    const distance = Math.hypot(s.rx - this.px, s.rz - this.pz);
+    this.sound.skill(def.id, m.s === this.myId ? .9 : .42 * Math.max(0, 1 - distance / 21));
   }
 
   onFx(m) {
@@ -528,7 +531,7 @@ export class Game {
       this.s3d.zoom(e.deltaY > 0 ? 1.1 : 0.9);
     }, { passive: false });
     window.addEventListener('keydown', (e) => {
-      if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) {
+      if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT')) {
         if (e.key === 'Escape') e.target.blur();
         return;
       }
@@ -540,6 +543,10 @@ export class Game {
       if (/^[0-9]$/.test(k)) { this.useHotbar(k === '0' ? 9 : Number(k) - 1); return; }
       if (k === 'tab') { e.preventDefault(); this.tabTarget(); return; }
       if (k === ' ') { e.preventDefault(); this.pickupNearest(); return; }
+      if (k === 'm') {
+        if (!e.repeat) this.hud.note(this.sound.toggleMusic() ? 'Musik und Umgebung an' : 'Musik und Umgebung aus');
+        return;
+      }
       if (k === 'x') { this.toggleSit(); return; }
       if (k === 'r') { this.toggleMount(); return; }
       if (k === 'escape') { if (!this.hud.closeTop()) { this.setTarget(null); this.intent = null; } return; }
@@ -644,6 +651,8 @@ export class Game {
       }
       if (!this.path.length) this.path = null;
     }
+    const distance = alive && moving ? Math.hypot(this.px - this.me.rx, this.pz - this.me.rz) : 0;
+    this.sound.walk(distance, this.me.mountId, this.map.isDungeon ? this.map.theme : this.zoneKey, this.px, this.pz);
     this.me.moving = moving;
     this.me.rx = this.px; this.me.rz = this.pz;
     // ans Server melden
@@ -665,6 +674,7 @@ export class Game {
     if (z !== this.zoneKey) {
       const first = this.zoneKey === null;
       this.zoneKey = z;
+      this.sound.music(z);
       const n = ZONE_NAMES[z] || [z, ''];
       this.hud.zone(n[0], n[1], first);
       this.hud.setZoneName(n[0], n[1]);

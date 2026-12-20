@@ -5,7 +5,7 @@ import { WorldView } from './render/world.js';
 import { makeEnt, toScreen, PlayerEnt } from './render/entity.js';
 import { FX } from './render/fx.js';
 import { TargetMarker, CURSORS } from './render/target.js';
-import { HUD } from './ui/hud.js';
+import { HUD, SETTINGS_KEY } from './ui/hud.js';
 import { Sound } from './audio.js';
 import { getMap, DUNGEONS, zoneAt, ZONES } from '../shared/maps.js';
 import { findPath, moveWithCollision } from '../shared/path.js';
@@ -544,7 +544,12 @@ export class Game {
         if (e.key === 'Escape') e.target.blur();
         return;
       }
-      if (k === 'e' && e.repeat) return;
+      if (e.key === SETTINGS_KEY) {
+        if (e.shiftKey || e.ctrlKey || e.altKey || e.metaKey) return;
+        e.preventDefault();
+        if (!e.repeat) this.hud.toggle('settings');
+        return;
+      }
       this.sound.unlock();
       this.keys[k] = true;
       if (k === 'enter') { e.preventDefault(); this.hud.focusChat(); return; }

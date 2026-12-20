@@ -18,6 +18,8 @@ import { REFINE_MAX, REFINE_CHANCE, REFINE_STONES, REFINE_SAFE, refineGold, refi
 import { Label } from '../render/entity.js';
 import { gearIcon, buildSettings, syncSettings } from './settings.js';
 
+export const SETTINGS_KEY = 'F10';
+
 // Bilder der Figur: 3D-Modell, falls geladen, sonst 2D-Chibi (doppelte Auflösung für scharfe Kanten)
 function portraitImg(look, size) {
   if (!avatarsReady()) return renderPortrait(look, size);
@@ -150,9 +152,9 @@ export class HUD {
     this.mini = h('div', 'minimap panel', `<div class="zone"></div><canvas width="174" height="174"></canvas><div class="coords"></div>`);
     this.miniCv = this.mini.querySelector('canvas');
     const gear = this.menuBtn.settings = h('button', 'settings-open', gearIcon);
-    gear.title = 'Einstellungen (E)';
+    gear.title = `Einstellungen (${SETTINGS_KEY})`;
     gear.setAttribute('aria-label', 'Einstellungen');
-    gear.setAttribute('aria-keyshortcuts', 'E');
+    gear.setAttribute('aria-keyshortcuts', SETTINGS_KEY);
     gear.setAttribute('aria-haspopup', 'dialog');
     gear.setAttribute('aria-expanded', 'false');
     gear.onclick = () => this.toggle('settings');
@@ -259,7 +261,7 @@ export class HUD {
     return false;
   }
   hotkey(k) {
-    const map = { e: 'settings', i: 'inv', b: 'inv', c: 'char', k: 'skills', l: 'quests', p: 'party', h: 'help', o: 'coll', n: 'friends', ...(this.g.dev ? { g: 'dev' } : {}) };
+    const map = { i: 'inv', b: 'inv', c: 'char', k: 'skills', l: 'quests', p: 'party', h: 'help', o: 'coll', n: 'friends', ...(this.g.dev ? { g: 'dev' } : {}) };
     if (map[k]) { this.toggle(map[k]); return true; }
     return false;
   }
@@ -1140,7 +1142,7 @@ export class HUD {
       <kbd>1</kbd>–<kbd>0</kbd> Hotbar · <kbd>Tab</kbd> nächstes Monster · <kbd>F</kbd> Ziel angreifen<br>
       <kbd>Leertaste</kbd> Beute aufheben · <kbd>X</kbd> hinsetzen (schnellere Erholung) · <kbd>R</kbd> Reittier (ab Stufe 10)<br>
       <kbd>I</kbd> Inventar · <kbd>C</kbd> Charakter · <kbd>K</kbd> Fertigkeiten · <kbd>L</kbd> Aufträge · <kbd>P</kbd> Gruppe<br>
-      <kbd>E</kbd> Einstellungen · <kbd>M</kbd> Musik und Umgebung an/aus · <kbd>C</kbd> Kostümteile wechseln<br>
+      <kbd>${SETTINGS_KEY}</kbd> Einstellungen · <kbd>M</kbd> Musik und Umgebung an/aus · <kbd>C</kbd> Kostümteile wechseln<br>
       <kbd>Enter</kbd> Chat · <kbd>Rechtsklick</kbd> auf Spieler: einladen/flüstern · <kbd>Esc</kbd> Fenster schließen<br>
       <div class="sep"></div>
       <b>Tipps</b><br>

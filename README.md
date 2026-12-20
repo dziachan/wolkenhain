@@ -28,14 +28,13 @@ Port ändern: `PORT=9000 npm start`
 |---|---|
 | Linksklick | laufen, angreifen, NPC ansprechen, Beute aufheben |
 | WASD | laufen |
-| Rechts ziehen, Q/E | Kamera drehen |
-| Mausrad | Zoom |
+| Mausrad, +/− | Zoom |
 | 1–0 | Hotbar |
 | Tab / F | nächstes Ziel / Ziel angreifen |
 | Leertaste | Beute aufheben |
 | X | hinsetzen (schnellere Erholung) |
 | I C K L P H | Inventar, Charakter, Fertigkeiten, Aufträge, Gruppe, Hilfe |
-| E | Einstellungen für Ton und Grafik öffnen oder schließen (Zahnrad an der Minikarte) |
+| F10 | Einstellungen für Ton und Grafik öffnen oder schließen (Zahnrad an der Minikarte) |
 | M | Musik und Umgebungsgeräusche ein- oder ausschalten |
 | Enter | Chat (`/g` Gruppe, `/r` Welt, `/w Name` flüstern, `/einladen Name`) |
 

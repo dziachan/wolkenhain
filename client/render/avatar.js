@@ -417,7 +417,6 @@ const idleGrips = {
   club: restGrip([0.62, 0.74, -0.23], [0.48, 0.17, 0.87]),
   staff: restGrip([0.49, 0.52, 0.73], [0.81, 0.18, -0.55]),
   scepter: restGrip([0.64, 0.42, 0.62], [0.77, 0.21, -0.67]),
-  bow: restGrip([0.54, -0.69, 0.49], [0.81, 0.39, -0.45]),
 };
 
 // Drehung des Knochens im Raum der Figur, unabhängig von Kamera, Sitz und Weltrichtung.
@@ -428,9 +427,12 @@ function boneRotation(bone, root) {
   return _relative;
 }
 const shieldFacing = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.09, 0.52, -0.09));
+// Die Sehne liegt innen. Lange Spitzen beim Tragen flacher halten als beim Schuss.
+const bowCarry = restGrip([1, .41, 0], [0, .74, -.78]);
+const bowLap = restGrip([1, .035, 0], [0, .11, -1]);
 const bowFacing = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.PI / 2, 0));
 const vertical = new THREE.Vector3(0, 1, 0);
-const _look = new THREE.Quaternion();
+const _look = new THREE.Quaternion(), _carry = new THREE.Quaternion();
 
 export class Avatar {
   constructor(look) {
@@ -688,13 +690,17 @@ export class Avatar {
         fist.position.copy(_axis).multiplyScalar(-0.066 / hand.scale.y);
         fist.quaternion.setFromUnitVectors(_wrist, _axis).multiply(_q.setFromEuler(GRIP_R.rot));
       }
-    } else if (idleGrips[this.wtype]) {
-      const grip = this.wtype === 'bow' ? GRIP_L : GRIP_R;
-      const idle = this.acts.idle;
-      const weight = idle?.isRunning() ? idle.getEffectiveWeight() : 0;
-      _q.identity().slerp(idleGrips[this.wtype], weight);
-      this.weapon.quaternion.setFromEuler(grip.rot).multiply(_q);
-      if (this.wtype === 'bow' && this.acts.bow?.isRunning()) {
+    } else if (this.wtype === 'bow') {
+      // Den Bogen tangential zur Hüfte tragen. Die Hand schwingt beim Laufen bis hinter den Körper.
+      const hand = this.weapon.parent;
+      _axis.copy(this.weapon.position);
+      for (let b = hand; b && b !== this.root; b = b.parent) {
+        _axis.multiply(b.scale).applyQuaternion(b.quaternion).add(b.position);
+      }
+      const angle = Math.atan2(_axis.x, _axis.z);
+      const lap = 1 - THREE.MathUtils.smoothstep(_axis.y, .34, .68);
+      _carry.setFromAxisAngle(vertical, angle).multiply(_q.copy(bowCarry).slerp(bowLap, lap));
+      if (this.acts.bow?.isRunning()) {
         // Im Clip zeigt der ausgestreckte Arm nach +X. Die Sehne liegt im Modell auf +X,
         // daher zeigt die Schussrichtung des Bogens selbst entlang seiner lokalen -X-Achse.
         const k = this.acts.bow.getEffectiveWeight();
@@ -705,9 +711,15 @@ export class Avatar {
         const parent = boneRotation(head.parent, this.root);
         _look.setFromAxisAngle(vertical, 1.65 * k);
         head.quaternion.premultiply(_q.copy(parent).invert().multiply(_look).multiply(parent));
-        _q.copy(boneRotation(this.weapon.parent, this.root)).invert().multiply(bowFacing);
-        this.weapon.quaternion.slerp(_q, k);
+        // Beim Absenken nach dem Schuss muss die Spitze über dem Boden bleiben.
+        _carry.slerp(bowFacing, k * THREE.MathUtils.smoothstep(_axis.y, .68, 1.15));
       }
+      this.weapon.quaternion.copy(boneRotation(hand, this.root)).invert().multiply(_carry);
+    } else if (idleGrips[this.wtype]) {
+      const idle = this.acts.idle;
+      const weight = idle?.isRunning() ? idle.getEffectiveWeight() : 0;
+      _q.identity().slerp(idleGrips[this.wtype], weight);
+      this.weapon.quaternion.setFromEuler(GRIP_R.rot).multiply(_q);
     }
   }
 

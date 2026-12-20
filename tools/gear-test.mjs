@@ -98,13 +98,32 @@ try {
       const icon = renderWeaponIcon(d.look, 96);
       const rgba = icon.getContext('2d').getImageData(0, 0, icon.width, icon.height).data;
       check(rgba.some((v, j) => j % 4 === 3 && v > 0), d.name + ' Symbol');
+      if (w === 'bow') {
+        const points = av.weapon.children[0].geometry.attributes.position;
+        for (const link of av.weapon.userData.string) {
+          const p = new Vector3();
+          let gap = Infinity;
+          for (let j = 0; j < points.count; j++) {
+            gap = Math.min(gap, p.fromBufferAttribute(points, j).distanceTo(link.userData.end));
+          }
+          check(gap < .028, 'Sehnenkerbe ' + d.name);
+        }
+        for (const pose of ['idle', 'sit', 'run']) {
+          av.setBase(pose);
+          for (let j = 0; j < 20; j++) {
+            step(.04);
+            const box = new Box3().setFromObject(av.weapon.children[0], true);
+            check(box.min.y > 0, d.name + ' berührt den Boden bei ' + pose);
+          }
+        }
+      }
       av.setBase('run');
       step(0.36);
       av.setBase('idle');
       step(0.42);
       const combat = makeAvatar({ weapon: d.look, body: body.look, feet: feet.look });
       combat.update(0.35);
-      combat.attack(w === 'bow' && i % 2 ? 'cast' : 'auto');
+      combat.attack(w === 'bow' && i % 2 ? 'cast' : 'auto', .7, 500);
       combat.update(0.27);
       combat.root.updateMatrixWorld(true);
       check(combat.weapon.matrixWorld.elements.every(Number.isFinite), d.name + ' Angriff');
@@ -117,6 +136,12 @@ try {
           check(dir.dot(target) > .999, 'Bogenrichtung ' + d.name);
           const pos = side => combat.bones['mixamorig' + side + 'Hand'].getWorldPosition(new Vector3());
           check(pos('Left').sub(pos('Right')).normalize().dot(target) > .94, 'Schussarm ' + d.name);
+          const pull = combat.bones.mixamorigRightHand.localToWorld(new Vector3(0, .103, 0));
+          for (const link of combat.weapon.userData.string) {
+            const tip = combat.weapon.localToWorld(link.userData.end.clone());
+            check(link.localToWorld(new Vector3(0, .5, 0)).distanceTo(tip) < .001, 'Sehnenende ' + d.name);
+            check(link.localToWorld(new Vector3(0, -.5, 0)).distanceTo(pull) < .001, 'Sehnenzug ' + d.name);
+          }
         }
       }
       combat.dispose();

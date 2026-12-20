@@ -157,48 +157,188 @@ sword('flame',1.44,.144,BLUE,SILVER,'fff6aa',GOLD,'ff501b')
 sword('slayer',1.43,.167,'731631',RED,'ffc1ac','cf213e','ff8c35')
 
 
-def bow(key, main, light, trim, stone):
+# Der Griff liegt im Ursprung. Negative X zeigt zum Ziel, positive X zur Sehne.
+# Die beiden Sehnenkerben stimmen mit den Endpunkten in client/render/weapons.js überein.
+def nock(sign,z,metal,cap):
+    p=(.165,0,z*sign)
+    m.jewel(p,.026,metal,6)
+    for d in SIDES:
+        m.jewel((p[0],.017*d,p[2]),.014,cap,6)
+
+
+def limb(s,rows,colors,depth=.03,y=0,target=None):
+    wing([(x,s*z,r) for x,z,r in rows],*colors,depth,y,target)
+
+
+def hunting_bow():
+    # Kurzer Reiterbogen aus geflammtem Holz. Die Hornspitzen bilden ein Geweih.
     begin()
-    shaft(-.133,.133,.026,EBONY,trim,True)
-    ice,storm,elf=key=='cloud',key=='storm',key=='elf'
-    h=.65 if key=='hunt' else .79
+    shaft(-.127,.127,.027,'57242a',BRASS,True)
+    wood=('582430','b54225','ffb240')
+    horn=('a9663c','ffcb7c','fff1c6')
     for s in SIDES:
-        def curve(points, dark, lit, edge, t=.033, y=0):
-            wing([(x,s*z,w) for x,z,w in points],dark,lit,edge,t,y)
-        curve([(0,.10,.03),(-.085,.211,.052),(-.108,.35,.064),
-               (-.065,.51,.063),(.067,h-.082,.04),(.188,h,.005)],main,light,trim)
-        curve([(.016,.09,.012),(-.033,.195,.026),(-.064,.34,.02),
-               (-.003,.51,.007)],BRASS if not ice else BLUE,trim,LIGHT if not ice else ICE,.021)
-        if ice:
-            curve([(-.147,.16,.004),(-.035,.304,.034),(-.137,.50,.037),(-.10,.66,.014),(.06,.815,.001)],'628bba',SILVER,ICE)
-            curve([(-.083,.27,.01),(-.2,.43,.042),(-.24,.61,.001)],'92b3db',ICE,'ceedff')
-            curve([(-.086,.40,.03),(.028,.46,.017),(.11,.59,.001)],BLUE,SILVER,ICE)
-        elif storm:
-            curve([(-.07,.14,.008),(-.16,.27,.059),(-.198,.43,.038),(-.18,.59,.001)],INK,'483957',RED)
-            curve([(-.14,.36,.025),(-.084,.51,.064),(.033,.69,.041),(.245,.838,.001)],'911135',RED,'ff9a68')
-            curve([(-.15,.307,.022),(-.20,.365,.035),(-.32,.41,.002)],EBONY,INK,RED)
-            for side in SIDES:
-                wing([(-.113,s*.273,.004),(-.097,s*.454,.016),(.049,s*.694,.001)],RED,FIRE,RED,.007,side*.037,glow)
-        elif elf:
-            for k in range(3):
-                z=.145+.075*k
-                curve([(-.05,z,.02),(-.17,z+.129,.04),(-.20+.052*k,z+.34,.002)],'34826d',light,trim,.02,-.023+k*.02)
+        limb(s,[(0,.095,.028),(-.036,.176,.047),(-.152,.265,.061),
+                (-.173,.377,.058),(-.106,.478,.045),(.032,.545,.033),(.165,.632,.016)],wood,.041)
+        # Dreieckige Aussparung, mit Sehnenwicklung am Horn.
+        limb(s,[(0,.126,.024),(.011,.231,.019),(-.043,.346,.019),(-.127,.413,.023)],
+             ('733427',BRASS,GOLD),.021)
+        limb(s,[(-.162,.289,.033),(-.238,.338,.043),(-.264,.447,.027),
+                (-.254,.568,.002)],horn)
+        limb(s,[(-.24,.381,.021),(-.317,.426,.022),(-.362,.497,.002)],horn,.019)
+        limb(s,[(-.123,.443,.022),(-.17,.54,.017),(-.152,.602,.002)],horn,.018)
+        limb(s,[(.014,.534,.03),(.116,.578,.045),(.167,.636,.022),(.143,.702,.002)],horn)
+        for k in range(3):
+            x=.004+.023*k
+            z=.531+.012*k
+            m.rod((x,0,s*z),(x+.012,0,s*(z+.006)),.043,.042,BRASS if k==1 else GOLD,8)
+        m.jewel((-.176,0,.353*s),.073,BRASS,8)
+        for d in SIDES:
+            m.jewel((-.176,d*.046,.353*s),.051,GOLD,8)
+            m.jewel((-.176,d*.071,.353*s),.037,'23cac0',6)
+        glyphs(-.04,s*.18,-.045,.033*s,.019,3,.042)
+        nock(s,.632,BRASS,LIGHT)
+    # Zwei gefärbte Federn am unteren Wurfarm.
+    m.rod((-.18,0,-.343),(-.364,0,-.256),.009,.008,EBONY)
+    m.jewel((-.343,0,-.267),.029,'21bfb6')
+    for k in (0,1):
+        limb(-1,[(-.35,.26,.009),(-.411,.24+.054*k,.036),
+                 (-.469,.214+.095*k,.024),(-.536+.044*k,.167+.17*k,.001)],
+             ('83302a',RED,'ffba46') if not k else ('126a75','27c4c0',LIGHT),.015)
+    finish('hunt')
+
+
+def pinion(s,x,z,length,sweep,y):
+    # Blattfeder mit hellem Kiel und Verlauf von Honiggold bis Gletscherblau.
+    palette=[('bd681e','ffca38'),('ffbd2d','fff7b2'),('ffefaa','fffdf3'),
+             ('badaff','faffff'),('6189d0','bbdfff')]
+    last=None
+    for i,(t,r) in enumerate(((0,.023),(.22,.047),(.47,.042),(.75,.031),(1,.001))):
+        u=x-t*length
+        v=s*(z+t*sweep+t*t*.061)
+        row=m.loop([(u,y+a*r*.44,v+b*r*s) for a,b in
+                    [(0,-1),(-.8,-.12),(-1,.03),(0,1),(.8,.12),(1,-.03)]])
+        if last:
+            for j in range(6):
+                k=(j+1)%6
+                def color(n):
+                    return ICE if j in (1,4) else palette[n][int(j in (2,3))]
+                m.face([last[j],last[k],row[k],row[j]],[color(i-1)]*2+[color(i)]*2)
         else:
-            curve([(-.07,.165,.016),(-.116,.36,.073),(-.054,.536,.059),(.093,h-.023,.004)],BRASS,'b64d24',SILVER,.044)
-            glyphs(-.112,s*.264,.004,.067*s,.023,4,.047)
-        crest(.207*s,.035,trim,stone,.035,-.086)
-        curve([(.061,h-.085,.027),(.163,h-.025,.022),(.223,h+.012,.001)],main,trim,ICE,.021)
-    # Die Sehne wird am Spielerrig gespannt (client/render/weapons.js).
+            m.face(row,GOLD)
+        last=row
+    m.face(last,ICE)
+
+
+def elven_bow():
+    # Goldene Lyra mit sechs Schwungfedern, filigranen Voluten und Smaragden.
+    begin()
+    shaft(-.138,.138,.024,'542437',GOLD,True)
+    gold=('a44f12','f6b936','fff1a1')
+    jade=('124644','32ad78',GOLD)
     for s in SIDES:
-        wing([(-.018,s*.112,.019),(-.137,s*.119,.033),(-.218,s*.027,.003)],main,trim,LIGHT if not ice else ICE,.027)
-    crest(0,.072,trim,stone,.039,-.126)
-    finish(key)
+        limb(s,[(0,.111,.025),(.045,.222,.026),(.03,.366,.022),
+                (.001,.502,.029),(.043,.645,.036),(.165,.772,.023)],gold)
+        limb(s,[(-.151,.103,.02),(-.089,.217,.045),(-.119,.336,.049),
+                (-.12,.467,.053),(-.067,.597,.049),(.036,.693,.04),(.16,.771,.021)],jade,.032)
+        limb(s,[(0,.127,.025),(-.076,.152,.025),(-.16,.101,.02),
+                (-.189,.048,.014),(-.187,0,.017)],gold,.021)
+        for i,(x,z,length,tilt) in enumerate([(-.085,.211,.184,-.031),(-.099,.28,.249,-.023),
+                (-.108,.353,.294,-.001),(-.11,.432,.33,.027),(-.093,.509,.342,.071),(-.049,.589,.33,.127)]):
+            pinion(s,x,z,length,tilt,.007*(i-3))
+            for d in SIDES:
+                m.jewel((x-.016,.028*d,z*s),.039,BRASS,8)
+                m.jewel((x-.016,.05*d,z*s),.026,GOLD,8)
+                m.jewel((x-.016,.068*d,z*s),.012,LIGHT,6)
+        # Durchbrochene Goldspitze mit langer, nach außen gerichteter Feder.
+        limb(s,[(.065,.679,.02),(.004,.768,.058),(-.084,.815,.027),(-.184,.865,.001)],gold,.037)
+        limb(s,[(.165,.772,.014),(.047,.826,.027),(-.08,.814,.008)],gold,.017)
+        limb(s,[(.129,.74,.03),(.211,.78,.024),(.248,.851,.002)],gold)
+        for d in SIDES:
+            limb(s,[(-.009,.72,.005),(-.01,.77,.024),(-.08,.815,.002)],jade,.011,.036*d,glow)
+        nock(s,.772,GOLD,ICE)
+    m.jewel((-.184,0,0),.067,GOLD,8,1.22)
+    for d in SIDES:
+        m.jewel((-.184,.046*d,0),.046,'26e89f',8,1.26)
+    finish('elf')
 
 
-bow('hunt','592838','bf542b',GOLD,'ff8c22')
-bow('elf','285247','c2ffdb',LIGHT,'42ffa3')
-bow('storm',INK,WINE,RED,'ff5829')
-bow('cloud','497bba','bbe6fc',ICE,AQUA)
+def storm_bow():
+    # Zwei offene Fledermausschwingen mit Rubinaugen und gespaltenen Sichelspitzen.
+    begin()
+    shaft(-.13,.13,.027,INK,SILVER,True)
+    obsidian=('1a1428','4e395e','be9fbb')
+    garnet=('7f0d39','ea1646','ff8590')
+    for s in SIDES:
+        limb(s,[(0,.095,.028),(-.039,.182,.039),(-.112,.31,.05),
+                (-.107,.436,.059),(-.044,.56,.045),(.073,.611,.031),(.165,.772,.023)],obsidian,.041)
+        # Gezackte Außenhaut, gegenläufiger Innenhaken und zwei lange Krallen.
+        limb(s,[(-.095,.359,.04),(-.215,.408,.061),(-.299,.51,.052),
+                (-.32,.633,.032),(-.298,.768,.001)],garnet,.038)
+        limb(s,[(-.157,.421,.036),(-.188,.538,.051),(-.162,.668,.026),(-.101,.758,.002)],garnet)
+        limb(s,[(-.128,.261,.038),(-.248,.242,.043),(-.346,.156,.016),(-.369,.086,.001)],
+             ('4c0c30','9e1841',RED))
+        limb(s,[(-.07,.545,.032),(.043,.506,.053),(.098,.409,.001)],garnet)
+        limb(s,[(.085,.634,.022),(.008,.696,.033),(.008,.803,.022),(.07,.88,.001)],garnet)
+        limb(s,[(.015,.78,.014),(.17,.771,.026),(.229,.744,.009),(.25,.696,.001)],obsidian)
+        # Facettierter Schild mit silbernem Netz und einem schmalen Lichtspalt.
+        outline=[(-.236,.419),(-.13,.202),(-.004,.146),(.066,.341),(.038,.502),
+                 (-.088,.458),(-.214,.534)]
+        m.plate([(x,s*z) for x,z in outline],.099,INK,0,.135,'705975')
+        for d in SIDES:
+            for path in [[(-.206,.416),(-.09,.36),(.04,.344)],
+                         [(-.174,.479),(-.078,.4),(.017,.448)],
+                         [(-.116,.236),(-.08,.355),(-.06,.448)],
+                         [(-.006,.17),(-.08,.355),(-.186,.487)]]:
+                for p,q in zip(path,path[1:]):
+                    m.rod((p[0],.061*d,s*p[1]),(q[0],.061*d,s*q[1]),.006,.005,SILVER,5)
+            for x,r,col,y in [(-.08,.072,BLUE,.065),(-.08,.056,WINE,.075),(-.08,.041,RED,.091)]:
+                m.jewel((x,d*y,s*.335),r,col,4,1.8)
+            glow.jewel((-.08,d*.113,s*.335),.013,RED,4,3.8)
+            limb(s,[(-.213,.412,.007),(-.296,.516,.014),(-.319,.626,.005),
+                    (-.309,.7,.001)],garnet,.005,.033*d,glow)
+        nock(s,.772,INK,RED)
+    finish('storm')
+
+
+def sky_bow():
+    # Wolkenreißer: blitzförmiger Kern, um den sich zwei getrennte Silberklingen winden.
+    begin()
+    shaft(-.142,.142,.025,BLUE,ICE,True)
+    silver=('7597bc','d6ecff',ICE)
+    azur=('12376d','148cca','57efff')
+    for s in SIDES:
+        limb(s,[(0,.114,.028),(.053,.21,.045),(-.009,.36,.069),(-.161,.532,.053),
+                (-.149,.692,.038),(-.244,.883,.002)],azur,.044)
+        # Die Rückseite der Zange fasst die Sehnenkerbe.
+        limb(s,[(-.058,.389,.036),(.058,.476,.045),(.087,.616,.057),
+                (.165,.772,.022),(.224,.835,.002)],silver,.032)
+        limb(s,[(.11,.657,.027),(.047,.734,.022),(-.031,.752,.002)],azur,.019)
+        # Ein langer, in der Mitte offener Eissplitter ragt über die Sehne hinaus.
+        limb(s,[(-.125,.456,.013),(-.02,.57,.047),(.003,.71,.036),(-.036,.849,.023),
+                (-.14,.993,.001)],silver,.039,-.005)
+        limb(s,[(-.091,.512,.019),(-.077,.672,.032),(-.107,.81,.012),
+                (-.19,.942,.002)],silver,.023,.016)
+        limb(s,[(.055,.292,.002),(-.067,.227,.03),(-.196,.248,.041),
+                (-.31,.348,.03),(-.388,.552,.001)],silver,.031)
+        limb(s,[(-.029,.36,.045),(-.154,.373,.057),(-.267,.484,.038),(-.299,.659,.001)],silver,.04)
+        limb(s,[(-.125,.444,.012),(-.216,.508,.024),(-.261,.603,.001)],azur,.026)
+        # Ein Paar umgekehrter Widerhaken zum Griff.
+        limb(s,[(-.045,.356,.025),(-.147,.273,.034),(-.178,.177,.019),
+                (-.155,.07,.001)],azur,.028)
+        for d in SIDES:
+            limb(s,[(.04,.207,.004),(-.008,.36,.023),(-.16,.532,.017),
+                    (-.148,.702,.002)],azur,.01,d*.043,glow)
+            m.jewel((-.008,d*.042,s*.348),.049,ICE,4,1.42)
+            m.jewel((-.008,d*.076,s*.348),.035,'2094e7',4,1.52)
+            glow.jewel((-.008,d*.096,s*.348),.014,AQUA,4,1.8)
+        nock(s,.772,SILVER,AQUA)
+    finish('cloud')
+
+
+hunting_bow()
+elven_bow()
+storm_bow()
+sky_bow()
 
 
 def arc(x,z,r,a,b,w,col,rim,n=14):

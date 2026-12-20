@@ -23,7 +23,6 @@ const ROUTES = [
 ];
 const server = http.createServer((req, res) => {
   let url = decodeURIComponent((req.url || '/').split('?')[0]);
-  if (url === '/health/welt-2') { res.writeHead(verifiedEmptyStart ? 200 : 503); res.end(verifiedEmptyStart ? 'ok' : 'Wartung'); return; }
   if (url === '/health') { res.writeHead(200, { 'Content-Type': 'text/plain' }); res.end(store.PERSISTENT ? 'ok' : 'ok · ACHTUNG: kein dauerhafter Speicher (Volume fehlt)'); return; }
   if (url === '/' || url === '/index.html') { res.writeHead(302, { Location: '/client/' }); res.end(); return; }
   if (url.endsWith('/')) url += 'index.html';
@@ -44,7 +43,6 @@ const server = http.createServer((req, res) => {
 
 // ------------------------------------------------------------ Spielwelt
 const core = createCore(store);
-const verifiedEmptyStart = store.checkInitialState(core);
 core.start();
 
 const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 8192 });

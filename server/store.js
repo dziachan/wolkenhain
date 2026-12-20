@@ -3,7 +3,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { validName } from './account.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // DATA_DIR: dauerhafter Speicher beim Hoster (z. B. Railway-Volume unter /data)
@@ -52,41 +51,4 @@ export function createAccount(name, pass) {
 export function checkPass(acc, pass) {
   const h = hashPass(pass, acc.salt);
   return crypto.timingSafeEqual(Buffer.from(h, 'hex'), Buffer.from(acc.pass, 'hex'));
-}
-
-// Einmalig beim Übergang auf Welt 2, bevor ein Port geöffnet wird.
-export function checkInitialState(core) {
-  if (!LIVE) return false;
-  const marker = path.join(WORLD, '.leerer-start');
-  if (fs.existsSync(marker)) return fs.readFileSync(marker, 'utf8') === '0';
-  if (!path.isAbsolute(BASE) || path.resolve(BASE) === '/' ||
-      !process.env.RAILWAY_DEPLOYMENT_ID || Date.now() > Date.parse('2026-12-20T17:55:00Z')) {
-    throw new Error('Ziel oder Zeitpunkt für den Neustart ungültig.');
-  }
-  const old = path.join(BASE, 'accounts');
-  const board = path.join(BASE, 'bestenliste.json');
-  const files = () => {
-    const targets = [];
-    if (fs.existsSync(old)) {
-      if (!fs.lstatSync(old).isDirectory()) throw new Error('Ungültiger Kontenordner.');
-      for (const name of fs.readdirSync(old)) {
-        const match = /^(.+)\.json(?:\.tmp)?$/.exec(name);
-        if (match && validName(decodeURIComponent(match[1]))) targets.push(path.join(old, name));
-      }
-    }
-    for (const file of [board, board + '.tmp']) if (fs.existsSync(file)) targets.push(file);
-    return targets;
-  };
-  const empty = () => fs.readdirSync(DIR).length === 0 && !fs.existsSync(BOARD) && !loadBoard();
-  if (![WORLD, DIR].every(p => fs.lstatSync(p).isDirectory()) || !empty()) throw new Error('Welt 2 nicht leer.');
-  const replies = [];
-  const sock = { readyState: 1, send: msg => replies.push(JSON.parse(msg)) };
-  core.message(sock, JSON.stringify({ t: 'auth', name: 'Startprobe', pass: crypto.randomUUID() }));
-  if (replies[0]?.t !== 'needchar' || !empty()) throw new Error('Neuanmeldung fehlgeschlagen.');
-  const targets = files();
-  if (targets.some(p => !fs.lstatSync(p).isFile())) throw new Error('Unerwarteter Dateityp.');
-  for (const p of targets) fs.unlinkSync(p);
-  if (files().length || !empty()) throw new Error('Konten oder Bestenliste noch vorhanden.');
-  fs.writeFileSync(marker, '0', { flag: 'wx', flush: true });
-  return true;
 }

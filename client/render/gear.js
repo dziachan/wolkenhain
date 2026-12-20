@@ -270,7 +270,7 @@ export function buildHair(hs, c, cover = 'none') {
 // Wie viel Haar der Hut verdeckt: full = alles oben weg, top = nur Stacheln weg, none = Haar bleibt
 export function hatCover(H) {
   if (!H) return 'none';
-  if (['street', 'panda', 'elf', 'helm', 'bonecrown', 'beanie', 'wizard', 'mushroom', 'cap', 'straw', 'feather'].includes(H.h)) return 'full';
+  if (['street', 'hiphop', 'snowboard', 'panda', 'elf', 'helm', 'bonecrown', 'beanie', 'wizard', 'mushroom', 'cap', 'straw', 'feather'].includes(H.h)) return 'full';
   if (H.h === 'crown') return 'top';
   return 'none';
 }
@@ -415,15 +415,20 @@ function bellSleeve(s, col, trimCol) {
   return g;
 }
 // Stiefel: Schaft an LeftLeg/RightLeg, Fuß an LeftFoot/RightFoot
-export function buildBoots(F, cls) {
+export function buildBoots(F, cls, body) {
   const out = { LeftLeg: [], RightLeg: [], LeftFoot: [], RightFoot: [] };
   if (!F) return out;
   const c = F.c || '#5a3a24', c2 = F.c2 || shadeHex(c, 0.25);
   const heavy = cls === 'krieger';
   const model = ARMOR?.[F.cut] || ARMOR?.[heavy || F.tier >= 2 ? 'sabatons' : 'boots'];
   if (model) {
-    for (const side of ['Left', 'Right']) for (const bone of ['Leg', 'Foot']) {
-      out[side + bone].push(tailored(model[bone], { c, c2 }, side === 'Right'));
+    // Bei niedrigen Schuhen bestimmt die Hose den Saum unterhalb des Knies.
+    const cuff = model.Cuff && (ARMOR[body?.cut]?.Cuff || ARMOR.sock.Cuff);
+    for (const side of ['Left', 'Right']) {
+      const right = side === 'Right';
+      out[side + 'Leg'].push(tailored(model.Leg, { c, c2 }, right));
+      out[side + 'Foot'].push(tailored(model.Foot, { c, c2 }, right));
+      if (cuff) out[side + 'Leg'].push(tailored(cuff, { c, c2 }, right));
     }
     return out;
   }
@@ -464,7 +469,8 @@ function tailored(src, look, mirror = false) {
   piece.add(new THREE.Mesh(g, outlineMat(0.004)));
   return piece;
 }
-export function gripGlove() {
+export function gripGlove(body) {
+  if (body?.cut === 'snowboard' && ARMOR?.snowboard?.Glove) return tailored(ARMOR.snowboard.Glove, body);
   return ARMOR?.grip && tailored(ARMOR.grip.Glove, { c: DARK, c2: GOLD });
 }
 export function hasTailoredBoots() { return !!ARMOR?.boots; }
@@ -1193,7 +1199,7 @@ export function buildShield(body) {
   const shield = ARMOR?.[body?.cut]?.Shield;
   const g = shield ? new THREE.Group() : basicShield(c2, c);
   if (shield) g.add(tailored(shield, { c, c2 }));
-  const glove = gripGlove() || sphere('#683528', V(0, 0, 0), 0.066);
+  const glove = gripGlove(body) || sphere('#683528', V(0, 0, 0), 0.066);
   glove.scale.x *= -1;
   g.add(glove);
   return g;

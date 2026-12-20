@@ -1,5 +1,6 @@
 // Charakter-Daten ohne Node-Abhängigkeiten (läuft auf dem Server und im Browser-Einzelspieler).
 import { INVENTORY_SIZE, HOTBAR_SIZE } from '../shared/constants.js';
+import { wardrobe } from '../shared/data/costumes.js';
 import { RESPAWN } from '../shared/maps.js';
 
 export function validName(name) {
@@ -37,7 +38,7 @@ export function newChar(name, look) {
     skills: { v_hieb: 1 },
     inv,
     equip: { weapon: { id: 'holzknueppel' }, body: { id: 'leinenhemd' }, feet: { id: 'sandalen' }, head: null, ring: null },
-    hotbar, costumes: [], costume: null,
+    hotbar, ...wardrobe(),
     quests: { active: {}, done: {} },
     map: 'welt', x: RESPAWN.x + (Math.random() - 0.5) * 4, z: RESPAWN.z + 3 + Math.random() * 2, wv: 2,
     hp: null, mp: null,

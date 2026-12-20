@@ -515,12 +515,26 @@ input:focus { border-color: var(--sky2); box-shadow: 0 0 0 3px #6cc4ff55; }
 .rank-row .rank-n { width: 26px; text-align: center; }
 .rank-row .rank-v { margin-left: auto; font-weight: 700; font-size: 12px; }
 
-/* Yunas Kostüme */
-.costume-select { max-width: 154px; padding: 3px; margin-top: 5px; font: inherit; border: 1px solid #bba78c; border-radius: 6px; background: #fff9ec; color: #594032; }
-.outfit-info { display: flex; justify-content: space-between; margin-bottom: 6px; }
+/* Kleiderschrank, Yuna und Testgarderobe */
+.character-win .wbody { max-height: calc(100dvh - 185px); overflow-y: auto; padding-right: 4px; }
+.closet { display: grid; grid-template-columns: 74px 1fr; align-items: center; gap: 5px; padding: 8px; margin: 8px 0; border-radius: 9px; background: #f5e8ce; font-size: 13px; }
+.closet .btn { justify-self: end; margin-bottom: 4px; }
+.costume-select { width: 100%; padding: 3px; font: inherit; border: 1px solid #bba78c; border-radius: 6px; background: #fffdf6; color: #594032; }
+.outfit-info { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; font-size: 14px; }
 .outfit-info strong { color: #a45b0f; }
-.outfit-rack { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
-.outfit-card { display: grid; justify-items: center; gap: 7px; background: linear-gradient(#e9f4f4, #fffbeb); border: 2px solid #cfbea5; border-radius: 10px; padding: 6px 6px 12px; font-size: 13px; }
-.outfit-card.active { border-color: #399778; background: #dff9df; }
-.outfit-card .btn { min-width: 106px; }
-@media (max-width: 670px) { .outfit-rack { grid-template-columns: repeat(2, 1fr); } .window:has(.outfit-rack) { width: min(96vw, 350px); } }
+.outfit-help { max-width: 555px; font-size: 13px; line-height: 1.4; }
+.window:has(.outfit-rack) { width: min(590px, calc(100vw - 32px)); }
+.window:has(.outfit-rack) .wbody { max-height: calc(100dvh - 132px); overflow: auto; padding-right: 4px; }
+.window:has(.outfit-rack) .coll-tabs { flex-wrap: wrap; }
+.outfit-rack { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(254px, 100%), 1fr)); gap: 8px; margin: 10px 0 2px; }
+.outfit-card { display: grid; grid-template-columns: 112px 1fr; align-items: center; background: radial-gradient(ellipse at 20% 75%, #e1efc9, #e1f3fc 38%, #fff8e6 70%); border: 2px solid #cfbea5; border-radius: 10px; padding: 5px 7px 5px 0; }
+.outfit-controls { display: grid; gap: 4px; font-size: 14px; }
+.outfit-controls b { padding: 1px 0 3px; }
+.outfit-part { display: flex; align-items: center; justify-content: space-between; gap: 3px; padding: 5px 6px; font: 12px var(--font); line-height: 1.15; cursor: pointer; color: var(--ink); background: #fffdf8; border: 1px solid #c5aa83; border-radius: 6px; }
+.outfit-part strong { color: #255e93; }
+.outfit-part.buy strong { color: #925005; }
+.outfit-part:last-child { background: #ffebbb; border-color: #ce9853; }
+.outfit-part[aria-pressed=true] { border-color: #29956f; background: #d3f6df; }
+.outfit-part[aria-pressed=true] strong { color: #176345; }
+.outfit-part:hover:enabled { border-color: #437dc2; box-shadow: inset 0 0 0 1px #78b9ea; }
+.outfit-part:disabled { opacity: .7; cursor: default; }

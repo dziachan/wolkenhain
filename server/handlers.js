@@ -1,5 +1,5 @@
 // Verarbeitung aller Client-Nachrichten eines eingeloggten Spielers.
-import { COSTUMES } from '../shared/data/costumes.js';
+import { COSTUMES, COSTUME_SLOTS, costumePrice } from '../shared/data/costumes.js';
 import { G, sysMsg, notice, sendAll } from './game.js';
 import { Instance } from './instance.js';
 import { Drop } from './entities.js';
@@ -263,9 +263,22 @@ function npcMain(p, n, def, D) {
   p.send(D);
 }
 
-function wearCostume(p, id) {
-  if (id === p.c.costume || (id !== null && !p.c.costumes.includes(id))) return;
-  p.c.costume = id;
+function wearCostume(p, { outfit: id, slot }, mode = 'wear') {
+  if (slot !== undefined && !COSTUME_SLOTS.includes(slot)) return;
+  if (id !== null && (typeof id !== 'string' || !Object.hasOwn(COSTUMES, id))) return;
+  const c = p.c, slots = slot ? [slot] : COSTUME_SLOTS;
+  if (id === null && mode === 'buy') return;
+  if (id && slots.some(s => !c.costumes[s].includes(id))) {
+    if (mode === 'wear') return;
+    if (mode === 'buy') {
+      const price = costumePrice(c.costumes, id, slot);
+      if (c.gold < price) return p.send({ t: 'err', msg: 'Nicht genug Gold.' });
+      c.gold -= price;
+    }
+    for (const s of slots) if (!c.costumes[s].includes(id)) c.costumes[s].push(id);
+  }
+  if (slots.every(s => c.costume[s] === id)) return;
+  for (const s of slots) c.costume[s] = id;
   p.version++;
   p.dirtyMe = true;
 }
@@ -275,18 +288,9 @@ function npcAction(p, msg) {
   if (!n || dist(p, n) > 7) return;
   const def = NPCS[n.npc];
   switch (msg.a) {
-    case 'outfit': {
-      const id = msg.outfit;
-      if (!def.boutique || typeof id !== 'string' || !Object.hasOwn(COSTUMES, id)) return;
-      if (!p.c.costumes.includes(id)) {
-        const { price } = COSTUMES[id];
-        if (p.c.gold < price) return p.send({ t: 'err', msg: 'Nicht genug Gold.' });
-        p.c.gold -= price;
-        p.c.costumes.push(id);
-      }
-      wearCostume(p, id);
+    case 'outfit':
+      if (def.boutique) wearCostume(p, msg, 'buy');
       break;
-    }
     case 'enter':
       if (def.dungeon) enterDungeon(p, def.dungeon, msg.tier);
       break;
@@ -571,12 +575,7 @@ function chat(p, raw) {
 // Beliebige Ausrüstung direkt anziehen (ohne Stufe/Klasse), Klasse und Stufe wechseln – zum Anschauen
 function devWear(p, m) {
   if (!G.dev) return;
-  if (m.outfit !== undefined) {
-    if (typeof m.outfit === 'string' && Object.hasOwn(COSTUMES, m.outfit) && !p.c.costumes.includes(m.outfit)) {
-      p.c.costumes.push(m.outfit);
-    }
-    return wearCostume(p, m.outfit);
-  }
+  if (m.outfit !== undefined) return wearCostume(p, m, 'dev');
   if (m.cls !== undefined) {
     if (!CLASSES[m.cls]) return;
     p.c.cls = m.cls;
@@ -588,11 +587,14 @@ function devWear(p, m) {
     const it = makeItem(id, 0, Math.max(0, Math.min(4, m.r | 0)));
     it.u = Math.max(0, Math.min(10, m.u | 0));
     p.c.equip[def.slot] = it;
-    if (['head', 'body', 'feet'].includes(def.slot)) p.c.costume = null;
+    if (COSTUME_SLOTS.includes(def.slot)) p.c.costume[def.slot] = null;
   };
   if (typeof m.id === 'string') put(m.id);
   if (Array.isArray(m.ids)) for (const id of m.ids.slice(0, 8)) put(id);
-  if (m.off && EQUIP_SLOTS.includes(m.off)) p.c.equip[m.off] = null;
+  if (m.off && EQUIP_SLOTS.includes(m.off)) {
+    p.c.equip[m.off] = null;
+    if (COSTUME_SLOTS.includes(m.off)) p.c.costume[m.off] = null;
+  }
   if (m.u !== undefined && !m.id && !m.ids) for (const s of EQUIP_SLOTS) if (p.c.equip[s]) p.c.equip[s].u = Math.max(0, Math.min(10, m.u | 0));
   p.recalc(); p.hp = p.s.maxHp; p.mp = p.s.maxMp;
   p.version++; p.dirtyMe = true;
@@ -633,7 +635,7 @@ export function handle(p, m) {
       return;
     }
     case 'skill': setRiding(p, false); return useSkill(p, m.k, m.id, m.x, m.z);
-    case 'costume': return wearCostume(p, m.outfit);
+    case 'costume': return wearCostume(p, m);
     case 'devwear': return devWear(p, m);
     case 'mount':
       if (!p.c.mounts?.length) return p.send({ t: 'err', msg: `Noch kein Reittier – ab Stufe ${MOUNT_LEVEL} bei Stallmeisterin Hanni` });

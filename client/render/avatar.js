@@ -528,7 +528,7 @@ export class Avatar {
     for (const m of buildHat(hat)) this.attach('Head', m);
     const parts = { Spine1: [], Spine2: [], Hips: [], LeftArm: [], RightArm: [], LeftForeArm: [], RightForeArm: [] };
     buildArmor(L.body, parts, L.cls);
-    const boots = buildBoots(L.feet || { c: '#4a3424' }, L.cls);
+    const boots = buildBoots(L.feet || { c: '#4a3424' }, L.cls, L.body);
     const soft = new Set(['Spine1', 'Spine2', 'Hips']);
     for (const [bn, list] of [...Object.entries(parts), ...Object.entries(boots)]) if (Array.isArray(list)) for (const m of list) {
       if (soft.has(bn) && m !== parts.cape && m !== parts.scarf && !m.userData.rigid && this.skinAttach(m)) continue;
@@ -554,7 +554,19 @@ export class Avatar {
     if (hasTailoredBoots()) {
       const both = fists || this.wtype === 'greatsword';
       const mask = (shielded ? 1 : 0) | (!W ? 0 : both ? 3 : this.wtype === 'bow' ? 1 : 2);
-      this.mesh.geometry = this.bodyOutline.geometry = fittedBody(this.bodyGeo, mask);
+      // Die Snowboardjacke hat auch an der freien Hand einen Fäustling.
+      const mittens = L.body?.cut === 'snowboard';
+      if (mittens) {
+        for (const [bit, side, grip] of [[1, 'Left', GRIP_L], [2, 'Right', GRIP_R]]) {
+          if (mask & bit) continue;
+          const glove = gripGlove(L.body);
+          glove.position.copy(grip.pos);
+          if (bit === 1) glove.scale.x = -1;
+          this.bones[B_(side + 'Hand')].add(glove);
+          this.attached.push(glove);
+        }
+      }
+      this.mesh.geometry = this.bodyOutline.geometry = fittedBody(this.bodyGeo, mittens ? 3 : mask);
     }
     if (previousType !== this.wtype && !this.shot && (this.baseKey === 'idle' || this.baseKey === 'run')) {
       this._applyBase(0.18, this.cur?.timeScale ?? 1);
@@ -576,13 +588,13 @@ export class Avatar {
         if (L.wu > 0) this.leftGlow = weaponGlow(W2, Math.min(10, L.wu));
       }
       if (L.wu > 0) this.wGlow = weaponGlow(W, Math.min(10, L.wu));
-      const glove = !fists && gripGlove();
+      const glove = !fists && gripGlove(L.body);
       if (glove) {
         glove.scale.setScalar(1 / W.scale.x);
         W.add(glove);
         if (this.wtype === 'greatsword') {
           // Die Stützhand kann sich bei einer Schlagkombination vom Griff lösen.
-          const second = gripGlove();
+          const second = gripGlove(L.body);
           second.position.set(0, 0.06, 0.003);
           second.rotation.x = Math.PI / 2;
           second.scale.x = -1;

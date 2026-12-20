@@ -1,5 +1,5 @@
 // Benutzeroberfläche: Status, Ziel, Hotbar, Chat, Minikarte, Gruppe, Fenster & Dialoge.
-import { COSTUMES } from '../../shared/data/costumes.js';
+import { COSTUMES, COSTUME_LABELS, COSTUME_SLOTS, costumePrice } from '../../shared/data/costumes.js';
 import { ITEMS } from '../../shared/data/items.js';
 import { SKILLS, skillsForClass, skillDesc, skillValues } from '../../shared/data/skills.js';
 import { CLASSES, CLASS_ORDER } from '../../shared/data/classes.js';
@@ -267,7 +267,8 @@ export class HUD {
     if (this.wins.char) this.renderChar();
     if (this.wins.skills) this.renderSkills();
     if (this.wins.quests) this.renderQuests();
-    if (this.wins.boutique) this.updateBoutique();
+    if (this.wins.boutique) this.updateRack(this.wins.boutique);
+    if (this.wins.dev) this.updateRack(this.wins.dev, true);
     if (this.wins.shop && this.shopMsg) this.shop(this.shopMsg, true);
     if (this.wins.refine) this.renderRefine();
     if (this.wins.coll) this.renderColl();
@@ -940,18 +941,30 @@ export class HUD {
     else { cv = document.createElement('canvas'); cv.width = 150; cv.height = 170; }
     mid.appendChild(cv);
     mid.appendChild(h('div', '', `<b>${esc(me.name)}</b> · Lv ${me.lvl} ${CLASSES[me.cls].name}`));
-    if (me.costumes?.length) {
-      const closet = h('select', 'costume-select');
-      closet.setAttribute('aria-label', 'Kostüm wechseln');
-      closet.add(new Option('Ausrüstung zeigen', ''));
-      for (const id of me.costumes) closet.add(new Option(COSTUMES[id].name, id));
-      closet.value = me.costume || '';
-      closet.addEventListener('change', () => this.g.send({ t: 'costume', outfit: closet.value || null }));
-      closet.addEventListener('change', () => closet.blur());
-      mid.appendChild(closet);
-    }
     body.append(left, mid, right);
     b.appendChild(body);
+    w.classList.add('character-win');
+    if (COSTUME_SLOTS.some(slot => me.costumes[slot].length)) {
+      const closet = h('div', 'closet');
+      const all = h('button', 'btn small', 'Alles ablegen');
+      all.disabled = !COSTUME_SLOTS.some(slot => me.costume[slot]);
+      all.onclick = () => this.g.send({ t: 'costume', outfit: null });
+      closet.append(h('b', '', 'Kostüm'), all);
+      for (const slot of COSTUME_SLOTS) {
+        const select = h('select', 'costume-select');
+        select.setAttribute('aria-label', 'Kostüm · ' + COSTUME_LABELS[slot]);
+        select.dataset.slot = slot;
+        select.add(new Option('Ausrüstung zeigen', ''));
+        for (const id of me.costumes[slot]) select.add(new Option(COSTUMES[id].names[slot], id));
+        select.value = me.costume[slot] || '';
+        select.onchange = () => {
+          this.g.send({ t: 'costume', slot, outfit: select.value || null });
+          select.blur();
+        };
+        closet.append(h('span', '', COSTUME_LABELS[slot]), select);
+      }
+      b.appendChild(closet);
+    }
     // Angelegte Teile auf einen Blick: Name in Qualitätsfarbe, Veredelung, wichtigste Werte
     const list = h('div', 'equip-list');
     const SHORT = { atk: 'ANG', matk: 'MAG', def: 'VER', hp: 'LP', mp: 'MP', str: 'STÄ', vit: 'AUS', dex: 'GES', int: 'INT', crit: 'KRIT', critdmg: 'KRIT-SCH', heal: 'HEIL', aspd: 'TEMPO' };
@@ -1111,11 +1124,11 @@ export class HUD {
       <kbd>1</kbd>–<kbd>0</kbd> Hotbar · <kbd>Tab</kbd> nächstes Monster · <kbd>F</kbd> Ziel angreifen<br>
       <kbd>Leertaste</kbd> Beute aufheben · <kbd>X</kbd> hinsetzen (schnellere Erholung) · <kbd>R</kbd> Reittier (ab Stufe 10)<br>
       <kbd>I</kbd> Inventar · <kbd>C</kbd> Charakter · <kbd>K</kbd> Fertigkeiten · <kbd>L</kbd> Aufträge · <kbd>P</kbd> Gruppe<br>
-      <kbd>M</kbd> Musik und Umgebung an/aus · <kbd>C</kbd> Kostüm wechseln<br>
+      <kbd>M</kbd> Musik und Umgebung an/aus · <kbd>C</kbd> Kostümteile wechseln<br>
       <kbd>Enter</kbd> Chat · <kbd>Rechtsklick</kbd> auf Spieler: einladen/flüstern · <kbd>Esc</kbd> Fenster schließen<br>
       <div class="sep"></div>
       <b>Tipps</b><br>
-      • Kostüme gibt es bei Yuna am Brunnen. Streetwear ist geschenkt.<br>
+      • Bei Yuna am Brunnen kannst du Mützen, Rüstungen und Schuhe frei kombinieren. Streetwear ist geschenkt.<br>
       • Monster jagen ist der schnellste Weg nach oben. In der Gruppe gibt es Bonus-EP.<br>
       • Ab Stufe ${CLASS_LEVEL}: Klassenwahl bei Meisterin Elara (Stadt).<br>
       • Dungeons: Wurzelhöhle (Flüsterwald, ab 8) und Gruft von Nachtfels (Nebelmoor, ab 17). Rote Kreise am Boden: rauslaufen!<br>
@@ -1156,36 +1169,56 @@ export class HUD {
   boutique(m) {
     this.hideDialogs();
     this.boutiqueNpc = m.id;
-    const w = this.window('boutique', 'Kostüme bei ' + esc(m.name), Math.max(6, innerWidth / 2 - 321), 70);
+    const w = this.window('boutique', 'Kostüme bei ' + esc(m.name), Math.max(6, innerWidth / 2 - 295), 70);
     const b = w.querySelector('.wbody');
     b.innerHTML = '<div class="outfit-info"><b>Dein Kleiderschrank</b><strong></strong></div>' +
-      '<div class="dtext">Kostüme ändern nur dein Aussehen. Wechseln kannst du sie im Charakterfenster (C).</div>';
+      '<div class="outfit-help">Kaufe einzelne Teile oder das Set zum Restpreis. Mit C kombinierst du sie jederzeit. Deine Werte bleiben gleich.</div>';
+    this.costumeRack(b, false);
+  }
+  // Yuna und die Testgarderobe verwenden dieselben Plätze und dieselbe Vorschau.
+  costumeRack(b, dev) {
     const rack = h('div', 'outfit-rack');
     for (const [id, def] of Object.entries(COSTUMES)) {
       const card = h('div', 'outfit-card');
-      card.append(figureImg({ ...this.me.look, ...def.look }, 128, 172), h('b', '', esc(def.name)));
-      const button = h('button', 'btn small');
-      button.dataset.outfit = id;
-      button.addEventListener('click', () => {
-        if (this.me.costumes.includes(id)) this.g.send({ t: 'costume', outfit: this.me.costume === id ? null : id });
-        else this.g.send({ t: 'npcact', id: m.id, a: 'outfit', outfit: id });
-      });
-      card.appendChild(button);
+      const controls = h('div', 'outfit-controls');
+      controls.appendChild(h('b', '', esc(def.name)));
+      for (const slot of [...COSTUME_SLOTS, undefined]) {
+        const label = slot ? COSTUME_LABELS[slot] : 'Set';
+        const button = h('button', 'outfit-part', '<span>' + label + '</span><strong></strong>');
+        button.dataset.outfit = id;
+        if (slot) button.dataset.slot = slot;
+        button.onclick = () => {
+          const active = button.getAttribute('aria-pressed') === 'true';
+          const outfit = active ? null : id;
+          if (dev) this.g.send({ t: 'devwear', outfit, slot });
+          else if ((slot ? [slot] : COSTUME_SLOTS).every(s => this.me.costumes[s].includes(id))) {
+            this.g.send({ t: 'costume', outfit, slot });
+          } else this.g.send({ t: 'npcact', id: this.boutiqueNpc, a: 'outfit', outfit, slot });
+        };
+        controls.appendChild(button);
+      }
+      card.append(figureImg({ ...this.me.look, ...def.look }, 112, 145), controls);
       rack.appendChild(card);
     }
     b.appendChild(rack);
-    this.updateBoutique();
+    this.updateRack(b, dev);
   }
-  updateBoutique() {
-    const w = this.wins.boutique, me = this.me;
-    w.querySelector('.outfit-info strong').textContent = fmt(me.gold) + ' Gold';
+  updateRack(w, dev = false) {
+    const me = this.me;
+    if (!dev) w.querySelector('.outfit-info strong').textContent = fmt(me.gold) + ' Gold';
     for (const btn of w.querySelectorAll('[data-outfit]')) {
-      const id = btn.dataset.outfit, owned = me.costumes.includes(id), active = me.costume === id;
-      const price = COSTUMES[id].price;
+      const { outfit: id, slot } = btn.dataset, def = COSTUMES[id];
+      const slots = slot ? [slot] : COSTUME_SLOTS;
+      const owned = dev || slots.every(s => me.costumes[s].includes(id));
+      const active = slots.every(s => me.costume[s] === id);
+      const price = costumePrice(me.costumes, id, slot);
+      const action = active ? 'Ablegen' : owned ? 'Anziehen' : price ? fmt(price) + ' Gold' : 'Gratis';
       btn.disabled = !owned && me.gold < price;
-      btn.textContent = active ? 'Ablegen' : owned ? 'Anziehen' : price ? fmt(price) + ' Gold' : 'Geschenkt';
-      btn.classList.toggle('green', !owned);
-      btn.parentElement.classList.toggle('active', active);
+      btn.querySelector('strong').textContent = action;
+      btn.setAttribute('aria-pressed', String(active));
+      btn.title = (slot ? def.names[slot] : def.name + ' komplett') + ' · ' + action;
+      btn.setAttribute('aria-label', def.name + ' · ' + (slot ? COSTUME_LABELS[slot] : 'Set') + ' · ' + action);
+      btn.classList.toggle('buy', !owned);
     }
   }
   shop(m, refresh) {
@@ -1356,14 +1389,11 @@ export class HUD {
     b.appendChild(tabs);
     const box = h('div', 'dev-grid');
     if (st.tab === 'outfits') {
-      box.classList.add('sets');
-      for (const [id, def] of Object.entries(COSTUMES)) {
-        const card = h('div', 'dev-set');
-        card.append(figureImg({ ...me.look, ...def.look }, 116, 145), h('b', '', esc(def.name)));
-        btn(card, 'Anziehen', false, () => send({ outfit: id }));
-        box.appendChild(card);
-      }
-      btn(b, 'Kostüm ablegen', false, () => send({ outfit: null }));
+      const info = h('div', 'outfit-info', '<span>Teile frei kombinieren oder ein Set anziehen</span>');
+      btn(info, 'Alles ablegen', false, () => send({ outfit: null }));
+      b.appendChild(info);
+      this.costumeRack(b, true);
+      return;
     } else if (st.tab === 'sets') {
       for (const [sid, S] of Object.entries(SETS)) {
         const e = h('div', 'dev-set', `<b>${esc(S.name)}</b><small>Stufe ${S.lvl} · ${S.items.length} Teile</small>`);

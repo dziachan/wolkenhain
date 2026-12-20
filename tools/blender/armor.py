@@ -524,7 +524,7 @@ def coat(style):
         for s in SIDES:
             for i in range(8):
                 m.jewel((s*(.022+.026*i),-.17+.001*i*i,.916-.083*math.sin(math.pi*i/7)),.016,SILVER,6)
-    if style in ('elf','sporen','festival'):
+    if style in ('elf','sporen'):
         for i in range(12):
             a=math.tau*i/12
             x,y=.17*math.sin(a),.145*math.cos(a)
@@ -561,8 +561,11 @@ def coat(style):
             elif style=='irrlicht':
                 feather(m,.115,side*.174,hem-.095,1,.129,.421,TRIM,IVORY)
             elif style=='festival':
-                for i in range(3):
-                    m.jewel((.077+.064*i,side*.166,.756+.04*(i%2)),.027,IVORY,5)
+                # Die Blüten bleiben am Saum, auch wenn sich die Beine bewegen.
+                for i in range(5):
+                    a=i*math.tau/5
+                    m.jewel((.15+.034*math.cos(a),.017+side*.176,.779+.034*math.sin(a)),.024,'ffddd7',6)
+                m.jewel((.15,.017+side*.19,.779),.022,GOLD,7)
             else:
                 for i in range(3):
                     m.jewel((.084+.071*i,side*.162,.733+i*.031),.041,IVORY,8)
@@ -668,6 +671,220 @@ def footwear(style):
 
 for style in ('sturm','nachtfels','wolf')+COSTUMES:
     footwear(style)
+
+# Sportkleidung – beide Schnitte enden an denselben Übergängen wie die übrigen Kostüme.
+COAL, SLATE, RUBBER, AMBER = '171c26','445065','262c37','ff961b'
+CARGO, PATCH, SCARLET = '3b4134','686449','ed3341'
+
+
+def sports_tops(ski):
+    style='snowboard' if ski else 'hiphop'
+    m=Mesh()
+    if ski:
+        # Gesteppte Kammern, roter Reißverschluss und aufgestellter Kragen.
+        profile=[(.906,.222,.184,.008,RED),(.946,.235,.19,.01,MAIN),
+                 (.973,.238,.188,.009,TRIM),(1.035,.243,.197,.009,SNOW),
+                 (1.084,.228,.186,.012,MAIN),(1.102,.218,.173,.013,MAIN),
+                 (1.126,.225,.182,.014,TRIM),(1.205,.242,.199,.018,SNOW),
+                 (1.269,.248,.199,.019,MAIN),(1.29,.243,.194,.019,SCARLET),
+                 (1.342,.244,.191,.02,MAIN),(1.401,.182,.145,.028,MAIN),
+                 (1.431,.109,.106,.03,RED)]
+        rings(m,profile,16)
+        seam(m,profile,[(p[0],-.032,.032) for p in profile],MAIN,RED,.009)
+        seam(m,profile,[(p[0],-.007,.007) for p in profile],COAL,COAL,.012)
+        for s in SIDES:
+            # Taschen mit Paspeln und Seitenstreifen vorn und hinten.
+            for d in SIDES:
+                seam(m,profile,[(p[0],min(s*.77*p[1],s*.93*p[1]),max(s*.77*p[1],s*.93*p[1]))
+                                for p in profile[1:-2]],MAIN,RED,.008,d)
+            m.rod((s*.092,-.184,1.091),(s*.176,-.134,.979),.015,.016,RED,6)
+            m.rod((s*.092,-.198,1.091),(s*.176,-.147,.979),.005,.005,STEEL,6)
+        rings(m,[(1.321,.187,.178,.044,RED),(1.39,.215,.21,.07,MAIN),
+                 (1.439,.211,.207,.064,TRIM),(1.451,.193,.19,.06,TRIM)],14)
+        m.rod((0,-.197,1.263),(0,-.191,1.307),.012,.013,SILVER,6)
+        # Dreigipfel-Abzeichen auf der Brust
+        for i in range(3):
+            x=.083+.031*i
+            m.plate([(x-.021,1.306),(x,1.342+.017*(i%2)),(x+.016,1.306)],.01,SNOW,-.169+.017*i)
+    else:
+        # Langes Shirt mit weißem Unterhemd und locker fallender Silberkette.
+        rings(m,[(.853,.249,.197,.012,SNOW),(.888,.249,.197,.012,SLATE),
+                 (.904,.249,.193,.012,MAIN),(.966,.238,.19,.012,MAIN),
+                 (1.102,.206,.167,.015,MAIN),(1.239,.215,.17,.018,MAIN),
+                 (1.316,.223,.171,.023,MAIN),(1.384,.181,.14,.026,MAIN),
+                 (1.415,.101,.101,.034,COAL)],16)
+        rings(m,[(1.381,.139,.129,.03,SLATE),(1.406,.133,.125,.032,COAL),(1.42,.118,.114,.035,COAL)])
+        for s in SIDES:
+            chain=[(.097,-.061,1.401),(.084,-.127,1.336),(.053,-.156,1.25),(0,-.17,1.146)]
+            for a,b in zip(chain,chain[1:]):
+                m.rod((s*a[0],*a[1:]),(s*b[0],*b[1:]),.006,.006,SILVER,6)
+        m.rod((0,-.159,1.124),(0,-.186,1.124),.051,.051,SILVER,12)
+        m.rod((0,-.185,1.124),(0,-.192,1.124),.041,.041,COAL,12)
+        m.jewel((0,-.194,1.124),.024,SILVER,4,1.37)
+        m.plate([(.098,.901),(.154,.901),(.154,.932),(.098,.932)],.017,AMBER,-.153)
+    m.emit(style+'__Spine1')
+
+    m=Mesh()
+    belt=COAL if ski else CARGO
+    rings(m,[(.837,.218,.17,.006,belt),(.92,.211,.163,.006,belt),(.97,.195,.16,.006,COAL)])
+    if not ski:
+        chain=[(-.11,-.158,.862),(-.147,-.163,.818),(-.21,-.117,.791),(-.259,-.057,.812),(-.255,.02,.875)]
+        for a,b in zip(chain,chain[1:]):
+            m.rod(a,b,.009,.009,GOLD,6)
+    m.emit(style+'__Hips')
+
+    m=Mesh()
+    m.lathe([(.148,.006,.463,.106,.111,COAL if ski else CARGO),
+             (.144,.005,.511,.12,.128,belt),(.139,.007,.557,.131,.135,shade(belt,.68)),
+             (.138,.004,.604,.125,.134,belt),(.124,.005,.691,.143,.143,belt),
+             (.111,.004,.806,.133,.15,belt),(.096,.007,.924,.106,.114,belt)],12)
+    if ski:
+        m.rod((.234,-.057,.881),(.246,-.035,.554),.012,.013,SLATE)
+        m.plate([(.088,.612),(.199,.626),(.213,.51),(.164,.486),(.085,.511)],.041,RUBBER,-.108,.12,COAL)
+    else:
+        m.plate([(.108,.699),(.22,.706),(.22,.602),(.113,.576)],.047,'50503b',-.12,.086,PATCH)
+        m.plate([(.11,.715),(.223,.725),(.222,.69),(.166,.649),(.11,.665)],.021,PATCH,-.146,.11,'ad9052')
+        m.jewel((.166,-.163,.674),.014,GOLD,6)
+    m.emit(style+'__UpLeg')
+
+
+def sports_sleeves(ski):
+    style='snowboard' if ski else 'hiphop'
+    m=Mesh()
+    if ski:
+        rows=[(-.275,.092,.093,0,RED),(-.24,.103,.106,0,MAIN),(-.204,.108,.11,0,TRIM),
+              (-.105,.111,.117,0,TRIM),(-.082,.119,.122,0,MAIN),(.012,.124,.129,0,MAIN),
+              (.075,.091,.099,0,SCARLET),(.099,.04,.05,0,MAIN)]
+        m.rod((0,-.109,-.21),(0,-.123,-.058),.014,.016,MAIN)
+        m.rod((.103,0,-.219),(.117,0,-.067),.018,.017,SCARLET)
+    else:
+        rows=[(-.21,.102,.107,0,SNOW),(-.195,.106,.11,0,SLATE),(-.176,.108,.112,0,MAIN),
+              (-.09,.11,.113,0,MAIN),(.013,.113,.118,0,MAIN),(.077,.071,.089,0,MAIN),
+              (.09,.035,.038,0,MAIN)]
+    rings(m,rows)
+    m.emit(style+'__Arm',lambda x,y,z:(.168+.79*x-.614*z,.04+y,1.304+.614*x+.79*z))
+    m=Mesh()
+    if ski:
+        rings(m,[(-.143,.073,.075,0,COAL),(-.111,.09,.094,0,RED),(-.078,.101,.101,0,MAIN),
+                 (-.056,.105,.104,0,TRIM),(.056,.102,.105,0,MAIN),(.089,.108,.107,0,SCARLET),
+                 (.147,.097,.098,0,MAIN)])
+        m.rod((0,-.097,-.085),(0,-.099,.098),.016,.016,MAIN)
+        m.rod((.097,0,-.085),(.099,0,.098),.016,.016,SCARLET)
+    else:
+        rings(m,[(-.104,.057,.061,0,GOLD),(-.093,.059,.063,0,COAL),(-.062,.061,.064,0,GOLD),
+                 (-.052,.059,.061,0,COAL)])
+    m.emit(style+'__ForeArm',lambda x,y,z:(.375+x*.747-z*.665,.022+y+.16*z,1.049+x*.665+z*.747))
+
+
+def shin(x,y,z):
+    return (x+.212-.119*z,y,z)
+
+
+# Bei niedrigen Schuhen bleibt das Hosenbein Teil des Oberteils.
+m=Mesh()
+rings(m,[(.19,.075,.08,.04,INK),(.329,.093,.101,.046,INK),
+         (.396,.096,.107,.04,INK),(.446,.096,.108,.026,INK),(.543,.092,.102,.01,INK)])
+m.emit('sock__Cuff',shin)
+
+
+def sports_boots(ski):
+    style='snowboard' if ski else 'hiphop'
+    m=Mesh()
+    if ski:
+        rings(m,[(.082,.076,.086,.04,MAIN),(.149,.095,.098,.039,MAIN),
+                 (.19,.1,.104,.04,RED),(.217,.109,.112,.04,COAL),(.24,.106,.11,.04,COAL)])
+    else:
+        rings(m,[(.073,.074,.079,.04,MAIN),(.148,.088,.091,.043,MAIN),
+                 (.196,.091,.093,.041,TRIM),(.217,.093,.096,.043,COAL),(.241,.081,.087,.043,COAL)])
+    m.emit(style+'__Leg',shin)
+    m=Mesh()
+    if ski:
+        rings(m,[(.206,.102,.104,.04,COAL),(.264,.122,.125,.039,RUBBER),
+                 (.299,.117,.123,.039,COAL),(.33,.111,.114,.037,COAL),(.413,.105,.116,.021,RUBBER),
+                 (.474,.121,.121,.014,COAL),(.552,.109,.109,.009,COAL)])
+        m.rod((.101,.031,.249),(.098,.01,.518),.014,.012,SLATE)
+    else:
+        # Schmale Socken und der geraffte Saum der Dreiviertelhose.
+        rings(m,[(.196,.074,.081,.043,'f8f2e3'),(.365,.091,.105,.044,CARGO),
+                 (.388,.105,.109,.031,'262b26'),(.418,.107,.116,.031,CARGO),
+                 (.442,.118,.122,.024,CARGO),(.52,.111,.119,.011,CARGO),
+                 (.55,.102,.11,.011,CARGO)])
+    m.emit(style+'__Cuff',shin)
+    m=Mesh()
+    if ski:
+        # Hohe Boots mit Profilsohle, zwei breiten Schnallen und verstärkter Kappe.
+        rings(m,[(.007,.115,.201,-.057,COAL),(.032,.128,.213,-.057,SCARLET),
+                 (.054,.128,.214,-.057,RUBBER),(.097,.126,.21,-.055,COAL),
+                 (.142,.111,.168,-.038,MAIN),(.186,.106,.12,.021,MAIN),
+                 (.235,.096,.102,.034,MAIN)],12)
+        for i in range(2):
+            z=.129+.047*i
+            y=-.177+.068*i
+            m.rod((-.087,y,z),(.087,y,z),.023,.023,RED,6)
+            m.rod((.023,y-.009,z),(.069,y-.009,z),.026,.026,STEEL,6)
+        for s in SIDES:
+            m.rod((s*.106,-.07,.079),(s*.092,.039,.2),.026,.023,SLATE,6)
+        m.emit(style+'__Foot',lambda x,y,z:(x+.204-y*.129,y,z))
+        return
+    edge=AMBER
+    rings(m,[(.007,.102,.198,-.056,COAL),(.024,.121,.21,-.053,SNOW),
+             (.052,.122,.211,-.053,RUBBER),(.079,.12,.21,-.051,MAIN),
+             (.112,.117,.189,-.045,MAIN),(.148,.103,.151,-.015,MAIN),
+             (.19,.092,.104,.03,MAIN),(.211,.089,.092,.039,COAL)],12)
+    for i in range(3):
+        y=-.181+.051*i
+        z=.121+.022*i
+        m.rod((-.076,y,z),(.076,y,z),.014,.014,edge if i!=1 else SILVER,6)
+    for s in SIDES:
+        m.rod((s*.105,-.095,.071),(s*.093,.039,.159),.017,.017,edge,5)
+    m.emit(style+'__Foot',lambda x,y,z:(x+.204-y*.129,y,z))
+
+
+for snow in (False,True):
+    sports_tops(snow)
+    sports_sleeves(snow)
+    sports_boots(snow)
+
+# Seitlich getragene Schirmmütze mit gesticktem W und zweifarbiger Kante.
+m=Mesh()
+rings(m,[(1.754,.255,.261,.025,TRIM),(1.777,.263,.268,.025,MAIN),
+         (1.907,.253,.251,.023,MAIN),(1.969,.205,.211,.022,MAIN),
+         (2.003,.113,.124,.019,MAIN),(2.012,.037,.04,.019,COAL)],16)
+m.jewel((0,.019,2.01),.026,TRIM,8,.64)
+m.lathe([(0,-.224,1.752,.241,.164,COAL),(0,-.224,1.763,.247,.17,TRIM),
+         (0,-.224,1.78,.243,.169,TRIM)],16)
+for s in SIDES:
+    m.rod((.066*s,-.223,1.923),(.035*s,-.245,1.813),.014,.016,SNOW,5)
+    m.rod((.035*s,-.245,1.813),(0,-.25,1.877),.015,.014,SNOW,5)
+    m.jewel((s*.221,-.067,1.932),.017,SLATE,6)
+a=.46
+m.emit('hiphop__Head',lambda x,y,z:(x*math.cos(a)-y*math.sin(a),x*math.sin(a)+y*math.cos(a),z-.054*x))
+
+# Rot gestrickte Mütze mit gepolstertem Band und verspiegelter Skibrille.
+m=Mesh()
+rings(m,[(1.735,.254,.26,.026,RED),(1.753,.269,.269,.026,MAIN),
+         (1.78,.273,.275,.023,SCARLET),(1.809,.269,.274,.023,COAL),
+         (1.877,.269,.272,.023,MAIN),(1.954,.239,.246,.024,MAIN),
+         (2.023,.166,.169,.026,MAIN),(2.052,.082,.093,.027,RED)],16)
+for s in SIDES:
+    lens=[(.009,1.843),(.023,1.912),(.077,1.936),(.213,1.91),(.232,1.856),(.193,1.778),(.072,1.788)]
+    def glass(pts,thickness,color,depth,edge):
+        m.plate([(s*x,z) for x,z in pts],thickness,color,depth,.132,edge)
+    glass(lens,.068,COAL,-.247,SILVER)
+    glass([(.124+(x-.124)*.83,1.857+(z-1.857)*.79) for x,z in lens],.024,'341a3b',-.295,'7d314f')
+    glass([(.065,1.893),(.093,1.908),(.139,1.813),(.117,1.81)],.005,'ffaf84',-.317,IVORY)
+    glass([(.11,1.902),(.124,1.9),(.16,1.822),(.148,1.816)],.004,'f46653',-.317,'f46653')
+    m.rod((s*.19,-.18,1.839),(s*.261,-.064,1.847),.04,.037,COAL)
+    m.jewel((s*.244,-.129,1.85),.033,STEEL,6)
+m.rod((-.042,-.277,1.874),(.042,-.277,1.874),.027,.027,COAL,8)
+# Die Brillenaußenseiten legen sich um die Schläfen.
+m.emit('snowboard__Head',lambda x,y,z:(x,y+.089*(x/.232)**2 if y<-.203 else y,z))
+
+m=Mesh()
+rings(m,[(-.086,.034,.04,0,COAL),(-.064,.063,.068,0,RUBBER),
+         (-.019,.069,.074,0,COAL),(.044,.067,.068,0,COAL),(.08,.048,.052,0,RUBBER)],10)
+m.rod((-.041,-.028,.051),(-.072,-.055,-.019),.034,.028,COAL)
+m.emit('snowboard__Glove')
 
 # Kopfbedeckungen
 m=Mesh()

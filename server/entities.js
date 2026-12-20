@@ -1,5 +1,5 @@
 // Server-Entitäten: Spieler, Monster, Bodenbeute, NPCs.
-import { COSTUMES } from '../shared/data/costumes.js';
+import { COSTUMES, wardrobe } from '../shared/data/costumes.js';
 import { computeStats, mobStats } from '../shared/formulas.js';
 import { ITEMS } from '../shared/data/items.js';
 import { MOBS, CHAMPS } from '../shared/data/mobs.js';
@@ -47,9 +47,7 @@ export class Player {
     this.c.kills ||= {};
     this.c.ach ||= {};
     this.c.found ||= {};
-    this.c.costumes = (Array.isArray(this.c.costumes) ? this.c.costumes : [])
-      .filter(id => typeof id === 'string' && Object.hasOwn(COSTUMES, id));
-    if (!this.c.costumes.includes(this.c.costume)) this.c.costume = null;
+    Object.assign(this.c, wardrobe(this.c.costumes, this.c.costume));
     this.rush = { n: 0, until: 0 };
     this.recalc();
     this.hp = Math.min(this.c.hp ?? this.s.maxHp, this.s.maxHp) || this.s.maxHp;
@@ -72,13 +70,15 @@ export class Player {
     const e = this.c.equip;
     // Prunkstufe 0–3 nach Stufe, Seltenheit, Set und Unikat (mehr Rahmen, Stacheln, Leuchten)
     const lk = (slot) => {
+      const cosmetic = COSTUMES[this.c.costume[slot]]?.look[slot];
+      if (cosmetic) return cosmetic;
       const it = e[slot], d = it && ITEMS[it.id];
       if (!d?.look) return null;
       let t = d.lvl < 6 ? 0 : d.lvl < 12 ? 1 : d.lvl < 18 ? 2 : 3;
       if (d.uniq || SET_OF[it.id] || it.r >= 3) t = Math.min(3, t + 1);
       return t ? { ...d.look, tier: t } : d.look;
     };
-    return { ...this.c.look, body: lk('body'), head: lk('head'), weapon: lk('weapon'), feet: lk('feet'), ...COSTUMES[this.c.costume]?.look, cls: this.c.cls, r: e.weapon?.r || 0, wu: e.weapon?.u | 0, bu: e.body?.u | 0, mount: this.c.riding ? this.c.mount : null, set: completeSet(e) };
+    return { ...this.c.look, body: lk('body'), head: lk('head'), weapon: lk('weapon'), feet: lk('feet'), cls: this.c.cls, r: e.weapon?.r || 0, wu: e.weapon?.u | 0, bu: e.body?.u | 0, mount: this.c.riding ? this.c.mount : null, set: completeSet(e) };
   }
   state() {
     let st = 0;

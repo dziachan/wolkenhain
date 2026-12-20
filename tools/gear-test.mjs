@@ -160,7 +160,36 @@ try {
       }
     }
     check(new Set(hair.values()).size === HAIR_STYLES_3D.length, 'Fehlende Frisur');
-    const outfits = Object.values(COSTUMES).map(c => c.look);
+    const costumes = Object.values(COSTUMES).map(c => c.look);
+    const parts = new Map();
+    const costumeParts = () => ({
+      head: onBone('Head').at(-1).geometry,
+      body: onBone('LeftUpLeg')[0].geometry,
+      feet: onBone('LeftFoot')[0].geometry,
+    });
+    for (const look of costumes) {
+      av.setLook(look);
+      const pieces = costumeParts();
+      for (const slot of Object.keys(pieces)) {
+        check(pieces[slot].attributes.color, 'Kostümteil ' + slot);
+        parts.set(look[slot], pieces[slot]);
+      }
+    }
+    check(new Set(parts.values()).size === costumes.length * 3, 'Eigene Modelle für alle Kostümteile');
+    for (const { head } of costumes) for (const { body } of costumes) for (const { feet } of costumes) {
+      const look = { head, body, feet };
+      av.setLook(look);
+      step(.04);
+      for (const [slot, geometry] of Object.entries(costumeParts())) {
+        check(geometry === parts.get(look[slot]), 'Kostümteile vertauscht ' + slot);
+      }
+    }
+    for (const weapon of [null, ITEMS.kurzschwert.look, ITEMS.wolkenreisser.look]) {
+      av.setLook({ ...COSTUMES.snowboard.look, weapon });
+      step(.2);
+      check(onBone('LeftHand').length === 1 && onBone('RightHand').length === 1, 'Snowboardhandschuhe');
+    }
+    const outfits = [...costumes];
     for (const set of Object.values(SETS)) {
       const look = {};
       for (const id of set.items) if (ITEMS[id].look) look[ITEMS[id].slot] = ITEMS[id].look;
@@ -187,7 +216,7 @@ try {
     check(legs.size === outfits.length, 'Verschiedene Schnitte');
     check(shields.size === 2, 'Zwei eigene Schildformen');
     av.dispose();
-    return { Waffen: models.size, Oberteile: bodies.length, Schuhe: boots.length,
+    return { Waffen: models.size, Oberteile: bodies.length, Schuhe: boots.length, Kostümteile: parts.size,
       Frisuren: HAIR_STYLES_3D.length, Kopfbedeckungen: hats.length };
   });
   assert.deepEqual(errors, []);

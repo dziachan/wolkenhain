@@ -6,6 +6,7 @@ import { SKILLS, skillValues } from '../shared/data/skills.js';
 import { QUESTS, NPCS } from '../shared/data/npcs.js';
 import { PARTY_SHARE_RANGE, PARTY_XP_PERCENT, MAX_LEVEL, GCD, CLASS_LEVEL } from '../shared/constants.js';
 import { makeItem, addItem } from './inventory.js';
+import { GEAR_CHANCE, worldGear } from './loot.js';
 import { ITEMS } from '../shared/data/items.js';
 import { SET_OF } from '../shared/data/sets.js';
 import { CHAMPS } from '../shared/data/mobs.js';
@@ -263,22 +264,28 @@ export function killMob(mob, killer) {
     if (!inst.map.walkable(x, z)) { x = mob.x; z = mob.z; }
     inst.addDrop(new Drop(it, x, z, key));
   };
+  // Ein Wurf für die ganze Gruppe. Es zählen dieselben Spieler wie für die EP.
+  const worldItem = (luck, minR) => {
+    const def = worldGear(mob.level, list, rnd);
+    return def && makeItem(def.id, luck, minR);
+  };
   // Dungeon-Stufe: bessere Beute (mehr Ausrüstung, höhere Seltenheit, mehr Gold)
   const T = inst.dungeon?.tier || 1;
-  if (T > 1 && rnd() < Math.min(0.6, 0.05 * (T - 1) + (mob.def.boss ? 0.5 : 0))) { const it = worldItem(mob.level, Math.min(1.5, 0.15 * (T - 1)), T >= 8 ? 2 : T >= 4 ? 1 : 0); if (it) drop(it); }
+  if (T > 1 && rnd() < Math.min(0.6, 0.05 * (T - 1) + (mob.def.boss ? 0.5 : 0))) { const it = worldItem(Math.min(1.5, 0.15 * (T - 1)), T >= 8 ? 2 : T >= 4 ? 1 : 0); if (it) drop(it); }
   if (T > 1 && mob.def.boss && rnd() < Math.min(0.4, 0.03 * (T - 1))) { const u = uniqueFor(mob.level); if (u) drop({ id: u, r: 4, b: {} }); }
   // Allgemeine Beute: Ausrüstung passend zur Stufe (nur so gibt es bessere Ausrüstung als im Laden)
   const special = mob.champ || mob.def.rare;
-  // seltener als früher: ein neues Teil etwa alle 20 Kills, damit ein Fund wieder etwas bedeutet
-  if ((special && (mob.def.rare || rnd() < 0.6)) || (!mob.def.boss && rnd() < 0.012)) {
-    const it = worldItem(mob.level, special ? 0.8 : 0.1, special ? 1 : 0);
+  // Die höheren Chancen von Champions und Schatzkobolden bleiben separat.
+  const chance = special || mob.def.flee ? 0.012 : GEAR_CHANCE;
+  if ((special && (mob.def.rare || rnd() < 0.6)) || (!mob.def.boss && rnd() < chance)) {
+    const it = worldItem(special ? 0.8 : 0.1, special ? 1 : 0);
     if (it) drop(it);
-    if (mob.def.rare) { const it2 = worldItem(mob.level, 1, 2); if (it2) drop(it2); }
+    if (mob.def.rare) { const it2 = worldItem(1, 2); if (it2) drop(it2); }
   }
   if (mob.champ && rnd() < 0.03) { const u = uniqueFor(mob.level); if (u) drop({ id: u, r: 4, b: {} }); }
   // Schatzkobold: Beuteregen (mehrere gute Teile, Chance auf Set und Unikat)
   if (mob.def.flee) {
-    for (let k = 0; k < 3 + Math.floor(rnd() * 3); k++) { const it = worldItem(mob.level, 1, rnd() < 0.35 ? 3 : 2); if (it) drop(it, 2.2); }
+    for (let k = 0; k < 3 + Math.floor(rnd() * 3); k++) { const it = worldItem(1, rnd() < 0.35 ? 3 : 2); if (it) drop(it, 2.2); }
     if (rnd() < 0.3) { const sets = Object.keys(SET_OF).filter((id) => Math.abs((ITEMS[id].lvl || 1) - mob.level) <= 5); if (sets.length) { const it = makeItem(sets[Math.floor(rnd() * sets.length)], 0.5, 1); if (it) drop(it, 2.2); } }
     if (rnd() < 0.08) { const u = uniqueFor(mob.level); if (u) drop({ id: u, r: 4, b: {} }, 2.2); }
     drop({ id: 'funkelstein', n: 2 + Math.floor(rnd() * 3) }, 2.2);
@@ -315,13 +322,6 @@ export function killMob(mob, killer) {
   if (inst.onMobKilled) inst.onMobKilled(mob, killer);
 }
 
-// Zufällige Ausrüstung um die Stufe des Monsters (keine Sets, keine Unikate)
-const EQUIP = Object.values(ITEMS).filter((d) => ['weapon', 'head', 'body', 'feet', 'ring'].includes(d.slot) && !d.uniq && d.id!=='walreif' && !SET_OF[d.id]);
-function worldItem(lvl, luck, minR) {
-  const pool = EQUIP.filter((d) => d.lvl >= lvl - 6 && d.lvl <= lvl + 1);
-  if (!pool.length) return null;
-  return makeItem(pool[Math.floor(rnd() * pool.length)].id, luck, minR);
-}
 const UNIQS = Object.values(ITEMS).filter((d) => d.uniq);
 function uniqueFor(lvl) {
   const pool = UNIQS.filter((d) => d.lvl <= lvl + 4);

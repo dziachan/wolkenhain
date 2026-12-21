@@ -3,6 +3,7 @@ import { COSTUMES, COSTUME_SLOTS, costumePrice } from '../shared/data/costumes.j
 import { G, sysMsg, notice, sendAll } from './game.js';
 import { Instance } from './instance.js';
 import { Drop } from './entities.js';
+import { chestGear } from './loot.js';
 import * as friends from './friends.js';
 import * as board from './board.js';
 import { useSkill, cancelCast, revivePlayer, giveXp, paragonNeed, healPlayer, damageMob, checkAch } from './combat.js';
@@ -130,9 +131,8 @@ function openChest(p, chest) {
   const S = SETS[L.set];
   if (S && Math.random() < 0.4) got.push(makeItem(pick(S.items), L.luck, L.minR));
   if (S && Math.random() < 0.06) got.push(makeItem(pick(S.items), L.luck, L.minR));
-  // Dazu manchmal Klassenausrüstung oder etwas aus dem Beutel des Dungeons
-  const extra = [...(L.cls[p.c.cls] || []), ...L.pool];
-  if (extra.length && Math.random() < 0.3) got.push(makeItem(pick(extra), L.luck, L.minR));
+  const gear = chestGear(L, p.c.cls);
+  if (gear) got.push(makeItem(gear, L.luck, L.minR));
   if (L.rare.length && Math.random() < 0.1) got.push(makeItem(pick(L.rare), L.luck, L.minR));
   for (const [id, n] of L.extra) got.push({ id, n });
   const gold = Math.round(L.gold[0] + Math.random() * (L.gold[1] - L.gold[0]));

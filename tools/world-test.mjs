@@ -1,6 +1,22 @@
 // Tag und Nacht, Nachtwesen und Begleiter im Spielkern prüfen (ohne Browser, mit Zeitraffer).
 // Aufruf: node tools/world-test.mjs
 import assert from 'node:assert/strict';
+import { setFogRange } from '../client/render/ambient.js';
+
+// Die Welt muss auch bei maximalem Zoom und während des Wetterwechsels sichtbar bleiben.
+for (const q of ['niedrig', 'mittel', 'hoch']) {
+  for (const d of [10, 30, 39, 46]) for (const night of [0, 0.5, 1]) {
+    for (const [regen, nebel, schnee] of [[0,0,0], [1,0,0], [0,1,0], [0,0,1], [0.5,0.5,0], [0,0.5,0.5]]) {
+      const fog = {};
+      setFogRange(fog, q, d, night, { regen, nebel, schnee });
+      assert.ok(fog.near >= d, 'Spielfigur im Nebel');
+      assert.ok(fog.far >= d + 35, 'Sichtweite für den Kampf zu kurz');
+      assert.ok(fog.far > fog.near, 'Ungültiger Nebelbereich');
+      if (nebel === 1) assert.ok(fog.far <= d + 45, 'Nebel in der Ferne fehlt');
+    }
+  }
+}
+
 let NOW = Date.now();
 Date.now = () => NOW;
 const { G } = await import('../server/game.js');

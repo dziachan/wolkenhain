@@ -9,10 +9,20 @@ import { glowTex } from './world.js';
 const C = (h) => new THREE.Color(h);
 const DAY = { bg: C('#bfe2f2'), fog: C('#e2eedc'), hemi: C('#fff8e6'), ground: C('#a6b27a'), hi: 2.05, sun: C('#fff2d4'), si: 2.5 };
 const DUSK = { bg: C('#f0ae88'), fog: C('#eec0a0'), hemi: C('#ffd2b0'), ground: C('#8a7466'), hi: 1.55, sun: C('#ff9454'), si: 1.75 };
-const NIGHT = { bg: C('#0b1230'), fog: C('#141d3a'), hemi: C('#7f9cff'), ground: C('#242a48'), hi: 0.62, sun: C('#a0b8ff'), si: 0.42 };
-const GREY = C('#7f8b96'), FOGDAY = C('#c4ccd4'), FOGNIGHT = C('#2a3250'), SNOWFOG = C('#eef4ff');
+const NIGHT = { bg: C('#0b1230'), fog: C('#273759'), hemi: C('#a2bcff'), ground: C('#58628c'), hi: 1.14, sun: C('#a8c5ff'), si: 0.74 };
+const GREY = C('#7f8b96'), FOGDAY = C('#c4ccd4'), FOGNIGHT = C('#687fa7'), SNOWFOG = C('#eef4ff');
 const tmp = C('#000000'), tmp2 = C('#000000');
 const mixInto = (out, a, b, t) => out.copy(a).lerp(b, t);
+
+export function setFogRange(fog, q, d, night, { regen, nebel, schnee }) {
+  // Three.js misst die Tiefe ab der Kamera. Der Nebel darf erst hinter
+  // der Figur beginnen, auch beim Herauszoomen und beim Wetterwechsel.
+  const near = Math.max(d + 6, (q === 'hoch' ? 82 : q === 'mittel' ? 61 : 45) - night * 15);
+  const far = (q === 'hoch' ? 200 : q === 'mittel' ? 150 : 108) - night * 25;
+  const clear = 1 - regen - schnee - nebel;
+  fog.near = near * clear + (d + 4) * (regen + schnee) + (d + 1) * nebel;
+  fog.far = far * clear + (d + 60) * regen + (d + 54) * schnee + (d + 38) * nebel;
+}
 
 export class Ambient {
   constructor(game, world) {
@@ -72,21 +82,14 @@ export class Ambient {
     const dusk = 4 * dl * (1 - dl) * 0.75;
     const lerpP = (key) => mixInto(tmp, NIGHT[key], DAY[key], dl).lerp(DUSK[key], dusk);
     sc.background.copy(lerpP('bg')).lerp(GREY, regen * 0.45).lerp(SNOWFOG, schnee * 0.35);
-    const fogBase = lerpP('fog');
-    tmp2.copy(fogBase).lerp(GREY, regen * 0.5).lerp(this.night > 0.5 ? FOGNIGHT : FOGDAY, nebel * 0.8).lerp(SNOWFOG, schnee * 0.45);
-    sc.fog.color.copy(tmp2);
-    // Grundsicht je Grafikstufe (wie in world.setQuality), nachts etwas kürzer
-    const q = this.world.q || this.s3d.q;
-    let near = (q === 'hoch' ? 82 : q === 'mittel' ? 61 : 45) - this.night * 15, far = (q === 'hoch' ? 200 : q === 'mittel' ? 150 : 108) - this.night * 25;
-    near += (18 - near) * regen; far += (80 - far) * regen;
-    near += (2 - near) * nebel; far += (36 - far) * nebel;
-    near += (14 - near) * schnee; far += (75 - far) * schnee;
-    sc.fog.near = near; sc.fog.far = far;
+    const mist = mixInto(tmp2, FOGNIGHT, FOGDAY, dl);
+    sc.fog.color.copy(lerpP('fog')).lerp(GREY, regen * 0.5).lerp(mist, nebel * 0.8).lerp(SNOWFOG, schnee * 0.45);
+    setFogRange(sc.fog, this.world.q || s.q, s.dist, this.night, this.w);
     s.hemi.color.copy(lerpP('hemi'));
     s.hemi.groundColor.copy(lerpP('ground'));
-    s.hemi.intensity = (NIGHT.hi + (DAY.hi - NIGHT.hi) * dl + (DUSK.hi - DAY.hi) * dusk * dl) * (1 - regen * 0.4 - nebel * 0.15) + schnee * 0.25;
+    s.hemi.intensity = (NIGHT.hi + (DAY.hi - NIGHT.hi) * dl + (DUSK.hi - DAY.hi) * dusk * dl) * (1 - regen * 0.28 - nebel * 0.10) + schnee * 0.25;
     s.sun.color.copy(lerpP('sun'));
-    s.sun.intensity = (NIGHT.si + (DAY.si - NIGHT.si) * dl) * (1 - regen * 0.65 - nebel * 0.45 - schnee * 0.2);
+    s.sun.intensity = (NIGHT.si + (DAY.si - NIGHT.si) * dl) * (1 - regen * 0.55 - nebel * 0.35 - schnee * 0.2);
     if (s.gradeMat) s.gradeMat.uniforms.uDark.value = this.night * 0.5 + regen * 0.12;
     // Sonne (tagsüber) und Mond (nachts) wandern über den Himmel: morgens lange Schatten nach Westen, abends nach Osten
     const arc = dl > 0.5 ? (tday - 0.2) / 0.62 : ((tday + 0.38) % 1) / 0.62;

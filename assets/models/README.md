@@ -8,7 +8,7 @@ oben rechts **Add file → Upload files** und die Dateien hineinziehen.
 | `spieler/` | Spielerfiguren mit Rig und Animationen, z. B. `vagabund_m.glb`, `krieger_w.glb` |
 | `waffen/` | Waffen ohne Rig, Griffpunkt im Nullpunkt, z. B. `holzknueppel.glb`, `drachenzahn.glb` |
 | `ausruestung/` | Hüte, Helme, Schilde ohne Rig, z. B. `eisenhelm.glb`, `schild.glb` |
-| `monster/` | Monster und Bosse, z. B. `kobold.glb`, `pilzkoenig.glb` |
+| `monster/` | `bestiarium.glb` enthält alle Monster und Bosse mit Gelenken und Vertexfarben. [Blender-Export](../../tools/blender/bestiary.py) |
 | `npcs/` | NPCs mit Spieler-Rig, z. B. `schmied_bruno.glb` |
 
 Dateinamen bitte klein, ohne Umlaute und Leerzeichen (`ae`, `oe`, `ue`, `ss`, Unterstrich statt Leerzeichen).

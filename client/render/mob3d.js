@@ -1,4 +1,5 @@
-// 3D-Monster aus Grundformen im Toon-Look (passend zur Spielerfigur).
+// Blender-Bestiarium mit prozeduralen Ersatzmodellen für Ladefehler.
+import { sculpt } from './bestiary.js';
 // Blick nach +Z, Größe in Welt-Einheiten (wird mit def.scale skaliert).
 // Animation prozedural: wippen, hüpfen oder Beine schwingen, Ausfallschritt beim Angriff,
 // Aufblitzen und Rückstoß bei Treffern, Umkippen und Aufploppen beim Tod.
@@ -329,7 +330,8 @@ const WHITE = () => toon('#ffffff', { emissive: '#ffffff' });
 
 export class Mob3D {
   constructor(def) {
-    const d = (BUILD[def.kind] || BUILD.puff)(def);
+    const d = sculpt(def) || (BUILD[def.kind] || BUILD.puff)(def);
+    this.sculpted = !!d.sculpted;
     this.def = def;
     this.root = new THREE.Group();
     this.pivot = new THREE.Group();     // Rückstoß, Tod
@@ -411,7 +413,14 @@ export class Mob3D {
       y = Math.abs(Math.sin(ph)) * 0.05 * m;
       for (const l of this.legs) {
         const p = ph + (l.userData.ph || 0);
-        if (l.userData.spider) { l.rotation.x = Math.sin(p) * 0.4 * m; }
+        if (l.userData.sole) {
+          const stride = l.userData.spider ? .24 : this.def.kind === 'golem' ? .38 : .55;
+          l.rotation.x = stride * Math.cos(p) * m;
+          const sample = 12 + l.rotation.x * 20, j = Math.floor(sample);
+          const sole = l.userData.sole;
+          const contact = THREE.MathUtils.lerp(sole[j], sole[j+1], sample-j);
+          l.position.y = contact + .117 * Math.max(0, Math.sin(p)) * m - y;
+        } else if (l.userData.spider) { l.rotation.x = Math.sin(p) * 0.4 * m; }
         else if (l.userData.side) { l.rotation.x = Math.sin(p) * 0.5 * m; }
         else l.rotation.x = Math.sin(p) * 0.7 * m;
       }
@@ -428,6 +437,21 @@ export class Mob3D {
     }
     for (const [i, a] of this.arms.entries()) {
       a.rotation.x = -Math.sin(ph + i * Math.PI) * 0.5 * m - (lunge > 0 ? lunge * 3.5 : 0) * (i === this.arms.length - 1 ? 1 : 0.4);
+    }
+    if (this.sculpted) {
+      if (this.gait === 'float') {
+        for (const arm of this.arms) arm.rotation.z = Math.sign(arm.position.x) * (.13 * Math.sin(t * 3) + lunge);
+        if (!this.head) this.body.rotation.y = Math.sin(t * 1.7) * .14;
+      }
+      // Beim Ausholen die Klinge außen vorbeiführen.
+      if (this.def.kind === 'boneking' || this.def.kind === 'skeleton') {
+        for (const arm of this.arms) {
+          const side = Math.sign(arm.position.x);
+          arm.rotation.z = side * (.09 + .65 * lunge);
+          if (side > 0) arm.rotation.x = .18 * Math.sin(ph) * m + lunge * 1.46;
+        }
+      }
+      if (this.def.kind === 'wolf') this.tail.rotation.x = .1 * Math.sin(t * 3.2) + .21 * m;
     }
     if (this.head) this.head.rotation.x = Math.sin(t * 1.7) * 0.05 + (lunge ? -lunge * 0.6 : 0);
     if (this.tail && this.gait !== 'float') this.tail.rotation.y = Math.sin(t * 6) * 0.35;

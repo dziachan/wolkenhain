@@ -5,6 +5,7 @@ import { PETS } from '../../shared/data/companions.js';
 import { renderChibi, FW, FH } from './chibi.js';
 import { makeAvatar, avatarsReady, riderY } from './avatar.js';
 import { Mount } from './mount.js';
+import { hasSculpt } from './bestiary.js';
 import { Mob3D, MOB_VIS } from './mob3d.js';
 import { renderMob } from './monsters.js';
 import { itemIcon } from './icons.js';
@@ -466,13 +467,7 @@ export class MobEnt extends SpriteEnt {
       this.group.add(this.aura);
     }
     if (this.def.kind === 'wisp') { this.glow = glowSprite('#9fe8ff', 2.2, 0.45); this.glow.position.y = 1.1; this.group.add(this.glow); }
-    // 3D-Monster, sobald die 3D-Figuren geladen sind (sonst bleibt das Sprite)
-    if (avatarsReady()) {
-      this.m3 = new Mob3D(this.def);
-      this.group.add(this.m3.root);
-      this.sprite.visible = false;
-      this.yaw3 = this.f;
-    }
+    if (hasSculpt(this.mob) || avatarsReady()) this.mountModel();
     if (this.def.rare) {
       this.rareAura = glowSprite('#ffd23a', 3.2 * this.scale, 0.35);
       this.rareAura.position.y = 1.0 * this.scale;
@@ -483,6 +478,14 @@ export class MobEnt extends SpriteEnt {
   apply(d) {
     super.apply(d);
     if (d.mob && this.def) this.setChamp(d.ch || null);
+  }
+  mountModel() {
+    this.m3?.root.removeFromParent();
+    this.m3 = new Mob3D(this.def);
+    this.m3.root.scale.setScalar(this.scale * MOB_VIS);
+    this.group.add(this.m3.root);
+    this.sprite.visible = false;
+    this.yaw3 = this.f;
   }
   // Champion: Vorsilbe im Namen, größer, farbige Aura
   setChamp(type) {
@@ -513,6 +516,8 @@ export class MobEnt extends SpriteEnt {
     return renderMob(this.def, view, anim, fr);
   }
   update(dt, now) {
+    // Auch beim späteren Abschluss des Downloads sichtbare Gegner nachrüsten.
+    if (!this.dead && !this.m3?.sculpted && hasSculpt(this.mob)) this.mountModel();
     if (this.m3) {
       this.animT += dt;
       this.yaw3 += angDiff(this.f, this.yaw3) * Math.min(1, dt * 10);

@@ -1,4 +1,5 @@
 // Einstieg: Login, Charaktererstellung, Spielstart.
+import { loadBestiary } from './render/bestiary.js';
 import { installCursors } from './render/cursors.js';
 import { Net, LOCAL, ONLINE_URL } from './net.js';
 import { renderChibi, HAIR_STYLES, FS } from './render/chibi.js';
@@ -9,6 +10,7 @@ installCursors();
 
 // 3D-Figur schon beim Login im Hintergrund laden (bei Fehler: 2D-Figuren)
 const avatarLoad = loadAvatars().catch(() => null);
+loadBestiary().catch(err => console.warn('Ersatzmodelle für Monster', err));
 const waitAvatars = (ms) => Promise.race([avatarLoad, new Promise((r) => setTimeout(r, ms))]);
 
 const $ = (id) => document.getElementById(id);

@@ -212,7 +212,7 @@ export class SpriteEnt extends Ent {
       this.f = this.avYaw = Math.atan2(aim.rx - this.rx, aim.rz - this.rz);
     }
     this.avYaw += angDiff(this.f, this.avYaw) * Math.min(1, dt * (this.mount ? 9 : 14));
-    if (this.mount) { this.mount.root.rotation.y = this.avYaw; this.mount.update(dt, this.moving && !this.dead); }
+    if (this.mount) { this.mount.root.rotation.y = this.avYaw; this.mount.update(dt, this.moving && !this.dead, this.airY!=null); }
     else av.root.rotation.y = this.avYaw;
     if (this.dead) av.setBase('dead');
     else {
@@ -232,8 +232,9 @@ export class SpriteEnt extends Ent {
     if (this.avatar) {
       this.updateAvatar(dt, now);
       this.footfall = (this.mount || this.avatar).footfall;
-      this.ry = g.heightAt(this.rx, this.rz);
+      this.ry = this.airY ?? g.heightAt(this.rx, this.rz);
       this.group.position.set(this.rx, this.ry, this.rz);
+      this.shadow.visible = this.airY == null;
       this.shadow.position.y = 0.04;
       return;
     }
@@ -252,7 +253,7 @@ export class SpriteEnt extends Ent {
     const s = this.scale;
     const w = FW * U * s, h = FH * U * s;
     this.sprite.scale.set(right ? -w : w, h, 1);
-    this.ry = g.heightAt(this.rx, this.rz);
+    this.ry = this.airY ?? g.heightAt(this.rx, this.rz);
     this.group.position.set(this.rx, this.ry, this.rz);
     this.shadow.position.y = 0.04;
     this.shadow.scale.setScalar(s);
@@ -363,14 +364,14 @@ export class NpcEnt extends SpriteEnt {
     const L = (c, e = 0) => new THREE.MeshLambertMaterial({ color: c, emissive: e ? c : '#000000', emissiveIntensity: e });
     const kind = this.def.gather;
     const rnd = ((this.id * 9301 + 49297) % 233280) / 233280;
-    if (kind === 'kraut' || kind === 'moorlicht') {
+    if (kind === 'kraut' || kind === 'moorlicht' || kind==='windkelch') {
       const stem = L(kind === 'kraut' ? '#4f9a3a' : '#3a6a5a'), bloom = L(kind === 'kraut' ? '#f6ff7a' : '#8fd8ff', 0.8);
       for (let i = 0; i < 5; i++) {
         const a = i * 1.26 + rnd * 6, r = i ? 0.32 : 0, h = 0.55 + ((i * 37) % 5) * 0.08;
         const st = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.035, h, 5), stem);
         st.position.set(Math.cos(a) * r, h / 2, Math.sin(a) * r);
         st.rotation.z = Math.cos(a) * 0.2; st.rotation.x = Math.sin(a) * 0.2;
-        const b = new THREE.Mesh(kind === 'kraut' ? new THREE.ConeGeometry(0.11, 0.18, 7, 1, true) : new THREE.SphereGeometry(0.1, 10, 8), bloom);
+        const b = new THREE.Mesh(kind === 'windkelch' ? new THREE.CylinderGeometry(.19,.035,.28,6,1,true) : kind === 'kraut' ? new THREE.ConeGeometry(0.11, 0.18, 7, 1, true) : new THREE.SphereGeometry(0.1, 10, 8), bloom);
         b.position.set(Math.cos(a) * r * 1.15, h + 0.04, Math.sin(a) * r * 1.15);
         if (kind === 'kraut') b.rotation.x = Math.PI;
         const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.09, 6, 4), stem);

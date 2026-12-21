@@ -5,6 +5,8 @@ import { distToPaths, TOWN, LAKE, PATHS, WORLD, pavedAt, zoneAt, zoneWeights } f
 import * as P from './props.js';
 import { STREETS } from '../../shared/town.js';
 import { furnishTown, townLife } from './town.js';
+import { buildTrials } from './trials.js';
+import { buildAir } from './sky.js';
 import { buildLake } from './lake.js';
 import { groundDetail, paintOverworldGround, paintDungeonFloor, wallTexture, stuccoTexture, tileTexture, glowTexture } from './textures.js';
 import { makeAvatar, avatarsReady, dequant } from './avatar.js';
@@ -258,12 +260,16 @@ export class WorldView {
     this.flames = [];
     this.propMat = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toonGradient() });
     const h = map.heightAt.bind(map);
-    if (map.theme === 'overworld') this.buildOverworld(h);
+    if (map.sky || map.theme==='overworld') {
+      if(!map.sky) this.buildOverworld(h);
+      buildAir(this);
+    }
     else {
       // Boden und Wände so bauen, als stünden alle Siegeltore offen; die Tore selbst kommen als eigene Barrieren dazu
       const open = map.doorOpen;
       if (map.doors) map.doorOpen = new Set(map.doors.map((_, i) => i));
       this.buildDungeon();
+      if(map.trial) buildTrials(this);
       if (map.doors) { map.doorOpen = open; this.buildDoors(); }
     }
     this.buildParticles();
@@ -923,6 +929,12 @@ export class WorldView {
   // Grafikstufe: weniger Gras und Dorfbewohner auf schwächeren Rechnern
   setQuality(q) {
     this.q = q;
+    if(!this.map.isDungeon) {
+      const fog=this.s3d.scene.fog;
+      fog.color.set(this.map.sky?'#c0e0fc':'#e2eedc');
+      fog.near=q==='hoch'?82:q==='mittel'?61:45;
+      fog.far=q==='hoch'?200:q==='mittel'?150:108;
+    }
     const k = q === 'hoch' ? 1 : q === 'mittel' ? 0.55 : 0.25;
     for (const m of this.grassMeshes || []) if (m) { m.userData.full ??= m.count; m.count = Math.floor(m.userData.full * k); }
     this.villagerMax = q === 'hoch' ? 7 : q === 'mittel' ? 4 : 2;
@@ -1203,7 +1215,7 @@ export class WorldView {
 
   update(dt, t, focus) {
     if (focus) SEE.uFocus.value.set(focus.x, focus.y + 1.0, focus.z);
-    for (const fn of this.animated) fn(dt, t);
+    for (const fn of this.animated) fn(dt, t, focus);
     this.updateVillagers(dt);
     for (const m of this.windMats) if (m.userData.shader) m.userData.shader.uniforms.uTime.value = t;
     for (const l of this.lights) l.L.intensity = l.base * (0.85 + Math.sin(t * 7 + l.ph) * 0.08 + Math.sin(t * 13 + l.ph) * 0.05);
@@ -1229,7 +1241,7 @@ export class WorldView {
         else if (p.y < 0 || p.y > 11) p.y = over ? (p.y < 0 ? 10 : 0) : Math.random() * 4;
         if (p.x > 30) p.x -= 60; if (p.x < -30) p.x += 60;
         if (p.z > 30) p.z -= 60; if (p.z < -30) p.z += 60;
-        arr[i * 3] = focus.x + p.x; arr[i * 3 + 1] = (over ? focus.y : 0) + p.y; arr[i * 3 + 2] = focus.z + p.z;
+        arr[i * 3] = focus.x + p.x; arr[i * 3 + 1] = (over || this.map.sky ? focus.y : 0) + p.y; arr[i * 3 + 2] = focus.z + p.z;
       });
       this.points.geometry.attributes.position.needsUpdate = true;
     }

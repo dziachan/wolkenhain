@@ -370,6 +370,16 @@ function build(model) {
   const p = new Part(), tail = new Part(), root = new T.Group();
   const dragon = model === 'drache', lamb = model === 'lamm';
   const seat = lamb ? 1.557 : 1.478;
+  if (model==='wolke') {
+    for(let i=0;i<11;i++) {
+      const a=i*2.4,r=i/11;
+      p.oval(i%3===0?0xc0e2ff:0xfffdf1,Math.cos(a)*r,1-r*.32,Math.sin(a)*r*1.35,.67,.54-.15*r,.77);
+    }
+    for(const s of sides) for(let i=0;i<4;i++)
+      p.oval(0x99dbff,s*(.42+.13*i),.76-.12*i,-1.2-.26*i,.22,.21,.65,.38);
+    p.attach(root,'body').userData.seat=1.5;
+    return root;
+  }
   if (dragon) dragonBody(p, tail);
   else if (lamb) lambBody(p, tail);
   else wolfBody(p, tail);
@@ -393,7 +403,7 @@ function build(model) {
 
 export class Mount {
   constructor(id) {
-    const model = MOUNTS[id]?.model || 'lamm';
+    const model = id==='wolke' ? id : MOUNTS[id]?.model || 'lamm';
     if (!models.has(model)) models.set(model, build(model));
     this.id = id;
     this.root = models.get(model).clone();
@@ -410,8 +420,18 @@ export class Mount {
     this.update(0, false);
   }
 
-  update(dt, moving) {
+  update(dt, moving, flying) {
     this.t += dt;
+    if(this.id==='wolke' || (flying && this.dragon)) {
+      this.footfall=false;
+      this.bob.position.y=.12*Math.sin(this.t*3);
+      if(this.dragon) {
+        for(const l of this.legs) l.rotation.x=.84;
+        for(let i=0;i<2;i++) this.joints[i].rotation.z=sides[i]*(.23+.72*Math.cos(this.t*6));
+        this.tail.rotation.y=.23*Math.sin(this.t*3);
+      }
+      return;
+    }
     this.move += ((moving ? 1 : 0) - this.move) * Math.min(1, dt * 10);
     const m = this.move, t = this.t, before = this.phase;
     const ph = this.phase += dt * this.gspeed * m;

@@ -1,4 +1,4 @@
-// Renderer, Kamera (feste Schrägsicht von oben, nur Zoom), Licht.
+// Renderer, frei drehbare Kamera und Licht.
 import * as THREE from 'three';
 
 const ZOOM_MIN = 10, ZOOM_MAX = 46;
@@ -180,10 +180,31 @@ export class Scene3D {
   }
 
   // Mausposition -> Bodenpunkt (Höhenfeld iterativ)
-  groundAt(mx, my, heightAt) {
+  groundAt(mx, my, heightAt, map) {
     const ndc = new THREE.Vector2((mx / window.innerWidth) * 2 - 1, -(my / window.innerHeight) * 2 + 1);
     this.raycaster.setFromCamera(ndc, this.camera);
     const o = this.raycaster.ray.origin, d = this.raycaster.ray.direction;
+    if(map?.sky) {
+      // Bei flacher Sicht schneiden steile Brücken den Strahl mehrfach.
+      // Die erste sichtbare Oberseite treffen, leere Zellen überspringen.
+      const gap=t=>o.y+t*d.y-heightAt(o.x+t*d.x,o.z+t*d.z);
+      let prev=gap(0);
+      for(let t=.5;t<180;t+=.5) {
+        const delta=gap(t);
+        if(prev>=0 && delta<0) {
+          let lo=t-.5,hi=t;
+          for(let i=0;i<9;i++) {
+            const mid=(hi+lo)/2;
+            if(gap(mid)>0) lo=mid;
+            else hi=mid;
+          }
+          const x=o.x+hi*d.x,z=o.z+hi*d.z;
+          if(map.walkable(x,z)) return {x,z};
+        }
+        prev=delta;
+        if(o.y+t*d.y<0) break;
+      }
+    }
     let h = this.target.y;
     let x = 0, z = 0;
     for (let k = 0; k < 4; k++) {

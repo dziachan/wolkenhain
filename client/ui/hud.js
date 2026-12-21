@@ -6,7 +6,7 @@ import { CLASSES, CLASS_ORDER } from '../../shared/data/classes.js';
 import { QUESTS, NPCS, GATHER, questType, questGiver, questCount, questNeed, questAvailable } from '../../shared/data/npcs.js';
 import { MOUNTS } from '../../shared/data/mounts.js';
 import { MOBS } from '../../shared/data/mobs.js';
-import { RARITY, STAT_NAMES, SLOT_NAMES, EQUIP_SLOTS, HOTBAR_SIZE, INVENTORY_SIZE, CLASS_LEVEL } from '../../shared/constants.js';
+import { RARITY, STAT_NAMES, SLOT_NAMES, EQUIP_SLOTS, HOTBAR_SIZE, INVENTORY_SIZE, CLASS_LEVEL, PARTY_SHARE_RANGE, PARTY_XP_PERCENT } from '../../shared/constants.js';
 import { itemStats, computeStats, estimateDps } from '../../shared/formulas.js';
 import { zoneAt, TOWN } from '../../shared/maps.js';
 import { itemIcon, skillIcon } from '../render/icons.js';
@@ -366,7 +366,10 @@ export class HUD {
     this.status.classList.toggle('low', hp / mhp < 0.25 && hp > 0);
     this.renderHotbarMp(mp);
   }
-  xpGain(v) { this.chat({ ch: 'loot', msg: `+${fmt(v)} EP` }, true); }
+  xpGain(v, extra) {
+    const bonus = extra ? ` (davon ${fmt(extra)} Gruppenbonus)` : '';
+    this.chat({ ch: 'loot', msg: `+${fmt(v)} EP${bonus}` }, true);
+  }
   goldGain(v, sold) { this.chat({ ch: 'loot', msg: sold ? `${sold} verkauft: +${fmt(v)} Gold` : `+${fmt(v)} Gold` }, true); }
   got(m) {
     const def = ITEMS[m.item];
@@ -794,9 +797,9 @@ export class HUD {
     const b = w.querySelector('.wbody');
     const p = this.partyData;
     let html = '<div style="width:300px;font-size:13px">';
+    html += `<p><b>+${PARTY_XP_PERCENT} % Monster-EP</b> je weiterem lebenden Mitglied im Umkreis von ${PARTY_SHARE_RANGE} m um den Gegner. Danach teilt ihr EP und Gold. <small>Für Weltbosse gelten eigene Regeln.</small></p>`;
     if (!p) html += '<p>Du bist in keiner Gruppe.<br><small>Rechtsklick auf einen Spieler → „In Gruppe einladen“, oder <b>/einladen Name</b>.</small></p>';
     else {
-      html += '<p><small>Erfahrung wird in der Nähe geteilt (+20 % je Mitglied). Gold wird aufgeteilt.</small></p>';
       for (const m of p.m) html += `<div class="quest-row">${m.id === p.leader ? '♛ ' : ''}<b>${esc(m.name)}</b> · Lv ${m.lvl} ${CLASSES[m.cls]?.name || ''} ${m.dead ? '· <span style="color:#d03">gefallen</span>' : ''}</div>`;
     }
     html += '</div><div style="display:flex;gap:6px;margin-top:6px"><input class="pinvname" placeholder="Name" style="flex:1;font-size:13px;padding:5px"><button class="btn small blue pinv">Einladen</button>' + (p ? '<button class="btn small red pleave">Verlassen</button>' : '') + '</div>';

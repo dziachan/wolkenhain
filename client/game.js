@@ -162,7 +162,7 @@ export class Game {
       this.px = m.x; this.pz = m.z; this.path = null;
       if (m.fx) { this.fx.pillar(m.x, m.z, '#8fe8ff', 7, 1.2); this.sound.play('teleport'); this.s3d.target.set(m.x, this.heightAt(m.x, m.z), m.z); this.intent = null; this.hud.hideDialogs(); }
     });
-    on('xp', (m) => { this.hud.xpGain(m.v); });
+    on('xp', (m) => { this.hud.xpGain(m.v, m.partyExtra); });
     on('gold', (m) => { this.hud.goldGain(m.v, m.sold); this.sound.play('coin'); });
     on('got', (m) => { this.hud.got(m); this.sound.play(m.buy ? 'coin' : 'pickup'); });
     on('lvl', (m) => {

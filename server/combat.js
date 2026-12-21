@@ -4,7 +4,7 @@ import { Drop } from './entities.js';
 import { mitigate, missChance, levelDiffXp, xpToNext, XP_RATE } from '../shared/formulas.js';
 import { SKILLS, skillValues } from '../shared/data/skills.js';
 import { QUESTS, NPCS } from '../shared/data/npcs.js';
-import { PARTY_SHARE_RANGE, MAX_LEVEL, GCD, CLASS_LEVEL } from '../shared/constants.js';
+import { PARTY_SHARE_RANGE, PARTY_XP_PERCENT, MAX_LEVEL, GCD, CLASS_LEVEL } from '../shared/constants.js';
 import { makeItem, addItem } from './inventory.js';
 import { ITEMS } from '../shared/data/items.js';
 import { SET_OF } from '../shared/data/sets.js';
@@ -205,10 +205,14 @@ export function killMob(mob, killer) {
   const { list, key } = creditGroup(mob, killer);
   const n = list.length;
   if (n) {
-    const share = n > 1 ? (1 + 0.2 * (n - 1)) / n : 1;
+    // Beim Weltboss teilen sich alle Beteiligten wie bisher die EP, auch ohne Gruppe.
+    const worldBoss = mob.def.boss === 'world';
+    const bonus = (n - 1) * (worldBoss ? 20 : PARTY_XP_PERCENT);
     for (const p of list) {
-      const xp = Math.max(1, Math.round(mob.xp * XP_RATE * share * levelDiffXp(p.c.level, mob.level)));
-      giveXp(p, xp);
+      const base = mob.xp * XP_RATE * levelDiffXp(p.c.level, mob.level) / n;
+      const xp = Math.max(1, Math.round(base * (100 + bonus) / 100));
+      const extra = worldBoss ? 0 : xp - Math.max(1, Math.round(base));
+      giveXp(p, xp, extra);
       questProgress(p, mob.def.id);
       const K = p.c.kills;
       K[mob.def.id] = (K[mob.def.id] || 0) + 1;
@@ -285,8 +289,7 @@ export function killMob(mob, killer) {
   // Beute auf den Boden
   const luck = mob.def.boss ? 0.6 : mob.def.elite ? 0.25 : 0;
   for (const [id, ch] of mob.def.drops) {
-    // Bosse lassen fallen wie angegeben. Bei normalen Monstern: Ausrüstung halb so oft, Set-Teile und Plunder seltener,
-    // weil man pro Stufe jetzt viel mehr Monster besiegt (Erfahrungskurve für etwa 10 Stunden bis Stufe 30)
+    // Bosse lassen fallen wie angegeben. Bei normalen Monstern: Ausrüstung halb so oft, Set-Teile und Plunder seltener.
     const d = ITEMS[id];
     const gear = d && ['weapon', 'head', 'body', 'feet', 'ring'].includes(d.slot);
     const mul = mob.def.boss ? 1 : gear ? (SET_OF[id] ? 0.4 : d.uniq ? 1 : 0.5) : d?.slot === 'etc' ? 0.5 : 1;
@@ -326,12 +329,42 @@ function uniqueFor(lvl) {
 }
 
 // Paragon: nach der Höchststufe geht Erfahrung in Paragon-Stufen (je +1 % Schaden und +1 % Leben)
-export const paragonNeed = (n) => 105000 + n * 11000;   // eine Paragon-Stufe ≈ die letzte Stufe vor 30
-export function giveXp(p, xp) {
-  if (p.c.level >= MAX_LEVEL) {
-    const c = p.c;
-    c.pxp = (c.pxp || 0) + xp;
-    p.send({ t: 'xp', v: xp });
+export const paragonNeed = (n) => 105000 + n * 11000;
+export function giveXp(p, xp, partyExtra = 0) {
+  p.c.xp += xp;
+  p.send({ t: 'xp', v: xp, partyExtra: partyExtra || undefined });
+  applyLevelUps(p);
+  p.dirtyMe = true;
+}
+
+// Auch beim Login prüfen, falls gespeicherte EP die neue Stufengrenze überschreiten.
+export function applyLevelUps(p) {
+  const c = p.c, before = c.level;
+  while (c.level < MAX_LEVEL && c.xp >= xpToNext(c.level)) {
+    c.xp -= xpToNext(c.level);
+    c.level++;
+  }
+  if (c.level > before) {
+    const gained = c.level - before;
+    p.recalc();
+    p.hp = p.s.maxHp;
+    p.mp = p.s.maxMp;
+    p.version++;
+    p.inst.near(p, { t: 'lvl', id: p.id, lvl: p.c.level }, 60);
+    notice(p, `Stufe ${p.c.level} erreicht! +${2 * gained} Statuspunkte, +${gained} Fertigkeitspunkt${gained === 1 ? '' : 'e'}`, 'level');
+    if (before < CLASS_LEVEL && c.level >= CLASS_LEVEL && p.c.cls === 'vagabund') {
+      notice(p, 'Du kannst jetzt deine Klasse wählen! Besuche Meisterin Elara in Wolkenhain.', 'class');
+      sysMsg(p, '★ Stufe 15! Meisterin Elara in Wolkenhain wartet auf dich, um deine Klasse zu wählen.');
+    }
+    if (p.c.level % 5 === 0) sendAll({ t: 'chat', ch: 'world', from: '★', msg: `${p.name} hat Stufe ${p.c.level} erreicht!` });
+    if ([8, 16, 24].some(lvl => before < lvl && lvl <= c.level)) notice(p, 'Neues Talent wählbar! Öffne die Fertigkeiten (K).', 'class');
+    checkAch(p);
+    if (p.party) p.party.dirty = true;
+  }
+  // Überschuss beim Erreichen der Höchststufe ebenfalls gutschreiben.
+  if (c.level >= MAX_LEVEL && c.xp) {
+    c.pxp = (c.pxp || 0) + c.xp;
+    c.xp = 0;
     let up = 0;
     while (c.pxp >= paragonNeed(c.paragon || 0)) { c.pxp -= paragonNeed(c.paragon || 0); c.paragon = (c.paragon || 0) + 1; up++; }
     if (up) {
@@ -340,34 +373,7 @@ export function giveXp(p, xp) {
       notice(p, `Paragon ${c.paragon}! +1 % Schaden, +1 % Leben`, 'level');
       if (c.paragon % 5 === 0) sendAll({ t: 'chat', ch: 'world', from: '✦', msg: `${p.name} hat Paragon ${c.paragon} erreicht!` });
     }
-    p.dirtyMe = true;
-    return;
   }
-  p.c.xp += xp;
-  p.send({ t: 'xp', v: xp });
-  let up = false;
-  while (p.c.level < MAX_LEVEL && p.c.xp >= xpToNext(p.c.level)) {
-    p.c.xp -= xpToNext(p.c.level);
-    p.c.level++;
-    up = true;
-  }
-  if (up) {
-    p.recalc();
-    p.hp = p.s.maxHp;
-    p.mp = p.s.maxMp;
-    p.version++;
-    p.inst.near(p, { t: 'lvl', id: p.id, lvl: p.c.level }, 60);
-    notice(p, `Stufe ${p.c.level} erreicht! +2 Statuspunkte, +1 Fertigkeitspunkt`, 'level');
-    if (p.c.level === CLASS_LEVEL && p.c.cls === 'vagabund') {
-      notice(p, 'Du kannst jetzt deine Klasse wählen! Besuche Meisterin Elara in Wolkenhain.', 'class');
-      sysMsg(p, '★ Stufe 15! Meisterin Elara in Wolkenhain wartet auf dich, um deine Klasse zu wählen.');
-    }
-    if (p.c.level % 5 === 0) sendAll({ t: 'chat', ch: 'world', from: '★', msg: `${p.name} hat Stufe ${p.c.level} erreicht!` });
-    if ([8, 16, 24].includes(p.c.level)) notice(p, 'Neues Talent wählbar! Öffne die Fertigkeiten (K).', 'class');
-    checkAch(p);
-    if (p.party) p.party.dirty = true;
-  }
-  p.dirtyMe = true;
 }
 
 function questProgress(p, mobId) {

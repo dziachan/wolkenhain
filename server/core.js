@@ -9,6 +9,7 @@ import * as board from './board.js';
 import { whaleTick } from './sky.js';
 import { Instance } from './instance.js';
 import { Player } from './entities.js';
+import { applyLevelUps } from './combat.js';
 import { handle, meData } from './handlers.js';
 import { sendParty, leave as leaveParty } from './party.js';
 import { validName, newChar, sanitizeLook, LOOK_OPTIONS } from './account.js';
@@ -42,6 +43,7 @@ export function createCore(store, { log = console.log } = {}) {
     G.byName.set(p.name.toLowerCase(), p);
     sock.send(JSON.stringify({ t: 'ready', dev: G.dev }));
     G.overworld.addPlayer(p, p.c.x, p.c.z);
+    applyLevelUps(p);
     p.send({ t: 'chat', ch: 'sys', msg: `Willkommen in Wolkenhain, ${p.name}! Linksklick: laufen & angreifen · Mausrad: Zoom · /hilfe` });
     // Nach dem Online-Neustart gehört ein wiederverwendeter Name einem neuen Konto.
     const restored = store.applyRestore?.(p);

@@ -9,6 +9,7 @@ export const CLASS_LEVEL = 15;      // ab hier Klassenwahl
 export const PARTY_MAX = 5;
 export const PICKUP_RANGE = 2.4;
 export const PARTY_SHARE_RANGE = 40;
+export const PARTY_XP_PERCENT = 30; // je zusätzlichem Gruppenmitglied vor dem Teilen
 export const INVENTORY_SIZE = 40;
 export const HOTBAR_SIZE = 10;
 export const GCD = 0.5;             // globale Abklingzeit (s)

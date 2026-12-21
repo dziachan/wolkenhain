@@ -238,8 +238,9 @@ function npcMain(p, n, def, D) {
       D.text = own.length ? 'Schön, dich und dein Tier zu sehen! Willst du ein anderes reiten oder ein neues kaufen?\n(Aufsteigen und Absteigen: Taste R)'
         : 'Stufe 10! Zeit für dein erstes Reittier – such dir eins aus, das schenke ich dir. Danach steigst du mit R auf und ab.';
       for (const [id, M] of Object.entries(MOUNTS)) {
-        if (own.includes(id)) D.opts.push({ a: 'mount_sel', m: id, label: `${M.icon} ${M.name}${p.c.mount === id ? ' (aktiv)' : ' – reiten'}` });
-        else D.opts.push({ a: 'mount_get', m: id, label: `${M.icon} ${M.name} – ${own.length ? MOUNT_PRICE + ' Gold' : 'geschenkt!'}` });
+        const owned = own.includes(id), active = p.c.mount === id;
+        const detail = owned ? (active ? 'Aktiv' : 'Reiten') : (own.length ? MOUNT_PRICE + ' Gold' : 'Geschenkt!');
+        D.opts.push({ a: owned ? 'mount_sel' : 'mount_get', m: id, active, detail, label: `${M.icon} ${M.name} – ${detail}` });
       }
     }
     D.opts.push({ a: 'close', label: 'Tschüss' });
@@ -343,6 +344,7 @@ function npcAction(p, msg) {
         if (p.c.gold < price) return p.send({ t: 'err', msg: 'Nicht genug Gold' });
         p.c.gold -= price;
         p.c.mounts.push(msg.m);
+        p.dirtyMe = true;
         notice(p, `Neues Reittier: ${M.name}! Mit R auf- und absteigen.`, 'level');
       }
       if (!p.c.mounts.includes(msg.m)) return;

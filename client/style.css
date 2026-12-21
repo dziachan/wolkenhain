@@ -329,6 +329,10 @@ input:focus { border-color: var(--sky2); box-shadow: 0 0 0 3px #6cc4ff55; }
 .dlg-face { width: 90px; height: 90px; border-radius: 50%; border: 3px solid var(--line2); background: radial-gradient(#d8f2ff, #8fd6ff); overflow: hidden; flex: none; }
 .dlg-wrap .dtext { flex: 1; font-size: 15px; line-height: 1.45; white-space: pre-line; }
 .dopts { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; margin-top: 10px; }
+.dopts .mount-card { flex: 1 1 30%; display: grid; justify-items: center; padding: 2px 4px 6px; gap: 2px; }
+.mount-card canvas { width: 100px; height: 100px; filter: drop-shadow(0 3px 2px #1f40644d); }
+.mount-card b { font-size: 15px; }
+.mount-card span { font-size: 13px; }
 .class-card .btn { margin-top: 4px; }
 .death .panel-title { background: linear-gradient(#c08cff, #7a4fd6); }
 

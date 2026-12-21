@@ -4,13 +4,14 @@ import { ITEMS, WEAPON_TYPES, fitsClass, canUseItem } from '../../shared/data/it
 import { SKILLS, skillsForClass, skillDesc, skillValues } from '../../shared/data/skills.js';
 import { CLASSES, CLASS_ORDER } from '../../shared/data/classes.js';
 import { QUESTS, NPCS, GATHER, questType, questGiver, questCount, questNeed, questAvailable } from '../../shared/data/npcs.js';
+import { MOUNTS } from '../../shared/data/mounts.js';
 import { MOBS } from '../../shared/data/mobs.js';
 import { RARITY, STAT_NAMES, SLOT_NAMES, EQUIP_SLOTS, HOTBAR_SIZE, INVENTORY_SIZE, CLASS_LEVEL } from '../../shared/constants.js';
 import { itemStats, computeStats, estimateDps } from '../../shared/formulas.js';
 import { zoneAt, TOWN } from '../../shared/maps.js';
 import { itemIcon, skillIcon } from '../render/icons.js';
 import { renderChibi, renderPortrait } from '../render/chibi.js';
-import { avatarsReady, renderAvatarImage, renderWeaponIcon } from '../render/avatar.js';
+import { avatarsReady, renderAvatarImage, renderWeaponIcon, renderMountIcon } from '../render/avatar.js';
 import { SETS, SET_OF, SET_COLOR, setCounts, bonusText } from '../../shared/data/sets.js';
 import { effectText, TALENT_TIERS } from '../../shared/data/effects.js';
 import { ACHIEVEMENTS } from '../../shared/data/achievements.js';
@@ -1285,6 +1286,14 @@ export class HUD {
     const opts = b.querySelector('.dopts');
     for (const o of m.opts) {
       const btn = h('button', 'btn' + (o.a === 'close' ? ' red' : o.a === 'enter' || o.a === 'classui' ? ' green' : ' blue'), esc(o.label));
+      const mount = MOUNTS[o.m];
+      if (mount && (o.a === 'mount_get' || o.a === 'mount_sel')) {
+        btn.classList.add('mount-card');
+        btn.title = mount.desc;
+        btn.replaceChildren(canvasCopy(renderMountIcon(o.m)), h('b', null, esc(mount.name)),
+          h('span', null, esc(o.detail ?? o.label)));
+        if (o.active) btn.classList.replace('blue', 'green');
+      }
       btn.addEventListener('click', () => {
         if (o.a === 'close') return this.close('dlg');
         if (o.a === 'classui') { this.close('dlg'); return this.classPick(m.id); }

@@ -12,12 +12,13 @@ try {
   page.on('pageerror', e => errors.push(e.message));
   await page.goto(`http://localhost:${Number(process.argv[2] || 8091)}/client/?lokal`);
   const result = await page.evaluate(async () => {
-    const { loadAvatars, makeAvatar, HAIR_STYLES_3D, renderWeaponIcon } = await import('./render/avatar.js');
+    const { loadAvatars, makeAvatar, HAIR_STYLES_3D, renderWeaponIcon, renderMountIcon } = await import('./render/avatar.js');
     const { ITEMS, canUseItem } = await import('../shared/data/items.js');
     const { Box3, Vector3, Scene } = await import('three');
     const { Game } = await import('./game.js');
     const { PlayerEnt } = await import('./render/entity.js');
     const { ST_CAST } = await import('../shared/constants.js');
+    const { MOUNTS } = await import('../shared/data/mounts.js');
     const { Mount } = await import('./render/mount.js');
     const { COSTUMES } = await import('../shared/data/costumes.js');
     const { SETS } = await import('../shared/data/sets.js');
@@ -100,19 +101,28 @@ try {
       }
       runner.dispose();
     }
-    for (const id of ['schaf', 'fuchs', 'hase']) {
-      const mount = new Mount(id);
+    const mountModels = new Set();
+    for (const [id, def] of Object.entries(MOUNTS)) {
+      const mount = new Mount(id), second = new Mount(id);
+      mountModels.add(mount.head.geometry);
+      check(mount.head !== second.head && mount.head.geometry === second.head.geometry, id + ' unabhängige Gelenke');
+      second.dispose();
+      const icon = renderMountIcon(id);
+      const pixels = icon.getContext('2d').getImageData(0, 0, icon.width, icon.height).data;
+      check(pixels.some((v, i) => i % 4 === 3 && v > 0), id + ' Stallvorschau');
+      check(mount.legs.length === 4 && mount.joints.every(Boolean), id + ' Reitmodell');
       mount.move = 1;
       let contacts = 0;
       for (let i = 0; i < 121; i++) {
         mount.update(Math.PI / (30 * mount.gspeed), true);
         if (mount.footfall) contacts++;
       }
-      check(contacts === (id === 'hase' ? 2 : 4), id + ' Landungen');
+      check(contacts === (def.model === 'drache' ? 2 : 4), id + ' Landungen');
       mount.update(.1, false);
       check(!mount.footfall, id + ' Stand');
       mount.dispose();
     }
+    check(mountModels.size === 3, 'Drei verschiedene Reittiere');
     for (const [i, d] of weapons.entries()) {
       const w = d.look.w;
       const body = bodies[i % bodies.length], feet = boots[i % boots.length];

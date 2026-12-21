@@ -2,6 +2,7 @@
 // Blender-Modelle für Haare, Waffen und Rüstung. Bei Ladefehlern bleiben die prozeduralen Varianten verfügbar.
 // Alle Maße unten sind in Modell-Metern in der Ruhepose (Figur 1,9 m, schaut nach +Z).
 import * as THREE from 'three';
+import { Mount } from './mount.js';
 import { weaponGlow, bodyAura, animateAura } from './refinement.js';
 import { SET_AURA } from '../../shared/data/sets.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -859,13 +860,31 @@ const wIconCache = new Map();
 export function renderWeaponIcon(W, size = 96) {
   const key = JSON.stringify(W) + size;
   if (wIconCache.has(key)) return wIconCache.get(key);
-  const S = stillRenderer();
   const g = buildWeapon(W);
   if (!g) return null;
-  const holder = new THREE.Group();
-  holder.add(g);
   if (W.w === 'knuckle') g.rotation.set(0.22, -1.32, -2.32, 'ZXY');
   else g.rotation.set(0, 0.24, -Math.PI / 4, 'ZYX');
+  const icon = modelIcon(g, size);
+  wIconCache.set(key, icon);
+  return icon;
+}
+
+const mountIcons = new Map();
+export function renderMountIcon(id) {
+  if (!mountIcons.has(id)) {
+    const m = new Mount(id);
+    m.t = 0;
+    m.update(0, false);
+    m.root.rotation.set(.19, -.58, 0);
+    mountIcons.set(id, modelIcon(m.root, 224));
+  }
+  return mountIcons.get(id);
+}
+
+function modelIcon(g, size) {
+  const S = stillRenderer();
+  const holder = new THREE.Group();
+  holder.add(g);
   holder.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(holder, true), c = box.getCenter(new THREE.Vector3()), sz = box.getSize(new THREE.Vector3());
   g.position.sub(c);
@@ -880,7 +899,6 @@ export function renderWeaponIcon(W, size = 96) {
   const out = document.createElement('canvas');
   out.width = out.height = size;
   out.getContext('2d').drawImage(S.r.domElement, 0, 0, size, size);
-  wIconCache.set(key, out);
   return out;
 }
 

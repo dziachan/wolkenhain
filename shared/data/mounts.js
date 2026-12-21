@@ -3,8 +3,9 @@ export const MOUNT_LEVEL = 10;
 export const MOUNT_SPEED = 1.65;     // Tempo-Faktor beim Reiten
 export const MOUNT_PRICE = 4000;     // jedes weitere Reittier
 
+// Die Schlüssel bleiben für bestehende Online- und Einzelspieler-Spielstände erhalten.
 export const MOUNTS = {
-  schaf: { name: 'Wolkenschaf', icon: '🐑', desc: 'Flauschig, gemütlich und erstaunlich flott.' },
-  fuchs: { name: 'Feuerfuchs', icon: '🦊', desc: 'Schnell wie eine Flamme, mit buschigem Schweif.' },
-  hase: { name: 'Riesenhase', icon: '🐇', desc: 'Hüpft fröhlich über Stock und Stein.' },
+  schaf: { model: 'lamm', name: 'Wolkenlamm', icon: '🐑', desc: 'Mit weichem Lockenfell und wippenden Schlappohren.' },
+  fuchs: { model: 'wolf', name: 'Runenwolf', icon: '🐺', desc: 'Mondhelle Runen leuchten in seinem silbergrauen Fell.' },
+  hase: { model: 'drache', name: 'Frostdrache', icon: '🐉', desc: 'Mit Eiskrone und schimmernden Schwingen springt er über den Weg.' },
 };

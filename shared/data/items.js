@@ -125,7 +125,7 @@ A('sturmring', 'ring', 'Sturmring', 19, { dex: 3, int: 3, crit: 2 }, { c: '#7fd4
 // Korallentempel: Gezeitenwacht
 A('korallenkrone', 'head', 'Korallenkrone', 15, { def: 12, hp: 45, int: 2 }, { h: 'coral', c: '#ff8a7a', c2: '#7fffe0' }, 1500, { desc: SETD });
 A('gezeitenpanzer', 'body', 'Gezeitenpanzer', 15, { def: 28, hp: 80, vit: 2 }, { cut: 'koralle', s: 'jacket', c: '#237f8f', c2: '#ff9a8a', deco: 'koralle' }, 1800, { desc: SETD });
-A('perlensohlen', 'feet', 'Perlensohlen', 15, { def: 10, dex: 2, hp: 20 }, { c: '#237f8f', c2: '#ffe8f0' }, 1300, { desc: SETD });
+A('perlensohlen', 'feet', 'Perlensohlen', 15, { def: 10, dex: 2, hp: 20 }, { cut: 'koralle', c: '#237f8f', c2: '#ffe8f0' }, 1300, { desc: SETD });
 A('perlenring', 'ring', 'Perlenring', 15, { str: 2, int: 2, dex: 2, crit: 1 }, { c: '#ffe8f0' }, 1500, { desc: SETD });
 // Frostzitadelle: Ewiger Frost
 A('eiskrone', 'head', 'Eiskrone', 26, { def: 26, hp: 120, str: 3, int: 3 }, { h: 'icecrown', c: '#d8f2ff', c2: '#5fb0ff' }, 7000, { desc: SETD });

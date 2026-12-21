@@ -541,7 +541,7 @@ export function buildArmor(B, out, cls) {
       out.cape.userData.cloth = cloth;
       S2.push(out.cape);
     }
-    // Sets ohne eigenes Blender-Modell (Korallentempel, Frostzitadelle): ihre Silhouette aus Grundformen obendrauf
+    // Ersatz für ältere, noch zwischengespeicherte Rüstungsdateien
     if (B.deco && !ARMOR[B.deco] && PROC_SETS.has(B.deco)) setSignature(B.deco, B, out, B.tier || 0, true);
     return;
   }

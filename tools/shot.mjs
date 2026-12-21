@@ -3,7 +3,7 @@
 import { chromium } from 'playwright';
 const [port = '8093', out = '.', name = 'Tester' + Math.floor(Math.random() * 1000), ...cmds] = process.argv.slice(2);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const browser = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || '/opt/pw-browsers/chromium', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const page = await browser.newPage({ viewport: { width: 1280, height: 760 } });
 if (process.env.GFX) await page.addInitScript((q) => { localStorage.setItem('wh-gfx', q); localStorage.setItem('wh-gfx-manual', '1'); }, process.env.GFX);
 const errs = [];

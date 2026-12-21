@@ -286,7 +286,7 @@ try {
       check(av.shield.children.some(modeled), 'Hand am Schild');
       check(av.shield.position.distanceTo(av.weapon.position) < .02, 'Schildgriff');
       check(onBone('LeftUpLeg').some(modeled), 'Beinkleid');
-      if (['sturm', 'nachtfels'].includes(look.body.cut)) {
+      if (['sturm', 'nachtfels', 'koralle', 'frost'].includes(look.body.cut)) {
         const panel = av.shield.children[0];
         check(modeled(panel), 'Passender Schild');
         shields.add(panel.geometry);
@@ -297,7 +297,7 @@ try {
       av.setBase('idle'); step(.3);
     }
     check(legs.size === outfits.length, 'Verschiedene Schnitte');
-    check(shields.size === 2, 'Zwei eigene Schildformen');
+    check(shields.size === 4, 'Vier eigene Schildformen');
     av.dispose();
     return { Waffen: models.size, Oberteile: bodies.length, Schuhe: boots.length, Kostümteile: parts.size,
       Frisuren: HAIR_STYLES_3D.length, Kopfbedeckungen: hats.length };

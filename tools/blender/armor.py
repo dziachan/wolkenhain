@@ -957,4 +957,159 @@ for style in ('sturm','nachtfels'):
         badge(m,0,-.25,.069,.076,PURPLE,STEEL)
     m.emit(style+'__Shield')
 
+# Gezeitenwacht und Ewiger Frost – korallenbesetzte Muscheln und geschliffenes Polareis.
+def branch(m, x, y, z, s, size):
+    def point(dx,dz):
+        return (x+s*size*dx,y+size*dx*.12,z+size*dz)
+    for a,b,r,t in [((0,0),(.38,.47),.151,.116),((.38,.47),(.31,.98),.119,.067),
+                    ((.36,.38),(.74,.59),.109,.083),((.74,.59),(.84,.9),.088,.055),
+                    ((.35,.64),(.07,.82),.083,.048)]:
+        m.rod(point(*a),point(*b),r*size,t*size,'ff725d',7)
+        m.jewel(point(*b),t*size*1.14,'ffaf97',7)
+
+
+def shard(m,x,y,z,dx,dz,r):
+    m.lathe([(x,y,z,r*.51,r*.51,'2947a0'),(x+dx*.27,y,z+dz*.27,r,r*.75,'54bbff'),
+             (x+dx*.67,y,z+dz*.67,r*.66,r*.54,'c0faff'),(x+dx,y,z+dz,.001,.001,IVORY)],6)
+    m.rod((x+dx*.24,y-r*.68,z+dz*.23),(x+dx,y,z+dz),.005,.001,SNOW,5)
+
+
+def shell(m,x,y,z,r):
+    for i in range(-3,4):
+        a=i*.36
+        tip=(x+math.sin(a)*r,y,z+math.cos(a)*r)
+        m.rod((x,y,z),tip,r*.058,r*.207,'ffac8c' if i%2 else IVORY,7)
+        m.jewel(tip,r*.184,'ffdfbb',7)
+    m.jewel((x,y-r*.14,z+r*.168),r*.32,'fff6ec',10)
+
+
+def regalia(ice):
+    name='frost' if ice else 'koralle'
+    edge=SILVER if ice else GOLD
+    stone='178aff' if ice else '60fff1'
+    lining='1a305b' if ice else '123d57'
+    m=Mesh()
+    profile=[(.893,.19,.16,.009,lining),(1.05,.179,.147,.011,lining),(1.126,.177,.146,.014,MAIN),
+             (1.24,.199,.161,.018,MAIN),(1.32,.212,.158,.021,MAIN),(1.397,.161,.139,.025,edge),(1.423,.109,.108,.031,lining)]
+    rings(m,profile,16)
+    for face in SIDES:
+        for i in range(3):
+            z=1.023+i*.087
+            span=.14+i*.018
+            seam(m,profile,[(z,-.012,.012),(z+.05,-span*.66,span*.66),(z+.099,-span,span),(z+.122,-span,span)],
+                 (TRIM if ice else '2bafaf') if i%2==0 else MAIN,edge,.01+i*.007,face)
+        if ice:
+            for s in SIDES:
+                feather(m,s*.018,face*.156,1.175,s,.165,.177,MAIN,edge)
+        else:
+            shell(m,0,face*.181,1.194,.118)
+        badge(m,0,face*.211,1.204,.047,stone,edge)
+    if ice:
+        tufts(m,1.39,.177,.14,.054,.113,16,SNOW)
+        for s in SIDES:
+            for i in range(3):
+                shard(m,s*.106,.171+i*.025,1.207-i*.061,s*(.325-.035*i),.33-.081*i,.069)
+    else:
+        for s in SIDES:
+            for i in range(6):
+                m.jewel((s*(.026+i*.023),-.161+i*i*.0019,1.303+i*.012),.017,IVORY,7)
+            branch(m,.131*s,.126,1.239,s,.213)
+    m.emit(name+'__Spine1')
+    m=Mesh()
+    rings(m,[(.903,.204,.174,.008,edge),(.924,.205,.174,.008,lining),(.981,.20,.17,.008,edge),(1.002,.196,.165,.008,edge)])
+    badge(m,0,-.179,.953,.044,stone,edge)
+    m.emit(name+'__Hips')
+    m=Mesh()
+    m.lathe([(.148,.006,.48,.088,.092,lining),(.13,.006,.679,.11,.119,lining),
+             (.115,.006,.824,.126,.14,lining),(.086,.006,.953,.118,.145,lining)],12)
+    for face in SIDES:
+        if ice:
+            for j in range(3):
+                x=.087+j*.051
+                m.plate([(x-.064,.909),(x+.063,.921),(x+.15,.612-j*.046),(x+.119,.487-j*.046),(x+.04,.599-j*.046)],
+                        .027,MAIN if j!=1 else TRIM,face*(.141+.011*j),.126,edge)
+        else:
+            for j in range(3):
+                z=.628+j*.095
+                m.plate([(.038,z+.102),(.221,z+.162),(.267,z+.08),(.226,z),(.124,z-.03),(.052,z+.026)],
+                        .031,MAIN if j%2==0 else '34bcb2',face*(.144+.014*j),.094,edge)
+            shell(m,.142,face*.198,.776,.091)
+    m.emit(name+'__UpLeg')
+    m=Mesh()
+    rings(m,[(-.2,.094,.1,0,lining),(-.088,.116,.129,0,edge),(-.05,.148,.154,0,MAIN),
+             (.053,.145,.151,0,MAIN),(.114,.077,.081,0,edge)])
+    if ice:
+        for j in range(3):
+            shard(m,.05+j*.035,.015+j*.022,.006-j*.039,.109+.06*j,.318-.062*j,.072)
+        badge(m,.067,-.147,.01,.067,stone,TRIM)
+    else:
+        shell(m,.067,-.132,-.09,.175)
+        branch(m,.109,.025,.02,1,.214)
+    m.emit(name+'__Arm',lambda x,y,z:(.193+x*.93,.039+y*.93,1.307+z*.93-x*.43*.93))
+    m=Mesh()
+    rings(m,[(-.159,.088,.092,0,edge),(-.139,.091,.092,0,MAIN),(.084,.111,.11,0,TRIM),(.121,.112,.112,0,edge),(.156,.1,.104,0,lining)])
+    if ice:
+        shard(m,.072,0,-.024,.092,.259,.051)
+    else:
+        shell(m,0,-.11,-.066,.105)
+    badge(m,0,-.121,.058,.035,stone,edge)
+    m.emit(name+'__ForeArm',lambda x,y,z:(.375+x*.747-z*.665,.022+y+.16*z,1.049+x*.665+z*.747))
+    m=Mesh()
+    rings(m,[(.07,.08,.08,.04,lining),(.178,.09,.092,.04,edge),(.214,.091,.093,.042,MAIN),
+             (.437,.109,.108,.022,TRIM),(.482,.117,.119,.012,edge),(.518,.115,.116,.009,lining)])
+    if ice:
+        tufts(m,.499,.106,.1,.035,.086,12,SNOW)
+        shard(m,.08,.034,.316,.095,.257,.057)
+        badge(m,0,-.097,.345,.056,stone,edge)
+    else:
+        shell(m,0,-.102,.325,.123)
+        branch(m,.084,.013,.33,1,.156)
+    m.emit(name+'__Leg',lambda x,y,z:(x+.212-.119*z,y,z))
+    m=Mesh()
+    rings(m,[(.008,.105,.189,-.054,lining),(.038,.118,.206,-.052,edge),(.061,.119,.205,-.052,MAIN),
+             (.109,.116,.19,-.052,MAIN),(.155,.096,.159,-.026,TRIM),(.196,.081,.084,.037,MAIN)])
+    badge(m,0,-.235,.097,.04,stone,edge)
+    m.emit(name+'__Foot',lambda x,y,z:(x+.204-y*.129,y,z))
+    m=Mesh()
+    rings(m,[(1.754,.255,.261,.018,edge),(1.774,.267,.273,.018,lining),
+             (1.828,.269,.273,.018,edge),(1.852,.259,.267,.018,MAIN)],20)
+    for s in SIDES:
+        if ice:
+            for i in range(3):
+                shard(m,s*(.106+i*.069),-.221+.063*i,1.813,s*(.031+i*.041),.221+i*.029,.055)
+        else:
+            branch(m,s*.196,-.133,1.793,s,.246)
+            for i in range(4):
+                m.jewel((s*(.075+.041*i),-.253+.009*i*i,1.794),.022,IVORY,7)
+    if ice:
+        shard(m,0,-.256,1.806,0,.286,.07)
+    else:
+        shell(m,0,-.265,1.797,.141)
+    badge(m,0,-.279,1.799,.052,stone,edge)
+    m.emit(('icecrown' if ice else 'coral')+'__Head')
+    m=Mesh()
+    m.rod((0,0,-.117),(0,0,.117),.023,.023,LEATHER)
+    for s in SIDES:
+        m.rod((0,0,s*.105),(0,-.146,s*.105),.024,.036,STEEL)
+    if ice:
+        m.plate([(0,.362),(.218,.124),(.165,-.091),(0,-.386),(-.165,-.091),(-.218,.124)],.051,TRIM,-.146,.146,edge)
+        for s in SIDES:
+            for i in range(3):
+                shard(m,s*(.035+i*.047),-.194,.081-.087*i,s*(.101+i*.03),.269-.045*i,.067)
+        badge(m,0,-.249,-.015,.113,stone,edge)
+    else:
+        m.rod((0,-.124,0),(0,-.169,0),.26,.267,edge,16)
+        m.rod((0,-.171,0),(0,-.19,0),.237,.237,MAIN,16)
+        shell(m,0,-.217,-.107,.249)
+        for s in SIDES:
+            branch(m,s*.156,-.177,.092,s,.215)
+            for i in range(4):
+                a=.226+i*.281
+                m.jewel((s*.193*math.sin(a),-.206,-.209*math.cos(a)),.026,IVORY,7)
+    m.emit(name+'__Shield')
+
+
+regalia(False)
+regalia(True)
+
 save('ruestung')

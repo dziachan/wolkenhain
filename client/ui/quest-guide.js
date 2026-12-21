@@ -135,11 +135,6 @@ export class QuestGuide {
     if (length.textContent !== hint) length.textContent = hint;
     const arrow = root.querySelector('.guide-arrow');
     arrow.hidden = near || !this.showArrows;
-    if(g.flight?.air) {
-      this.route=null;
-      arrow.style.transform='rotate(' + Math.atan2(next.z-pz,next.x-px) + 'rad)';
-      return;
-    }
     if (!this.showArrows) { this.route = null; return; }
     const [x, z] = map.nearestWalkable(next.x, next.z);
     if (!this.route || map !== this.map || Math.hypot(x - this.tx, z - this.tz) > 1.25 ||
@@ -159,7 +154,6 @@ export class QuestGuide {
     if (!goal || g.data.quests.active[this.id] === undefined || !g.isAlive()) return;
     const { npc, x, z } = goal;
     const route = findPath(g.map, g.px, g.pz, x, z, 50000);
-    if(g.flight?.air) return g.hud.note('Lande, um den Weg zu Fuß zu nehmen.');
     if(g.world?.trial && !route?.length) return g.hud.note('Das Tor wartet auf die beiden goldenen Schalter.','warn');
     if (!route?.length) return g.hud.note(openDoorPath(g.map, g.px, g.pz, x, z) ? 'Ein Siegeltor versperrt den Weg – besiege erst die Monster dieses Abschnitts.' : 'Von hier gibt es keinen freien Weg.', 'warn');
     g.stopAttack();

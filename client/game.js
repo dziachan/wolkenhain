@@ -9,7 +9,7 @@ import { HUD, SETTINGS_KEY } from './ui/hud.js';
 import { Sound } from './audio.js';
 import { getMap, DUNGEONS, zoneAt, ZONES } from '../shared/maps.js';
 import { Ambient } from './render/ambient.js';
-import { Flight } from './ui/flight.js';
+import { LiftMenu } from './ui/lifts.js';
 import { findPath, moveWithCollision } from '../shared/path.js';
 import { SKILLS } from '../shared/data/skills.js';
 import { refineColor } from '../shared/data/refine.js';
@@ -55,7 +55,7 @@ export class Game {
     this.gcdUntil = 0;
     this.serverOffset = 0;
     this.hud = new HUD(this);
-    this.flight = new Flight(this);
+    this.lifts = new LiftMenu(this);
     this.diag = { net: [], frame: [], pings: [], visibleAt: 0 };
     document.addEventListener('visibilitychange', () => { this.diag.visibleAt = performance.now(); });
     this.bindNet();
@@ -282,7 +282,7 @@ export class Game {
       if (e === this.me) { e.st = r[4]; continue; }
       e.pushPos(r[1], r[2], r[3], r[4], r[5], r[6], now);
     }
-    this.flight.sync(m);
+    this.lifts.sync(m);
     this.world.trial=m.trial;
     if(m.trial) {
       const t=m.trial;
@@ -423,7 +423,6 @@ export class Game {
   }
 
   attack(e) {
-    if (this.flight?.air) return;
     if (!e || e.dead || !this.isAlive()) return;
     // Rückmeldung bei jedem Klick: Monster blitzt auf, roter Ring, Klick-Ton
     e.flashUntil = performance.now() + 180;
@@ -445,7 +444,6 @@ export class Game {
   }
 
   useSkill(id) {
-    if (this.flight?.air) return;
     const def = SKILLS[id];
     if (!def || !this.isAlive() || !this.data) return;
     if ((this.data.skills[id] | 0) < 1) return this.hud.err('Fertigkeit noch nicht gelernt');
@@ -604,11 +602,6 @@ export class Game {
       }
       this.sound.unlock();
       this.keys[k] = true;
-      if(k==='v' && !e.ctrlKey && !e.metaKey && !this.flight.fly.hidden) {
-        if(!e.repeat) this.send({t:'fly'});
-        return;
-      }
-      if(this.flight?.air && [' ','shift','r','x','f','tab'].includes(k)) { e.preventDefault(); return; }
       // Auch ein kurzes Antippen zwischen zwei Bildern stoppt den automatischen Lauf.
       if (this.path && ['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'].includes(k)) {
         this.path = null;
@@ -640,7 +633,6 @@ export class Game {
   }
 
   clickAt(mx, my, shift) {
-    if (this.flight?.air) return;
     const hit = this.pick(mx, my);
     if (hit) {
       if (hit.k === 'm') return this.attack(hit);
@@ -658,7 +650,6 @@ export class Game {
   // ------------------------------------------------------------------ Bewegung des eigenen Charakters
   stepMe(dt) {
     if (!this.me || !this.map) return;
-    if(this.flight?.air) return this.flight.move(dt);
     if(this.drift) {
       const d=this.drift;
       d.t=Math.max(0,d.t-dt);
@@ -817,7 +808,7 @@ export class Game {
       this.s3d.update(dt, { x: f.rx, y: f.airY ?? this.heightAt(f.rx, f.rz), z: f.rz });
       // Für Vorschau und Klick dieselbe Kameraposition verwenden, auch während des Zoomens.
       this.s3d.camera.updateMatrixWorld();
-      if (this.mouse.overWorld && !this.mouse.rdown) this.setHover(this.flight.air ? null : this.pick(this.mouse.x, this.mouse.y));
+      if (this.mouse.overWorld && !this.mouse.rdown) this.setHover(this.pick(this.mouse.x, this.mouse.y));
       this.world.update(dt, this.t, { x: f.rx, y: f.airY ?? this.heightAt(f.rx, f.rz), z: f.rz });
       if (this.ambient) this.ambient.update(dt, this.t, { x: f.rx, y: f.airY ?? this.heightAt(f.rx, f.rz), z: f.rz });
       this.fx.update(dt);
@@ -883,10 +874,7 @@ export class Game {
     const myLvl = this.data?.lvl || 1;
     for (const e of this.ents.values()) {
       if (!e.label) continue;
-      // Unter dem Flugweg bleiben Auftragsziele und Bosse lesbar.
-      const below = this.flight?.air && e.k==='m' && !e.def.boss && !e.def.rare &&
-        this.me.airY - e.ry > 7 && this.hud.guide.goal?.entity!==e;
-      const far = below || Math.hypot(e.rx - this.px, e.rz - this.pz) > 40;
+      const far = Math.hypot(e.rx - this.px, e.rz - this.pz) > 40;
       const s = far ? null : toScreen(cam, e.rx, (e.ry || 0) + e.headY(), e.rz);
       if (!s || (e.k === 'm' && e.dead && e.deadT > 0.5)) { e.label.show(false); if (e.bubble) e.bubble.show(false); continue; }
       e.label.show(true);

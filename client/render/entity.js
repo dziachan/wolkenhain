@@ -215,7 +215,7 @@ export class SpriteEnt extends Ent {
       this.f = this.avYaw = Math.atan2(aim.rx - this.rx, aim.rz - this.rz);
     }
     this.avYaw += angDiff(this.f, this.avYaw) * Math.min(1, dt * (this.mount ? 9 : 14));
-    if (this.mount) { this.mount.root.rotation.y = this.avYaw; this.mount.update(dt, this.moving && !this.dead, this.airY!=null); }
+    if (this.mount) { this.mount.root.rotation.y = this.avYaw; this.mount.update(dt, this.moving && !this.dead); }
     else av.root.rotation.y = this.avYaw;
     if (this.dead) av.setBase('dead');
     else {

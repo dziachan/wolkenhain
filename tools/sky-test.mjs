@@ -1,4 +1,4 @@
-// Karte, Flug und Ereignis ohne Browser / ohne Wartezeiten.
+// Inselwege, Reittiere und Ereignis ohne Browser / ohne Wartezeiten.
 import assert from 'node:assert/strict';
 import { G } from '../server/game.js';
 import { Instance } from '../server/instance.js';
@@ -8,6 +8,8 @@ import { Player } from '../server/entities.js';
 import { whaleTick } from '../server/sky.js';
 import { damagePlayer, damageMob } from '../server/combat.js';
 import { WHALE_PERIOD, WHALE_DURATION, whaleAt } from '../shared/sky.js';
+import { MOUNTS, MOUNT_SPEED } from '../shared/data/mounts.js';
+import { PLAYER_SPEED } from '../shared/constants.js';
 import { TRIALS } from '../shared/trials.js';
 import { tickTrial } from '../server/trials.js';
 import { findPath } from '../shared/path.js';
@@ -31,7 +33,7 @@ send(a,'lift');
 const sky=a.inst;
 assert.equal(sky.mapId,'himmel');
 send(b,'lift');
-assert.equal(b.inst,sky);
+assert.equal(b.inst.id, sky.id);
 for(const n of [...sky.map.npcs,...sky.map.landmarks,...sky.map.spawns])
   assert.ok(findPath(sky.map,a.x,a.z,n.x,n.z)?.length,n.name||n.npc||n.mob);
 place(a,60,2.1);
@@ -42,35 +44,57 @@ send(a,'fall',{x:45.8,z:56.9});
 assert.equal(a.z,102);
 place(a,60,114.95);
 send(a,'fall',{x:60,z:115.1});
-assert.equal(a.inst,world);
+assert.equal(a.inst.id, world.id);
 assert.ok(!a.dead);
-b.c.mounts=['hase'];
-b.c.mount='hase';
-send(b,'fly');
-assert.equal(b.flight.mount,'hase');
-const hp=b.hp;
-damagePlayer({id:0},b,1e6,{unavoidable:true});
-assert.equal(hp,b.hp);
-send(b,'mv',{x:61,z:101});
-assert.equal(b.x,60);
-send(b,'steer',{dx:1,dz:Infinity,dy:NaN,yaw:3});
-assert.equal(b.flight.dx,0);
-for(let i=0;i<120;i++) {
-  send(b,'steer',{dx:99,dz:0,dy:1e6,yaw:3});
-  const old=b.x;
-  sky.updatePlayer(b,G.now+=50,.05);
-  assert.ok(b.x<=old+.651 && b.x<=119 && b.flight.y<=46);
+// Auch ein alter Client kann keinen Flug mehr starten, weder mit noch ohne Reittier.
+function staysGrounded(p) {
+  const pos = [p.x, p.z, p.look().mount];
+  send(p, 'fly');
+  send(p, 'steer', { dx: 1, dz: 0, dy: 1, yaw: 2 });
+  p.inst.updatePlayer(p, G.now += 50, .05);
+  assert.ok(!p.flight);
+  assert.deepEqual([p.x, p.z, p.look().mount], pos);
 }
-assert.equal(b.x,119);
-send(b,'fly');
-assert.ok(!b.flight.landing);
-place(b,60,106);
-send(b,'fly');
-for(let i=0;i<70;i++) sky.updatePlayer(b,G.now+=50,.05);
-assert.ok(!b.flight && sky.map.walkable(b.x,b.z));
+staysGrounded(b);
+b.c.mounts = Object.keys(MOUNTS);
+assert.equal(b.c.mounts.length, 3);
+for (const id of b.c.mounts) {
+  b.c.mount = id;
+  send(b, 'mount');
+  assert.equal(b.look().mount, id);
+  assert.equal(b.s.speed, PLAYER_SPEED * MOUNT_SPEED);
+  staysGrounded(b);
+  send(b, 'mount');
+  assert.equal(b.look().mount, null);
+  assert.equal(b.s.speed, PLAYER_SPEED);
+}
+b.c.mount = 'hase'; // Schlüssel des Frostdrachen in alten Spielständen
+send(b,'mount');
+send(b,'mv',{x:61,z:101});
+assert.equal(b.x,61);
+const hp=b.hp;
+damagePlayer({id:0},b,5,{unavoidable:true});
+assert.ok(b.hp < hp);
 send(b,'lift');
-assert.equal(b.inst,world);
-const start=WHALE_PERIOD*42000;
+assert.equal(b.inst.id, sky.id); // im Kampf gesperrt
+G.now += 6100;
+place(b,60,106);
+send(b,'lift');
+assert.equal(b.inst.id, world.id);
+assert.equal(b.look().mount,'hase');
+assert.equal(world.map.lifts.length,4);
+for (const gate of world.map.lifts) {
+  assert.ok(world.map.walkable(gate.x,gate.z));
+  place(b,gate.x,gate.z);
+  staysGrounded(b);
+  send(b,'lift');
+  assert.equal(b.inst.id, sky.id);
+  assert.equal(b.look().mount,'hase');
+  send(b,'lift');
+  assert.equal(b.inst.id, world.id);
+}
+send(b,'mount');
+const start = Math.ceil((G.now + 60000) / WHALE_PERIOD) * WHALE_PERIOD;
 whaleTick(G.now=start-55000,Instance);
 assert.ok(events.some(e=>e.from?.includes('Windwacht')));
 whaleTick(G.now=start,Instance);
@@ -78,17 +102,21 @@ assert.equal(G.whale.mapId,'wal');
 const wal=G.whale;
 place(a,160,209);
 send(a,'lift',{wal:true});
-assert.equal(a.inst,wal);
-send(b,'fly');
-assert.equal(b.flight.mount,'hase');
-send(b,'lift',{wal:true});
-assert.equal(b.inst,world);
+assert.equal(a.inst.id, wal.id);
+// Direkt unter dem Wal ist kein Einstieg möglich. Nur die Stadttore führen hinauf.
 const over=whaleAt(0);
 place(b,over.x,over.z);
-b.flight.y=29;
+staysGrounded(b);
 send(b,'lift',{wal:true});
-assert.equal(b.inst,wal);
-assert.ok(!b.flight);
+assert.equal(b.inst.id, world.id);
+place(b,160,209);
+send(b,'lift',{wal:true});
+assert.equal(b.inst.id, wal.id);
+send(b,'lift');
+assert.equal(b.inst.id, world.id);
+place(b,160,209);
+send(b,'lift',{wal:true});
+assert.equal(b.inst.id, wal.id);
 const boss=[...wal.mobs.values()].find(m=>m.def.id==='orkan');
 assert.ok(boss);
 for(const p of [a,b]) {
@@ -105,11 +133,11 @@ damageMob(a,boss,1e9);
 assert.ok(a.c.kills.orkan && b.c.kills.orkan);
 place(a,60,100.95);
 send(a,'fall',{x:60,z:101.1});
-assert.equal(a.inst,world);
+assert.equal(a.inst.id, world.id);
 whaleTick(G.now=start+WHALE_DURATION,Instance);
-assert.equal(b.inst,world);
+assert.equal(b.inst.id, world.id);
 assert.ok(!G.instances.has(wal.id) && !b.dead);
-console.log('Aufwinde, sichere Fälle, Fluggrenzen, Walkampf und Abstieg geprüft.');
+console.log('Vier Aufwinde, drei Bodenreittiere, Inselwege, sichere Fälle, Walkampf und Abstieg geprüft.');
 
 for(const [id,t] of Object.entries(TRIALS)) {
   const inst=new Instance(id);

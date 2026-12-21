@@ -1,6 +1,5 @@
 // Instanzen: die Oberwelt (dauerhaft) und Dungeon-Instanzen (pro Gruppe).
 import { tickTrial, trialInfo } from './trials.js';
-import { flyTick } from './sky.js';
 import { G, sendAll } from './game.js';
 import { Mob, Npc, Chest, nextId } from './entities.js';
 import { getMap, DUNGEONS, ZONES, zoneAt, TOWN } from '../shared/maps.js';
@@ -330,7 +329,7 @@ export class Instance {
     }
     if (now < this.goblinAt || !this.players.size) return;
     this.goblinAt = now + (7 + Math.random() * 6) * 60000;
-    const cand = [...this.players.values()].filter((p) => !p.dead && !p.flight && Math.hypot(p.x - TOWN_X, p.z - TOWN_Z) > 35);
+    const cand = [...this.players.values()].filter((p) => !p.dead && Math.hypot(p.x - TOWN_X, p.z - TOWN_Z) > 35);
     if (!cand.length) return;
     const p = cand[Math.floor(Math.random() * cand.length)];
     let x = p.x, z = p.z;
@@ -401,7 +400,6 @@ export class Instance {
         p.mp = Math.min(p.s.maxMp, p.mp + p.s.maxMp * 0.005 + p.s.int * 0.05);
       }
     }
-    if (p.flight) return flyTick(p,now,dt);
     if (p.casting && now >= p.casting.until) finishCast(p);
     if (p.target && !p.casting) {
       const m = this.mobs.get(p.target);
@@ -481,12 +479,12 @@ export class Instance {
 
     for (const pid of m.threat.keys()) {
       const p = this.players.get(pid);
-      if (!p || p.dead || p.flight) m.threat.delete(pid);
+      if (!p || p.dead) m.threat.delete(pid);
     }
     let t = null;
     if (m.tauntUntil > now) {
       const p = this.players.get(m.tauntBy);
-      if (p && !p.dead && !p.flight) t = p;
+      if (p && !p.dead) t = p;
     }
     if (!t && m.threat.size) {
       let best = -1;
@@ -496,7 +494,7 @@ export class Instance {
       const range = m.def.boss ? 9 : 4.5;   // kleiner Sichtkreis: man zieht nur, wen man ziehen will
       let bd = range;
       for (const p of this.players.values()) {
-        if (p.dead || p.flight || p.c.level >= m.level + 10) continue;
+        if (p.dead || p.c.level >= m.level + 10) continue;
         const d = dist(p, m);
         if (d < bd) { bd = d; t = p; }
       }
@@ -663,8 +661,6 @@ export class Instance {
       const msg = { t:'s', e:ents, time:now };
       if(this.map.trial) msg.trial=trialInfo(this,now);
       if (G.whale) msg.whale=G.whale.start;
-      for(const o of this.players.values()) if(o.flight && seen.has(o.id))
-        (msg.air ||= []).push([o.id,o.x,o.z,r1(o.flight.y),o.f,!!o.flight.landing]);
       if (spawns.length) msg.a = spawns;
       if (gone.length) msg.d = gone;
       const vit = [Math.round(p.hp), Math.round(p.mp), p.s.maxHp, p.s.maxMp, Math.round(p.shield)];

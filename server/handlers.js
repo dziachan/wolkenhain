@@ -44,7 +44,7 @@ export function meData(p) {
 }
 
 // ---------------------------------------------------------------- Instanz-Wechsel
-import { travel, steer, toggleFlight } from './sky.js';
+import { travel } from './sky.js';
 
 export function moveToInstance(p, inst, x, z) {
   if (p.inst) p.inst.removePlayer(p);
@@ -671,10 +671,7 @@ export function handle(p, m) {
   const now = G.now;
   const inst = p.inst;
   if (!inst) return;
-  if (p.flight && !['fly','steer','lift','chat','ping','pm','friend'].includes(m.t)) return;
   switch (m.t) {
-    case 'fly': return toggleFlight(p);
-    case 'steer': return steer(p,m);
     case 'lift': case 'fall': return travel(p,m,Instance);
     case 'mv': {
       if (p.dead || !num(m.x) || !num(m.z)) return;

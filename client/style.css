@@ -718,30 +718,20 @@ input:focus { border-color: var(--sky2); box-shadow: 0 0 0 3px #6cc4ff55; }
 .boss-bar.shielded .tname::after { content: '  🛡 Schutzkristalle zerstören!'; font-size: 12px; color: #9fe8ff; letter-spacing: 0; }
 
 .trial-hint {position:absolute;bottom:108px;left:50%;transform:translateX(-50%);pointer-events:none}
-.air-dock, .air-touch { position:absolute; left:50%; transform:translateX(-50%); bottom:102px; display:flex; gap:5px; align-items:center; pointer-events:none; }
-.air-dock button, .air-touch button, .air-dock span:not(:empty), .trial-hint {
+.lift-dock { position:absolute; left:50%; transform:translateX(-50%); bottom:102px; display:flex; gap:5px; align-items:center; pointer-events:none; }
+.lift-dock button, .lift-dock span:not(:empty), .trial-hint {
   font-weight:bold;font-size:14px;line-height:1.3; white-space:nowrap; padding:7px 13px;
   color:#fff9dd; text-shadow:0 1px #283356; border:2px solid #ffda85; border-radius:17px;
   background:linear-gradient(#386984,#2a4160); box-shadow:0 2px 3px #26183266;
 }
-.air-dock button, .air-touch button { cursor:pointer; pointer-events:auto; touch-action:none; }
-.air-dock button:hover, .air-touch button:active { background:#18828d; }
-.air-dock [hidden], .air-touch, .air-touch[hidden] {display:none}
-.air-dock span:not(:empty) {font-size:13px;border-width:1px;background:#1a324edb}
+.lift-dock button { cursor:pointer; pointer-events:auto; touch-action:none; }
+.lift-dock button:hover { background:#18828d; }
+.lift-dock [hidden] {display:none}
+.lift-dock span:not(:empty) {font-size:13px;border-width:1px;background:#1a324edb}
 @media (pointer:coarse) {
- .air-touch:not([hidden]) {display:grid;grid-template-columns:repeat(3,46px);gap:4px;left:12px;bottom:105px;transform:none}
- .air-touch button {font:bold 20px/1 sans-serif;height:46px;padding:0}
- .air-touch button:nth-child(4) {grid-column:2;grid-row:2}
- .air-dock {flex-wrap:wrap;justify-content:center;bottom:110px}
- .air-dock span {display:none}
- .air-dock button {min-height:44px}
-}
-@media (pointer:coarse) {
- .flying :is(.hotbar,.menu-buttons,.chat,.qtrack,.party-frames,.target-frame) {display:none!important}
- .flying .air-touch {left:max(12px,env(safe-area-inset-left)); bottom:max(28px,env(safe-area-inset-bottom))}
- .flying .air-dock {right:max(12px,env(safe-area-inset-right));left:auto;bottom:max(28px,env(safe-area-inset-bottom));transform:none;flex-direction:column}
- .air-touch button {background:#203e5bcb;user-select:none;-webkit-touch-callout:none}
- .air-touch button:nth-child(5) {color:#baffbd}
+ .lift-dock {flex-wrap:wrap;justify-content:center;bottom:110px}
+ .lift-dock span {display:none}
+ .lift-dock button {min-height:44px}
 }
 @media (pointer:coarse) and (max-width:970px) {
  .status,.party-frames {transform-origin:top left;scale:.63}
@@ -754,14 +744,14 @@ input:focus { border-color: var(--sky2); box-shadow: 0 0 0 3px #6cc4ff55; }
  .chat.idle {pointer-events:none}
  .chat input {pointer-events:auto}
  .trial-hint {white-space:normal;width:max-content;max-width:72vw;bottom:76px;font-size:12px}
- .air-dock {bottom:78px;max-width:60vw}
+ .lift-dock {bottom:78px;max-width:60vw}
  .target-frame {scale:.68;transform-origin:top left}
 }
 @media (pointer:coarse) and (max-width:670px) {
  .menu-buttons {bottom:16px;right:50%;transform:translateX(50%);scale:1;max-width:98vw;overflow:auto}
  .hotbar {bottom:80px;transform:scale(.65)}
  .chat {bottom:135px}
- .air-dock {bottom:252px;max-width:94vw;width:max-content}
+ .lift-dock {bottom:252px;max-width:94vw;width:max-content}
  .target-frame {top:84px;left:30%}
  .trial-hint {bottom:249px}
 }

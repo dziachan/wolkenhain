@@ -59,7 +59,7 @@ export const NPCS = {
   },
   avia: { name:'Avia', title:'Hüterin der Aufwinde', kind:'chibi', quests:true,
     look:{hs:3,hc:'#b5edff',ec:'#3861ae',sk:'#ffe4d7',g:'f',body:{s:'vestment',c:'#4487b8',c2:'#ffdc8d',tier:3},head:{h:'circlet',c:'#fff094',c2:'#69edff'},feet:{c:'#344c7b'}},
-    greet:'Willkommen im Windhafen! Folge den Brücken nach Norden. Ab Stufe 20 tragen dich die Wolken selbst.' },
+    greet:'Willkommen im Windhafen! Die Brücke im Norden führt zur Sonnenterrasse. Am Aufwind im Süden geht es zurück ins Tal.' },
   g_windkelch: { name:'Windkelch', title:'Sammeln', kind:'gather', gather:'windkelch' },
   g_kraut: { name: 'Leuchtkraut', title: 'Sammeln', kind: 'gather', gather: 'kraut' },
   g_waldpilz: { name: 'Waldpilz', title: 'Sammeln', kind: 'gather', gather: 'waldpilz' },

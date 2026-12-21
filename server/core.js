@@ -22,7 +22,7 @@ export function createCore(store, { log = console.log } = {}) {
 
   function saveChar(p) {
     const c = p.c;
-    if (p.flight || p.inst?.map.sky) { c.x = RESPAWN.x; c.z = RESPAWN.z; }
+    if (p.inst?.map.sky) { c.x = RESPAWN.x; c.z = RESPAWN.z; }
     else if (p.inst && !p.inst.dungeon) { c.x = p.x; c.z = p.z; }
     else if (p.inst?.dungeon) { const e = DUNGEONS[p.inst.mapId].entrance; c.x = e.x; c.z = e.z; }
     c.map = 'welt';

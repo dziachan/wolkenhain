@@ -43,7 +43,7 @@ export function magicDamage(p, mob, mult) {
 }
 
 export function addThreat(mob, p, v) {
-  if (mob.dead || p.dead || p.flight) return;
+  if (mob.dead || p.dead) return;
   const had = mob.threat.size > 0;
   mob.threat.set(p.id, (mob.threat.get(p.id) || 0) + v);
   if (!had) onAggro(mob, p);
@@ -55,7 +55,7 @@ function onAggro(mob, p) {
 }
 
 export function damageMob(p, mob, amount, o = {}) {
-  if (mob.dead || p.flight) return;
+  if (mob.dead) return;
   const inst = mob.inst;
   const now = G.now;
   p.combatUntil = now + 6000;
@@ -97,7 +97,7 @@ function procs(p, mob, v, o, fx) {
 }
 
 export function damagePlayer(src, p, amount, o = {}) {
-  if (p.dead || !p.inst || p.flight) return;
+  if (p.dead || !p.inst) return;
   const inst = p.inst;
   const now = G.now;
   if (!o.unavoidable && rnd() < Math.min(0.25, 0.03 + p.s.dex * 0.002)) {
@@ -127,7 +127,7 @@ export function damagePlayer(src, p, amount, o = {}) {
 }
 
 export function healPlayer(src, dst, amount, skill) {
-  if (dst.dead || dst.flight) return;
+  if (dst.dead) return;
   const v = Math.max(1, Math.round(Math.min(amount, dst.s.maxHp - dst.hp)));
   dst.hp = Math.min(dst.s.maxHp, dst.hp + amount);
   dst.inst.near(dst, { t: 'heal', s: src.id, d: dst.id, v: Math.round(amount), hp: Math.round(dst.hp), k: skill });
@@ -449,7 +449,7 @@ export function useSkill(p, id, tid, x, z) {
   const lv = p.c.skills[id] | 0;
   if (lv < 1) return fail(p, 'Fertigkeit noch nicht gelernt');
   if (def.cls !== 'vagabund' && def.cls !== p.c.cls) return fail(p, 'Falsche Klasse');
-  if (p.dead || p.flight) return false;
+  if (p.dead) return false;
   const now = G.now;
   if ((p.cd[id] || 0) > now) return fail(p, 'Noch nicht bereit');
   if (p.gcdUntil > now || p.casting) return false;

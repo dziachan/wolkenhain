@@ -8,7 +8,7 @@ const MAX_ITEMS = 8, RANGE = 15;
 const trades = new Map();   // Spieler-ID -> Handel
 const pending = new Map();  // Ziel-ID -> { from, at }
 
-const near = (a, b) => !a.flight && !b.flight && a.inst && a.inst === b.inst && Math.hypot(a.x - b.x, a.z - b.z) <= RANGE;
+const near = (a, b) => a.inst && a.inst === b.inst && Math.hypot(a.x - b.x, a.z - b.z) <= RANGE;
 const other = (T, p) => (T.a === p ? T.b : T.a);
 const side = (T, p) => (T.a === p ? T.sa : T.sb);
 

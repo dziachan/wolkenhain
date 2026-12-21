@@ -1,6 +1,11 @@
 import { smoothstep } from './rng.js';
 
-// Dasselbe Profil für Bodengitter, Brücken, Kamera und Landeprüfung.
+// Die Schaltfläche und der Server nutzen dieselbe Reichweite.
+export function nearLift(map, x, z) {
+  return map.lifts?.some(a => Math.hypot(a.x - x, a.z - z) < 5.5) ?? false;
+}
+
+// Dasselbe Profil für Bodengitter, Brücken und Kamera.
 export const ISLES = [
   [60, 99, 16, 'Windhafen'], [60, 59, 14, 'Sonnenterrasse'],
   [20, 59, 15, 'Perlengarten'], [100, 59, 15, 'Donnerfels'], [60, 18, 16, 'Sternwarte'],

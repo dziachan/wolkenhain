@@ -1305,8 +1305,8 @@ export class HUD {
   renderHelp() {
     const w = this.window('help', '❔ Steuerung', innerWidth / 2 - 210, 90);
     w.querySelector('.wbody').innerHTML = `<div class="help-keys">
-      <kbd>V</kbd> ab Stufe 20 fliegen und landen · WASD und Maus ziehen · Leertaste hoch · Shift runter<br>
-      Die türkisfarbenen Aufwinde an den vier Stadttoren führen auch ohne Flugtier zu Avia und zum Wolkenwal.<br>
+      Die türkisfarbenen Aufwinde an den vier Stadttoren führen zu den Himmelsgärten. Über die Brücken erreichst du alle fünf Inseln.<br>
+      Während des Ereignisses bringen dich dieselben Aufwinde zum Wolkenwal.<br>
       <kbd>Linksklick</kbd> laufen · Monster angreifen · NPC ansprechen<br>
       <kbd>W A S D</kbd> laufen · <kbd>Mausrad</kbd> oder <kbd>+</kbd>/<kbd>-</kbd> Zoom<br>
       <kbd>Rechte Maustaste ziehen</kbd> Kamera drehen und neigen · <kbd>Mittelklick</kbd> Blick zurück nach Norden<br>

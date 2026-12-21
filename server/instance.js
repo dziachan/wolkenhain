@@ -5,16 +5,18 @@ import { G, sendAll } from './game.js';
 import { Mob, Npc, Chest, nextId } from './entities.js';
 import { getMap, DUNGEONS, ZONES, zoneAt, TOWN } from '../shared/maps.js';
 const TOWN_X = TOWN.x, TOWN_Z = TOWN.z;
-import { MOBS, CHAMPS, CHAMP_CHANCE } from '../shared/data/mobs.js';
+import { MOBS, CHAMPS, CHAMP_CHANCE, NIGHT_MOBS } from '../shared/data/mobs.js';
+import { isNight } from '../shared/worldtime.js';
 import { findPath, moveWithCollision } from '../shared/path.js';
 import { VIEW_RADIUS, ST_COMBAT } from '../shared/constants.js';
 import { addThreat, damageMob, damagePlayer, mobAttack, playerAutoAttack, finishCast } from './combat.js';
 import { bossTick } from './boss.js';
+import { petTick } from './pets.js';
 import * as board from './board.js';
 
 // Zufällig einen Champion daraus machen (nur normale Oberwelt-Monster)
 function rollChamp(m) {
-  if (m.def.boss || m.def.rare || m.def.elite || Math.random() >= CHAMP_CHANCE) { m.setChamp(null); return; }
+  if (m.def.boss || m.def.rare || m.def.elite || m.def.night || Math.random() >= CHAMP_CHANCE) { m.setChamp(null); return; }
   const types = Object.keys(CHAMPS);
   m.setChamp(types[Math.floor(Math.random() * types.length)]);
 }
@@ -138,7 +140,7 @@ export class Instance {
     this.players.set(p.id, p);
     if (this.dungeon) this.dungeon.emptySince = 0;
     p.send({
-      t: 'welcome', you: p.id, map: this.mapId, x: p.x, z: p.z,
+      t: 'welcome', you: p.id, map: this.mapId, x: p.x, z: p.z, now: Date.now() + (G.clockShift || 0), w: G.weatherForce || null,
       dungeon: this.dungeon ? { name: this.dungeon.def.name, cleared: this.dungeon.cleared } : null,
     });
     if (this.map.doors) p.send({ t: 'doors', open: [...this.map.doorOpen] });
@@ -272,7 +274,47 @@ export class Instance {
     for (const p of this.players.values()) this.updatePlayer(p, now, dt);
     for (const m of this.mobs.values()) this.updateMob(m, now, dt);
     for (const d of this.drops.values()) if (now > d.expire) this.drops.delete(d.id);
-    if (this.mapId === 'welt') { this.invasionTick(now); this.goblinTick(now); }
+    petTick(this, now);
+    if (this.mapId === 'welt') { this.invasionTick(now); this.goblinTick(now); this.nightTick(now); }
+  }
+
+  // ------------------------------------------------------------ Nachtwesen: nachts mischen sich stärkere Wesen unter die Tiere der Lager
+  nightTick(now) {
+    const night = isNight(now + (G.clockShift || 0));
+    if (night === !!this.nightOn) {
+      // am Tag verschwinden übrige Nachtwesen, sobald niemand mehr mit ihnen kämpft
+      if (!night && this.nightMobs?.length) this.nightMobs = this.nightMobs.filter((m) => {
+        if (m.dead) return false;
+        if (m.threat.size) return true;
+        m.dead = true; m.diedAt = now; m.removeAt = now + 500;
+        this.near(m, { t: 'fx', fx: 'summon', x: m.x, z: m.z });
+        this.near(m, { t: 'die', id: m.id });
+        return false;
+      });
+      return;
+    }
+    this.nightOn = night;
+    if (night) {
+      this.nightMobs = [];
+      for (const sp of this.map.spawns) {
+        const def = MOBS[sp.mob];
+        const base = NIGHT_MOBS[zoneAt(sp.x, sp.z)];
+        if (!base || def.rare || def.boss || sp.n < 2) continue;
+        // eine Stufe stärker als die Tiere des Lagers
+        const L = def.lvl + 1, id = `${base}_n${L}`;
+        MOBS[id] ||= { ...MOBS[base], lvl: L };
+        for (let k = 0; k < Math.max(1, Math.round(sp.n * 0.2)); k++) {
+          const pos = this.placeIn(sp);
+          if (!pos) continue;
+          const m = new Mob(id, pos[0], pos[1], this);
+          m.area = sp;
+          m.night = true;
+          this.addMob(m);
+          this.nightMobs.push(m);
+        }
+      }
+      if (this.players.size) this.all({ t: 'note', msg: '🌙 Die Nacht bricht herein – Nachtwesen streifen zwischen den Lagern umher!', kind: 'quest' });
+    } else if (this.players.size) this.all({ t: 'note', msg: '☀️ Der Morgen graut. Die Nachtwesen ziehen sich zurück.', kind: 'info' });
   }
 
   // ------------------------------------------------------------ Schatzkobold: alle paar Minuten bei einem Spieler in der Wildnis
@@ -397,6 +439,7 @@ export class Instance {
 
   updateMob(m, now, dt) {
     if (m.dead) {
+      if (m.night && !this.nightOn && !m.removeAt) m.removeAt = now;   // Nachtwesen kommen am Tag nicht wieder
       if (m.removeAt && now >= m.removeAt) this.mobs.delete(m.id);
       else if (m.respawnAt && now >= m.respawnAt) {
         const [x, z] = m.area ? this.placeIn(m.area, m) : [m.home.x, m.home.z];

@@ -250,7 +250,13 @@ export class Sound {
     // Kurze Rufe mit Pausen, unabhängig von der Melodie.
     const play = (name, gain, delay, rate) => this.buf(name, gain, delay, rate, this.channels.ambience);
     if (step % 16 === 0) play('wind', .27, 0, this.theme === 'moor' ? .26 : .4);
+    // Wetter und Nacht (setzt render/ambient.js): Regen prasselt, Sturm pfeift, nachts zirpen Grillen statt Vögel
+    const sky = !['cave', 'crypt', 'temple', 'ice'].includes(this.theme);
+    if (sky && this.weather === 'regen' && step % 2 === 0) { play('wet', .16, Math.random() * .2, .8 + Math.random() * .4); if (step % 6 === 0) play('drop', .1, .1, 1.3); }
+    if (sky && (this.weather === 'wind' || this.weather === 'schnee') && step % 8 === 4) play('wind', .4, 0, .55 + Math.random() * .2);
+    if (sky && this.night && step % 6 === 1) for (let i = 0; i < 3; i++) play('bird', .05, i * .07, 2.6 + Math.random() * .3);
     if (step % 24 !== 3) return;
+    if (sky && this.night && this.theme !== 'town') return;   // nachts keine Vogelrufe
     const r = .9 + Math.random() * .24;
     switch (this.theme) {
       case 'town': play('bell', .24, 0, .68); play('bell', .14, .65, 1.02); break;

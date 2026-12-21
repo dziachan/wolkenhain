@@ -245,6 +245,20 @@ export const CHAMPS = {
   golden: { name: 'Goldener', hp: 3, atk: 1.2, gold: 12, color: '#ffd23a' },
   flink: { name: 'Flinker', hp: 2.5, atk: 1.3, speed: 1.6, color: '#7fd4ff' },
 };
+// ---------- Nachtwesen: erscheinen nur nachts zwischen den Tieren eines Lagers, eine Stufe stärker als diese ----------
+// Die Stufe stellt der Server je Lager ein (Variante „id_nStufe“); hier steht nur die Grundstufe.
+const NIGHT = { night: true, respawn: 10, xpMul: 1.8 };
+mob('mondpuschel', 'Mondpuschel', 3, 'puff', '#c8dcff', '#ffffff', { ...NIGHT, glow: '#9fc8ff', scale: 0.85, speed: 4.2,
+  drops: [['mondstaub', 0.3], ['trank_klein', 0.1]] });
+mob('irrwisch', 'Irrwisch', 8, 'wisp', '#b8ff8a', '#ffffff', { ...NIGHT, aggro: true, glow: '#c8ff8a', range: 6, ranged: 'spirit', interval: 2.0,
+  drops: [['mondstaub', 0.35], ['mana', 0.1]] });
+mob('sternkaefer', 'Sternkäfer', 13, 'beetle', '#2f3a7a', '#fff3a0', { ...NIGHT, aggro: true, glow: '#fff3a0',
+  drops: [['mondstaub', 0.4], ['funkelstein', 0.02]] });
+mob('nachtmahr', 'Nachtmahr', 19, 'wolf', '#2a1f3a', '#c08cff', { ...NIGHT, aggro: true, glow: '#c08cff', speed: 4.8, leap: true,
+  drops: [['mondstaub', 0.45], ['trank_gross', 0.1]] });
+// welches Nachtwesen in welchem Gebiet
+export const NIGHT_MOBS = { meadow: 'mondpuschel', forest: 'irrwisch', hills: 'sternkaefer', moor: 'nachtmahr' };
+
 export const CHAMP_CHANCE = 0.025;   // seltener, seit man pro Stufe mehr Monster besiegt
 
 mob('wolkenkind','Wolkenkind',20,'puff','#fff8ec','#6dbbfa',{scale:1.35,drops:[['trank_gross',.16],['goldring',.014]]});

@@ -508,6 +508,8 @@ export class WorldView {
     for (const l of map.decor.filter((d) => d.t === 'lamp')) {
       const g = glowSprite('#ffe9a0', 2.2, 0.75);
       g.position.set(l.x, h(l.x, l.z) + 2.75, l.z);
+      g.userData.base = 0.75;
+      (this.nightGlows ||= []).push(g);   // nachts heller (Ambient)
       this.group.add(g);
     }
     // Häuser (Ghibli: Putz, Terrakotta, Ranken) + Rauch, Türlaternen, Wimpel und Wäscheleinen
@@ -806,6 +808,8 @@ export class WorldView {
       for (const l of house.userData.lamps) {
         const g = glowSprite('#ffd89a', 1.5, 0.55);
         g.position.copy(l).applyMatrix4(house.matrix);
+        g.userData.base = 0.55;
+        (this.nightGlows ||= []).push(g);
         this.group.add(g);
       }
     }

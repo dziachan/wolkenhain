@@ -765,3 +765,16 @@ input:focus { border-color: var(--sky2); box-shadow: 0 0 0 3px #6cc4ff55; }
  .target-frame {top:84px;left:30%}
  .trial-hint {bottom:249px}
 }
+/* Uhrzeit und Wetter an der Karte */
+.minimap .clock { font-size: 11px; color: #6a5a8a; margin-top: 2px; min-height: 13px; }
+/* Begleiter-Fenster */
+.pet-list { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+.pet-pick { border: 2px solid #d8c4a0; background: #fffaf0; border-radius: 10px; padding: 6px 10px; cursor: pointer; font: inherit; color: #5a4030; }
+.pet-pick span { font-size: 18px; margin-right: 4px; vertical-align: -2px; }
+.pet-pick.on { border-color: #e8a83a; background: #fff1c8; box-shadow: 0 0 0 2px #ffd46a inset; }
+.pet-sub { font-weight: bold; margin: 4px 0 6px; color: #5a4030; }
+.pet-filter { display: grid; grid-template-columns: 1fr; gap: 4px; margin-bottom: 6px; }
+.pet-filter label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.pet-filter select { margin: -2px 0 4px 24px; width: max-content; font: inherit; border-radius: 6px; padding: 1px 4px; }
+.pet-hint { font-size: 12px; color: #8a6a4a; margin: 6px 0 8px; }
+.pet-empty { max-width: 280px; line-height: 1.5; }

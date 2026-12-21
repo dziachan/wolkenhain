@@ -180,6 +180,7 @@ E('seelenkristall', 'Seelenkristall', { k: 'gem', c: '#c08cff' }, 320);
 E('korallenast', 'Korallenast', { k: 'shell', c: '#ff8a7a' }, 30);
 E('gezeitenperle', 'Gezeitenperle', { k: 'gem', c: '#ffe8f0' }, 220);
 E('eissplitter', 'Eissplitter', { k: 'gem', c: '#bfe8ff' }, 55);
+E('mondstaub', 'Mondstaub', { k: 'essence', c: '#bcd4ff' }, 45);
 E('frostherz', 'Frostherz', { k: 'gem', c: '#5fb0ff' }, 480);
 
 // ---------- Veredeln ----------

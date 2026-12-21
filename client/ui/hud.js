@@ -18,6 +18,7 @@ import { ACHIEVEMENTS } from '../../shared/data/achievements.js';
 import { REFINE_MAX, REFINE_CHANCE, REFINE_STONES, REFINE_SAFE, refineGold, refineColor } from '../../shared/data/refine.js';
 import { Label } from '../render/entity.js';
 import { QuestGuide } from './quest-guide.js';
+import { PETS, PET_LEVEL, PET_RANGE, PET_CATEGORIES, PET_RARITY, PET_FILTER_DEFAULT } from '../../shared/data/companions.js';
 import { gearIcon, buildSettings, syncSettings } from './settings.js';
 
 export const SETTINGS_KEY = 'F10';
@@ -126,7 +127,7 @@ export class HUD {
     R.appendChild(this.xpbar);
     // Menüknöpfe
     this.menu = h('div', 'menu-buttons panel');
-    const btns = [['inv', '🎒', 'I', 'Inventar'], ['char', '🧍', 'C', 'Charakter'], ['skills', '✨', 'K', 'Fertigkeiten'], ['quests', '📜', 'L', 'Aufträge'], ['party', '👥', 'P', 'Gruppe'], ['friends', '💬', 'N', 'Freunde & Nachrichten'], ['mount', '🐴', 'R', 'Reittier auf-/absteigen'], ['coll', '🏆', 'O', 'Sammlung & Erfolge'], ['help', '❔', 'H', 'Hilfe']];
+    const btns = [['inv', '🎒', 'I', 'Inventar'], ['char', '🧍', 'C', 'Charakter'], ['skills', '✨', 'K', 'Fertigkeiten'], ['quests', '📜', 'L', 'Aufträge'], ['party', '👥', 'P', 'Gruppe'], ['friends', '💬', 'N', 'Freunde & Nachrichten'], ['mount', '🐴', 'R', 'Reittier auf-/absteigen'], ['pet', '🐾', 'J', 'Begleiter'], ['coll', '🏆', 'O', 'Sammlung & Erfolge'], ['help', '❔', 'H', 'Hilfe']];
     if (this.g.dev) btns.unshift(['dev', '👗', 'G', 'Garderobe (Testmodus): alles anziehen']);
     this.menuBtn = {};
     for (const [id, ic, key, tip] of btns) {
@@ -155,7 +156,7 @@ export class HUD {
     this.chatIn.addEventListener('blur', () => this.chatBox.classList.add('idle'));
     R.appendChild(this.chatBox);
     // Minikarte
-    this.mini = h('div', 'minimap panel', `<div class="zone"></div><canvas width="174" height="174"></canvas><div class="coords"></div>`);
+    this.mini = h('div', 'minimap panel', `<div class="zone"></div><canvas width="174" height="174"></canvas><div class="coords"></div><div class="clock"></div>`);
     this.miniCv = this.mini.querySelector('canvas');
     const gear = this.menuBtn.settings = h('button', 'settings-open', gearIcon);
     gear.title = `Einstellungen (${SETTINGS_KEY})`;
@@ -256,7 +257,44 @@ export class HUD {
       case 'coll': return this.renderColl(true);
       case 'dev': return this.renderDev();
       case 'friends': return this.renderFriends();
+      case 'pet': return this.renderPet(true);
     }
+  }
+
+  // ================================================================ Begleiter
+  renderPet(open) {
+    const me = this.me;
+    const w = open ? this.window('pet', '🐾 Begleiter', Math.max(10, innerWidth / 2 - 170), 110) : this.wins.pet;
+    if (!w || !me) return;
+    const body = w.querySelector('.wbody');
+    const pets = me.pets || [], cur = me.pet;
+    if (!pets.length) {
+      body.innerHTML = `<p class="pet-empty">Noch kein Begleiter.<br>Ab Stufe ${PET_LEVEL} bekommst du bei <b>Stallmeisterin Hanni</b> im Reitstall deinen ersten Begleiter geschenkt.</p>`;
+      return;
+    }
+    const f = { ...PET_FILTER_DEFAULT, ...(cur?.f || {}) };
+    let html = '<div class="pet-list">';
+    for (const id of pets) {
+      const P = PETS[id];
+      html += `<button class="pet-pick${cur?.id === id && !cur.off ? ' on' : ''}" data-id="${id}" title="${esc(P.desc)}"><span>${P.icon}</span>${esc(P.name)}</button>`;
+    }
+    html += '</div><div class="pet-sub">Das soll er einsammeln:</div><div class="pet-filter">';
+    for (const [k, label] of PET_CATEGORIES) {
+      html += `<label><input type="checkbox" data-k="${k}"${f[k] ? ' checked' : ''}> ${label}</label>`;
+      if (k === 'gear') html += `<select data-k="minR"${f.gear ? '' : ' disabled'}>${PET_RARITY.map((t, i) => `<option value="${i}"${(f.minR | 0) === i ? ' selected' : ''}>${t}</option>`).join('')}</select>`;
+    }
+    html += `</div><p class="pet-hint">Er sammelt im Umkreis von ${PET_RANGE} m alles ein, was dir gehört oder frei liegt.</p>`;
+    html += `<button class="btn ${cur?.off ? 'blue' : ''} pet-off">${cur?.off ? 'Begleiter rufen' : 'Begleiter wegschicken'}</button>`;
+    body.innerHTML = html;
+    body.querySelectorAll('.pet-pick').forEach((b) => b.addEventListener('click', () => this.g.send({ t: 'pet', a: 'sel', id: b.dataset.id })));
+    body.querySelectorAll('input[type=checkbox]').forEach((c) => c.addEventListener('change', () => this.g.send({ t: 'pet', a: 'filter', f: { [c.dataset.k]: c.checked } })));
+    body.querySelector('select')?.addEventListener('change', (e) => this.g.send({ t: 'pet', a: 'filter', f: { minR: +e.target.value } }));
+    body.querySelector('.pet-off').addEventListener('click', () => this.g.send({ t: 'pet', a: 'off' }));
+  }
+  // Uhrzeit und Wetter an der Karte
+  setClock(txt) {
+    const el = this.mini.querySelector('.clock');
+    if (el && el.textContent !== txt) el.textContent = txt;
   }
   syncSettings() { syncSettings(this.wins.settings, this.g); }
   closeTop() {
@@ -267,7 +305,7 @@ export class HUD {
     return false;
   }
   hotkey(k) {
-    const map = { i: 'inv', b: 'inv', c: 'char', k: 'skills', l: 'quests', p: 'party', h: 'help', o: 'coll', n: 'friends', ...(this.g.dev ? { g: 'dev' } : {}) };
+    const map = { i: 'inv', b: 'inv', c: 'char', k: 'skills', l: 'quests', p: 'party', h: 'help', o: 'coll', n: 'friends', j: 'pet', ...(this.g.dev ? { g: 'dev' } : {}) };
     if (map[k]) { this.toggle(map[k]); return true; }
     return false;
   }
@@ -297,6 +335,7 @@ export class HUD {
     if (this.wins.shop && this.shopMsg) this.shop(this.shopMsg, true);
     if (this.wins.refine) this.renderRefine();
     if (this.wins.coll) this.renderColl();
+    if (this.wins.pet) this.renderPet();
     // Hinweis-Abzeichen
     this.badge('char', m.fsp);
     this.badge('skills', m.fkp);
@@ -1269,7 +1308,7 @@ export class HUD {
       <kbd>W A S D</kbd> laufen · <kbd>Mausrad</kbd> oder <kbd>+</kbd>/<kbd>-</kbd> Zoom<br>
       <kbd>Rechte Maustaste ziehen</kbd> Kamera drehen und neigen · <kbd>Mittelklick</kbd> Blick zurück nach Norden<br>
       <kbd>1</kbd>–<kbd>0</kbd> Hotbar · <kbd>Tab</kbd> nächstes Monster · <kbd>F</kbd> Ziel angreifen<br>
-      <kbd>Leertaste</kbd> Beute aufheben · <kbd>X</kbd> hinsetzen (schnellere Erholung) · <kbd>R</kbd> Reittier (ab Stufe 10)<br>
+      <kbd>Leertaste</kbd> Beute aufheben · <kbd>X</kbd> hinsetzen (schnellere Erholung) · <kbd>R</kbd> Reittier (ab Stufe 10) · <kbd>J</kbd> Begleiter (ab Stufe 5, sammelt Beute ein)<br>
       <kbd>I</kbd> Inventar · <kbd>C</kbd> Charakter · <kbd>K</kbd> Fertigkeiten · <kbd>L</kbd> Aufträge · <kbd>P</kbd> Gruppe<br>
       <kbd>${SETTINGS_KEY}</kbd> Einstellungen · <kbd>M</kbd> Musik und Umgebung an/aus · <kbd>C</kbd> Kostümteile wechseln<br>
       <kbd>Enter</kbd> Chat · <kbd>Rechtsklick</kbd> auf Spieler: einladen/flüstern · <kbd>Esc</kbd> Fenster schließen<br>

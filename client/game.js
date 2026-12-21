@@ -8,6 +8,7 @@ import { TargetMarker, pickEntity } from './render/target.js';
 import { HUD, SETTINGS_KEY } from './ui/hud.js';
 import { Sound } from './audio.js';
 import { getMap, DUNGEONS, zoneAt, ZONES } from '../shared/maps.js';
+import { Ambient } from './render/ambient.js';
 import { Flight } from './ui/flight.js';
 import { findPath, moveWithCollision } from '../shared/path.js';
 import { SKILLS } from '../shared/data/skills.js';
@@ -84,10 +85,15 @@ export class Game {
     this.path = null;
     this.hud.setTarget(null);
     this.myId = m.you;
+    if (m.now) { this.clockOff = m.now - Date.now(); this.forceWeather = m.w || null; }   // Weltuhr: Versatz zur Serverzeit
     if (newMap) {
       if (this.world) this.world.dispose();
+      this.ambient?.dispose();
+      this.ambient = null;
       this.map = getMap(m.map);
       this.world = new WorldView(this.s3d, this.map);
+      // Tag, Nacht und Wetter nur in der Oberwelt
+      if (m.map === 'welt') this.ambient = new Ambient(this, this.world);
       this.world.setQuality(this.s3d.q);
       this.s3d.onQuality = (q) => this.world && this.world.setQuality(q);
     }
@@ -187,6 +193,7 @@ export class Game {
     on('buff', (m) => this.hud.buff(m.k, m.ms));
     on('fx', this.onFx);
     on('tele', (m) => { this.fx.telegraph(m); this.sound.play('warn'); });
+    on('clock', (m) => { this.clockOff = m.now - Date.now(); this.forceWeather = m.w || null; });
     // Endboss: Raserei-Countdown (Restzeit in ms, 0 = Kampf vorbei)
     on('bossinfo', (m) => { const e = this.ents.get(m.id); if (e) e.enrageAt = m.left ? performance.now() + m.left : 0; });
     // Siegeltore im Dungeon: offene Tore sind begehbar (gleiche Regel wie auf dem Server)
@@ -368,6 +375,15 @@ export class Game {
       case 'goblin': { const e = this.ents.get(m.id); if (e) { this.fx.shout(e, 'Schatzkobold!', 'multi'); this.fx.pillar(e.rx, e.rz, '#ffd23a', 6, 1.2, 1); } this.sound.play('rare'); break; }
       case 'multi': { const e = this.ents.get(m.id); if (e) { this.fx.shout(e, `${m.n}× Mehrfach-Kill! +${m.pct} % EP`, 'multi'); this.fx.ring(e.rx, e.rz, '#ffd23a', 0.5, 3 + m.n * 0.3, 0.5); } this.sound.play(m.n >= 5 ? 'levelup' : 'coin'); break; }
       case 'summon': this.fx.summon(m.x, m.z); break;
+      // Begleiter hat etwas eingesammelt: Beute fliegt als Funken zu ihm
+      case 'petpick': {
+        const e = this.ents.get(m.id), d = this.ents.get(m.d);
+        if (d) d.group.visible = false;
+        if (e?.pet) { this.fx.orbs(m.x, this.heightAt(m.x, m.z) + 0.4, m.z, e.pet, 5, '#fff3a0'); e.pet.hop(); }
+        if (m.id === this.myId) this.sound.play('pickup', 0.35);
+        break;
+      }
+      case 'petnew': { const e = this.ents.get(m.id); if (e) { this.fx.sparkleUp(e.rx, e.ry || 0, e.rz, '#fff3a0', 24, 1); this.fx.ring(e.rx, e.rz, '#fff3a0', 0.4, 2.4, 0.5); } if (m.id === this.myId) this.sound.play('quest'); break; }
       case 'bshield': { const e = this.ents.get(m.id); if (e) { this.fx.bossShield(e, m.on); if (m.on) this.sound.play('warn'); } break; }
       case 'enrage': { const e = this.ents.get(m.id); if (e) { e.enrage = performance.now() + 60000; this.fx.shout(e, 'RASEREI!', 'boss'); this.fx.ring(e.rx, e.rz, '#ff3a3a', 1, 8, 0.8); } this.sound.play('roar'); break; }
       case 'chain': { const a = this.ents.get(m.a), b = this.ents.get(m.b); if (a && b) this.fx.chainBolt(a, b); break; }
@@ -394,6 +410,9 @@ export class Game {
   }
 
   toggleMount() { if (this.isAlive()) this.send({ t: 'mount' }); }
+
+  // Weltuhr (Serverzeit) für Tag, Nacht und Wetter
+  serverNow() { return Date.now() + (this.clockOff || 0); }
 
   isAlive() { return this.me && !(this.me.st & ST_DEAD) && this.vit[0] > 0; }
 
@@ -800,6 +819,7 @@ export class Game {
       this.s3d.camera.updateMatrixWorld();
       if (this.mouse.overWorld && !this.mouse.rdown) this.setHover(this.flight.air ? null : this.pick(this.mouse.x, this.mouse.y));
       this.world.update(dt, this.t, { x: f.rx, y: f.airY ?? this.heightAt(f.rx, f.rz), z: f.rz });
+      if (this.ambient) this.ambient.update(dt, this.t, { x: f.rx, y: f.airY ?? this.heightAt(f.rx, f.rz), z: f.rz });
       this.fx.update(dt);
       this.marker.update(dt, this.target, this.hover);
       this.hud.frame(dt, now);

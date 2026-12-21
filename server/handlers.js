@@ -14,6 +14,9 @@ import * as party from './party.js';
 import * as trade from './trade.js';
 import { ITEMS, canUseItem, fitsClass } from '../shared/data/items.js';
 import { MOUNTS, MOUNT_LEVEL, MOUNT_PRICE } from '../shared/data/mounts.js';
+import { PETS, PET_LEVEL, PET_PRICE } from '../shared/data/companions.js';
+import { dayTime, DAY_MS, WEATHER } from '../shared/worldtime.js';
+import { takeDrop, petAction, petBuy } from './pets.js';
 import { REFINE_MAX, REFINE_CHANCE, REFINE_STONES, REFINE_SAFE, refineGold } from '../shared/data/refine.js';
 import { SKILLS } from '../shared/data/skills.js';
 import { CLASSES } from '../shared/data/classes.js';
@@ -36,6 +39,7 @@ export function meData(p) {
     talents: c.talents, kills: c.kills, ach: c.ach, found: c.found, title: c.title || '', rush: p.rush.until > now ? p.rush.n : 0,
     buffs: p.buffs.map((b) => ({ k: b.id, ms: Math.max(0, b.until - now) })),
     party: p.party ? p.party.id : 0,
+    pets: c.pets || [], pet: c.pet || null,
   };
 }
 
@@ -256,6 +260,13 @@ function npcMain(p, n, def, D) {
     if (Object.keys(p.c.talents).length) D.opts.push({ a: 'talentreset', label: `Talente neu wählen (${talentRespecCost(p.c.level)} Gold)` });
     D.opts.push({ a: 'close', label: 'Tschüss' });
   } else if (def.stable) {
+    // Begleiter gibt es schon ab Stufe 5
+    const pets = p.c.pets || [];
+    if (p.c.level >= PET_LEVEL) for (const [id, P] of Object.entries(PETS)) {
+      if (pets.includes(id)) continue;
+      const detail = pets.length ? PET_PRICE + ' Gold' : 'Geschenkt!';
+      D.opts.push({ a: 'pet_get', m: id, detail, label: `${P.icon} Begleiter ${P.name} – ${detail}` });
+    }
     const own = p.c.mounts || [];
     if (p.c.level < MOUNT_LEVEL) {
       D.text = `${def.greet} Ab Stufe ${MOUNT_LEVEL} vertraue ich dir eines meiner Tiere an. Du bist Stufe ${p.c.level}, also noch ${MOUNT_LEVEL - p.c.level} Stufen!`;
@@ -358,6 +369,11 @@ function npcAction(p, msg) {
       p.send({ t: 'classdone', cls: msg.cls });
       sendAll({ t: 'chat', ch: 'world', from: '★', msg: `${p.name} ist jetzt ${cls.name}!` });
       p.dirtyMe = true;
+      break;
+    }
+    case 'pet_get': {
+      if (!def.stable) return;
+      if (petBuy(p, msg.m)) npcMain(p, n, def, { t: 'dlg', id: n.id, npc: n.npc, name: def.name, title: def.title, text: def.greet || '', opts: [] });
       break;
     }
     case 'mount_get': case 'mount_sel': {
@@ -552,7 +568,7 @@ function chat(p, raw) {
     case 'wer': case 'who': return sysMsg(p, `Online (${G.players.size}): ` + [...G.players.values()].map((o) => `${o.name} (${o.c.level})`).join(', '));
     case 'hilfe': case 'help':
       sysMsg(p, 'Befehle: /g Text (Gruppe) · /r Text (Welt) · /w Name Text (Flüstern) · /einladen Name · /handeln Name · /verlassen · /wer · /sitzen');
-      if (G.dev) sysMsg(p, 'Dev: /level N · /gold N · /item id [anzahl] · /heal · /xp N · /dungeon id · /tp x z · /toeten (Ziel) · /champ · /invasion · /kobold · /jackpot');
+      if (G.dev) sysMsg(p, 'Dev: /level N · /gold N · /item id [anzahl] · /heal · /xp N · /dungeon id · /tp x z · /toeten (Ziel) · /champ · /invasion · /kobold · /jackpot · /zeit 0–23 · /wetter regen|nebel|wind|schnee|klar|aus');
       return;
   }
   if (!G.dev) return sysMsg(p, 'Unbekannter Befehl. /hilfe');
@@ -578,6 +594,20 @@ function chat(p, raw) {
       return;
     }
     case 'wal': G.testWhale=G.now-(rest[0]==='ende'?1080001:0); return;
+    case 'zeit': {   // /zeit 22 – Uhrzeit im Spiel stellen (für alle)
+      const hh = parseFloat(rest[0]);
+      if (!num(hh) || hh < 0 || hh >= 24) return sysMsg(p, 'Uhrzeit 0–23, z. B. /zeit 22');
+      const real = Date.now();
+      G.clockShift = Math.round(((hh / 24 - dayTime(real)) % 1 + 1) % 1 * DAY_MS);
+      sendAll({ t: 'clock', now: real + G.clockShift, w: G.weatherForce || null });
+      return sysMsg(p, `Uhrzeit auf ${hh} Uhr gestellt.`);
+    }
+    case 'wetter': {   // /wetter regen|nebel|wind|schnee|klar – Wetter erzwingen, /wetter aus – wieder normal
+      const w = rest[0];
+      G.weatherForce = WEATHER[w] ? w : null;
+      sendAll({ t: 'clock', now: Date.now() + (G.clockShift || 0), w: G.weatherForce });
+      return sysMsg(p, G.weatherForce ? `Wetter: ${WEATHER[w].name}` : 'Wetter wieder normal.');
+    }
     case 'invasion': if (!p.inst.dungeon) { p.inst.invasion = null; p.inst.invasionAt = 1; } return;
     case 'kobold': if (!p.inst.dungeon) { p.inst.goblin = null; p.inst.goblinAt = 1; } return;
     case 'jackpot': {   // Testbeute auf den Boden: je ein Teil jeder Seltenheit, ein Set-Teil, ein Unikat
@@ -710,18 +740,11 @@ export function handle(p, m) {
       const d = inst.drops.get(m.id);
       if (!d || p.dead) return;
       if (dist(p, d) > PICKUP_RANGE + 1) return p.send({ t: 'err', msg: 'Zu weit entfernt' });
-      if (d.ownerUntil > now && d.owner !== p.tagKey() && d.owner!=='p'+p.id) return p.send({ t: 'err', msg: 'Das gehört (noch) jemand anderem' });
-      if (!addItem(p.c, d.item)) return p.send({ t: 'err', msg: 'Inventar ist voll' });
-      inst.drops.delete(d.id);
-      p.send({ t: 'got', item: d.item.id, r: d.item.r || 0, n: d.item.n || 1 });
-      // Jackpot-Ansage im Weltchat: Unikate, epische Teile und Set-Teile
-      if (d.item.r === 4) sendAll({ t: 'chat', ch: 'world', from: '✦', msg: `${p.name} hat das Unikat „${ITEMS[d.item.id].name}“ gefunden!` });
-      else if (d.item.r === 3) sendAll({ t: 'chat', ch: 'world', from: '⭐', msg: `${p.name} hat „${ITEMS[d.item.id].name}“ (Episch) gefunden!` });
-      else if (SET_OF[d.item.id]) sendAll({ t: 'chat', ch: 'world', from: '🟢', msg: `${p.name} hat das Set-Teil „${ITEMS[d.item.id].name}“ gefunden!` });
-      checkAch(p);
-      p.dirtyMe = true;
+      const err = takeDrop(p, d, now);
+      if (err) p.send({ t: 'err', msg: err });
       return;
     }
+    case 'pet': return petAction(p, m);
     case 'use': if (num(m.slot)) useItem(p, m.slot | 0); else if (m.id) { const i = p.c.inv.findIndex((s) => s && s.id === m.id); if (i >= 0) useItem(p, i); } p.dirtyMe = true; return;
     case 'equip': if (num(m.slot)) equip(p, m.slot | 0); p.dirtyMe = true; return;
     case 'unequip': unequip(p, m.es); p.dirtyMe = true; return;

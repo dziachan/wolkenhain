@@ -1,5 +1,7 @@
 // Figuren in der Welt: Chibi-Sprites (Spieler/NPCs), Monster, Drops, Truhen, Kristall & Portale.
 import * as THREE from 'three';
+import { Companion } from './companion.js';
+import { PETS } from '../../shared/data/companions.js';
 import { renderChibi, FW, FH } from './chibi.js';
 import { makeAvatar, avatarsReady, riderY } from './avatar.js';
 import { Mount } from './mount.js';
@@ -277,6 +279,17 @@ export class PlayerEnt extends SpriteEnt {
       this.hurtUntil = 0;
     }
     super.update(dt, now);
+    if (this.pet) this.pet.update(dt, this, (x, z) => this.game.heightAt(x, z));
+  }
+  // Begleiter: schwebt hinterher; wechselt mit dem Aussehen (look.pet)
+  setPet(id) {
+    if ((this.pet?.id || null) === (id || null)) return;
+    if (this.pet) { this.pet.dispose(); this.pet = null; }
+    if (id && PETS[id]) this.pet = new Companion(id, this.game.s3d.scene);
+  }
+  dispose() {
+    if (this.pet) { this.pet.dispose(); this.pet = null; }
+    super.dispose();
   }
   apply(d) {
     super.apply(d);
@@ -288,6 +301,7 @@ export class PlayerEnt extends SpriteEnt {
     if (d.name) this.name = d.name;
     if (d.title !== undefined) this.title = d.title;
     if (this.look) this.useAvatar(this.look);
+    if (this.look) this.setPet(this.look.pet);
     // Waffen-Glanz bei seltenen Waffen
     if (this.look && this.look.r >= 2 && !this.wglow && !this.avatar) {
       this.wglow = glowSprite(this.look.r === 3 ? '#ffa53a' : '#c78bff', 1.3, 0.5);

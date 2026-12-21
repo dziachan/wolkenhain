@@ -215,25 +215,35 @@ function buildOverworld() {
 
   // ---- Natur (zonenabhängig) ----
   const SP = [];
-  const spawnDefs = [
-    ['puschel', 102, 187, 10, 8], ['puschel', 62, 165, 10, 6], ['puschel', 136, 124, 9, 5],
-    ['huepfpilz', 64, 131, 10, 7], ['huepfpilz', 128, 188, 9, 6],
-    ['blattling', 82, 113, 11, 7], ['blattling', 120, 113, 10, 6],
-    ['hornhase', 56, 122, 10, 7], ['hornhase', 62, 100, 9, 5],
-    ['wurzelwicht', 42, 96, 10, 8], ['wurzelwicht', 58, 76, 9, 6],
-    ['waldwolf', 24, 108, 9, 6], ['waldwolf', 46, 60, 9, 5],
-    ['steinkrabbe', 166, 145, 9, 7], ['steinkrabbe', 150, 108, 9, 5],
-    ['kobold', 172, 96, 10, 8], ['kobold', 148, 82, 9, 6],
-    ['funkenkaefer', 176, 62, 10, 7], ['funkenkaefer', 142, 62, 9, 6],
-    ['moorgeist', 70, 38, 12, 8], ['moorgeist', 40, 24, 9, 6],
-    ['knochenwicht', 100, 38, 10, 7],
-    ['schattenwolf', 130, 26, 10, 7], ['schattenwolf', 160, 18, 9, 5],
-    ['steingolem', 180, 38, 10, 6],
+  // Reviere: jede Monsterart hat ihr eigenes Gebiet mit Abstand zum nächsten (Weltkoordinaten: x, z, Radius, Anzahl).
+  // Reihenfolge der Stufen: Wiese im Süden (1–2), West-/Ostwiese (4), Wiese nördlich der Stadt (5), Wald (7–9),
+  // Wiesen-Nordrand als Übergang (9–10), Kieselhügel (10–14), Nebelmoor (16–23). Ab 20 zusätzlich die Himmelsgärten.
+  const CAMPS = [
+    // Sonnenwiesen (Süden): Puschel direkt vor der Stadt, Hüpfpilze dahinter
+    ['puschel', 160, 292, 18, 13], ['puschel', 116, 268, 17, 11], ['puschel', 205, 278, 16, 10],
+    ['huepfpilz', 78, 292, 20, 13], ['huepfpilz', 36, 262, 17, 11], ['huepfpilz', 230, 310, 12, 7], ['huepfpilz', 125, 306, 12, 7],
+    // Westwiese und Ostwiese: Blattlinge
+    ['blattling', 70, 232, 18, 12], ['blattling', 18, 222, 12, 8], ['blattling', 222, 236, 17, 11], ['blattling', 296, 246, 14, 9],
+    // Wiese nördlich der Stadt: Hornhasen
+    ['hornhase', 136, 190, 18, 12], ['hornhase', 186, 186, 16, 11], ['hornhase', 148, 148, 18, 12], ['hornhase', 190, 150, 14, 9],
+    // Flüsterwald: nur noch Wurzelwichte und Waldwölfe
+    ['wurzelwicht', 92, 182, 16, 11], ['wurzelwicht', 52, 168, 17, 11], ['wurzelwicht', 98, 142, 15, 10],
+    ['waldwolf', 24, 140, 16, 10], ['waldwolf', 74, 112, 16, 10], ['waldwolf', 22, 98, 13, 8],
+    // Wiesen-Nordrand: Übergang zu Moor und Hügeln
+    ['waldwolf', 138, 108, 16, 10], ['steinkrabbe', 188, 108, 15, 10],
+    // Kieselhügel
+    ['steinkrabbe', 232, 192, 16, 11], ['steinkrabbe', 282, 206, 15, 10],
+    ['kobold', 240, 152, 17, 12], ['kobold', 294, 158, 14, 9],
+    ['funkenkaefer', 232, 106, 16, 11], ['funkenkaefer', 268, 124, 13, 8],
+    // Nebelmoor
+    ['moorgeist', 38, 46, 20, 13], ['moorgeist', 92, 62, 17, 11], 
+    ['knochenwicht', 138, 50, 16, 11], ['knochenwicht', 192, 66, 15, 10],
+    ['schattenwolf', 212, 32, 17, 11], ['schattenwolf', 258, 24, 15, 10], ['schattenwolf', 302, 22, 12, 7],
+    ['steingolem', 292, 64, 16, 10], ['steingolem', 248, 66, 12, 7],
     // seltene Monster (je eines)
-    ['flauschbart', 112, 186, 5, 1], ['altborke', 50, 86, 5, 1], ['graufang', 30, 100, 5, 1],
-    ['kieselfuerst', 170, 128, 5, 1], ['irrlichtmutter', 56, 30, 5, 1], ['golemherz', 176, 30, 5, 1],
-  ];
-  // Lager weiter auseinander: größerer Radius, etwas mehr Monster, aber viel lockerer verteilt
+    ['flauschbart', 186, 312, 8, 1], ['altborke', 62, 140, 8, 1], ['graufang', 30, 190, 8, 1],
+    ['kieselfuerst', 262, 176, 8, 1], ['irrlichtmutter', 70, 30, 8, 1], ['golemherz', 274, 44, 8, 1],
+];
   // Lager rücken von den Toren der neuen Dungeons weg, damit man dort nicht mitten im Rudel steht
   const awayFromGates = (x, z, r) => {
     for (const [gx, gz] of [TEMPLE, FROST]) {
@@ -242,14 +252,7 @@ function buildOverworld() {
     }
     return [x, z];
   };
-  for (const [mob, x0, z0, r0, n0] of spawnDefs) {
-    const r = n0 > 1 ? r0 * 1.9 : r0 * 1.6, n = n0 > 1 ? Math.round(n0 * 2.6) : 1;
-    const [x, z] = awayFromGates(S(x0), S(z0), r);
-    m.spawns.push({ mob, x, z, r, n }); SP.push([x, z, r]);
-  }
-  // zusätzliche Lager in den neuen, weiten Gebieten (bereits in Weltkoordinaten)
-  for (let [mob, x, z, r, n] of [['puschel', 160, 284, 12, 8], ['huepfpilz', 206, 246, 12, 7], ['puschel', 45, 290, 18, 10], ['blattling', 230, 240, 18, 8], ['waldwolf', 30, 132, 16, 8], ['hornhase', 30, 245, 18, 9],
-    ['steinkrabbe', 300, 215, 16, 8], ['kobold', 300, 125, 16, 8], ['moorgeist', 20, 55, 18, 9], ['knochenwicht', 115, 25, 16, 8], ['schattenwolf', 300, 20, 14, 7]]) {
+  for (let [mob, x, z, r, n] of CAMPS) {
     [x, z] = awayFromGates(x, z, r);
     m.spawns.push({ mob, x, z, r, n }); SP.push([x, z, r]);
   }
@@ -264,12 +267,13 @@ function buildOverworld() {
       if (!ZONE_MOBS[zone] || !m.walkable(x, z)) continue;
       if (Math.hypot(x - TOWN.x, z - TOWN.z) < 48 || Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r + 10) continue;
       if (Math.hypot(x - TEMPLE[0], z - TEMPLE[1]) < 24 || Math.hypot(x - FROST[0], z - FROST[1]) < 24) continue;
-      if (m.spawns.some((sp) => Math.hypot(sp.x - x, sp.z - z) < sp.r + 16)) continue;
-      const list = ZONE_MOBS[zone];
-      // auf der Wiese: je weiter von der Stadt, desto stärker
-      const k = zone === 'meadow' ? Math.min(list.length - 1, Math.floor(Math.hypot(x - TOWN.x, z - TOWN.z) / 45)) : Math.floor(fr() * list.length);
-      const mob = list[k];
-      m.spawns.push({ mob, x, z, r: 13, n: 11 }); SP.push([x, z, 13]);
+      // Lücke gehört zum Revier des nächsten festen Lagers im selben Gebiet: so mischen sich die Arten nicht
+      let near = null, nd = Infinity;
+      for (const c of CAMPS) { if (c[4] < 2 || zoneAt(c[1], c[2]) !== zone) continue; const d = Math.hypot(c[1] - x, c[2] - z); if (d < nd) { nd = d; near = c; } }
+      if (!near || !ZONE_MOBS[zone].includes(near[0]) && zone !== 'meadow') continue;
+      const mob = near[0];
+      if (m.spawns.some((sp) => Math.hypot(sp.x - x, sp.z - z) < sp.r + (sp.mob === mob ? 16 : 22))) continue;
+      m.spawns.push({ mob, x, z, r: 13, n: 8 }); SP.push([x, z, 13]);
     }
   // ---- Sehenswürdigkeiten: jede Gegend hat etwas zu entdecken ----
   m.landmarks = [];

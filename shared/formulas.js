@@ -9,7 +9,10 @@ import { EFFECTS, TALENTS } from './data/effects.js';
 export const XP_RATE = 1.0;
 
 export const mobXp = (L) => Math.round(5 * Math.pow(L, 1.35) + 5);
-export const xpToNext = (L) => (L >= MAX_LEVEL ? Infinity : Math.round(mobXp(L) * (5 + L * 1.4)));
+// Kills gleichstufiger Monster pro Stufe: Stufe 1 ≈ 12, Stufe 10 ≈ 98, Stufe 20 ≈ 174, Stufe 29 ≈ 225.
+// Zusammen mit Aufträgen und Dungeons dauert der Weg bis Stufe 30 etwa 10 Stunden (Wunsch des Users, Dezember 2026).
+export const killsToNext = (L) => 2 + 10.6 * L - 0.1 * L * L;
+export const xpToNext = (L) => (L >= MAX_LEVEL ? Infinity : Math.round(mobXp(L) * killsToNext(L)));
 export const mobHp = (L) => Math.round(32 + L * 15 + L * L * 0.65);
 export const mobAtk = (L) => Math.round(6 + L * 4.2 + L * L * 0.12);
 export const mobDef = (L) => Math.round(L * 2);

@@ -228,6 +228,10 @@ export const QUESTS = {
     done: 'Hörst du das? Die Esse summt das Lied der Windsteine. Diese Schutzrolle gehört dir.' },
 };
 
+// Aufträge geben doppelt so viel Erfahrung wie eingetragen: Sie sollen sich bei der längeren Levelkurve weiter lohnen.
+export const QUEST_XP_MUL = 2;
+for (const q of Object.values(QUESTS)) if (q.xp) q.xp = Math.round(q.xp * QUEST_XP_MUL);
+
 // Sammelstellen in der Welt (werden in maps.js verteilt)
 export const GATHER = {
   windkelch: { name:'Windkelch', zone:'sky', n:0 },

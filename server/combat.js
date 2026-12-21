@@ -226,7 +226,8 @@ export function killMob(mob, killer) {
     if (mob.def.rare || mob.def.boss==='world') sendAll({ t: 'chat', ch: 'world', from: '⚔', msg: `${list.map((p) => p.name).join(', ')} ${n > 1 ? 'haben' : 'hat'} ${mob.def.name} besiegt!` });
     // Gold aufteilen
     const [gmin, gmax] = mob.def.gold;
-    const gold = Math.round((gmin + rnd() * (gmax - gmin)) * (mob.champ ? CHAMPS[mob.champ].gold || 3 : 1) * (1 + 0.25 * ((mob.inst.dungeon?.tier || 1) - 1)));
+    // normale Monster geben weniger Gold als früher: man besiegt pro Stufe viel mehr, die Preise bleiben gleich
+    const gold = Math.round((gmin + rnd() * (gmax - gmin)) * (mob.def.boss ? 1 : 0.4) * (mob.champ ? CHAMPS[mob.champ].gold || 3 : 1) * (1 + 0.25 * ((mob.inst.dungeon?.tier || 1) - 1)));
     if (gold > 0) {
       const each = Math.max(1, Math.floor(gold / n));
       for (const p of list) {
@@ -264,7 +265,8 @@ export function killMob(mob, killer) {
   if (T > 1 && mob.def.boss && rnd() < Math.min(0.4, 0.03 * (T - 1))) { const u = uniqueFor(mob.level); if (u) drop({ id: u, r: 4, b: {} }); }
   // Allgemeine Beute: Ausrüstung passend zur Stufe (nur so gibt es bessere Ausrüstung als im Laden)
   const special = mob.champ || mob.def.rare;
-  if (special || (!mob.def.boss && rnd() < 0.07)) {
+  // seltener als früher: ein neues Teil etwa alle 20 Kills, damit ein Fund wieder etwas bedeutet
+  if ((special && (mob.def.rare || rnd() < 0.6)) || (!mob.def.boss && rnd() < 0.012)) {
     const it = worldItem(mob.level, special ? 0.8 : 0.1, special ? 1 : 0);
     if (it) drop(it);
     if (mob.def.rare) { const it2 = worldItem(mob.level, 1, 2); if (it2) drop(it2); }
@@ -283,9 +285,11 @@ export function killMob(mob, killer) {
   // Beute auf den Boden
   const luck = mob.def.boss ? 0.6 : mob.def.elite ? 0.25 : 0;
   for (const [id, ch] of mob.def.drops) {
-    // normale Ausrüstung fällt doppelt so oft (Set-Teile bleiben selten)
+    // Bosse lassen fallen wie angegeben. Bei normalen Monstern: Ausrüstung halb so oft, Set-Teile und Plunder seltener,
+    // weil man pro Stufe jetzt viel mehr Monster besiegt (Erfahrungskurve für etwa 10 Stunden bis Stufe 30)
     const d = ITEMS[id];
-    const mul = d && d.slot && ['weapon', 'head', 'body', 'feet', 'ring'].includes(d.slot) && !SET_OF[id] && !d.uniq ? 2 : 1;
+    const gear = d && ['weapon', 'head', 'body', 'feet', 'ring'].includes(d.slot);
+    const mul = mob.def.boss ? 1 : gear ? (SET_OF[id] ? 0.4 : d.uniq ? 1 : 0.5) : d?.slot === 'etc' ? 0.5 : 1;
     if (rnd() < ch * mul) {
       const it = makeItem(id, luck, mob.def.boss ? 1 : 0);
       if (!it) continue;
@@ -296,7 +300,7 @@ export function killMob(mob, killer) {
     }
   }
   // Funkelsteine zum Veredeln: selten bei allen Monstern, Bosse lassen mehrere fallen
-  const stones = mob.def.boss ? 2 + Math.floor(rnd() * 3) : rnd() < (mob.def.elite ? 0.3 : 0.035) ? 1 : 0;
+  const stones = mob.def.boss ? 2 + Math.floor(rnd() * 3) : rnd() < (mob.def.elite ? 0.15 : 0.012) ? 1 : 0;
   if (stones) {
     const a = rnd() * Math.PI * 2;
     let x = mob.x + Math.cos(a) * 0.8, z = mob.z + Math.sin(a) * 0.8;
@@ -322,7 +326,7 @@ function uniqueFor(lvl) {
 }
 
 // Paragon: nach der Höchststufe geht Erfahrung in Paragon-Stufen (je +1 % Schaden und +1 % Leben)
-export const paragonNeed = (n) => 22000 + n * 2500;
+export const paragonNeed = (n) => 105000 + n * 11000;   // eine Paragon-Stufe ≈ die letzte Stufe vor 30
 export function giveXp(p, xp) {
   if (p.c.level >= MAX_LEVEL) {
     const c = p.c;

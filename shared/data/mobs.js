@@ -245,7 +245,7 @@ export const CHAMPS = {
   golden: { name: 'Goldener', hp: 3, atk: 1.2, gold: 12, color: '#ffd23a' },
   flink: { name: 'Flinker', hp: 2.5, atk: 1.3, speed: 1.6, color: '#7fd4ff' },
 };
-export const CHAMP_CHANCE = 0.05;
+export const CHAMP_CHANCE = 0.025;   // seltener, seit man pro Stufe mehr Monster besiegt
 
 mob('wolkenkind','Wolkenkind',20,'puff','#fff8ec','#6dbbfa',{scale:1.35,drops:[['trank_gross',.16],['goldring',.014]]});
 mob('windwolf','Windwolf',23,'wolf','#84e4cf','#fff1dc',{speed:4.7,aggro:true,drops:[['sturmring',.025],['mana',.2]]});

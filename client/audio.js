@@ -1,4 +1,4 @@
-import { TOWN, distToPaths } from '../shared/maps.js';
+import { TOWN, distToPaths, pavedAt } from '../shared/maps.js';
 
 // Vier Aufnahmen pro Oberfläche in assets/audio/schritte.wav.
 const STEP_SURFACE = { stone: 0, dirt: 1, grass: 2, leaves: 3, gravel: 4, wet: 5 };
@@ -232,7 +232,7 @@ export class Sound {
     if (c.currentTime - this.lastStep < .14) return;
     this.lastStep = c.currentTime;
     const path = distToPaths(x, z);
-    const paved = zone === 'town' && (path < 2.8 || Math.hypot(x - TOWN.x, z - TOWN.z) < 13.2);
+    const paved = pavedAt(x, z, path);
     const surface = paved || zone === 'cave' || zone === 'crypt' ? 'stone' : path < 2.2 ? 'dirt'
       : zone === 'moor' ? 'wet' : zone === 'forest' ? 'leaves' : zone === 'hills' ? 'gravel' : 'grass';
     // Nie dieselbe Aufnahme zweimal direkt hintereinander.
@@ -291,8 +291,14 @@ export class Sound {
     const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
     let seed = SC.bpm;
     const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-    const melody = [];
-    for (let k = 0; k < 64; k++) melody.push(rnd() < 0.62 ? SC.scale[Math.floor(rnd() * SC.scale.length)] : null);
+    // Acht Takte für den Brunnenplatz, eine Antwort im zweiten Durchgang.
+    const melody = this.theme === 'town' ? [
+      4, null, 7, 9, 7, null, 4, null, 5, null, 9, 12, 9, null, 5, null,
+      7, null, 11, 14, 12, 11, 7, null, 4, null, 2, null, 0, null, null, null,
+      4, null, 7, 9, 12, null, 16, null, 14, 12, 9, null, 5, null, 9, null,
+      5, null, 9, 12, 14, null, 12, 9, 11, null, 7, null, 2, null, null, null,
+    ] : [];
+    for (let k = melody.length; k < 64; k++) melody.push(rnd() < 0.62 ? SC.scale[Math.floor(rnd() * SC.scale.length)] : null);
     this.mTimer = setInterval(() => {
       if (!this.ctx || !this.musicOn || document.hidden) { step++; return; }
       this.ambience(step);

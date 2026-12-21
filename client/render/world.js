@@ -1,8 +1,10 @@
 // Baut die 3D-Darstellung einer Karte: Boden, Wasser, Requisiten, Gras, Licht, Partikel.
 import * as THREE from 'three';
 import { mulberry32, fbm } from '../../shared/rng.js';
-import { distToPaths, TOWN, LAKE, PATHS, WORLD, zoneAt, zoneWeights } from '../../shared/maps.js';
+import { distToPaths, TOWN, LAKE, PATHS, WORLD, pavedAt, zoneAt, zoneWeights } from '../../shared/maps.js';
 import * as P from './props.js';
+import { STREETS } from '../../shared/town.js';
+import { furnishTown, townLife } from './town.js';
 import { buildLake } from './lake.js';
 import { groundDetail, paintOverworldGround, paintDungeonFloor, wallTexture, stuccoTexture, tileTexture, glowTexture } from './textures.js';
 import { makeAvatar, avatarsReady, dequant } from './avatar.js';
@@ -585,7 +587,7 @@ export class WorldView {
     const grass = [], flowers = [[], [], [], []];
     for (let k = 0; k < 46000; k++) {
       const x = 6 + rnd() * (WORLD - 12), z = 6 + rnd() * (WORLD - 12);
-      if (Math.hypot(x - TOWN.x, z - TOWN.z) < 12.5 || Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r + 1) continue;
+      if ((Math.abs(x - TOWN.x) < 32 && Math.abs(z - TOWN.z) < 32 && pavedAt(x, z)) || Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r + 1) continue;
       if ((this.map.houses || []).some((hs) => Math.hypot(hs.x - x, hs.z - z) < Math.hypot(hs.w, hs.d) / 2 + 0.3)) continue;
       if (Math.hypot(x - TOWN.x, z - TOWN.z) < 24 && rnd() < 0.6) continue;
       if (distToPaths(x, z) < 2.2) continue;
@@ -638,7 +640,7 @@ export class WorldView {
   // Stadtpflaster: scharfe Kopfstein-Kachel über Platz und Gassen (statt grob gemaltem Boden),
   // am Brunnen ein runder Platz mit Steinringen, Mosaikbändern und Sternstrahlen
   buildPaving(h) {
-    const R = 28, N = 112, S = 2 * R;
+    const R = 33, N = 132, S = 2 * R;
     const geo = new THREE.PlaneGeometry(S, S, N, N);
     geo.rotateX(-Math.PI / 2);
     const pos = geo.attributes.position, uv = geo.attributes.uv, uv1 = new Float32Array(pos.count * 2);
@@ -646,7 +648,7 @@ export class WorldView {
       const x = TOWN.x + pos.getX(i), z = TOWN.z + pos.getZ(i);
       pos.setXYZ(i, x, h(x, z) + 0.035, z);
       uv1[i * 2] = uv.getX(i); uv1[i * 2 + 1] = uv.getY(i);
-      uv.setXY(i, x / 3.2, z / 3.2);   // Kachel: 3,2 m
+      uv.setXY(i, x / 9.6, z / 7.2);   // längliche Pflastersteine
     }
     geo.setAttribute('uv1', new THREE.BufferAttribute(uv1, 2));
     geo.computeVertexNormals();
@@ -655,7 +657,9 @@ export class WorldView {
     mx.fillStyle = '#000'; mx.fillRect(0, 0, 512, 512);
     mx.filter = 'blur(3px)';
     mx.fillStyle = '#fff';
-    mx.beginPath(); mx.arc(P(0), P(0), 13.2 / S * 512, 0, Math.PI * 2); mx.fill();
+    for (const [l, n, r, s] of STREETS) {
+      mx.beginPath(); mx.roundRect(P(l), P(n), P(r) - P(l), P(s) - P(n), 10); mx.fill();
+    }
     mx.strokeStyle = '#fff'; mx.lineCap = 'round'; mx.lineJoin = 'round';
     for (const path of PATHS) {
       mx.lineWidth = 5.6 / S * 512;
@@ -664,10 +668,10 @@ export class WorldView {
       mx.stroke();
     }
     mx.filter = 'none';
-    const fade = mx.createRadialGradient(256, 256, 22 / S * 512, 256, 256, 27 / S * 512);
+    const fade = mx.createRadialGradient(256, 256, 28 / S * 512, 256, 256, 32 / S * 512);
     fade.addColorStop(0, 'rgba(0,0,0,0)'); fade.addColorStop(1, 'rgba(0,0,0,1)');
     mx.fillStyle = fade; mx.fillRect(0, 0, 512, 512);
-    const mask = new THREE.CanvasTexture(mc); mask.channel = 1; mask.flipY = false;
+    const mask = new THREE.CanvasTexture(mc); mask.channel = 1;  // Canvas-Norden entspricht der oberen UV-Kante der Ebene.
     // Kopfstein-Kachel (nahtlos)
     const tile = makeCanvas(1024, 1024), tx = tile.getContext('2d');
     const rnd = mulberry32(77);
@@ -699,7 +703,7 @@ export class WorldView {
     const mesh = new THREE.Mesh(geo, mat); mesh.receiveShadow = true; mesh.renderOrder = 1; mesh.userData.noSee = true; mesh.userData.noOutline = true;
     this.group.add(mesh);
     // runder Brunnenplatz
-    const D = 2048, RP = 12.6, pc = makeCanvas(D, D), px = pc.getContext('2d'), K = D / (2 * RP), c0 = D / 2;
+    const D = 2048, RP = 9.3, pc = makeCanvas(D, D), px = pc.getContext('2d'), K = D / (2 * RP), c0 = D / 2;
     px.clearRect(0, 0, D, D);
     px.fillStyle = '#8f7f66'; px.beginPath(); px.arc(c0, c0, RP * K, 0, Math.PI * 2); px.fill();
     const ring = (r0, r1, cols, len = 0.62) => {
@@ -714,19 +718,19 @@ export class WorldView {
     };
     const TERRA = ['#368b90', '#4c9390', '#6ca399'], DARKS = ['#be755b', '#a66450', '#b07452'], LIGHT = ['#ddcdb0', '#e2d4b8', '#d6c6a8'];
     for (let r = 3.7; r < RP - 0.3; r += 0.52) {
-      const band = (r > 5.4 && r < 6.5) ? TERRA : (r > 10.9 && r < 11.9) ? DARKS : COLS;
+      const band = (r > 5.4 && r < 6.5) ? TERRA : (r > 8.1 && r < 9.1) ? DARKS : COLS;
       ring(r, r + 0.5, band, band === COLS ? 0.6 : 0.42);
     }
     // acht Sternstrahlen aus hellem Stein zwischen den Bändern
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2 + Math.PI / 8, w = 0.12;
       px.fillStyle = LIGHT[i % 3];
-      px.beginPath(); px.moveTo(c0 + Math.cos(a - w) * 6.6 * K, c0 + Math.sin(a - w) * 6.6 * K); px.lineTo(c0 + Math.cos(a) * 10.8 * K, c0 + Math.sin(a) * 10.8 * K); px.lineTo(c0 + Math.cos(a + w) * 6.6 * K, c0 + Math.sin(a + w) * 6.6 * K); px.closePath(); px.fill();
+      px.beginPath(); px.moveTo(c0 + Math.cos(a - w) * 6.6 * K, c0 + Math.sin(a - w) * 6.6 * K); px.lineTo(c0 + Math.cos(a) * 8.4 * K, c0 + Math.sin(a) * 8.4 * K); px.lineTo(c0 + Math.cos(a + w) * 6.6 * K, c0 + Math.sin(a + w) * 6.6 * K); px.closePath(); px.fill();
       px.strokeStyle = 'rgba(120,100,70,0.8)'; px.lineWidth = 4; px.stroke();
       px.save(); px.translate(c0, c0); px.rotate(a);
       for (const [radius, col] of [[.61, '#a96934'], [.51, '#f8cc72'], [.42, TERRA[i % 3]], [.2, '#c7ffed']]) {
-        px.fillStyle = col; px.beginPath(); px.moveTo((8.2 - radius) * K, 0);
-        px.lineTo(8.2 * K, radius * K * .73); px.lineTo((8.2 + radius * 1.5) * K, 0); px.lineTo(8.2 * K, -radius * K * .73); px.fill();
+        px.fillStyle = col; px.beginPath(); px.moveTo((7.25 - radius) * K, 0);
+        px.lineTo(7.25 * K, radius * K * .73); px.lineTo((7.25 + radius * 1.5) * K, 0); px.lineTo(7.25 * K, -radius * K * .73); px.fill();
       }
       px.restore();
     }
@@ -752,7 +756,8 @@ export class WorldView {
       scene.updateMatrixWorld(true);
       const model = scene.getObjectByName('Windtor');
       const geo = dequant(model.geometry.clone()).applyMatrix4(model.matrixWorld);
-      for (const { x, z, r } of this.map.gates) {
+      for (const { x, z, r, clock } of this.map.gates) {
+        if (clock) continue;
         const gate = new THREE.Mesh(geo, this.propMat);
         gate.userData.olw = .029;
         gate.position.set(x, h(x, z), z);
@@ -772,6 +777,7 @@ export class WorldView {
   buildTown(h) {
     this.buildPaving(h);
     this.buildGates(h);
+    furnishTown(this, glowSprite);
     const map = this.map;
     const houses = map.houses || map.decor.filter((d) => d.t === 'house');
     const wallMats = new Map(), roofMats = new Map();
@@ -836,7 +842,7 @@ export class WorldView {
       const L = Math.hypot(x2 - x1, z2 - z1), dx = (x2 - x1) / L, dz = (z2 - z1) / L;
       const ta = exitT(A, dx, dz), tb = exitT(B, -dx, -dz);
       if (L - ta - tb < 2) return;
-      const y = Math.min(A.floors, B.floors) * FH - 0.45;
+      const y = Math.min(A.floors, B.floors) * FH - 0.25;
       const a = new THREE.Vector3(x1 + dx * ta, h(A.x, A.z) + y, z1 + dz * ta), b = new THREE.Vector3(x2 - dx * tb, h(B.x, B.z) + y, z2 - dz * tb);
       const span = a.distanceTo(b), sag = 0.25 + span * 0.06;
       const at = (u) => a.clone().lerp(b, u).add(new THREE.Vector3(0, -sag * 4 * u * (1 - u), 0));
@@ -877,12 +883,14 @@ export class WorldView {
     }
     this.buildCritters(h);
     this.villagers = [];
+    townLife(this);
     this.villagerSpots = this.townWaypoints();
   }
 
   // Wegpunkte für Dorfbewohner: Ring um den Brunnen + Gassen
   townWaypoints() {
-    const map = this.map, pts = [];
+    const map = this.map, pts = [[-17, -6], [-12, -5], [12, -5], [17, -5], [-10, 4], [11, 4], [15, 2]]
+      .map(([x, z]) => [TOWN.x + x, TOWN.z + z]);
     for (let k = 0; k < 10; k++) { const a = (k / 10) * Math.PI * 2; pts.push([TOWN.x + Math.cos(a) * 6.5, TOWN.z + Math.sin(a) * 6.5]); }
     for (const path of PATHS) for (let i = 0; i < path.length - 1; i++) {
       const [x1, z1] = path[i], [x2, z2] = path[i + 1], L = Math.hypot(x2 - x1, z2 - z1);
@@ -906,7 +914,7 @@ export class WorldView {
       const av = makeAvatar(look);
       if (!av) return;
       const [x, z] = pick(this.villagerSpots);
-      av.root.scale.setScalar(0.9);
+      av.root.scale.setScalar(k === 1 || k === 3 ? .67 : .9);
       this.group.add(av.root);
       this.villagers.push({ av, x, z, tx: x, tz: z, wait: r() * 3, yaw: 0, r: mulberry32(77 + k) });
     }
@@ -938,12 +946,13 @@ export class WorldView {
           v.wait = 1.5 + v.r() * 5;
         }
       } else {
-        const sp = 1.7;
+        const child = i === 1 || i === 3;
+        const sp = child ? 3.6 : 1.7;
         v.x += (dx / d) * Math.min(d, sp * dt); v.z += (dz / d) * Math.min(d, sp * dt);
         const want = Math.atan2(dx, dz);
         let diff = want - v.yaw; diff = Math.atan2(Math.sin(diff), Math.cos(diff));
         v.yaw += diff * Math.min(1, dt * 8);
-        v.av.setBase('walk');
+        v.av.setBase(child ? 'run' : 'walk');
       }
       v.av.root.position.set(v.x, map.heightAt(v.x, v.z), v.z);
       v.av.root.rotation.y = v.yaw;
@@ -1227,6 +1236,8 @@ export class WorldView {
   }
 
   dispose() {
+    // Die Geometrien der Stalltiere werden mit den Reittieren der Spieler geteilt.
+    for (const animal of this.stableAnimals || []) animal.dispose();
     this.groundGrain?.dispose();
     this.s3d.scene.remove(this.group);
     this.group.traverse((o) => {

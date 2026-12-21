@@ -1,5 +1,6 @@
 // Gemalte Canvas-Texturen: Boden, Wände, Häuser, Effekte.
 import { mulberry32, fbm, valueNoise, smoothstep } from '../../shared/rng.js';
+import { PADDOCK } from '../../shared/town.js';
 import { PATHS, TOWN, LAKE, WORLD, zoneWeights } from '../../shared/maps.js';
 import { shade, mix, makeCanvas, circ, ell, fill, rrect, rgrad, vgrad } from './paint.js';
 
@@ -176,7 +177,20 @@ export function paintOverworldGround(map) {
     rrect(ctx, tx + Math.cos(a) * r - 5, tz + Math.sin(a) * r - 5, 10, 10, 3);
     fill(ctx, ring % 2 ? '#e8a878' : '#f6ead2');
   }
-  // inneres Muster um den Brunnen
+  // Die Pferdeweide bleibt auch im Bereich der gestampften Stadtwege grün.
+  const { left, right, back, front } = PADDOCK;
+  ctx.save();
+  ctx.beginPath();
+  ctx.roundRect(tx + P(left), tz + P(back), P(right - left), P(front - back), P(.35));
+  ctx.clip();
+  ctx.fillStyle = '#85af50';
+  ctx.fillRect(tx + P(left), tz + P(back), P(right - left), P(front - back));
+  for (let i = 0; i < 160; i++) {
+    ell(ctx, tx + P(left + rnd() * (right - left)), tz + P(back + rnd() * (front - back)),
+      P(.38 + rnd()), P(.25 + rnd() * .41), rnd());
+    fill(ctx, i % 2 ? '#d2e57050' : '#6892424c');
+  }
+  ctx.restore();
 
   return c;
 }

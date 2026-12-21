@@ -1,6 +1,7 @@
 // Karten: Oberwelt "Wolkenhain-Tal" und zwei Dungeons.
 // Deterministisch generiert — Server und Client erhalten exakt dasselbe Laufgitter.
 import { mulberry32, fbm, smoothstep, lerp, distToSegment, clamp } from './rng.js';
+import { buildTown, onStreet, NORTH_GATE } from './town.js';
 import { GATHER } from './data/npcs.js';
 
 export class GameMap {
@@ -128,8 +129,12 @@ export function distToPaths(x, z) {
   return m;
 }
 
+export function pavedAt(x, z, path = distToPaths(x, z)) {
+  return onStreet(x - TOWN.x, z - TOWN.z) || (path < 2.8 && Math.hypot(x - TOWN.x, z - TOWN.z) < 29);
+}
+
 export function zoneAt(x, z) {
-  if (Math.hypot(x - TOWN.x, z - TOWN.z) < 25) return 'town';
+  if (Math.hypot(x - TOWN.x, z - TOWN.z) < 25 || (Math.abs(x - TOWN.x) < 27 && z >= TOWN.z - 31 && z < TOWN.z + 24)) return 'town';
   x /= K; z /= K;   // Gebietsgrenzen im alten Raster
   const n = (fbm(x / 26, z / 26, 7, 3) - 0.5) * 26;
   const wx = x + n, wz = z + n * 0.8;
@@ -159,7 +164,7 @@ function overworldHeight(x, z) {
   const d = Math.min(x, z, W - x, W - z);
   if (d < 14) h += Math.pow(14 - d, 1.45) * 0.42;
   const dt = Math.hypot(x - TOWN.x, z - TOWN.z);
-  h *= smoothstep(17, 32, dt);
+  h *= smoothstep(30, 36, dt);
   const dp = distToPaths(x, z);
   h *= lerp(0.45, 1, smoothstep(2, 7, dp));
   const dl = Math.hypot(x - LAKE.x, z - LAKE.z);
@@ -185,77 +190,11 @@ function buildOverworld() {
       m.grid[j * W + i] = ok ? 1 : 0;
     }
 
-  const rnd = mulberry32(1337);
+  // Alter Zustand des Weltgenerators nach dem Stadtbau. Die Wildnis bleibt unverändert.
+  const rnd = mulberry32(2576132614);
   const deco = m.decor;
   const add = (o) => { deco.push(o); if (o.block) m.block(o.x, o.z, o.block); };
-
-  // ---- Stadt: kleiner Platz, dicht bebaut, verwinkelt (Ghibli-artig) ----
-  add({ t: 'fountain', x: TOWN.x, z: TOWN.z, block: 3.2 });
-  const NPC_SPOTS = [[85, 141], [115, 141], [106, 147], [88, 160], [112, 160], [100, 162], [95, 124], [100, 137.5], [120, 150], [100, 144]].map(([x, z]) => T(x, z));
-  const MILL = T(70, 182);
-  const WALLS = ['#f6e8cc', '#f4d2b2', '#eeb898', '#fbf2e0', '#f6dc96', '#f2c4b4', '#fce2c2'];
-  const ROOFS = ['#c96050', '#a94b4a', '#41959b', '#d87a59', '#507a98'];
-  const houses = [];
-  const hrnd = mulberry32(777);
-  const fits = (x, z, w, d) => {
-    const r = Math.hypot(w, d) / 2;
-    if (distToPaths(x, z) < r + 1.4) return false;
-    if (NPC_SPOTS.some(([a, b]) => Math.hypot(a - x, b - z) < r + 2.2)) return false;
-    if (houses.some((h) => Math.hypot(h.x - x, h.z - z) < (r + Math.hypot(h.w, h.d) / 2) * 0.82)) return false;
-    return Math.hypot(x - MILL[0], z - MILL[1]) > r + 5;
-  };
-  for (let tries = 0; tries < 900 && houses.length < 16; tries++) {
-    const a = hrnd() * Math.PI * 2, rad = 15 + hrnd() * 11;
-    const x = TOWN.x + Math.cos(a) * rad, z = TOWN.z + Math.sin(a) * rad;
-    const w = 5 + Math.floor(hrnd() * 4), d = 4.5 + Math.floor(hrnd() * 3);
-    if (!fits(x, z, w, d)) continue;
-    const rot = Math.atan2(TOWN.x - x, TOWN.z - z) + (hrnd() - 0.5) * 0.25;   // Tür zum Platz
-    const v = houses.length;
-    houses.push({ t: 'house', x, z, w, d, rot, v, floors: 1 + Math.floor(hrnd() * 2.4), wall: WALLS[v % WALLS.length], roof: ROOFS[Math.floor(hrnd() * ROOFS.length)],
-      tower: hrnd() < 0.2, balcony: hrnd() < 0.6, vines: hrnd() < 0.7, awning: hrnd() < 0.5 ? ['#e0584a', '#4a90c8', '#f0bc40', '#5cb06a'][v % 4] : null });
-  }
-  for (const h of houses) { deco.push(h); m.blockRect(h.x, h.z, h.w, h.d, h.rot); }
-  m.houses = houses;
-  add({ t: 'windmill', x: MILL[0], z: MILL[1], block: 3.2 });
-  // Laternen um den Platz
-  for (let k = 0; k < 6; k++) {
-    const a = (k / 6) * Math.PI * 2 + Math.PI / 6;
-    const x = TOWN.x + Math.cos(a) * 11.5, z = TOWN.z + Math.sin(a) * 11.5;
-    if (distToPaths(x, z) < 2.2 || NPC_SPOTS.some(([p, q]) => Math.hypot(p - x, q - z) < 2)) continue;
-    add({ t: 'lamp', x, z, block: 0.4 });
-  }
-  // Wimpelketten zwischen benachbarten Häusern (über die Gassen)
-  m.bunting = [];
-  for (let i = 0; i < houses.length; i++) for (let j = i + 1; j < houses.length; j++) {
-    const A = houses[i], B = houses[j], dd = Math.hypot(A.x - B.x, A.z - B.z);
-    if (dd > 6 && dd < 15 && m.bunting.length < 10 && Math.hypot((A.x + B.x) / 2 - TOWN.x, (A.z + B.z) / 2 - TOWN.z) < 24) m.bunting.push([A.x, A.z, B.x, B.z, 2.6 + A.floors * 1.2]);
-  }
-  // Kleinkram: Marktstände, Fässer, Kisten, Topfpflanzen, Bänke
-  const props = [
-    ['anvil', 86, 138], ['barrel', 82, 137], ['crate', 81.5, 139.5], ['stall', 113, 138, -0.4], ['stall', 87, 162, 1.9], ['stall', 116, 163, -2.2],
-    ['bench', 93, 155, 0], ['bench', 107, 155, 0], ['flowerbed', 91, 146], ['flowerbed', 109, 146],
-  ];
-  for (const [t, x0, z0, rot] of props) {
-    const [x, z] = T(x0, z0);
-    if (!houses.some((h) => Math.hypot(h.x - x, h.z - z) < Math.hypot(h.w, h.d) / 2 + 0.8)) add({ t, x, z, rot: rot ?? rnd() * 6.28, block: t === 'flowerbed' ? 1.2 : t === 'stall' ? 1.4 : 0.7 });
-  }
-  // Topfpflanzen und Fässer an den Hauswänden
-  for (const h of houses) {
-    for (let k = 0; k < 2; k++) {
-      const s = k ? 1 : -1, ca = Math.cos(h.rot), sa = Math.sin(h.rot);
-      const lx = s * (h.w / 2 + 0.6), lz = h.d / 2 - 0.3;
-      const x = h.x + lx * ca + lz * sa, z = h.z - lx * sa + lz * ca;
-      if (distToPaths(x, z) < 1.6 || NPC_SPOTS.some(([p, q]) => Math.hypot(p - x, q - z) < 1.6)) continue;
-      deco.push({ t: rnd() < 0.6 ? 'pot' : 'barrel', x, z, r: rnd() * 6.28, v: Math.floor(rnd() * 3) });
-      m.block(x, z, 0.5);
-    }
-  }
-  for (let k = 0; k < 10; k++) {
-    const a = (k / 10) * Math.PI * 2 + 0.3;
-    const x = TOWN.x + Math.cos(a) * (26 + rnd() * 3), z = TOWN.z + Math.sin(a) * (26 + rnd() * 3);
-    if (distToPaths(x, z) < 4 || houses.some((h) => Math.hypot(h.x - x, h.z - z) < 7)) continue;
-    add({ t: k % 3 ? 'tree' : 'blossom', x, z, s: 0.8 + rnd() * 0.4, r: rnd() * 6.28, v: k % 3, block: 0.7 });
-  }
+  buildTown(m, TOWN);
 
   // ---- Dungeon-Eingänge ----
   add({ t: 'cave', x: CAVE[0], z: CAVE[1], block: 0 });
@@ -343,6 +282,7 @@ function buildOverworld() {
   }
 
   const keepClear = (x, z) => {
+    if (Math.abs(x - TOWN.x) < 20 && Math.abs(z - TOWN.z - NORTH_GATE) < 3) return true;
     if (distToPaths(x, z) < 3.4) return true;
     if (m.landmarks.some((l) => Math.hypot(l.x - x, l.z - z) < (l.t === 'giantTree' ? 12 : 9))) return true;
     if (Math.hypot(x - TOWN.x, z - TOWN.z) < 30) return true;
@@ -389,19 +329,20 @@ function buildOverworld() {
       }
     }
 
-  // Vier Windtore quer zu den Ausfallstraßen. Nur die beiden Sockel blockieren.
-  m.gates = PATHS.slice(0, 4).map(([, [x, z]]) => {
+  // Die Ausfallstraßen laufen durch die vier Tore.
+  m.gates = PATHS.slice(0, 4).map(([, [x, z]], index) => {
     const r = Math.atan2(x - TOWN.x, z - TOWN.z);
     const dx = Math.sin(r), dz = Math.cos(r);
-    const gate = { x: TOWN.x + dx * 30.5, z: TOWN.z + dz * 30.5, r };
+    const gate = index === 0 ? { x: TOWN.x, z: TOWN.z + NORTH_GATE, r, clock: true }
+      : { x: TOWN.x + dx * 30.5, z: TOWN.z + dz * 30.5, r };
     for (const side of [-3.5, 3.5]) m.block(gate.x + side * dz, gate.z - side * dx, .68);
     return gate;
   });
 
   // ---- NPCs ----
   m.npcs = [
-    ...[['bruno', 85, 141, 0.9], ['mira', 115, 141, -0.9], ['yuna', 106, 147, -0.92], ['lotte', 88, 160, 2.2], ['elara', 112, 160, -2.2], ['tobi', 100, 162, 3.14],
-      ['hanni', 120, 150, -1.57], ['wache', 95, 124, 0], ['kristall', 100, 137.5, 0]].map(([npc, x, z, f]) => { const [px, pz] = T(x, z); return { npc, x: px, z: pz, f }; }),
+    ...[['bruno', 85, 141, 0.9], ['mira', 115, 141, -0.9], ['yuna', 107, 144, -0.92], ['lotte', 88, 160, 2.2], ['elara', 112, 160, -2.2], ['tobi', 100, 162, 3.14],
+      ['hanni', 118, 150, -1.57], ['wache', 95, 124, 0], ['kristall', 100, 137.5, 0]].map(([npc, x, z, f]) => { const [px, pz] = T(x, z); return { npc, x: px, z: pz, f }; }),
     { npc: 'hoehlenportal', x: CAVE[0], z: CAVE[1] + 4.5, f: 0 },
     { npc: 'gruftportal', x: CRYPT[0], z: CRYPT[1] + 4.5, f: 0 },
     { npc: 'tempelportal', x: TEMPLE[0], z: TEMPLE[1] + 4.2, f: 0 },

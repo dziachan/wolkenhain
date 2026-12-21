@@ -90,7 +90,7 @@ export class Game {
     this.dungeon = m.dungeon;
     this.px = m.x; this.pz = m.z;
     this.s3d.target.set(m.x, this.heightAt(m.x, m.z), m.z);
-    this.s3d.distTarget = this.map.isDungeon ? 26 : 30;
+    this.s3d.distTarget = this.map.isDungeon ? 26 : zoneAt(m.x, m.z) === 'town' ? 39 : 30;
     if (this.map.isDungeon) {
       this.hud.zone(this.map.name, m.dungeon?.cleared ? 'Bereits gesäubert' : `Dungeon · empfohlen Stufe ${this.map.def.rec}`);
       this.zoneKey = this.map.id;

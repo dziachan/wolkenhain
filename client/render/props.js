@@ -61,6 +61,9 @@ const cone = (r, h, s = 8) => new THREE.ConeGeometry(r, h, s);
 const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
 const sph = (r, ws = 10, hs = 8) => new THREE.SphereGeometry(r, ws, hs);
 
+// Dieselben Bauteile und Farbverläufe für Häuser und städtische Sonderbauten.
+export { part, merge, box, cyl, ico, beam, potParts, archGeo };
+
 // ------------------------------------------------------------ Natur
 const TREE_GREENS = [['#88bc56', '#296258'], ['#acbe5c', '#377653'], ['#60ab63', '#20544e']];
 export function treeGeo(v = 0) {
@@ -266,6 +269,13 @@ export function flowerbedGeo(v = 0) {
     const a = k * 2.4, d = Math.sqrt(k / 10) * 1.61;
     parts.push(part(ico(1.04 - .04 * k, 1), ['#ffc1cd', '#ffe4d7', '#fa9fb8'][k % 3],
       { x: d * Math.cos(a), y: 4.12 - d * .51, z: d * Math.sin(a), dark: '#ac537b', sy: .79, smooth: true, jitter: .12 }));
+    // Kleine helle Blüten am Rand der Krone.
+    for (let j = 0; j < 5; j++) {
+      const t = a + (j - 2) * .63;
+      parts.push(part(ico(.184, 0), j % 2 ? '#ffa7b5' : '#fff1e0', {
+        x: d * Math.cos(a) + .624 * Math.cos(t), y: 4.34 - d * .51 + Math.sin(j * 3.8) * .19,
+        z: d * Math.sin(a) + .624 * Math.sin(t), sy: .76 }));
+    }
     if (k < 5 || k % 2 === 0) continue;
     const x = d * Math.cos(a), y = 2.19 + k % 3 * .19, z = d * Math.sin(a);
     parts.push(part(cyl(.017, .017, 1), '#723540', { x, y: y + .5, z }),
@@ -284,8 +294,21 @@ export function stallGeo(v = 0) {
     part(box(0.1, 2.0, 0.1), '#8a5a32', { x: -1.1, y: 1.0, z: 0.45 }),
     part(box(0.1, 2.0, 0.1), '#8a5a32', { x: 1.1, y: 1.0, z: 0.45 }),
   ];
-  for (let k = 0; k < 6; k++) parts.push(part(box(0.44, 0.06, 1.5), k % 2 ? '#fff6e6' : stripe, { x: -1.1 + 0.22 + k * 0.44, y: 2.15, z: 0.05, rx: 0.25, grad: 0 }));
-  for (let k = 0; k < 5; k++) parts.push(part(sph(0.13, 6, 4), ['#ff5a4a', '#ffe066', '#8fe35a', '#ff9a3a', '#c8a0ff'][k], { x: -0.8 + k * 0.4, y: 1.0, z: 0.1 }));
+  // Markise mit abgerundetem Saum und drei leicht zum Weg geneigten Obstkisten.
+  for (let i = 0; i < 7; i++) {
+    const x = (i - 3) * .38, color = i % 2 ? '#fff1cb' : stripe;
+    parts.push(part(box(.38, .08, 1.53), color, { x, y: 2.243, z: -.13, rx: .28, grad: .08 }));
+    parts.push(part(cyl(.19, .19, .091, 10), color, { x, y: 2.03, z: .604, rx: Math.PI / 2 }));
+  }
+  for (let i = 0; i < 3; i++) {
+    const x = (i - 1) * .773;
+    parts.push(part(box(.75, .27, .834), '#944831', { x, y: .935, z: .55, rx: .3 }),
+      part(box(.755, .102, .084), '#fac471', { x, y: .99, z: .957 }));
+    for (let j = 0; j < 6; j++) {
+      const col = ['#e84353', '#f79832', '#b3d350', '#865199'][(i + v) % 4];
+      parts.push(part(ico(.141, 0), col, { x: x + (j % 3 - 1) * .223, y: j < 3 ? 1.12 : 1.21, z: j < 3 ? .788 : .51 }));
+    }
+  }
   return merge(parts);
 }
 export function signGeo() {
@@ -485,7 +508,7 @@ export function makeHouse(h, mats) {
   const rects = [{ x0: -h.w / 2, x1: h.w / 2, z0: -h.d / 2, z1: h.d / 2 }];
   for (let i = 1; i < n; i++) {
     const p = rects[i - 1], pw = p.x1 - p.x0;
-    if (pw > 4.2 && rnd() < 0.55) {
+    if (!h.shop && pw > 4.2 && rnd() < 0.55) {
       const nw = Math.max(3.4, pw * (0.62 + rnd() * 0.2));
       rects.push(rnd() < 0.5 ? { ...p, x1: p.x0 + nw } : { ...p, x0: p.x1 - nw });
     } else rects.push({ ...p });
@@ -529,7 +552,7 @@ export function makeHouse(h, mats) {
     L.push(part(box(0.2, 0.28, 0.2), '#ffe2a0', { x: x + 0.95, y: 2.12, z: 0.34, grad: 0 }));
     L.push(part(cone(0.18, 0.16, 4), IRON, { x: x + 0.95, y: 2.34, z: 0.34, ry: Math.PI / 4 }));
     lamps.push(new THREE.Vector3(x + 0.95, 2.12, 0.34).applyMatrix4(Mw));
-    if (h.awning) {
+    if (h.awning && !h.shop) {
       const N = 7, AW = 1.9;
       for (let k = 0; k < N; k++) L.push(part(box(AW / N, 0.04, 0.95), k % 2 ? '#efe6d2' : h.awning, { x: x - AW / 2 + (AW / N) * (k + 0.5), y: 2.62, z: 0.46, rx: 0.38, grad: 0.08 }));
       for (let k = 0; k < N; k++) L.push(part(box(AW / N - 0.02, 0.16, 0.02), k % 2 ? '#efe6d2' : h.awning, { x: x - AW / 2 + (AW / N) * (k + 0.5), y: 2.37, z: 0.92, grad: 0.08 }));

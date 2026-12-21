@@ -4,6 +4,16 @@ import { NPCS, QUESTS, GATHER, questGiver, questCount, questNeed, questType } fr
 import { MOBS } from '../../shared/data/mobs.js';
 import { DUNGEONS, ZONES, zoneAt } from '../../shared/maps.js';
 import { findPath } from '../../shared/path.js';
+
+// Weg, als stünden alle Siegeltore offen: der Pfeil zeigt dann zum Tor, das als Nächstes aufgeht
+function openDoorPath(map, px, pz, x, z) {
+  if (!map.doors) return null;
+  const shut = map.doorOpen;
+  map.doorOpen = new Set(map.doors.map((_, i) => i));
+  const r = findPath(map, px, pz, x, z, 50000);
+  map.doorOpen = shut;
+  return r;
+}
 import { toScreen } from '../render/entity.js';
 
 const packs = Object.fromEntries(Object.entries(DUNGEONS).flatMap(([map, d]) =>
@@ -127,7 +137,7 @@ export class QuestGuide {
         Math.hypot(px - this.sx, pz - this.sz) > 10 || !this.route.length) {
       this.map = map;
       this.sx = px; this.sz = pz; this.tx = x; this.tz = z;
-      this.route = findPath(map, px, pz, x, z, 50000) || [];
+      this.route = findPath(map, px, pz, x, z, 50000) || openDoorPath(map, px, pz, x, z) || [];
     }
     while (this.route.length > 1 && map.los(px, pz, ...this.route[1])) this.route.shift();
     const [ax, az] = this.route[0] || [x, z];
@@ -140,7 +150,7 @@ export class QuestGuide {
     if (!goal || g.data.quests.active[this.id] === undefined || !g.isAlive()) return;
     const { npc, x, z } = goal;
     const route = findPath(g.map, g.px, g.pz, x, z, 50000);
-    if (!route?.length) return g.hud.note('Von hier gibt es keinen freien Weg.', 'warn');
+    if (!route?.length) return g.hud.note(openDoorPath(g.map, g.px, g.pz, x, z) ? 'Ein Siegeltor versperrt den Weg – besiege erst die Monster dieses Abschnitts.' : 'Von hier gibt es keinen freien Weg.', 'warn');
     g.stopAttack();
     g.setTarget(null);
     if (g.me.st & ST_SIT) g.send({ t: 'sit', v: 0 });

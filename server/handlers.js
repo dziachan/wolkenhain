@@ -8,7 +8,7 @@ import * as board from './board.js';
 import { useSkill, cancelCast, revivePlayer, giveXp, paragonNeed, healPlayer, damageMob, checkAch } from './combat.js';
 import { TALENT_TIERS, TALENTS, talentRespecCost } from '../shared/data/effects.js';
 import { ACH } from '../shared/data/achievements.js';
-import { completeSet, SET_OF } from '../shared/data/sets.js';
+import { completeSet, SET_OF, SETS } from '../shared/data/sets.js';
 import { addItem, removeItem, freeSlots, makeItem, sellPrice, isEquip, countItem } from './inventory.js';
 import * as party from './party.js';
 import * as trade from './trade.js';
@@ -82,7 +82,7 @@ export function leaveDungeon(p, toTown = false) {
 // ---------------------------------------------------------------- Schatztruhe
 const CHEST_LOOT = {
   wurzelhoehle: {
-    cls: {}, pool: ['dornenklinge', 'sporenmantel', 'myzelhut', 'wurzelstiefel', 'pilzring'], rare: ['pilzkrone'],
+    set: 'sporen', cls: {}, pool: [], rare: ['pilzkrone'],
     extra: [['koenigsspore', 1], ['trank', 3]], gold: [140, 240], minR: 1, luck: 0.7,
   },
   gruft: {
@@ -90,7 +90,7 @@ const CHEST_LOOT = {
       krieger: ['drachenzahn', 'ritterruestung', 'drachenschlaechter'], faust: ['drachenfaeuste', 'meistergi'], magier: ['sternenstab', 'sternenrobe'],
       waldlaeufer: ['sturmbogen', 'waldmantel'], priester: ['sonnenzepter', 'lichtornat'], vagabund: ['schattenmantel'],
     },
-    pool: ['schattenmantel', 'schattenstiefel', 'seelenring', 'goldring'], rare: ['knochenkrone'],
+    set: 'nachtfels', pool: ['goldring'], rare: [],
     extra: [['seelenkristall', 1], ['trank_gross', 3]], gold: [450, 750], minR: 2, luck: 1,
   },
 };
@@ -101,10 +101,15 @@ function openChest(p, chest) {
   p.chestsOpened.add(chest.id);
   const got = [];
   const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
-  const main = [...(L.cls[p.c.cls] || []), ...(L.cls[p.c.cls] || []), ...L.pool];
-  got.push(makeItem(pick(main), L.luck, L.minR));
-  if (Math.random() < 0.35) got.push(makeItem(pick(L.pool), L.luck, L.minR));
-  if (Math.random() < 0.14) got.push(makeItem(pick(L.rare), L.luck, L.minR));
+  // Set dieses Dungeons: erhöhte Chance, aber nie sicher – und rein zufällig welches Teil (Doppelte möglich).
+  // Ein volles Set soll man sich über viele Läufe erfarmen müssen.
+  const S = SETS[L.set];
+  if (S && Math.random() < 0.4) got.push(makeItem(pick(S.items), L.luck, L.minR));
+  if (S && Math.random() < 0.06) got.push(makeItem(pick(S.items), L.luck, L.minR));
+  // Dazu manchmal Klassenausrüstung oder etwas aus dem Beutel des Dungeons
+  const extra = [...(L.cls[p.c.cls] || []), ...L.pool];
+  if (extra.length && Math.random() < 0.3) got.push(makeItem(pick(extra), L.luck, L.minR));
+  if (L.rare.length && Math.random() < 0.1) got.push(makeItem(pick(L.rare), L.luck, L.minR));
   for (const [id, n] of L.extra) got.push({ id, n });
   const gold = Math.round(L.gold[0] + Math.random() * (L.gold[1] - L.gold[0]));
   p.c.gold += gold;
@@ -542,7 +547,7 @@ function chat(p, raw) {
     case 'xp': giveXp(p, parseInt(rest[0]) || 100); return;
     case 'gold': p.c.gold += parseInt(rest[0]) || 1000; p.dirtyMe = true; return;
     case 'heal': p.hp = p.s.maxHp; p.mp = p.s.maxMp; return;
-    case 'toeten': case 'kill': { const m = p.inst.mobs.get(p.target); if (m && !m.dead) damageMob(p, m, m.hp + 1, {}); else sysMsg(p, 'Erst ein Monster angreifen'); return; }
+    case 'toeten': case 'kill': { const m = p.inst.mobs.get(p.target); if (m && !m.dead) damageMob(p, m, m.hp + 1, { dev: true }); else sysMsg(p, 'Erst ein Monster angreifen'); return; }
     case 'dungeon': if (DUNGEONS[rest[0]]) enterDungeon(p, rest[0]); else sysMsg(p, 'Dungeons: ' + Object.keys(DUNGEONS).join(', ')); return;
     case 'tp': {
       const x = parseFloat(rest[0]), z = parseFloat(rest[1]);

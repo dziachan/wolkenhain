@@ -86,7 +86,11 @@ for (const [id, q] of quests) {
         const target = questGoal(id, inside);
         const d = DUNGEONS[dungeon];
         assert.ok(d.packs.flat().some(([mob, x, z]) => mob === q.kill && x === target.x && z === target.z));
+        // Siegeltore gehen beim Säubern auf: der Weg muss mit offenen Toren durchgehen
+        const shut = inside.map.doorOpen;
+        if (inside.map.doors) inside.map.doorOpen = new Set(inside.map.doors.map((_, i) => i));
         checkRoute(inside.map, ...d.start, target, id);
+        inside.map.doorOpen = shut;
         data.quests.active[id] = questNeed(q);
         assert.equal(questGoal(id, inside).npc, 'ausgang');
       } else {

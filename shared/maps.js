@@ -18,7 +18,12 @@ export class GameMap {
     this.isDungeon = false;
   }
   walkableCell(i, j) {
-    return i >= 0 && j >= 0 && i < this.w && j < this.h && this.grid[j * this.w + i] === 1;
+    if (i < 0 || j < 0 || i >= this.w || j >= this.h) return false;
+    const k = j * this.w + i;
+    if (this.grid[k] !== 1) return false;
+    // Siegeltore im Dungeon: geschlossen, solange ihre Nummer nicht in doorOpen steht (Server und Client setzen das)
+    if (this.doorOf) { const g = this.doorOf[k]; if (g >= 0 && !this.doorOpen?.has(g)) return false; }
+    return true;
   }
   walkable(x, z) {
     return this.walkableCell(Math.floor(x), Math.floor(z));
@@ -430,12 +435,19 @@ export const DUNGEONS = {
       [['leuchtpilz', 22, 59], ['leuchtpilz', 25, 62], ['moosschaber', 20, 55]],
       [['leuchtpilz', 77, 81], ['moosschaber', 82, 87], ['leuchtpilz', 84, 81]],
       [['wurzelwaechter', 76, 88], ['moosschaber', 73, 85]],
-      [['wurzelwaechter', 92, 53], ['wurzelwaechter', 98, 58], ['leuchtpilz', 95, 51]],
+      [['kristallkoloss', 96, 55], ['leuchtpilz', 91, 52], ['leuchtpilz', 100, 58]],
       [['leuchtpilz', 60, 44], ['leuchtpilz', 63, 48], ['moosschaber', 58, 48]],
       [['wurzelwaechter', 71, 44], ['moosschaber', 74, 48]],
       [['leuchtpilz', 95, 21], ['leuchtpilz', 101, 28], ['moosschaber', 97, 25], ['wurzelwaechter', 103, 21]],
       [['dornenmutter', 64, 21], ['sporling', 59, 24], ['sporling', 69, 24]],
       [['pilzkoenig', 31, 13]],
+    ],
+    // Siegeltore: Mitte erst, wenn beide Flügel frei sind; Norden nach der Mitte; Thronhöhle nach Sporenkammer + Dornenmutter
+    doors: [
+      { r: [48, 45, 49.9, 55], need: [0, 1, 2, 3, 4, 5], msg: 'Beide Flügel sind gesäubert – das Wurzelsiegel zur großen Höhle bricht!' },
+      { r: [77, 43, 78.9, 53], need: [0, 1, 2, 3, 4, 5] },
+      { r: [60, 33, 69, 34.9], need: [6, 7], msg: 'Der Weg nach Norden ist frei.' },
+      { r: [50, 16, 51.9, 26], need: [8, 9], seal: true, msg: 'Die Dornen weichen – der Pilzkönig erwartet euch!' },
     ],
     lights: [[50, 102, '#7fd8ff'], [44, 82, '#8fffb0'], [28, 56, '#c08cff'], [80, 84, '#8fffb0'], [95, 55, '#7fd8ff'], [65, 46, '#7fd8ff'], [64, 24, '#ff8fd0'], [99, 24, '#c08cff'],
       [33, 17, '#ffd26b'], [20, 22, '#8fd8ff'], [44, 22, '#8fd8ff'], [20, 9, '#ffd26b'], [42, 9, '#ffd26b']],
@@ -460,9 +472,16 @@ export const DUNGEONS = {
       [['geisterritter', 18, 66], ['gruftspinne', 21, 69]],
       [['gruftwicht', 15, 74], ['gruftwicht', 20, 72], ['gruftspinne', 18, 70]],
       [['geisterritter', 82, 69], ['gruftwicht', 86, 73], ['gruftwicht', 80, 75]],
-      [['geisterritter', 88, 81], ['gruftspinne', 84, 86], ['gruftspinne', 90, 77]],
+      [['schattenpriesterin', 86, 81], ['gruftspinne', 81, 86], ['gruftspinne', 91, 77]],
       [['ossar', 25, 31], ['gruftwicht', 20, 35], ['gruftwicht', 30, 35]],
       [['knochenkoenig', 75, 17]],
+    ],
+    // Siegeltore: Westflügel nach Halle + Beinhaus, Norden nach dem Westflügel, Thronhalle (zwei Zugänge) nach Ossar + Kapelle
+    doors: [
+      { r: [33, 75, 34.9, 81], need: [0, 1], msg: 'Das Knochensiegel zum Westflügel zerfällt.' },
+      { r: [15, 49, 21, 50.9], need: [2, 3], msg: 'Der Weg zu Ossars Kammer ist frei.' },
+      { r: [52, 31, 53.9, 37], need: [4, 5, 6], seal: true, msg: 'Ossar und die Priesterin sind gefallen – die Thronhalle öffnet sich!' },
+      { r: [82, 50, 88, 51.9], need: [4, 5, 6], seal: true },
     ],
     lights: [[50, 104, '#ffb35a'], [50, 78, '#c08cff'], [18, 70, '#ffb35a'], [25, 34, '#ff6a8a'], [75, 27, '#c08cff'], [60, 10, '#c08cff'], [90, 10, '#c08cff'], [60, 44, '#ffb35a'], [90, 44, '#ffb35a'],
       [16, 102, '#ff6a8a'], [85, 73, '#c08cff'], [85, 52, '#ffb35a']],
@@ -497,6 +516,18 @@ function buildDungeon(id) {
     }
   if (D.pillars) for (const [x, z] of D.pillars) { m.block(x, z, 1.1); m.decor.push({ t: 'pillar', x, z }); }
   m.packs = D.packs;
+  // Siegeltore: Rechtecke im Weg, die erst aufgehen, wenn die genannten Gruppen besiegt sind (need: Gruppen-Nummern).
+  // seal: schließt sich zusätzlich, solange der Endboss kämpft.
+  if (D.doors) {
+    m.doors = D.doors;
+    m.doorOf = new Int16Array(D.w * D.h).fill(-1);
+    m.doorOpen = new Set();
+    D.doors.forEach((g, gi) => {
+      const [x0, z0, x1, z1] = g.r;
+      for (let j = Math.floor(z0); j <= Math.floor(z1); j++)
+        for (let i = Math.floor(x0); i <= Math.floor(x1); i++) if (i >= 0 && j >= 0 && i < D.w && j < D.h && m.grid[j * D.w + i] === 1) m.doorOf[j * D.w + i] = gi;
+    });
+  }
   m.npcs = [{ npc: 'ausgang', x: D.exit[0], z: D.exit[1], f: 0 }];
 
   // Deko (nicht blockierend) entlang der Wände

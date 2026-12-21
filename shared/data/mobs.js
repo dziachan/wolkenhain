@@ -86,12 +86,22 @@ mob('sporling', 'Sporling', 11, 'shroom', '#c9a0ff', '#f7ecff', {
 mob('dornenmutter', 'Dornenmutter', 13, 'sprout', '#a04a7a', '#ffd0e8', {
   aggro: true, boss: 'mini', hpMul: 12, atkMul: 1.55, scale: 2.1, speed: 3, interval: 1.8, respawn: 0, xpMul: 6,
   gold: [80, 140], glow: '#ff8fd0',
-  drops: [['sporenmantel', 0.35], ['pilzring', 0.25], ['koenigsspore', 0.5], ['trank', 0.6], ['myzelhut', 0.01], ['sporenmantel', 0.006]],
+  drops: [['sporenmantel', 0.08], ['pilzring', 0.06], ['koenigsspore', 0.5], ['trank', 0.6], ['myzelhut', 0.01], ['sporenmantel', 0.006]],
 });
 mob('pilzkoenig', 'Pilzkönig Morchel', 14, 'shroomking', '#d94848', '#fff3dc', {
   aggro: true, boss: 'final', hpMul: 34, atkMul: 1.85, defMul: 1.1, scale: 3.1, speed: 3.2, range: 2.6, interval: 2.0, respawn: 0,
   xpMul: 18, gold: [250, 400], glow: '#ffd26b',
   drops: [], // Persönliche Beute über die Schatztruhe
+});
+
+mob('kristallkoloss', 'Kristallkoloss', 13, 'golem', '#7fb8d8', '#c8f0ff', {
+  aggro: true, boss: 'mini', armored: true, hpMul: 11, atkMul: 1.5, defMul: 1.3, scale: 1.9, speed: 2.8, interval: 2.0, respawn: 0, xpMul: 6,
+  gold: [80, 140], glow: '#8fe8ff',
+  drops: [['myzelhut', 0.06], ['wurzelstiefel', 0.06], ['koenigsspore', 0.4], ['trank', 0.6]],
+});
+// Schutzkristall des Pilzkönigs: steht still, muss zerstört werden
+mob('sporenknolle', 'Wurzelknolle', 14, 'shroom', '#7a3fb0', '#e8c8ff', {
+  static: true, aggro: false, hpMul: 2.4, atkMul: 0, scale: 1.4, respawn: 0, xpMul: 0, gold: [0, 0], glow: '#c08cff', drops: [],
 });
 
 // ---------- Dungeon 2: Gruft von Nachtfels ----------
@@ -113,7 +123,15 @@ mob('knochenbrut', 'Knochenbrut', 20, 'skeleton', '#d9d2bf', '#6a3a8a', {
 mob('ossar', 'Gruftwächter Ossar', 21, 'skeleton', '#ded5bd', '#7a1f3a', {
   aggro: true, boss: 'mini', armored: true, hpMul: 13, atkMul: 1.6, defMul: 1.3, scale: 2.0, speed: 3.2, respawn: 0,
   xpMul: 6, gold: [150, 260], glow: '#ff6a8a',
-  drops: [['schattenstiefel', 0.3], ['goldring', 0.25], ['seelenkristall', 0.6], ['trank_gross', 0.6], ['schattenstiefel', 0.006]],
+  drops: [['schattenstiefel', 0.08], ['goldring', 0.25], ['seelenkristall', 0.6], ['trank_gross', 0.6], ['schattenstiefel', 0.006]],
+});
+mob('schattenpriesterin', 'Schattenpriesterin Nyx', 21, 'wisp', '#5a3a8a', '#e0c8ff', {
+  aggro: true, boss: 'mini', hpMul: 11, atkMul: 1.55, scale: 2.0, speed: 3.4, range: 6, ranged: 'shadow', interval: 1.9, respawn: 0, xpMul: 6,
+  gold: [150, 260], glow: '#b06aff',
+  drops: [['seelenring', 0.06], ['schattenstiefel', 0.06], ['seelenkristall', 0.6], ['trank_gross', 0.6]],
+});
+mob('grabkristall', 'Grabeskristall', 23, 'wisp', '#7d3fc0', '#ffffff', {
+  static: true, aggro: false, hpMul: 2.6, atkMul: 0, scale: 1.5, respawn: 0, xpMul: 0, gold: [0, 0], glow: '#c08cff', drops: [],
 });
 mob('knochenkoenig', 'Knochenkönig Varkh', 23, 'boneking', '#ece6d4', '#7d3fc0', {
   aggro: true, boss: 'final', hpMul: 40, atkMul: 2.0, defMul: 1.25, scale: 3.3, speed: 3.4, range: 2.8, interval: 2.1, respawn: 0,

@@ -711,3 +711,8 @@ input:focus { border-color: var(--sky2); box-shadow: 0 0 0 3px #6cc4ff55; }
 .fit-text { font-weight:700; color:#845820; }
 .fit-text.fits { color:#17764c; }
 .fit-text.wrong { color:#b83439; }
+.boss-bar .enr { margin-top: 5px; font-size: 13px; color: #ffcf9a; letter-spacing: 0.5px; text-shadow: 0 1px 0 #000; }
+.boss-bar .enr.hot { color: #ff6a5a; animation: enrpulse 0.8s ease-in-out infinite; }
+@keyframes enrpulse { 50% { transform: scale(1.08); } }
+.boss-bar.shielded .bar .f { background: linear-gradient(#9fe8ff, #3aa0d8) !important; }
+.boss-bar.shielded .tname::after { content: '  🛡 Schutzkristalle zerstören!'; font-size: 12px; color: #9fe8ff; letter-spacing: 0; }

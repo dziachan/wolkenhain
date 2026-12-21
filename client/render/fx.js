@@ -17,6 +17,23 @@ function runeTex(col) {
   if (!runeCache.has(col)) runeCache.set(col, tex(runeCircleTexture(col)));
   return runeCache.get(col);
 }
+const GROUP_MARK = {
+  soak: { c: '#ffb800', f: '#ffe066', e: '#fff2a0', t: 'HIER STEHEN!', tc: '#ffe066' },
+  mark: { c: '#8a2cff', f: '#d070ff', e: '#ff8cff', t: 'WEG VON DEN ANDEREN!', tc: '#ff9cff' },
+  stack: { c: '#14b85a', f: '#6dffa8', e: '#c8ffe0', t: 'ALLE ZUSAMMEN!', tc: '#8affba' },
+};
+const labelCache = {};
+function markLabel(sh) {
+  if (labelCache[sh]) return labelCache[sh];
+  const S = GROUP_MARK[sh];
+  const c = document.createElement('canvas'); c.width = 512; c.height = 128;
+  const g = c.getContext('2d');
+  g.font = 'bold 58px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.lineWidth = 12; g.strokeStyle = 'rgba(0,0,0,0.85)'; g.strokeText(S.t, 256, 64);
+  g.fillStyle = S.tc; g.fillText(S.t, 256, 64);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  return (labelCache[sh] = t);
+}
 let teleTex = null, starTex = null, arrowTex = null, rockTex = null, slashTex = null;
 
 function makeArrowTex() {
@@ -282,6 +299,7 @@ export class FX {
 
   // ---------------------------------------------------------------- Telegraphs
   telegraph(m) {
+    if (m.sh === 'soak' || m.sh === 'mark' || m.sh === 'stack') return this.groupMark(m);
     const h = this.game.heightAt(m.x, m.z) + 0.07;
     let geo;
     if (m.sh === 'line') {
@@ -307,7 +325,62 @@ export class FX {
     }
     this.decals.push({ m: g, fill, t: 0, life: m.dur / 1000, kind: 'tele', sh: m.sh });
   }
+  // Gruppen-Mechaniken: eigene Farbe und Aufschrift, damit man auf einen Blick weiß, was zu tun ist
+  //   soak  (gold):  hineinstellen!      mark (lila): raus aus der Gruppe!      stack (grün): alle zusammen!
+  groupMark(m) {
+    const S = GROUP_MARK[m.sh];
+    const follow = m.fol ? this.game.ents.get(m.fol) : null;
+    const g = new THREE.Group();
+    const base = new THREE.Mesh(new THREE.CircleGeometry(m.r, 48), new THREE.MeshBasicMaterial({ map: teleTex, color: S.c, transparent: true, opacity: 0.4, depthWrite: false }));
+    const fill = new THREE.Mesh(new THREE.CircleGeometry(m.r, 48), new THREE.MeshBasicMaterial({ color: S.f, transparent: true, opacity: 0.4, depthWrite: false, blending: THREE.AdditiveBlending }));
+    const edge = new THREE.Mesh(new THREE.RingGeometry(m.r * 0.9, m.r, 64), new THREE.MeshBasicMaterial({ color: S.e, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+    const rune = new THREE.Mesh(new THREE.PlaneGeometry(m.r * 2.1, m.r * 2.1), new THREE.MeshBasicMaterial({ map: runeTex(S.e), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: S.e, opacity: 0.7 }));
+    for (const o of [base, fill, edge, rune]) o.rotation.x = -Math.PI / 2;
+    edge.position.y = 0.01; rune.position.y = 0.02;
+    g.add(base, fill, edge, rune);
+    // Aufschrift über dem Kreis
+    const label = new THREE.Sprite(new THREE.SpriteMaterial({ map: markLabel(m.sh), transparent: true, depthWrite: false, depthTest: false }));
+    label.scale.set(3.2, 0.8, 1);
+    label.position.y = m.sh === 'soak' ? 1.4 : 5.3;
+    label.renderOrder = 10;
+    g.add(label);
+    const x = follow ? follow.rx : m.x, z = follow ? follow.rz : m.z;
+    g.position.set(x, this.game.heightAt(x, z) + 0.07, z);
+    this.scene.add(g);
+    this.decals.push({ m: g, fill, edge, rune, label, t: 0, life: m.dur / 1000, kind: 'gmark', sh: m.sh, follow });
+    // Wer selbst gezeichnet ist, bekommt einen deutlichen Hinweis
+    if (m.sh === 'mark' && follow && follow === this.game.me) { this.game.hud.note('Du bist gezeichnet – lauf weg von deiner Gruppe!', 'warn'); this.screenFlash('#a040ff', 0.25, 300); }
+    if (m.sh === 'stack' && follow === this.game.me) this.game.hud.note('Seelenkette auf dir – alle zu dir!', 'quest');
+  }
+  // Schutzkuppel um den Boss, solange seine Kristalle stehen
+  bossShield(e, on) {
+    if (!e) return;
+    if (e.shieldDome) { e.group.remove(e.shieldDome); e.shieldDome.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); }); e.shieldDome = null; }
+    e.shield = !!on;
+    if (!on) { this.burst(e.rx, (e.ry || 0) + 1.5, e.rz, '#9fe8ff', 30, 6, 0.7, 0.7); this.ring(e.rx, e.rz, '#9fe8ff', 1, 6, 0.6); return; }
+    const r = 1.6 + (e.def?.scale || 1) * 1.1;
+    const dome = new THREE.Group();
+    const shell = new THREE.Mesh(new THREE.SphereGeometry(r, 32, 16, 0, Math.PI * 2, 0, Math.PI * 0.55), new THREE.MeshBasicMaterial({ color: '#7fdcff', transparent: true, opacity: 0.18, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
+    const wire = new THREE.Mesh(new THREE.IcosahedronGeometry(r * 1.01, 2), new THREE.MeshBasicMaterial({ color: '#bff2ff', wireframe: true, transparent: true, opacity: 0.22, depthWrite: false, blending: THREE.AdditiveBlending }));
+    const ground = new THREE.Mesh(new THREE.RingGeometry(r * 0.92, r * 1.04, 64), new THREE.MeshBasicMaterial({ color: '#9fe8ff', transparent: true, opacity: 0.8, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
+    ground.rotation.x = -Math.PI / 2; ground.position.y = 0.06;
+    wire.scale.y = 0.75;
+    dome.add(shell, wire, ground);
+    dome.userData.spin = wire;
+    e.group.add(dome);
+    e.shieldDome = dome;
+    this.ring(e.rx, e.rz, '#9fe8ff', 0.5, r, 0.5);
+  }
   boom(m) {
+    if (GROUP_MARK[m.kind]) {
+      const S = GROUP_MARK[m.kind];
+      this.ring(m.x, m.z, S.e, m.r * 0.2, m.r * 1.15, 0.5);
+      this.pillar(m.x, m.z, S.f, 5, 0.6, m.r * 0.9);
+      this.burst(m.x, this.game.heightAt(m.x, m.z) + 0.5, m.z, S.f, 22, m.r * 1.6, 0.9, 0.6);
+      const me = this.game.me;
+      if (me && Math.hypot(me.rx - m.x, me.rz - m.z) < m.r + 4) this.game.s3d.shake = Math.max(this.game.s3d.shake, 0.6);
+      return;
+    }
     const col = '#ff7a3a';
     if (m.sh === 'line') {
       const n = Math.ceil(m.len / 1.6);
@@ -593,6 +666,15 @@ export class FX {
       else if (d.kind === 'fade') d.m.material.opacity = 1 - k;
       else if (d.kind === 'custom') d.fn(k, dt, d);
       else if (d.kind === 'fade0') d.m.material.opacity = d.a0 * (k < 0.7 ? 1 : 1 - (k - 0.7) / 0.3);
+      else if (d.kind === 'gmark') {
+        if (d.follow && !d.follow.dead) d.m.position.set(d.follow.rx, (d.follow.ry || 0) + 0.07, d.follow.rz);
+        d.fill.scale.setScalar(Math.max(0.01, d.sh === 'stack' ? 1 - k * 0.85 : k));
+        d.fill.material.opacity = 0.3 + k * 0.35;
+        d.rune.rotation.z += dt * (d.sh === 'mark' ? 2.4 : 1.1) * (d.sh === 'stack' ? -1 : 1);
+        const pulse = 0.75 + Math.sin(d.t * (6 + k * 10)) * 0.25;
+        d.edge.material.opacity = pulse;
+        d.label.material.opacity = k < 0.1 ? k / 0.1 : 1;
+      }
       else if (d.kind === 'tele') {
         if (d.sh === 'line') d.fill.scale.set(1, k, 1);
         else d.fill.scale.setScalar(Math.max(0.01, k));

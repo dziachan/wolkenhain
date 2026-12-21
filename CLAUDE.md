@@ -17,9 +17,11 @@ Browser-MMORPG im Chibi-Anime-Look (Mischung aus **NosTale** und **Ragnarok Onli
 - **Schwerpunkt:** die Levelphase und **WoW-artige Gruppen-Dungeons** mit großem Endboss und Mechaniken. Dem User sind sie „ganz, ganz wichtig“.
 
 ## Systeme (Stand)
-- **Kamera:** fest (Blick nach Norden), nur Zoom per Mausrad oder `+`/`-`. Nicht wieder drehbar machen, das hat der User so gewünscht.
+- **Kamera:** Zoom per Mausrad oder `+`/`-`. Mit gedrückter rechter Maustaste drehen und neigen (vom User im Dezember 2026 so gewünscht, als Vorbereitung für Ebenen und Fliegen), Mittelklick setzt auf Blick nach Norden zurück. Laufen und Angreifen bleiben auf Linksklick.
 - **Veredeln** (`shared/data/refine.js`): +1 bis +10 beim Schmied Bruno mit Funkelsteinen und Gold. Ab +4 fällt ein Fehlschlag eine Stufe zurück (Schutzrolle verhindert das). Leuchten an Waffe und Rüstung je Stufe (`avatar.js`).
 - **Reittiere** (`shared/data/mounts.js`, `client/render/mount.js`): ab Stufe 10 bei Stallmeisterin Hanni, Taste R. Angreifen lässt absteigen.
+- **Dungeons** (`DUNGEONS` in `shared/maps.js`, `server/instance.js`, `server/boss.js`): Abschnitte mit **Siegeltoren** (`doors`: Rechteck `r`, `need` = Gruppen-Nummern, `seal` = schließt sich während des Endbosskampfs). Zwischenbosse pro Abschnitt. Bosse springen Spieler an, die zu lange auf Abstand bleiben (Anti-Kiten). Gruppen-Mechaniken: `soak` (Kreise besetzen), `mark` (Gezeichneter muss weg von der Gruppe), `stack` (alle zusammen), Schutzkristall-Phase (Boss nimmt kaum Schaden), harte Raserei nach Zeitlimit. **Keine Unterbrechen-Mechanik** (es gibt keinen Unterbrechungszauber) und **keine Warnkreise bei normalen Monstern in der Oberwelt** (User-Wunsch).
+- **Dungeon-Beute:** Jeder Dungeon hat sein eigenes Set. Die Truhe hat nur eine **erhöhte Chance** auf ein Set-Teil, nie eine Garantie, und welches Teil kommt, ist **reiner Zufall** (Doppelte möglich, nicht abhängig davon, was fehlt). Das volle Set soll sich schwer erfarmen lassen (ausdrücklicher User-Wunsch).
 - **Sets** (`shared/data/sets.js`): Boni ab 2 Teilen (Krit, Angriffstempo, Angriff/Magie …). Set-Teile gibt es **nur als Beute**, nie in einem Laden.
 - **Builds** (`shared/data/effects.js`): Effekte auf Ausrüstung (Lebensraub, Krit-Explosion, Tempo-Rausch, Dornen, Manaraub, Henker, Kettenblitz), Talente ab Stufe 8/16/24 (Umlernen bei Elara), legendäre Unikate (`uniq`, Seltenheit 4) nur von seltenen Monstern, Champions und Bossen.
 - **Beute:** Läden verkaufen nur Grundausrüstung bis Stufe 10; alles Bessere fällt als Beute (`worldItem` in `server/combat.js`).

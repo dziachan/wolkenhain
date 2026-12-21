@@ -66,6 +66,7 @@ export function damageMob(p, mob, amount, o = {}) {
   }
   const fx = p.s.fx || {};
   if (fx.exec && mob.hp < mob.maxHp * 0.3) amount *= 1 + fx.exec / 100;   // Henker
+  if (!o.dev && mob.shields && mob.shields.some((c) => !c.dead)) amount *= 0.12;   // Schutzkristalle stehen noch
   const v = Math.max(1, Math.round(amount));
   mob.hp -= v;
   if (!mob.tag) mob.tag = p.tagKey();
@@ -374,9 +375,11 @@ export function playerAutoAttack(p, mob) {
   if (s.ranged) {
     const tt = Math.round((dist(p, mob) / (s.proj === 'arrow' ? 24 : 17)) * 1000);
     inst.near(p, { t: 'atk', s: p.id, d: mob.id, p: s.proj, tt });
+    // Bogen: je weiter weg, desto härter (bis +20 %). Priesterstab: schwächere Auto-Hits, Priester glänzen über Fertigkeiten
+    const mult = s.wtype === 'bow' ? 1 + Math.min(0.2, Math.max(0, dist(p, mob) - 3) * 0.025) : s.wtype === 'scepter' ? 0.85 : 1;
     inst.later(tt + 120, () => {
       if (mob.dead || mob.inst !== inst || p.inst !== inst) return;
-      const r = s.magic ? magicDamage(p, mob, 1) : physDamage(p, mob, 1);
+      const r = s.magic ? magicDamage(p, mob, mult) : physDamage(p, mob, mult);
       damageMob(p, mob, r.d, r);
     });
   } else {
@@ -506,7 +509,11 @@ export function execSkill(p, def, lv, target, x, z) {
   p.send({ t: 'cd', k: def.id, ms: def.cd * 1000 });
   inst.near(p, { t: 'sk', s: p.id, k: def.id, d: target?.id, x, z });
 
+  // Werte-Skalierung der Fertigkeit: Statuspunkte geben zusätzliche Grundkraft (siehe sc in skills.js)
+  const scBonus = def.sc ? Object.entries(def.sc).reduce((a, [k, v]) => a + (p.s[k] || 0) * v, 0) : 0;
+  const scK = (base) => (base > 0 ? 1 + scBonus / base : 1);
   const hitMob = (m, mult, extra = {}) => {
+    mult *= scK(def.magic ? p.s.matk : p.s.atk);
     const r = def.magic ? magicDamage(p, m, mult) : physDamage(p, m, mult);
     damageMob(p, m, r.d, { crit: r.crit, miss: r.miss, skill: def.id, threat: def.threat || 1, ...extra });
     if (!r.miss && def.slow && !m.dead) { m.slowUntil = now + (def.slowDur || 3) * 1000; m.slowF = 1 - def.slow; }
@@ -598,14 +605,14 @@ export function execSkill(p, def, lv, target, x, z) {
         revivePlayer(target, vals.revive);
         sysMsg(target, `${p.name} hat dich wiederbelebt!`);
       } else if (vals.heal) {
-        healPlayer(p, target, p.s.matk * vals.heal + p.s.heal * 3, def.id);
+        healPlayer(p, target, (p.s.matk + scBonus) * vals.heal + p.s.heal * 3, def.id);
       }
       break;
     }
     case 'party': {
       for (const m of partyNear(p, def.radius)) {
         if (m.dead) continue;
-        if (vals.heal) healPlayer(p, m, p.s.matk * vals.heal + p.s.heal * 2, def.id);
+        if (vals.heal) healPlayer(p, m, (p.s.matk + scBonus) * vals.heal + p.s.heal * 2, def.id);
         if (vals.buff) addBuff(m, def.id, vals.buff, vals.buff.dur);
       }
       break;

@@ -1,6 +1,7 @@
 // Boss-Mechaniken: markierte Bodeneffekte (Telegraphs), Adds, Phasen, Raserei.
 import { G } from './game.js';
 import { Mob } from './entities.js';
+import { MOBS } from '../shared/data/mobs.js';
 
 const rnd = Math.random;
 
@@ -55,6 +56,63 @@ function ring(mob, R, n, r, delay, mult, rot = 0) {
     if (mob.inst.map.walkable(x, z)) circleAt(mob, x, z, r, delay, mult);
   }
 }
+// ---------------------------------------------------------------- Gruppen-Mechaniken (ohne Unterbrechen)
+const pickPlayer = (m, notTank = false) => {
+  const list = engaged(m);
+  if (notTank && list.length > 1) {
+    let tank = null, best = -1;
+    for (const p of list) { const v = m.threat.get(p.id) || 0; if (v > best) { best = v; tank = p; } }
+    const rest = list.filter((p) => p !== tank);
+    return rest[Math.floor(rnd() * rest.length)];
+  }
+  return list[Math.floor(rnd() * list.length)];
+};
+// Kreise besetzen: je ein Spieler muss hinein, sonst trifft es alle
+function soak(m, n, R, r, delay, mult) {
+  const rot = rnd() * Math.PI * 2;
+  for (let k = 0; k < n; k++) {
+    const a = rot + (k / n) * Math.PI * 2;
+    let x = m.x + Math.cos(a) * R, z = m.z + Math.sin(a) * R;
+    if (!m.inst.map.walkable(x, z)) [x, z] = m.inst.map.nearestWalkable(x, z);
+    m.inst.addTelegraph({ sh: 'soak', x, z, r, delay, dmg: m.atk * mult, src: m, need: 1 });
+  }
+}
+// Markierung: folgt einem Spieler und explodiert; wer daneben steht, wird hart getroffen
+function mark(m, r, delay, mult) {
+  const p = pickPlayer(m, true);
+  if (p) { m.inst.addTelegraph({ sh: 'mark', fol: p.id, x: p.x, z: p.z, r, delay, dmg: m.atk * mult, src: m }); m.inst.near(m, { t: 'shout', id: m.id, msg: `${p.name}, du bist gezeichnet!` }, 80); }
+}
+// Gemeinsamer Treffer: alle stellen sich zusammen, dann teilt sich der Schaden auf
+function stack(m, r, delay, mult) {
+  const p = pickPlayer(m);
+  if (p) m.inst.addTelegraph({ sh: 'stack', fol: p.id, x: p.x, z: p.z, r, delay, dmg: m.atk * mult, src: m });
+}
+// Schutzkristalle: der Boss nimmt kaum Schaden, bis die Kristalle zerstört sind
+function shieldPhase(m, baseId, n, R) {
+  const inst = m.inst;
+  const id = baseId + '_' + m.level;
+  MOBS[id] ||= { ...MOBS[baseId], lvl: m.level };
+  m.shields = [];
+  for (let k = 0; k < n; k++) {
+    const a = (k / n) * Math.PI * 2 + 0.6;
+    let x = m.x + Math.cos(a) * R, z = m.z + Math.sin(a) * R;
+    if (!inst.map.walkable(x, z)) [x, z] = inst.map.nearestWalkable(x, z);
+    const c = new Mob(id, x, z, inst);
+    c.leash = 60;
+    inst.addMob(c);
+    m.shields.push(c);
+    inst.near(c, { t: 'fx', fx: 'summon', x, z });
+  }
+  inst.near(m, { t: 'fx', fx: 'bshield', id: m.id, on: 1 }, 80);
+}
+function checkShields(m) {
+  if (m.shields && m.shields.every((c) => c.dead)) {
+    m.shields = null;
+    m.inst.near(m, { t: 'fx', fx: 'bshield', id: m.id, on: 0 }, 80);
+    shout(m, 'Meine Kristalle! Das werdet ihr büßen!');
+  }
+}
+
 // Harte Raserei nach Zeitlimit: Gruppen mit zu wenig Schaden werden überrannt
 function hardEnrage(m, bs, t, limit, text) {
   if (bs.hard || t < limit) return;
@@ -66,19 +124,49 @@ function hardEnrage(m, bs, t, limit, text) {
   m.inst.near(m, { t: 'fx', fx: 'enrage', id: m.id }, 80);
 }
 
+const ENRAGE = { pilzkoenig: 240000, knochenkoenig: 300000 };
 const SCRIPTS = {
   dornenmutter: {
-    init: (m) => ({ dorn: 6000 }),
+    init: (m) => ({ dorn: 6000, soak: 14000 }),
     tick(m, bs, now) {
       if (now > bs.t0 + bs.dorn) {
         bs.dorn += 9000;
         shout(m, 'Dornenfeld!');
         for (const p of engaged(m)) circleAt(m, p.x, p.z, 2.8, 1800, 1.4);
       }
+      if (now > bs.t0 + bs.soak) {
+        bs.soak += 20000;
+        shout(m, 'Blütenkreise! Wer steht darin?');
+        soak(m, Math.min(2, Math.max(1, engaged(m).length)), 6, 2.1, 3600, 2.6);
+      }
+    },
+  },
+  // Kristallkoloss (Wurzelhöhle, Ostflügel): Frontalstoß auf den Tank, Kristallregen, Splitter verteilen
+  kristallkoloss: {
+    init: () => ({ front: 5000, rain: 9000, mark: 15000 }),
+    tick(m, bs, now) {
+      const t = now - bs.t0;
+      if (t > bs.front) { bs.front += 8000; const p = pickPlayer(m); if (p) { shout(m, 'Kristallstoß!'); m.channelUntil = now + 1500; lineTo(m, p, 14, 3.4, 1500, 2.2); } }
+      if (t > bs.rain) {
+        bs.rain += 12000;
+        shout(m, 'Kristallregen!');
+        for (let k = 0; k < 6; k++) { const a = rnd() * Math.PI * 2, d = 2 + rnd() * 8; const x = m.x + Math.cos(a) * d, z = m.z + Math.sin(a) * d; if (m.inst.map.walkable(x, z)) circleAt(m, x, z, 2.2, 1700, 1.4); }
+      }
+      if (t > bs.mark) { bs.mark += 16000; mark(m, 4, 4000, 1.6); }
+    },
+  },
+  // Schattenpriesterin (Gruft, Kapelle): Fluch-Markierungen, Diener, Schattenring
+  schattenpriesterin: {
+    init: () => ({ mark: 7000, ring: 12000, adds: 18000 }),
+    tick(m, bs, now) {
+      const t = now - bs.t0;
+      if (t > bs.mark) { bs.mark += 13000; mark(m, 4.5, 4200, 1.8); }
+      if (t > bs.ring) { bs.ring += 15000; shout(m, 'Schattenkreis!'); m.channelUntil = now + 2200; ring(m, 5, 9, 2, 2200, 1.6, t * 0.001); }
+      if (t > bs.adds) { bs.adds += 24000; shout(m, 'Erhebt euch, Kinder der Nacht!'); summon(m, 'knochenbrut', 2); }
     },
   },
   pilzkoenig: {
-    init: () => ({ spore: 7000, stomp: 12000, ring: 26000, wave: 0, adds70: false, adds40: false, phase2: false, enraged: false }),
+    init: () => ({ spore: 7000, stomp: 12000, ring: 26000, wave: 0, soak: 18000, mark: 0, adds70: false, adds40: false, phase2: false, enraged: false, shield: false }),
     tick(m, bs, now) {
       const t = now - bs.t0;
       const pct = m.hp / m.maxHp;
@@ -100,6 +188,13 @@ const SCRIPTS = {
         ring(m, 6.5, 10, 2.1, 2200, 1.6, t * 0.001);
         ring(m, 10.5, 14, 2.1, 3600, 1.6, t * 0.001 + 0.2);
       }
+      if (t > bs.soak) {
+        bs.soak += 22000;
+        shout(m, 'Sporenkreise! Stellt euch hinein!');
+        soak(m, Math.min(3, Math.max(1, engaged(m).length)), 7, 2.2, 3800, 3.0);
+      }
+      if (pct < 0.6 && t > bs.mark) { bs.mark = t + 17000; shout(m, 'Sporenbefall!'); mark(m, 4.2, 4200, 1.7); }
+      if (!bs.shield && pct < 0.45) { bs.shield = true; shout(m, 'Wurzelknollen, schützt euren König!'); shieldPhase(m, 'sporenknolle', 2, 8); }
       if (!bs.adds70 && pct < 0.7) { bs.adds70 = true; shout(m, 'Erhebt euch, meine Sporlinge!'); summon(m, 'sporling', 3); }
       if (!bs.phase2 && pct < 0.5) {
         bs.phase2 = true;
@@ -116,11 +211,11 @@ const SCRIPTS = {
         shout(m, 'GENUG! Ich zerquetsche euch!');
         m.inst.near(m, { t: 'fx', fx: 'enrage', id: m.id }, 80);
       }
-      hardEnrage(m, bs, t, 240000, 'Die Höhle gehört MIR! Niemand entkommt!');
+      hardEnrage(m, bs, t, ENRAGE.pilzkoenig, 'Die Höhle gehört MIR! Niemand entkommt!');
     },
   },
   ossar: {
-    init: () => ({ whirl: 7000, slam: 11000 }),
+    init: () => ({ whirl: 7000, slam: 11000, chain: 16000 }),
     tick(m, bs, now) {
       const t = now - bs.t0;
       if (t > bs.whirl) {
@@ -135,10 +230,11 @@ const SCRIPTS = {
         const p = list[Math.floor(rnd() * list.length)];
         if (p) { shout(m, 'Grabesstoß!'); lineTo(m, p, 16, 3, 1600, 1.6); }
       }
+      if (t > bs.chain) { bs.chain += 18000; shout(m, 'Knochenlast! Tragt sie gemeinsam!'); stack(m, 3.4, 3600, 2.2); }
     },
   },
   knochenkoenig: {
-    init: () => ({ fire: 6000, storm: 13000, line: 9000, cross: 0, night: 0, s75: false, s50: false, s25: false, phase2: false, phase3: false }),
+    init: () => ({ fire: 6000, storm: 13000, line: 9000, cross: 0, night: 0, chain: 15000, curse: 0, seals: 0, s75: false, s50: false, s25: false, phase2: false, phase3: false, shield: false }),
     tick(m, bs, now) {
       const t = now - bs.t0;
       const pct = m.hp / m.maxHp;
@@ -176,6 +272,10 @@ const SCRIPTS = {
           if (m.inst.map.walkable(x, z)) circleAt(m, x, z, 2.4, 1700, 1.5);
         }
       }
+      if (t > bs.chain) { bs.chain += 21000; shout(m, 'Seelenkette! Steht zusammen!'); stack(m, 3.6, 3800, 2.4); }
+      if (bs.phase2 && t > bs.curse) { bs.curse = t + 16000; mark(m, 4.6, 4200, 1.9); }
+      if (pct < 0.4 && t > bs.seals) { bs.seals = t + 24000; shout(m, 'Grabsiegel! Besetzt sie, oder verbrennt!'); soak(m, Math.min(3, Math.max(1, engaged(m).length)), 8, 2.4, 4200, 3.0); }
+      if (!bs.shield && pct < 0.6) { bs.shield = true; shout(m, 'Grabeskristalle, nährt mich!'); shieldPhase(m, 'grabkristall', 3, 9); }
       if (!bs.s75 && pct < 0.75) { bs.s75 = true; shout(m, 'Diener, zu mir!'); summon(m, 'knochenbrut', 3); }
       if (!bs.phase2 && pct < 0.5) {
         bs.phase2 = true;
@@ -196,7 +296,7 @@ const SCRIPTS = {
         shout(m, 'Steht auf, steht auf! Die Nacht verschlingt euch!');
         summon(m, 'knochenbrut', 4);
       }
-      hardEnrage(m, bs, t, 300000, 'Eure Zeit ist abgelaufen. STERBT!');
+      hardEnrage(m, bs, t, ENRAGE.knochenkoenig, 'Eure Zeit ist abgelaufen. STERBT!');
     },
   },
 };
@@ -213,6 +313,8 @@ export function bossTick(m, now) {
       m.atk = m.base.atk;
       m.hp = m.maxHp;
       m.inst.near(m, { t: 'h', s: m.id, d: m.id, v: 0, hp: m.hp, mhp: m.maxHp }, 80);
+      if (m.shields) { m.shields = null; m.inst.near(m, { t: 'fx', fx: 'bshield', id: m.id, on: 0 }, 80); }
+      if (m.def.boss === 'final') { m.inst.setSeal?.(false); m.inst.near(m, { t: 'bossinfo', id: m.id, left: 0 }, 120); }
       // beschworene Helfer verschwinden
       for (const o of m.inst.mobs.values()) if (o.leash === 60 && !o.dead) { o.dead = true; o.removeAt = now; m.inst.near(o, { t: 'die', id: o.id }); }
     }
@@ -220,9 +322,14 @@ export function bossTick(m, now) {
   }
   if (!m.bs) {
     m.bs = { ...sc.init(m), t0: now };
+    if (m.def.boss === 'final') {
+      m.inst.setSeal?.(true);
+      if (ENRAGE[m.def.id]) m.inst.near(m, { t: 'bossinfo', id: m.id, left: ENRAGE[m.def.id] }, 120);
+    }
     if (m.def.boss === 'final') shout(m, m.def.id === 'pilzkoenig' ? 'Wer trampelt durch MEIN Reich?!' : 'Die Lebenden... in meiner Gruft? Ihr werdet mir dienen!');
   }
   sc.tick(m, m.bs, now);
+  checkShields(m);
 }
 
 export function bossPull(mob, p) {

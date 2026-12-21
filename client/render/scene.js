@@ -18,7 +18,8 @@ export class Scene3D {
 
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(30, 1, 1, 500);
-    this.yaw = 0;            // fest: Blick nach Norden
+    this.yaw = 0;            // Blickrichtung (0 = Norden), mit gedrückter rechter Maustaste drehbar
+    this.tilt = 0;           // zusätzliche Neigung (rechte Maustaste hoch/runter)
     this.pitch = 0.92;       // folgt dem Zoom (nah = flacher)
     this.dist = 30;
     this.distTarget = 30;
@@ -128,6 +129,12 @@ export class Scene3D {
     if (this.onQuality) this.onQuality(q);
   }
 
+  // Kamera drehen und neigen (rechte Maustaste ziehen); Mittelklick setzt zurück
+  rotate(dx, dy) {
+    this.yaw -= dx * 0.008;
+    this.tilt = Math.max(-0.45, Math.min(0.5, this.tilt + dy * 0.004));
+  }
+  resetView() { this.yaw = 0; this.tilt = 0; }
   zoom(k) { this.distTarget = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, this.distTarget * k)); }
 
   update(dt, follow) {
@@ -139,7 +146,7 @@ export class Scene3D {
     }
     this.dist += (this.distTarget - this.dist) * (1 - Math.exp(-dt * 10));
     const d = this.dist;
-    this.pitch = 0.7 + 0.3 * Math.min(1, Math.max(0, (d - ZOOM_MIN) / (ZOOM_MAX - ZOOM_MIN)));
+    this.pitch = Math.max(0.32, Math.min(1.38, 0.7 + 0.3 * Math.min(1, Math.max(0, (d - ZOOM_MIN) / (ZOOM_MAX - ZOOM_MIN))) + this.tilt));
     const cx = this.target.x + Math.sin(this.yaw) * Math.cos(this.pitch) * d;
     const cz = this.target.z + Math.cos(this.yaw) * Math.cos(this.pitch) * d;
     const cy = this.target.y + Math.sin(this.pitch) * d;

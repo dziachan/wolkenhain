@@ -43,6 +43,39 @@ export function glowTex(color) {
   return glowCache.get(color);
 }
 
+const DOOR_COLOR = { cave: '#8fffb0', crypt: '#c08cff', temple: '#5ff0ff', ice: '#bfe8ff' };
+// Siegelwand: senkrechte Lichtfäden mit Runenband, läuft seitlich durch (Textur wird verschoben)
+function doorTexture(col) {
+  const c = makeCanvas(256, 128), g = c.getContext('2d');
+  const grd = g.createLinearGradient(0, 0, 0, 128);
+  grd.addColorStop(0, 'rgba(255,255,255,0)'); grd.addColorStop(0.35, 'rgba(255,255,255,0.25)'); grd.addColorStop(1, 'rgba(255,255,255,0.55)');
+  g.fillStyle = grd; g.fillRect(0, 0, 256, 128);
+  for (let k = 0; k < 18; k++) {
+    const x = (k * 14.2 + (k % 3) * 5) % 256, w = 1 + (k % 4);
+    const lg = g.createLinearGradient(0, 0, 0, 128);
+    lg.addColorStop(0, 'rgba(255,255,255,0)'); lg.addColorStop(0.5, 'rgba(255,255,255,0.8)'); lg.addColorStop(1, 'rgba(255,255,255,1)');
+    g.fillStyle = lg; g.fillRect(x, 0, w, 128);
+  }
+  g.fillStyle = 'rgba(255,255,255,0.9)';
+  g.font = 'bold 22px serif';
+  const runes = 'ᚠᚢᚦᚨᚱᚲᚷᚹᚺᚾᛁᛃ';
+  for (let k = 0; k < 8; k++) g.fillText(runes[k % runes.length], 8 + k * 32, 78);
+  return c;
+}
+function sigilTexture(col) {
+  const c = makeCanvas(256, 256), g = c.getContext('2d');
+  g.translate(128, 128);
+  g.strokeStyle = '#ffffff'; g.shadowColor = col; g.shadowBlur = 14;
+  g.lineWidth = 6; g.beginPath(); g.arc(0, 0, 110, 0, Math.PI * 2); g.stroke();
+  g.lineWidth = 3; g.beginPath(); g.arc(0, 0, 88, 0, Math.PI * 2); g.stroke();
+  g.lineWidth = 4; g.beginPath();
+  for (let k = 0; k <= 5; k++) { const a = (k * 2 * Math.PI * 2) / 5 - Math.PI / 2; g[k ? 'lineTo' : 'moveTo'](Math.cos(a) * 86, Math.sin(a) * 86); }
+  g.stroke();
+  g.font = 'bold 20px serif'; g.fillStyle = '#ffffff'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  const runes = 'ᛟᛞᛒᛖᛗᛚᛜᛝ';
+  for (let k = 0; k < 8; k++) { const a = (k / 8) * Math.PI * 2; g.fillText(runes[k], Math.cos(a) * 99, Math.sin(a) * 99); }
+  return c;
+}
 export function glowSprite(color, size, opacity = 0.9) {
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(color), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity }));
   s.scale.set(size, size, 1);
@@ -224,7 +257,13 @@ export class WorldView {
     this.propMat = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toonGradient() });
     const h = map.heightAt.bind(map);
     if (map.theme === 'overworld') this.buildOverworld(h);
-    else this.buildDungeon();
+    else {
+      // Boden und Wände so bauen, als stünden alle Siegeltore offen; die Tore selbst kommen als eigene Barrieren dazu
+      const open = map.doorOpen;
+      if (map.doors) map.doorOpen = new Set(map.doors.map((_, i) => i));
+      this.buildDungeon();
+      if (map.doors) { map.doorOpen = open; this.buildDoors(); }
+    }
     this.buildParticles();
     addOutlines(this.group);
     this.group.traverse((o) => {
@@ -1021,6 +1060,68 @@ export class WorldView {
         const g = glowSprite(col, 2.6, 0.95); g.position.set(x, 1.9, z); this.group.add(g); this.flames.push(g);
       }
     }
+  }
+
+  // ---------------------------------------------------------------- Siegeltore (Dungeon-Abschnitte)
+  buildDoors() {
+    const map = this.map;
+    const col = DOOR_COLOR[map.theme] || '#c08cff';
+    const wallTex = canvasTex(doorTexture(col));
+    wallTex.wrapS = THREE.RepeatWrapping;
+    const stone = new THREE.MeshToonMaterial({ color: map.theme === 'cave' ? '#6a6058' : '#4a4460', gradientMap: toonGradient() });
+    this.doors = map.doors.map((d, gi) => {
+      // begehbare Torzellen sammeln → Wand quer zum Gang
+      let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+      for (let k = 0; k < map.doorOf.length; k++) if (map.doorOf[k] === gi) { const i = k % map.w, j = (k / map.w) | 0; x0 = Math.min(x0, i); x1 = Math.max(x1, i + 1); z0 = Math.min(z0, j); z1 = Math.max(z1, j + 1); }
+      if (x0 === Infinity) return null;
+      const alongZ = (x1 - x0) < (z1 - z0);
+      const span = alongZ ? z1 - z0 : x1 - x0;
+      const g = new THREE.Group();
+      g.position.set((x0 + x1) / 2, 0, (z0 + z1) / 2);
+      if (alongZ) g.rotation.y = Math.PI / 2;
+      const tex = wallTex.clone(); tex.needsUpdate = true; tex.repeat.set(span / 3, 1);
+      const wall = new THREE.Mesh(new THREE.PlaneGeometry(span, 3.4), new THREE.MeshBasicMaterial({ map: tex, color: col, transparent: true, opacity: 0.85, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
+      wall.position.y = 1.7;
+      wall.userData.noSee = true;
+      const floorLine = new THREE.Mesh(new THREE.PlaneGeometry(span, 0.5), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending }));
+      floorLine.rotation.x = -Math.PI / 2; floorLine.position.y = 0.05;
+      floorLine.userData.noSee = true;
+      const sigil = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 2.2), new THREE.MeshBasicMaterial({ map: canvasTex(sigilTexture(col)), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
+      sigil.position.set(0, 1.8, 0.02);
+      sigil.userData.noSee = true;
+      g.add(wall, floorLine, sigil);
+      for (const sd of [-1, 1]) {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.42, 3.8, 6), stone);
+        post.position.set(sd * (span / 2 + 0.15), 1.9, 0);
+        const cap = new THREE.Mesh(new THREE.OctahedronGeometry(0.34, 0), new THREE.MeshBasicMaterial({ color: col }));
+        cap.position.set(sd * (span / 2 + 0.15), 4.1, 0);
+        const glow = glowSprite(col, 1.1, 0.7); glow.position.copy(cap.position);
+        g.add(post, cap, glow);
+      }
+      this.group.add(g);
+      return { g, wall, floorLine, sigil, open: false, k: 1, tex };
+    });
+    this.setDoors(map.doorOpen || new Set(), true);
+    this.animated.push((dt, t) => {
+      for (const d of this.doors) {
+        if (!d) continue;
+        const goal = d.open ? 0 : 1;
+        if (d.k !== goal) d.k = goal > d.k ? Math.min(1, d.k + dt * 2.5) : Math.max(0, d.k - dt * 1.2);
+        d.g.visible = d.k > 0.01;
+        if (!d.g.visible) continue;
+        d.tex.offset.x = t * 0.15;
+        d.wall.material.opacity = (0.6 + Math.sin(t * 3) * 0.15) * d.k;
+        d.wall.scale.y = Math.max(0.01, d.k); d.wall.position.y = 1.7 * d.k;
+        d.sigil.rotation.z = t * 0.6;
+        d.sigil.material.opacity = d.k;
+        d.sigil.scale.setScalar(0.4 + d.k * 0.6);
+        d.floorLine.material.opacity = 0.9 * d.k;
+      }
+    });
+  }
+  setDoors(open, instant = false) {
+    if (!this.doors) return;
+    this.doors.forEach((d, gi) => { if (!d) return; d.open = open.has(gi); if (instant) d.k = d.open ? 0 : 1; });
   }
 
   // ---------------------------------------------------------------- Partikel (Blüten, Glühwürmchen, Staub)

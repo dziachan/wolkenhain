@@ -26,6 +26,8 @@ export class Instance {
     this.id = NEXT_INST++;
     this.mapId = mapId;
     this.map = getMap(mapId);
+    // Dungeon mit Siegeltoren: eigene Sicht auf die Karte, damit jede Instanz ihre Tore selbst öffnet
+    if (this.map.doors) { this.map = Object.create(this.map); this.map.doorOpen = new Set(); this.sealed = false; }
     this.players = new Map();
     this.mobs = new Map();
     this.drops = new Map();
@@ -41,15 +43,17 @@ export class Instance {
       this.npcs.set(e.id, e);
     }
     if (this.dungeon) {
-      for (const pack of this.map.packs) {
+      this.map.packs.forEach((pack, packIdx) => {
         const group = [];
         for (const [mob, x, z] of pack) {
           const m = new Mob(mob, x, z, this);
           m.pack = group;
+          m.packIdx = packIdx;
           group.push(m);
           this.addMob(m);
         }
-      }
+      });
+      this.updateDoors();
     } else {
       // viele Monster, aber mit Abstand zueinander: man kann einzeln kämpfen oder bewusst mehrere ziehen
       for (const sp of this.map.spawns)
@@ -134,6 +138,7 @@ export class Instance {
       t: 'welcome', you: p.id, map: this.mapId, x: p.x, z: p.z,
       dungeon: this.dungeon ? { name: this.dungeon.def.name, cleared: this.dungeon.cleared } : null,
     });
+    if (this.map.doors) p.send({ t: 'doors', open: [...this.map.doorOpen] });
     p.dirtyMe = true;
     p.lastVitals = '';
     if (p.party) p.party.dirty = true;
@@ -153,12 +158,77 @@ export class Instance {
     t.id = nextId();
     t.at = G.now + t.delay;
     this.telegraphs.push(t);
-    this.near(t, { t: 'tele', id: t.id, sh: t.sh, x: r1(t.x), z: r1(t.z), r: t.r, ang: t.ang, len: t.len, w: t.w, dur: t.delay }, 80);
+    this.near(t, { t: 'tele', id: t.id, sh: t.sh, x: r1(t.x), z: r1(t.z), r: t.r, ang: t.ang, len: t.len, w: t.w, dur: t.delay, fol: t.fol, need: t.need }, 80);
+  }
+
+  // ------------------------------------------------------------ Siegeltore (Dungeon-Abschnitte)
+  // Ein Tor geht auf, wenn alle Monster seiner Gruppen besiegt sind. Siegel-Tore schließen sich während des Endbosskampfs.
+  updateDoors() {
+    const doors = this.map.doors;
+    if (!doors) return;
+    const alive = new Set();
+    for (const m of this.mobs.values()) if (!m.dead && m.packIdx !== undefined) alive.add(m.packIdx);
+    const next = new Set();
+    doors.forEach((g, gi) => {
+      const done = (g.need || []).every((k) => !alive.has(k));
+      if (done && !(g.seal && this.sealed)) next.add(gi);
+    });
+    const old = this.map.doorOpen;
+    const changed = next.size !== old.size || [...next].some((g) => !old.has(g));
+    if (!changed) return;
+    const opened = [...next].filter((g) => !old.has(g));
+    this.map.doorOpen = next;
+    this.all({ t: 'doors', open: [...next] });
+    // Wer genau im zufallenden Tor steht, wird zur Bossseite hin herausgeschoben
+    const boss = [...this.mobs.values()].find((m) => m.def.boss === 'final' && !m.dead);
+    for (const p of this.players.values()) {
+      if (p.dead || this.map.walkable(p.x, p.z)) continue;
+      let best = null, bd = Infinity;
+      for (let dz = -5; dz <= 5; dz += 0.5)
+        for (let dx = -5; dx <= 5; dx += 0.5) {
+          const x = p.x + dx, z = p.z + dz;
+          if (!this.map.walkable(x, z)) continue;
+          const d = Math.hypot(dx, dz) + (boss ? Math.hypot(x - boss.x, z - boss.z) * 0.5 : 0);
+          if (d < bd) { bd = d; best = [x, z]; }
+        }
+      [p.x, p.z] = best || this.map.nearestWalkable(p.x, p.z);
+      p.version++;
+      p.send({ t: 'tp', x: p.x, z: p.z });
+    }
+    for (const gi of opened) if (!doors[gi].seal || !this.unsealing) this.all({ t: 'note', msg: doors[gi].msg || 'Ein Siegel ist gebrochen – der Weg ist frei!', kind: 'quest' });
+  }
+  setSeal(on) {
+    if (!this.map.doors || this.sealed === on) return;
+    this.sealed = on;
+    this.unsealing = !on;
+    if (on) this.all({ t: 'note', msg: 'Das Tor fällt zu – kein Zurück, bis der Kampf entschieden ist!', kind: 'warn' });
+    this.updateDoors();
+    this.unsealing = false;
   }
 
   resolveTelegraph(t) {
-    this.near(t, { t: 'fx', fx: 'boom', sh: t.sh, x: t.x, z: t.z, r: t.r, ang: t.ang, len: t.len, w: t.w }, 80);
+    // folgende Markierungen hängen am Spieler: Einschlag dort, wo er jetzt steht
+    if (t.fol) { const f = this.players.get(t.fol); if (f) { t.x = f.x; t.z = f.z; } }
+    this.near(t, { t: 'fx', fx: 'boom', sh: t.sh === 'l' ? 'l' : 'c', x: t.x, z: t.z, r: t.r, ang: t.ang, len: t.len, w: t.w, kind: t.sh }, 80);
     if (t.src.dead) return;
+    const alive = [...this.players.values()].filter((p) => !p.dead);
+    const inside = alive.filter((p) => Math.hypot(p.x - t.x, p.z - t.z) <= t.r + 0.3);
+    if (t.sh === 'soak') {
+      // Kreis besetzen: steht niemand darin, trifft es die ganze Gruppe hart; sonst teilen sich die Spieler darin den Treffer
+      if (inside.length >= (t.need || 1)) for (const p of inside) damagePlayer(t.src, p, t.dmg / inside.length, { unavoidable: true });
+      else { this.near(t, { t: 'note', msg: 'Ein Kreis blieb leer – die Gruppe wird getroffen!', kind: 'warn' }, 80); for (const p of alive) damagePlayer(t.src, p, t.dmg * 0.9, { unavoidable: true }); }
+      return;
+    }
+    if (t.sh === 'stack') {
+      // gemeinsamer Treffer: je mehr Spieler zusammenstehen, desto weniger für jeden
+      for (const p of inside) damagePlayer(t.src, p, t.dmg / inside.length, { unavoidable: true });
+      return;
+    }
+    if (t.sh === 'mark') {
+      // Markierung: der Markierte hält es aus, alle anderen in der Nähe nicht – also weg von der Gruppe
+      for (const p of inside) damagePlayer(t.src, p, p.id === t.fol ? t.dmg * 0.4 : t.dmg * 1.6, { unavoidable: true, interrupt: true });
+      return;
+    }
     for (const p of this.players.values()) {
       if (p.dead) continue;
       let hit = false;
@@ -342,6 +412,7 @@ export class Instance {
       m.dots = m.dots.filter((d) => d.until > now);
     }
     if (m.def.boss) bossTick(m, now);
+    if (m.def.static) { m.moving = false; return; }   // Schutzkristalle und Ähnliches: stehen nur da
     // Fliehende Monster (Schatzkobold): rennen vor dem nächsten Spieler weg, greifen nie an
     if (m.def.flee) {
       let near = null, nd = 13;
@@ -391,6 +462,26 @@ export class Instance {
       }
       const d = dist(m, t);
       const reach = m.def.range + m.radius + 0.35;
+      // Bosse lassen sich nicht im Kreis herumführen: wer zu lange auf Abstand bleibt, wird angesprungen
+      if (m.def.boss && !m.def.ranged) {
+        if (d > reach + 2.5) {
+          m.farSince ||= now;
+          if (now - m.farSince > 1400 && now > (m.kiteAt || 0)) {
+            m.kiteAt = now + 5500; m.farSince = 0;
+            const tx = t.x, tz = t.z;
+            this.addTelegraph({ sh: 'c', x: tx, z: tz, r: 3.2, delay: 950, dmg: m.atk * 1.4, src: m });
+            this.near(m, { t: 'shout', id: m.id, msg: 'Du entkommst mir nicht!' }, 60);
+            m.channelUntil = now + 1000;
+            this.later(900, () => {
+              if (m.dead) return;
+              const [x, z] = this.map.walkable(tx, tz) ? [tx, tz] : this.map.nearestWalkable(tx, tz);
+              this.near(m, { t: 'fx', fx: 'leap', id: m.id, x, z });
+              m.x = x; m.z = z; m.version++;
+            });
+            return;
+          }
+        } else m.farSince = 0;
+      }
       // Sprungangriff: aus mittlerer Distanz auf das Ziel springen
       if (m.def.leap && d > 3.5 && d < 9 && now > (m.leapAt || 0)) {
         m.leapAt = now + 7000 + Math.random() * 3000;
@@ -456,8 +547,11 @@ export class Instance {
 
   // ------------------------------------------------------------ Dungeon-Ereignisse
   onMobKilled(mob) {
-    if (!this.dungeon || mob.def.boss !== 'final' || this.dungeon.cleared) return;
+    if (!this.dungeon) return;
+    this.updateDoors();
+    if (mob.def.boss !== 'final' || this.dungeon.cleared) return;
     this.dungeon.cleared = true;
+    this.setSeal(false);
     // übrig gebliebene Helfer verschwinden
     for (const o of this.mobs.values()) if (!o.dead && o.leash === 60) { o.dead = true; o.removeAt = G.now; this.near(o, { t: 'die', id: o.id }); }
     const c = new Chest(mob.x, mob.z + 1, this.dungeon.id);

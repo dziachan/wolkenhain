@@ -171,6 +171,10 @@ export class Game {
     on('buff', (m) => this.hud.buff(m.k, m.ms));
     on('fx', this.onFx);
     on('tele', (m) => { this.fx.telegraph(m); this.sound.play('warn'); });
+    // Endboss: Raserei-Countdown (Restzeit in ms, 0 = Kampf vorbei)
+    on('bossinfo', (m) => { const e = this.ents.get(m.id); if (e) e.enrageAt = m.left ? performance.now() + m.left : 0; });
+    // Siegeltore im Dungeon: offene Tore sind begehbar (gleiche Regel wie auf dem Server)
+    on('doors', (m) => { if (this.map?.doors) { this.map.doorOpen = new Set(m.open); this.world.setDoors?.(this.map.doorOpen); } });
     on('shout', (m) => {
       const e = this.ents.get(m.id);
       if (e) this.fx.shout(e, m.msg, 'boss');
@@ -337,6 +341,7 @@ export class Game {
       case 'goblin': { const e = this.ents.get(m.id); if (e) { this.fx.shout(e, 'Schatzkobold!', 'multi'); this.fx.pillar(e.rx, e.rz, '#ffd23a', 6, 1.2, 1); } this.sound.play('rare'); break; }
       case 'multi': { const e = this.ents.get(m.id); if (e) { this.fx.shout(e, `${m.n}× Mehrfach-Kill! +${m.pct} % EP`, 'multi'); this.fx.ring(e.rx, e.rz, '#ffd23a', 0.5, 3 + m.n * 0.3, 0.5); } this.sound.play(m.n >= 5 ? 'levelup' : 'coin'); break; }
       case 'summon': this.fx.summon(m.x, m.z); break;
+      case 'bshield': { const e = this.ents.get(m.id); if (e) { this.fx.bossShield(e, m.on); if (m.on) this.sound.play('warn'); } break; }
       case 'enrage': { const e = this.ents.get(m.id); if (e) { e.enrage = performance.now() + 60000; this.fx.shout(e, 'RASEREI!', 'boss'); this.fx.ring(e.rx, e.rz, '#ff3a3a', 1, 8, 0.8); } this.sound.play('roar'); break; }
       case 'chain': { const a = this.ents.get(m.a), b = this.ents.get(m.b); if (a && b) this.fx.chainBolt(a, b); break; }
       case 'chest': { const e = this.ents.get(m.id); if (e) { e.opened = true; this.fx.sparkleUp(e.rx, e.ry || 0, e.rz, '#ffd45a', 30, 1); } break; }
@@ -512,7 +517,9 @@ export class Game {
       if (e.button === 0) this.mouse.ldown = false;
       if ((e.button === 2 || e.button === 1) && this.mouse.rdown) {
         this.mouse.rdown = false;
-        if (this.mouse.rdrag < 6 && e.target === cv) {
+        if (this.mouse.rdrag >= 6) this.s3d.canvas.style.cursor = '';
+        if (this.mouse.rdrag < 6 && e.button === 1) this.s3d.resetView();   // Mittelklick: Blick nach Norden
+        else if (this.mouse.rdrag < 6 && e.target === cv) {
           const hit = this.pick(e.clientX, e.clientY);
           if (hit && hit.k === 'p') this.hud.ctxMenu(hit, e.clientX, e.clientY);
           else if (hit && hit.k === 'm') this.attack(hit);
@@ -525,6 +532,8 @@ export class Game {
         const dx = e.clientX - this.mouse.rx, dy = e.clientY - this.mouse.ry;
         this.mouse.rdrag += Math.abs(dx) + Math.abs(dy);
         this.mouse.rx = e.clientX; this.mouse.ry = e.clientY;
+        // erst ab ein paar Pixeln drehen, damit ein normaler Rechtsklick (Menü, Angriff) ein Klick bleibt
+        if (this.mouse.rdrag > 6) { this.s3d.rotate(dx, dy); this.s3d.canvas.style.cursor = 'grabbing'; }
       }
     });
     cv.addEventListener('wheel', (e) => {

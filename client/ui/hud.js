@@ -1,7 +1,7 @@
 // Benutzeroberfläche: Status, Ziel, Hotbar, Chat, Minikarte, Gruppe, Fenster & Dialoge.
 import { COSTUMES, COSTUME_LABELS, COSTUME_SLOTS, costumePrice } from '../../shared/data/costumes.js';
 import { ITEMS, WEAPON_TYPES, fitsClass, canUseItem } from '../../shared/data/items.js';
-import { SKILLS, skillsForClass, skillDesc, skillValues } from '../../shared/data/skills.js';
+import { SKILLS, skillsForClass, skillDesc, skillValues, scaleText } from '../../shared/data/skills.js';
 import { CLASSES, CLASS_ORDER } from '../../shared/data/classes.js';
 import { QUESTS, NPCS, GATHER, questType, questGiver, questCount, questNeed, questAvailable } from '../../shared/data/npcs.js';
 import { MOUNTS } from '../../shared/data/mounts.js';
@@ -93,7 +93,7 @@ export class HUD {
     // Ziel
     this.tframe = h('div', 'target-frame panel hidden', `<div class="tname"></div><div class="bar hp"><i class="f"></i><b></b></div>`);
     R.appendChild(this.tframe);
-    this.bossbar = h('div', 'boss-bar panel hidden', `<div class="tname"></div><div class="bar hp"><i class="f"></i><b></b></div>`);
+    this.bossbar = h('div', 'boss-bar panel hidden', `<div class="tname"></div><div class="bar hp"><i class="f"></i><b></b></div><div class="enr hidden"></div>`);
     R.appendChild(this.bossbar);
     // Hotbar
     this.hotbar = h('div', 'hotbar panel');
@@ -447,6 +447,18 @@ export class HUD {
     if (e.hp !== undefined && e.mhp) {
       bar.querySelector('.f').style.width = Math.max(0, (e.hp / e.mhp) * 100) + '%';
       bar.querySelector('b').textContent = `${fmt(Math.max(0, e.hp))} / ${fmt(e.mhp)}` + (boss ? `  ·  ${Math.max(0, Math.round((e.hp / e.mhp) * 100))} %` : '');
+    }
+    if (boss) {
+      // Raserei-Countdown des Endbosses (Serverzeit → lokale Uhr über den Versatz beim Empfang)
+      const en = fr.querySelector('.enr');
+      const left = e.enrageAt ? Math.ceil((e.enrageAt - performance.now()) / 1000) : null;
+      en.classList.toggle('hidden', left === null);
+      if (left !== null) {
+        const txt = left > 0 ? `⏳ Raserei in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : '🔥 RASEREI!';
+        if (en.textContent !== txt) en.textContent = txt;
+        en.classList.toggle('hot', left <= 30);
+      }
+      fr.classList.toggle('shielded', !!e.shield);
     }
   }
 
@@ -844,6 +856,7 @@ export class HUD {
     let s = `<div class="tt-name">${def.name} <small>${lv ? `Stufe ${lv}/${def.max}` : 'nicht gelernt'}</small></div>`;
     s += `<div class="tt-sub">${types[def.type] || ''} · ${v.mp} Mana · ${def.cast ? def.cast + ' s Zauber' : 'sofort'} · ${def.cd} s Abklingzeit</div>`;
     s += `<div class="tt-desc">${skillDesc(def, Math.max(1, lv))}</div>`;
+    if (def.sc) s += `<div class="tt-sub" style="margin-top:4px;color:#b06a10">Profitiert von: ${scaleText(def)}</div>`;
     if (lv && lv < def.max) s += `<div class="tt-sub" style="margin-top:4px">Nächste Stufe: ${skillDesc(def, lv + 1)}</div>`;
     if (def.req > (this.me?.lvl || 1)) s += `<div class="tt-bad">Ab Stufe ${def.req}</div>`;
     return s;
@@ -1249,6 +1262,7 @@ export class HUD {
     w.querySelector('.wbody').innerHTML = `<div class="help-keys">
       <kbd>Linksklick</kbd> laufen · Monster angreifen · NPC ansprechen<br>
       <kbd>W A S D</kbd> laufen · <kbd>Mausrad</kbd> oder <kbd>+</kbd>/<kbd>-</kbd> Zoom<br>
+      <kbd>Rechte Maustaste ziehen</kbd> Kamera drehen und neigen · <kbd>Mittelklick</kbd> Blick zurück nach Norden<br>
       <kbd>1</kbd>–<kbd>0</kbd> Hotbar · <kbd>Tab</kbd> nächstes Monster · <kbd>F</kbd> Ziel angreifen<br>
       <kbd>Leertaste</kbd> Beute aufheben · <kbd>X</kbd> hinsetzen (schnellere Erholung) · <kbd>R</kbd> Reittier (ab Stufe 10)<br>
       <kbd>I</kbd> Inventar · <kbd>C</kbd> Charakter · <kbd>K</kbd> Fertigkeiten · <kbd>L</kbd> Aufträge · <kbd>P</kbd> Gruppe<br>

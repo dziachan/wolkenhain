@@ -275,6 +275,7 @@ export class Sound {
   startMusic() {
     clearInterval(this.mTimer);
     const SC = {
+      sky: { scale: [0,2,4,7,9,11,14,16],root:65,bpm:82,chords:[[0,4,7],[4,7,11],[2,5,9],[7,11,14]],wave:'sine' },
       meadow: { scale: [0, 2, 4, 7, 9, 12], root: 62, bpm: 105, chords: [[0, 4, 7], [7, 11, 14], [9, 12, 16], [5, 9, 12]], wave: 'sine' },
       forest: { scale: [0, 2, 3, 5, 7, 9, 12], root: 57, bpm: 80, chords: [[0, 3, 7], [5, 9, 12], [3, 7, 10], [0, 3, 7]], wave: 'sine' },
       hills: { scale: [0, 4, 6, 7, 9, 11, 14], root: 55, bpm: 111, chords: [[0, 4, 7], [2, 6, 9], [7, 11, 14], [2, 6, 9]], wave: 'triangle' },

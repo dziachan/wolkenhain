@@ -17,7 +17,11 @@ Browser-MMORPG im Chibi-Anime-Look (Mischung aus **NosTale** und **Ragnarok Onli
 - **Schwerpunkt:** die Levelphase und **WoW-artige Gruppen-Dungeons** mit großem Endboss und Mechaniken. Dem User sind sie „ganz, ganz wichtig“.
 
 ## Systeme (Stand)
-- **Kamera:** Zoom per Mausrad oder `+`/`-`. Mit gedrückter rechter Maustaste drehen und neigen (vom User im Dezember 2026 so gewünscht, als Vorbereitung für Ebenen und Fliegen), Mittelklick setzt auf Blick nach Norden zurück. Laufen und Angreifen bleiben auf Linksklick.
+- **Kamera:** Zoom per Mausrad oder `+`/`-`. Mit gedrückter rechter Maustaste drehen und neigen, Mittelklick setzt auf Blick nach Norden zurück. Laufen und Angreifen bleiben auf Linksklick.
+- **Höhen und Inseln** (`shared/sky.js`, `client/render/sky.js`). Zwei Höhenstufen im Norden der Oberwelt. Die vier Stadttore führen per Aufwind auch ohne Flugtier nach `himmel`. Fünf Inseln mit vier Brücken, Avia im Windhafen, sechs Aufträge ab Stufe 18, Windkelche und vier Jagdgebiete. Ein Fall über die Kante führt zur nächsten Terrasse oder ins Tal. Karte, Laufgitter und Höhenfunktion sind in beiden Spielmodi gleich. Der Boden unter den Wolken ist Kulisse.
+- **Flug** (`server/sky.js`, `client/ui/flight.js`). Ab Stufe 20 mit V auf der Flugwolke oder dem ausgewählten eigenen Frostdrachen. WASD relativ zur Kamera, rechte oder mittlere Maustaste ziehen, Leertaste steigen, Shift sinken, V landen. Touch hat eigene Tasten und Wischsteuerung. Keine Kämpfe im Flug, kein Flug in Dungeons oder auf dem Wal. Nur der Server integriert die Richtung, prüft Höhe, Grenzen und Landeplatz. Bei Abmeldung in der Luft oder im Himmel bleibt der sichere Einstieg in der Stadt gespeichert.
+- **Wolkenwal**. Alle drei Stunden ab 00 Uhr UTC für 18 Minuten, Warnung fünf Minuten vorher. Über einen Aufwind oder im Flug nahe am Wal ab 20 m an Bord. Eine gemeinsame Instanz `wal` pro Ereignis, Boss Orkan mit wandernden Fontänen und Blaslöchern. Je anwesendem lebendem Kampfteilnehmer 35 % persönliche Chance auf den Reif des Wolkenwals. Beim Abtauchen kehren alle ins Tal zurück. Testen im Dev-Modus mit `/wal` und `/wal ende`.
+- **Dungeon-Prüfungen** (`shared/trials.js`, `server/trials.js`, `client/render/trials.js`). Je zwei Patrouillen und fünf Fallen mit 5,1 s Rhythmus und zwei Sekunden Vorwarnung. Die ersten Tore mit `switches` brauchen neben `need` zwei belegte Druckplatten. Bei genau einem Spieler in der Instanz bleibt eine Platte nach dem Verlassen zwölf Sekunden aktiv. Der Zustand gehört zur Instanz, nie zur gemeinsam genutzten Karte.
 - **Veredeln** (`shared/data/refine.js`): +1 bis +10 beim Schmied Bruno mit Funkelsteinen und Gold. Ab +4 fällt ein Fehlschlag eine Stufe zurück (Schutzrolle verhindert das). Leuchten an Waffe und Rüstung je Stufe (`avatar.js`).
 - **Reittiere** (`shared/data/mounts.js`, `client/render/mount.js`): ab Stufe 10 bei Stallmeisterin Hanni, Taste R. Angreifen lässt absteigen.
 - **Dungeons** (`DUNGEONS` in `shared/maps.js`, `server/instance.js`, `server/boss.js`): Abschnitte mit **Siegeltoren** (`doors`: Rechteck `r`, `need` = Gruppen-Nummern, `seal` = schließt sich während des Endbosskampfs). Zwischenbosse pro Abschnitt. Bosse springen Spieler an, die zu lange auf Abstand bleiben (Anti-Kiten). Gruppen-Mechaniken: `soak` (Kreise besetzen), `mark` (Gezeichneter muss weg von der Gruppe), `stack` (alle zusammen), Schutzkristall-Phase (Boss nimmt kaum Schaden), harte Raserei nach Zeitlimit. **Keine Unterbrechen-Mechanik** (es gibt keinen Unterbrechungszauber) und **keine Warnkreise bei normalen Monstern in der Oberwelt** (User-Wunsch).
@@ -44,7 +48,7 @@ Browser-MMORPG im Chibi-Anime-Look (Mischung aus **NosTale** und **Ragnarok Onli
 | `client/ui/hud.js` | Komplette Oberfläche: Fenster, Hotbar, Minimap, Dialoge. |
 
 **Regeln, die du nicht brechen darfst:**
-- Server-Module außer `index.js` und `store.js` dürfen **nichts aus `node:` importieren und kein `process` benutzen** (Ausnahme: der geschützte Zugriff in `game.js`). Sie laufen auch im Browser.
+- Server-Module außer `index.js` und `store.js` dürfen **nichts aus `node:` importieren und kein `process` benutzen**. Sie laufen auch im Browser.
 - Importe im Client sind **relativ** (`../shared/...`, `../../shared/...`), weil Pages unter `/wolkenhain/` liegt. Keine absoluten Pfade wie `/shared/`.
 - Three.js (r187) liegt **im Repo** unter `vendor/three/` (`three.module.js`, `three.core.js`) und `vendor/three-addons/`. Es kommt über die Importmap in `client/index.html`. Ein neues Addon aus `node_modules/three/examples/jsm/` muss nach `vendor/three-addons/` kopiert und committet werden, sonst fehlt es auf Pages. Es gibt bewusst keinen GitHub-Actions-Workflow, weil dem Login das `workflow`-Recht fehlt.
 
@@ -54,6 +58,9 @@ npm install
 node --check server/*.js shared/*.js client/*.js     # Syntax
 DEV=1 PORT=8091 node server/index.js &               # Testserver mit Dev-Befehlen
 node tools/bot-test.mjs 8091                         # 2 Bots: Login, Gruppe, Dungeon, Boss, Beute (endet mit "Alle Tests bestanden.")
+node tools/sky-test.mjs                              # Flug, Absturz, Wal, Fallen, Patrouillen, Solo-Schalter
+node tools/quest-test.mjs                            # alle Aufträge inklusive Windhafen und Rückweg
+for t in town gear outfit login settings target; do node tools/$t-test.mjs 8091 || exit 1; done
 node tools/boss-sim.mjs [dungeon …]                  # ohne Server: alle Endbosse im Zeitraffer, Phasen, Tore, Truhe
 ```
 - Screenshots: `npx playwright install chromium` einmalig, dann `node tools/shot.mjs 8091 <ordner> [name] [befehle...]`. Mit `Q='client/?lokal&dev'` davor wird der Einzelspieler-Modus geprüft. Befehle: `wait:ms`, `shot:name`, `key:K`, `hold:K/ms`, `click:x,y`, `js:ausdruck` oder ein Chatbefehl wie `/level 15`.

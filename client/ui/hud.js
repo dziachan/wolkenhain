@@ -68,6 +68,9 @@ export class HUD {
     this.guide = new QuestGuide(game);
     this.root = document.getElementById('ui');
     this.root.innerHTML = '';
+    this.trialHint=h('div','trial-hint');
+    this.trialHint.hidden=true;
+    this.root.append(this.trialHint);
     this.wins = {};
     this.zTop = 10;
     this.cdUntil = {};
@@ -1144,7 +1147,7 @@ export class HUD {
       const requires = d.after && !q.done[d.after] ? ' · nach „' + QUESTS[d.after].name + '“' : '';
       html += `<article class="quest-row${selected ? ' pinned' : ''}">
         <div class="journal-title"><b>${this.questIcon(d)} ${d.name}</b><small>Lv ${d.lvl}</small></div>
-        <div class="journal-giver">${giver}${requires}</div>
+        <div class="journal-giver">${giver}${d.map==='himmel'?' · Windhafen über die Stadttore':''}${requires}</div>
         <div class="journal-task${ready ? ' ready' : ''}">${line}</div>
         <div class="qr">${this.questReward(d)}</div>
         ${tab === 'active' ? `<div class="journal-controls">
@@ -1260,6 +1263,8 @@ export class HUD {
   renderHelp() {
     const w = this.window('help', '❔ Steuerung', innerWidth / 2 - 210, 90);
     w.querySelector('.wbody').innerHTML = `<div class="help-keys">
+      <kbd>V</kbd> ab Stufe 20 fliegen und landen · WASD und Maus ziehen · Leertaste hoch · Shift runter<br>
+      Die türkisfarbenen Aufwinde an den vier Stadttoren führen auch ohne Flugtier zu Avia und zum Wolkenwal.<br>
       <kbd>Linksklick</kbd> laufen · Monster angreifen · NPC ansprechen<br>
       <kbd>W A S D</kbd> laufen · <kbd>Mausrad</kbd> oder <kbd>+</kbd>/<kbd>-</kbd> Zoom<br>
       <kbd>Rechte Maustaste ziehen</kbd> Kamera drehen und neigen · <kbd>Mittelklick</kbd> Blick zurück nach Norden<br>
@@ -1777,7 +1782,8 @@ export class HUD {
         const k = (j * map.w + i) * 4;
         const walk = map.walkableCell(i, j);
         let col;
-        if (map.isDungeon) col = walk ? (map.theme === 'cave' ? [120, 100, 130] : [110, 100, 140]) : [30, 22, 38];
+        if (map.sky) col = walk ? (map.id==='wal'?[79,169,182]:[150,197,129]) : [78,124,165];
+        else if (map.isDungeon) col = walk ? (map.theme === 'cave' ? [120, 100, 130] : [110, 100, 140]) : [30, 22, 38];
         else {
           col = ZC[zoneAt(i + 0.5, j + 0.5)] || [120, 200, 90];
           if (!walk) col = col.map((v) => v * 0.62);
@@ -1788,7 +1794,8 @@ export class HUD {
     ctx.putImageData(img, 0, 0);
     this.miniBg = c;
     this.guide.update(this.trackId, this.qtrack);
-    if (map.isDungeon) this.setZoneName(map.name, `Empfohlen: Stufe ${map.def.rec}`);
+    if (map.sky) this.setZoneName(map.name, map.id==='wal'?'Weltereignis':'Stufe 18–30');
+    else if (map.isDungeon) this.setZoneName(map.name, `Empfohlen: Stufe ${map.def.rec}`);
   }
   drawMinimap() {
     const cv = this.miniCv, ctx = cv.getContext('2d');
@@ -1816,6 +1823,21 @@ export class HUD {
       }
       else if (e.k === 'p' && e !== g.me) dot(e.rx, e.rz, g.party && g.party.m.some((m) => m.id === e.id) ? '#5aff8a' : '#ffffff', 3);
       else if (e.k === 'c') dot(e.rx, e.rz, '#ffd45a', 4);
+    }
+    if(this.map.id==='welt' && g.world?.whalePosition) {
+      const w=g.world.whalePosition,dx=w.x-g.px,dz=w.z-g.pz;
+      const k=Math.min(1,(R-4)/Math.max(.01,Math.hypot(dx,dz)));
+      dot(g.px+k*dx,g.pz+k*dz,'#244480',7);
+      dot(g.px+k*dx,g.pz+k*dz,'#83fff2',4);
+    }
+    for(const a of this.map.lifts||[]) {
+      dot(a.x,a.z,'#c7ffff',5);
+      dot(a.x,a.z,'#1695ce',2.6);
+    }
+    if(this.map.trial) {
+      for(const [x,z] of this.map.trial.traps) dot(x,z,'#ff815e',3.3);
+      if(!this.map.doorOpen.has(0)) this.map.trial.pads.forEach(([x,z],i)=>
+        dot(x,z,g.world.trial?.pads[i]?'#82ffad':'#ffdd59',5));
     }
     // Sehenswürdigkeiten als kleine Rauten
     for (const l of this.map.landmarks || []) {

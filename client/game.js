@@ -8,6 +8,7 @@ import { TargetMarker, pickEntity } from './render/target.js';
 import { HUD, SETTINGS_KEY } from './ui/hud.js';
 import { Sound } from './audio.js';
 import { getMap, DUNGEONS, zoneAt, ZONES } from '../shared/maps.js';
+import { Flight } from './ui/flight.js';
 import { findPath, moveWithCollision } from '../shared/path.js';
 import { SKILLS } from '../shared/data/skills.js';
 import { refineColor } from '../shared/data/refine.js';
@@ -53,6 +54,7 @@ export class Game {
     this.gcdUntil = 0;
     this.serverOffset = 0;
     this.hud = new HUD(this);
+    this.flight = new Flight(this);
     this.diag = { net: [], frame: [], pings: [], visibleAt: 0 };
     document.addEventListener('visibilitychange', () => { this.diag.visibleAt = performance.now(); });
     this.bindNet();
@@ -73,6 +75,8 @@ export class Game {
     const newMap = !this.map || this.map.id !== m.map;
     for (const e of this.ents.values()) e.dispose();
     this.ents.clear();
+    this.me = null;
+    this.drift = null;
     this.setHover(null);
     this.fx.clear();
     this.target = null;
@@ -87,11 +91,18 @@ export class Game {
       this.world.setQuality(this.s3d.q);
       this.s3d.onQuality = (q) => this.world && this.world.setQuality(q);
     }
+    if(this.map.sky && !this.skyView) this.skyView={tilt:this.s3d.tilt};
+    if(!this.map.sky && this.skyView) {this.s3d.tilt=this.skyView.tilt;this.skyView=null;}
     this.dungeon = m.dungeon;
     this.px = m.x; this.pz = m.z;
     this.s3d.target.set(m.x, this.heightAt(m.x, m.z), m.z);
     this.s3d.distTarget = this.map.isDungeon ? 26 : zoneAt(m.x, m.z) === 'town' ? 39 : 30;
-    if (this.map.isDungeon) {
+    if (this.map.sky) {
+      this.zoneKey = this.map.id;
+      this.s3d.tilt = -.27;
+      this.hud.zone(this.map.name, m.map==='wal'?'Weltereignis · Stufe 27–30':'Windhafen · Stufe 18–30');
+      this.sound.music('sky');
+    } else if (this.map.isDungeon) {
       this.hud.zone(this.map.name, m.dungeon?.cleared ? 'Bereits gesäubert' : `Dungeon · empfohlen Stufe ${this.map.def.rec}`);
       this.zoneKey = this.map.id;
       this.sound.music(this.map.theme);
@@ -108,6 +119,11 @@ export class Game {
     const on = (t, f) => this.net.on(t, f.bind(this));
     on('me', (m) => { const old = this.data; this.data = m; this.hud.onMe(m, old); this.speed = PLAYER_SPEED * (m.d?.speedMul || 1); });
     on('s', this.onSnap);
+    on('drift', m=>{
+      this.drift={t:1,fall:m.fall};
+      this.fx.pillar(this.px,this.pz,'#94ffff',10,1.3);
+      this.sound.play('teleport');
+    });
     on('h', this.onHit);
     on('heal', (m) => { const d = this.ents.get(m.d); if (d) { this.fx.heal(d, m.v); if (d.k === 'p') d.hp = m.hp; } });
     on('atk', this.onAtk);
@@ -259,6 +275,17 @@ export class Game {
       if (e === this.me) { e.st = r[4]; continue; }
       e.pushPos(r[1], r[2], r[3], r[4], r[5], r[6], now);
     }
+    this.flight.sync(m);
+    this.world.trial=m.trial;
+    if(m.trial) {
+      const t=m.trial;
+      const hint=t.solo?'Beide Schalter in '+(t.left||12)+' s betreten':'Beide Schalter gleichzeitig besetzen';
+      const pads=this.map.trial.pads;
+      const target=pads.find((_,i)=>!t.pads[i]);
+      const distance=target?Math.round(Math.hypot(target[0]-this.px,target[1]-this.pz)):0;
+      this.hud.trialHint.textContent=hint+' · '+t.pads.filter(Boolean).length+'/2 · '+distance+' m';
+    }
+    this.hud.trialHint.hidden=!m.trial;
     if (m.v) {
       this.vit = m.v;
       if (this.me) { this.me.hp = m.v[0]; this.me.mhp = m.v[2]; }
@@ -377,6 +404,7 @@ export class Game {
   }
 
   attack(e) {
+    if (this.flight?.air) return;
     if (!e || e.dead || !this.isAlive()) return;
     // Rückmeldung bei jedem Klick: Monster blitzt auf, roter Ring, Klick-Ton
     e.flashUntil = performance.now() + 180;
@@ -398,6 +426,7 @@ export class Game {
   }
 
   useSkill(id) {
+    if (this.flight?.air) return;
     const def = SKILLS[id];
     if (!def || !this.isAlive() || !this.data) return;
     if ((this.data.skills[id] | 0) < 1) return this.hud.err('Fertigkeit noch nicht gelernt');
@@ -423,7 +452,7 @@ export class Game {
     if (def.type === 'ground') {
       let x, z;
       if (t && t.k === 'm' && !t.dead) { x = t.rx; z = t.rz; }
-      else { const g = this.s3d.groundAt(this.mouse.x, this.mouse.y, this.heightAt.bind(this)); x = g.x; z = g.z; }
+      else { const g = this.s3d.groundAt(this.mouse.x, this.mouse.y, this.heightAt.bind(this), this.map); x = g.x; z = g.z; }
       this.intent = { kind: 'skill', k: id, x, z, range: def.range };
       return;
     }
@@ -556,6 +585,11 @@ export class Game {
       }
       this.sound.unlock();
       this.keys[k] = true;
+      if(k==='v' && !e.ctrlKey && !e.metaKey && !this.flight.fly.hidden) {
+        if(!e.repeat) this.send({t:'fly'});
+        return;
+      }
+      if(this.flight?.air && [' ','shift','r','x','f','tab'].includes(k)) { e.preventDefault(); return; }
       // Auch ein kurzes Antippen zwischen zwei Bildern stoppt den automatischen Lauf.
       if (this.path && ['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'].includes(k)) {
         this.path = null;
@@ -587,6 +621,7 @@ export class Game {
   }
 
   clickAt(mx, my, shift) {
+    if (this.flight?.air) return;
     const hit = this.pick(mx, my);
     if (hit) {
       if (hit.k === 'm') return this.attack(hit);
@@ -594,7 +629,7 @@ export class Game {
       if (hit.k === 'd') { this.intent = { kind: 'pick', e: hit }; return; }
       if (hit.k === 'p') { this.setTarget(hit); return; }
     }
-    const g = this.s3d.groundAt(mx, my, this.heightAt.bind(this));
+    const g = this.s3d.groundAt(mx, my, this.heightAt.bind(this), this.map);
     this.stopAttack();
     this.intent = null;
     if (this.me && (this.me.st & ST_SIT)) this.send({ t: 'sit', v: 0 });
@@ -604,6 +639,13 @@ export class Game {
   // ------------------------------------------------------------------ Bewegung des eigenen Charakters
   stepMe(dt) {
     if (!this.me || !this.map) return;
+    if(this.flight?.air) return this.flight.move(dt);
+    if(this.drift) {
+      const d=this.drift;
+      d.t=Math.max(0,d.t-dt);
+      this.me.airY=this.heightAt(this.px,this.pz)+(d.fall?12*d.t*d.t:4*Math.sin(Math.PI*d.t));
+      if(!d.t) { this.drift=null; this.me.airY=null; }
+    }
     let moving = false;
     const alive = this.isAlive();
     const spd = (this.data?.d?.speed || PLAYER_SPEED) * (this.data?.d?.slow ? 0.6 : 1);
@@ -624,6 +666,15 @@ export class Game {
       let dx = fx * -iz + rx * ix, dz = fz * -iz + rz * ix;
       const l = Math.hypot(dx, dz);
       dx /= l; dz /= l;
+      if(this.map.sky && performance.now()>(this.fellAt||0)+450) {
+        const x=this.px+dx*spd*dt,z=this.pz+dz*spd*dt;
+        if(this.map.voidAt(x,z)) {
+          this.fellAt=performance.now();
+          this.send({t:'mv',x:this.px,z:this.pz,m:0,f:this.me.f});
+          this.send({t:'fall',x,z});
+          return;
+        }
+      }
       [this.px, this.pz] = moveWithCollision(this.map, this.px, this.pz, dx * spd * dt, dz * spd * dt);
       this.me.f = Math.atan2(dx, dz);
       moving = true;
@@ -709,7 +760,7 @@ export class Game {
 
   // ------------------------------------------------------------------ Zonen
   checkZone() {
-    if (!this.map || this.map.isDungeon) return;
+    if (!this.map || this.map.isDungeon || this.map.sky) return;
     const z = zoneAt(this.px, this.pz);
     if (z !== this.zoneKey) {
       const first = this.zoneKey === null;
@@ -744,11 +795,11 @@ export class Game {
         this.sound.footstep(this.me.mountId, this.map.isDungeon ? this.map.theme : this.zoneKey, this.px, this.pz);
       }
       const f = this.me || { rx: this.px, rz: this.pz };
-      this.s3d.update(dt, { x: f.rx, y: this.heightAt(f.rx, f.rz), z: f.rz });
+      this.s3d.update(dt, { x: f.rx, y: f.airY ?? this.heightAt(f.rx, f.rz), z: f.rz });
       // Für Vorschau und Klick dieselbe Kameraposition verwenden, auch während des Zoomens.
       this.s3d.camera.updateMatrixWorld();
-      if (this.mouse.overWorld && !this.mouse.rdown) this.setHover(this.pick(this.mouse.x, this.mouse.y));
-      this.world.update(dt, this.t, { x: f.rx, y: this.heightAt(f.rx, f.rz), z: f.rz });
+      if (this.mouse.overWorld && !this.mouse.rdown) this.setHover(this.flight.air ? null : this.pick(this.mouse.x, this.mouse.y));
+      this.world.update(dt, this.t, { x: f.rx, y: f.airY ?? this.heightAt(f.rx, f.rz), z: f.rz });
       this.fx.update(dt);
       this.marker.update(dt, this.target, this.hover);
       this.hud.frame(dt, now);
@@ -812,7 +863,10 @@ export class Game {
     const myLvl = this.data?.lvl || 1;
     for (const e of this.ents.values()) {
       if (!e.label) continue;
-      const far = Math.hypot(e.rx - this.px, e.rz - this.pz) > 40;
+      // Unter dem Flugweg bleiben Auftragsziele und Bosse lesbar.
+      const below = this.flight?.air && e.k==='m' && !e.def.boss && !e.def.rare &&
+        this.me.airY - e.ry > 7 && this.hud.guide.goal?.entity!==e;
+      const far = below || Math.hypot(e.rx - this.px, e.rz - this.pz) > 40;
       const s = far ? null : toScreen(cam, e.rx, (e.ry || 0) + e.headY(), e.rz);
       if (!s || (e.k === 'm' && e.dead && e.deadT > 0.5)) { e.label.show(false); if (e.bubble) e.bubble.show(false); continue; }
       e.label.show(true);

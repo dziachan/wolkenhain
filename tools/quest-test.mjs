@@ -10,8 +10,12 @@ import { ITEMS, canUseItem, fitsClass } from '../shared/data/items.js';
 import { CLASSES } from '../shared/data/classes.js';
 import { questGoal } from '../client/ui/quest-guide.js';
 
-const map = getMap('welt');
-const npcs = new Map(map.npcs.map((n, i) => [i+1, { ...n, id: i+1 }]));
+let map, npcs;
+function selectMap(id='welt') {
+  map=getMap(id);
+  npcs=new Map(map.npcs.map((n, i) => [i+1, { ...n, id: i+1 }]));
+}
+selectMap();
 const npc = (id, x, z) => [...npcs.values()].find(n => n.npc === id && (x === undefined || (n.x === x && n.z === z)));
 function makePlayer(c = newChar('Probe', {})) {
   const p = new Player(null, { char: c });
@@ -39,6 +43,7 @@ function checkRoute(world, x, z, target, id) {
 checkRoute(map, 149.408, 247.303, npc('bruno'), 'Ecke vor der Schmiede');
 const quests = Object.entries(QUESTS);
 for (const [id, q] of quests) {
+  selectMap(q.map);
   const p = makePlayer(), data = p.c, giver = npc(questGiver(q));
   data.level = q.lvl;
   assert.ok(giver, id);

@@ -93,6 +93,7 @@ A('eisenstiefel', 'feet', 'Eisenstiefel', 20, { def: 14, hp: 40 }, { c: '#9aa5b0
 A('schattenstiefel', 'feet', 'Schattenstiefel', 22, { def: 16, dex: 3 }, { cut: 'nachtfels', c: '#3b2a55' }, 4500);
 
 // ---------- Ringe ----------
+A('walreif','ring','Reif des Wolkenwals',28,{crit:4,hp:180,dex:4,int:4,str:4},{c:'#57deff'},7800);
 A('kupferring', 'ring', 'Kupferring', 5, { str: 1, dex: 1 }, { c: '#d08a4a' }, 300);
 A('pilzring', 'ring', 'Sporenring', 12, { int: 3, mp: 40 }, { c: '#b07ad6' }, 900);
 A('silberring', 'ring', 'Silberring', 12, { str: 2, vit: 2, dex: 2, int: 2 }, { c: '#dfe6ee' }, 1100);

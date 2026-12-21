@@ -247,4 +247,10 @@ export const CHAMPS = {
 };
 export const CHAMP_CHANCE = 0.05;
 
+mob('wolkenkind','Wolkenkind',20,'puff','#fff8ec','#6dbbfa',{scale:1.35,drops:[['trank_gross',.16],['goldring',.014]]});
+mob('windwolf','Windwolf',23,'wolf','#84e4cf','#fff1dc',{speed:4.7,aggro:true,drops:[['sturmring',.025],['mana',.2]]});
+mob('donnerhueter','Donnerhüter',26,'golem','#65478f','#ffc563',{scale:1.2,hpMul:1.3,drops:[['golemkern',.38],['funkelstein',.12]]});
+mob('sterngeist','Sterngeist',29,'wisp','#75ccff','#fff3ae',{ranged:'spirit',range:7,scale:1.28,drops:[['schutzrolle',.016],['funkelstein',.14]]});
+mob('brandgeist','Gischtgeist',27,'wisp','#2681ab','#befbff',{scale:1.35,drops:[['trank_gross',.32]]});
+mob('orkan','Orkan, der Sturmfänger',30,'golem','#265990','#4cfedf',{boss:'world',scale:2.55,hpMul:55,atkMul:1.15,range:3,speed:3.1,respawn:0,xpMul:18,gold:[1700,2200],drops:[['schutzrolle',.8]]});
 export const MOBS = M;

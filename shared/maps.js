@@ -2,6 +2,8 @@
 // Deterministisch generiert — Server und Client erhalten exakt dasselbe Laufgitter.
 import { mulberry32, fbm, smoothstep, lerp, distToSegment, clamp } from './rng.js';
 import { buildTown, onStreet, NORTH_GATE } from './town.js';
+import { TRIALS } from './trials.js';
+import { buildSky } from './sky.js';
 import { GATHER } from './data/npcs.js';
 
 export class GameMap {
@@ -169,6 +171,8 @@ function overworldHeight(x, z) {
   h *= lerp(0.45, 1, smoothstep(2, 7, dp));
   const dl = Math.hypot(x - LAKE.x, z - LAKE.z);
   if (dl < LAKE.r + 7) h = lerp(-1.7, h, smoothstep(LAKE.r - 3, LAKE.r + 5, dl));
+  // Die Nordkante steigt in zwei Stufen an. Breite Passstraßen an den Portalen.
+  h += 5*smoothstep(0, 17, 119-z) + 7*smoothstep(0, 19, 70-z);
   return h;
 }
 
@@ -339,6 +343,7 @@ function buildOverworld() {
     return gate;
   });
 
+  m.lifts = m.gates;
   // ---- NPCs ----
   m.npcs = [
     ...[['bruno', 85, 141, 0.9], ['mira', 115, 141, -0.9], ['yuna', 107, 144, -0.92], ['lotte', 88, 160, 2.2], ['elara', 112, 160, -2.2], ['tobi', 100, 162, 3.14],
@@ -405,8 +410,8 @@ export const DUNGEONS = {
     ],
     // Siegeltore: Mitte erst, wenn beide Flügel frei sind; Norden nach der Mitte; Thronhöhle nach Sporenkammer + Dornenmutter
     doors: [
-      { r: [48, 45, 49.9, 55], need: [0, 1, 2, 3, 4, 5], msg: 'Beide Flügel sind gesäubert – das Wurzelsiegel zur großen Höhle bricht!' },
-      { r: [77, 43, 78.9, 53], need: [0, 1, 2, 3, 4, 5] },
+      { switches:true, r: [48, 45, 49.9, 55], need: [0, 1, 2, 3, 4, 5], msg: 'Beide Flügel sind gesäubert – das Wurzelsiegel zur großen Höhle bricht!' },
+      { switches:true, r: [77, 43, 78.9, 53], need: [0, 1, 2, 3, 4, 5] },
       { r: [60, 33, 69, 34.9], need: [6, 7], msg: 'Der Weg nach Norden ist frei.' },
       { r: [50, 16, 51.9, 26], need: [8, 9], seal: true, msg: 'Die Dornen weichen – der Pilzkönig erwartet euch!' },
     ],
@@ -439,7 +444,7 @@ export const DUNGEONS = {
     ],
     // Siegeltore: Westflügel nach Halle + Beinhaus, Norden nach dem Westflügel, Thronhalle (zwei Zugänge) nach Ossar + Kapelle
     doors: [
-      { r: [33, 75, 34.9, 81], need: [0, 1], msg: 'Das Knochensiegel zum Westflügel zerfällt.' },
+      { switches:true, r: [33, 75, 34.9, 81], need: [0, 1], msg: 'Das Knochensiegel zum Westflügel zerfällt.' },
       { r: [15, 49, 21, 50.9], need: [2, 3], msg: 'Der Weg zu Ossars Kammer ist frei.' },
       { r: [52, 31, 53.9, 37], need: [4, 5, 6], seal: true, msg: 'Ossar und die Priesterin sind gefallen – die Thronhalle öffnet sich!' },
       { r: [82, 50, 88, 51.9], need: [4, 5, 6], seal: true },
@@ -477,7 +482,7 @@ export const DUNGEONS = {
       [['nerissa', 55, 9]],
     ],
     doors: [
-      { r: [53, 64, 57, 65.9], need: [0, 1, 2, 3, 4], msg: 'Beide Schreine sind gereinigt – der Gezeitengang öffnet sich!' },
+      { switches:true, r: [53, 64, 57, 65.9], need: [0, 1, 2, 3, 4], msg: 'Beide Schreine sind gereinigt – der Gezeitengang öffnet sich!' },
       { r: [53, 25, 57, 26.9], need: [5, 6], seal: true, msg: 'Die Perlenwächter sind gefallen. Nerissa erwartet euch …' },
     ],
     lights: [[55, 104, '#5ff0ff'], [55, 78, '#5ff0ff'], [15, 77, '#7fffd0'], [95, 77, '#7fffd0'], [55, 37, '#ff9fd0'],
@@ -515,7 +520,7 @@ export const DUNGEONS = {
       [['glazius', 60, 9]],
     ],
     doors: [
-      { r: [57, 82, 63, 83.9], need: [0, 1], msg: 'Der Vorhof ist frei – das Eistor zur großen Halle schmilzt.' },
+      { switches:true, r: [57, 82, 63, 83.9], need: [0, 1], msg: 'Der Vorhof ist frei – das Eistor zur großen Halle schmilzt.' },
       { r: [57, 44, 63, 45.9], need: [2, 3, 4, 5, 6], msg: 'Halle und Türme sind gefallen. Weiter zur Eisgalerie!' },
       { r: [57, 23, 63, 24.9], need: [7], seal: true, msg: 'Die Galerie schweigt. Glazius erhebt sich von seinem Thron …' },
     ],
@@ -553,6 +558,7 @@ function buildDungeon(id) {
   if (D.pillars) for (const [x, z] of D.pillars) { m.block(x, z, 1.1); m.decor.push({ t: 'pillar', x, z }); }
   if (D.pools) for (const [x, z, r] of D.pools) m.block(x, z, r);
   m.packs = D.packs;
+  m.trial = TRIALS[id];
   // Siegeltore: Rechtecke im Weg, die erst aufgehen, wenn die genannten Gruppen besiegt sind (need: Gruppen-Nummern).
   // seal: schließt sich zusätzlich, solange der Endboss kämpft.
   if (D.doors) {
@@ -595,6 +601,7 @@ const cache = new Map();
 export function getMap(id) {
   if (!cache.has(id)) {
     if (id === 'welt') cache.set(id, buildOverworld());
+    else if (id === 'himmel' || id === 'wal') cache.set(id, buildSky(GameMap, id));
     else if (DUNGEONS[id]) cache.set(id, buildDungeon(id));
     else throw new Error('Unbekannte Karte ' + id);
   }

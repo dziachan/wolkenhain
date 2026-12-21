@@ -57,6 +57,10 @@ export const NPCS = {
       body: { s: 'leather', c: '#8a5a32', c2: '#f3e2b0' }, head: { h: 'straw', c: '#f3cf66', c2: '#c0392b' }, feet: { c: '#5a3a24' } },
     greet: 'Na, du siehst aus, als wärst du schon viel zu Fuß unterwegs gewesen!',
   },
+  avia: { name:'Avia', title:'Hüterin der Aufwinde', kind:'chibi', quests:true,
+    look:{hs:3,hc:'#b5edff',ec:'#3861ae',sk:'#ffe4d7',g:'f',body:{s:'vestment',c:'#4487b8',c2:'#ffdc8d',tier:3},head:{h:'circlet',c:'#fff094',c2:'#69edff'},feet:{c:'#344c7b'}},
+    greet:'Willkommen im Windhafen! Folge den Brücken nach Norden. Ab Stufe 20 tragen dich die Wolken selbst.' },
+  g_windkelch: { name:'Windkelch', title:'Sammeln', kind:'gather', gather:'windkelch' },
   g_kraut: { name: 'Leuchtkraut', title: 'Sammeln', kind: 'gather', gather: 'kraut' },
   g_waldpilz: { name: 'Waldpilz', title: 'Sammeln', kind: 'gather', gather: 'waldpilz' },
   g_glitzer: { name: 'Glitzerkristall', title: 'Sammeln', kind: 'gather', gather: 'glitzer' },
@@ -94,6 +98,18 @@ export const TELEPORTS = [
 //        explore (einen Ort finden), deliver (mit jemandem sprechen).
 // giver = wer den Auftrag vergibt und annimmt (Standard: Tobi), after = vorheriger Auftrag.
 export const QUESTS = {
+  q_kelch: { name:'Tau der Morgenluft', map:'himmel', giver:'avia', lvl:18, type:'gather', gather:'windkelch', n:4, xp:2900,gold:450,items:[['mana',5]],
+    text:'Pflücke vier Windkelche im Hafen und an den Brücken. Ein Tropfen ihres Taus hält unser Leuchtfeuer am Leben.' },
+  q_wolke: { name:'Ein Himmel voller Flusen', map:'himmel', giver:'avia', lvl:20, kill:'wolkenkind', n:6,xp:4200,gold:510,items:[['funkelstein',3]],
+    text:'Vertreibe sechs Wolkenkinder von der Sonnenterrasse, bevor sie die Postsegel zerknabbern.' },
+  q_wolf: { name:'Heulen im Westen', map:'himmel', giver:'avia', lvl:22, kill:'windwolf', n:7,xp:5300,gold:740,items:[['trank_gross',6]],
+    text:'Sieben Windwölfe versperren den Weg zum Perlengarten. Mach die Westbrücke wieder sicher.' },
+  q_donner: { name:'Der zornige Fels', map:'himmel', giver:'avia', lvl:25, kill:'donnerhueter', n:6,xp:8200,gold:920,items:[['schutzrolle',1]],
+    text:'Die Donnerhüter im Osten sammeln Blitze. Besiege sechs von ihnen, bevor der Sturm losbricht.' },
+  q_stern: { name:'Die letzte Sternwarte', map:'himmel', giver:'avia', lvl:26, type:'explore', at:{x:60,z:11,r:6},where:'die Sternwarte im Norden',xp:6100,gold:900,items:[['funkelstein',4]],
+    text:'Steig zur höchsten Insel auf. Kann man vom alten Observatorium aus noch das Tal sehen?' },
+  q_nachtlicht: { name:'Verirrte Sterne', map:'himmel', giver:'avia', lvl:28, after:'q_stern',kill:'sterngeist',n:9,xp:12500,gold:1450,items:[['schutzrolle',2]],
+    text:'Befreie neun Sterngeister aus den Ruinen der Sternwarte. Ihre Lichter weisen dem Wal den Weg.' },
   // ---- Sonnenwiesen ----
   q_brief: { name: 'Post für die Meisterin', lvl: 1, type: 'deliver', to: 'elara', xp: 30, gold: 20, items: [['trank_klein', 2]],
     text: 'Kannst du diesen Brief zu Meisterin Elara bringen? Sie steht am Platz. Ich trau mich nicht, sie guckt immer so streng.',
@@ -214,6 +230,7 @@ export const QUESTS = {
 
 // Sammelstellen in der Welt (werden in maps.js verteilt)
 export const GATHER = {
+  windkelch: { name:'Windkelch', zone:'sky', n:0 },
   kraut: { name: 'Leuchtkraut', zone: 'meadow', n: 10, minZ: 118 },
   waldpilz: { name: 'Waldpilz', zone: 'forest', n: 10 },
   glitzer: { name: 'Glitzerkristall', zone: 'hills', n: 9 },

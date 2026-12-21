@@ -11,6 +11,8 @@ try {
     const { Game } = await import('./game.js');
     const { MobEnt, toScreen } = await import('./render/entity.js');
     const { Mob3D } = await import('./render/mob3d.js');
+    const { loadBestiary } = await import('./render/bestiary.js');
+    await loadBestiary();
     const { MOBS } = await import('../shared/data/mobs.js');
     const check = (v, msg) => { if (!v) throw new Error(msg); };
     const camera = new PerspectiveCamera(30, innerWidth / innerHeight, 1, 500);
@@ -32,6 +34,7 @@ try {
       const e = { id: 1, k: 'm', rx: 0, rz: 0, scale: def.scale, def, headY: MobEnt.prototype.headY };
       game.ents.set(e.id, e);
       for (const model of [null, new Mob3D(def)]) {
+        if (model) check(model.sculpted, def.id + ' Blender-Modell fehlt');
         e.m3 = model;
         for (const d of [10, 30, 46]) {
           zoom(d);

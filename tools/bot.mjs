@@ -34,6 +34,7 @@ export class Bot {
         if (m.t === 'tele') this.teles = (this.teles || 0) + 1;
         if (m.t === 'shout') (this.shouts ||= new Set()).add(m.msg);
         if (m.t === 'dclear') this.dclear = m;
+        if (m.t === 'doors') { const map = getMap(this.map); map.doorOpen = new Set(m.open); this.doors = m.open; }
         if (m.t === 'loot') this.loot = m;
         if (m.t === 's') {
           for (const a of m.a || []) this.ents.set(a.id, { ...a });

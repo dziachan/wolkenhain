@@ -71,6 +71,12 @@ export const NPCS = {
   gruftportal: {
     name: 'Gruft von Nachtfels', title: 'Dungeon · Stufe 18–24', kind: 'portal', dungeon: 'gruft',
   },
+  tempelportal: {
+    name: 'Korallentempel', title: 'Dungeon · Stufe 14–18', kind: 'portal', dungeon: 'korallentempel',
+  },
+  frostportal: {
+    name: 'Frostzitadelle', title: 'Dungeon · Stufe 25–30', kind: 'portal', dungeon: 'frostzitadelle',
+  },
   ausgang: {
     name: 'Ausgang', title: 'Zurück in die Oberwelt', kind: 'portal', exit: true,
   },
@@ -149,6 +155,10 @@ export const QUESTS = {
     done: 'Sie leuchten noch! Daraus werden meine besten Tränke.' },
   q_gruft: { name: 'Der Knochenkönig', lvl: 18, kill: 'knochenkoenig', n: 1, after: 'q_moorweg', xp: 6000, gold: 900, items: [['trank_gross', 5], ['funkelstein', 4]],
     text: 'Unter Nachtfels erwacht der Knochenkönig Varkh. Das schafft niemand allein!' },
+  q_tempel: { name: 'Die Gezeitenkönigin', lvl: 14, kill: 'nerissa', n: 1, after: 'q_hoehle', xp: 3200, gold: 520, items: [['trank', 6], ['funkelstein', 3]],
+    text: 'Fischer am Glitzersee sehen nachts ein türkises Leuchten unter dem Wasser. Dort liegt ein versunkener Tempel – und seine Königin duldet keine Gäste. Geh nicht allein!' },
+  q_frost: { name: 'Der Frostkönig', lvl: 25, kill: 'glazius', n: 1, after: 'q_gruft', xp: 12000, gold: 1600, items: [['trank_gross', 6], ['funkelstein', 5]],
+    text: 'Im Nordosten, wo die Kieselhügel ins Gebirge gehen, steht eine Festung aus ewigem Eis. Frostkönig Glazius lässt die Hügel erfrieren. Stellt eine starke Gruppe zusammen!' },
   // Briefe aus Wolkenhain und die verlorene Luftpost
   q_sattel: { name: 'Eine Naht für Hanni', lvl: 1, giver: 'mira', type: 'deliver', to: 'hanni', xp: 25, gold: 15, items: [['trank_klein', 1]],
     text: 'Der Sattelgurt ist wieder heil. Bring ihn Hanni beim Stall am Ostrand des Platzes.',

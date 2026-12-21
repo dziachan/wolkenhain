@@ -104,6 +104,86 @@ mob('sporenknolle', 'Wurzelknolle', 14, 'shroom', '#7a3fb0', '#e8c8ff', {
   static: true, aggro: false, hpMul: 2.4, atkMul: 0, scale: 1.4, respawn: 0, xpMul: 0, gold: [0, 0], glow: '#c08cff', drops: [],
 });
 
+// ---------- Dungeon 3: Korallentempel ----------
+mob('tempelkrabbe', 'Tempelkrabbe', 15, 'crab', '#e8664f', '#ffd0b8', {
+  aggro: true, elite: true, armored: true, hpMul: 2.3, atkMul: 1.2, defMul: 1.3, respawn: 0,
+  drops: [['krabbenschale', 0.5], ['korallenast', 0.3], ['trank', 0.1], ['perlensohlen', 0.008]],
+});
+mob('muschelkaefer', 'Muschelkäfer', 14, 'beetle', '#2a8a9a', '#ffe8f0', {
+  aggro: true, elite: true, hpMul: 2.0, atkMul: 1.2, speed: 4.2, respawn: 0,
+  drops: [['korallenast', 0.4], ['mana', 0.1], ['perlenring', 0.006]],
+});
+mob('gezeitengeist', 'Gezeitengeist', 15, 'wisp', '#3fd0e0', '#e6fffb', {
+  aggro: true, elite: true, hpMul: 1.8, atkMul: 1.25, range: 6, ranged: 'frost', interval: 2.0, respawn: 0, glow: '#7fffe0',
+  drops: [['geisteressenz', 0.4], ['mana', 0.12], ['korallenkrone', 0.006]],
+});
+mob('korallenwaechter', 'Korallenwächter', 16, 'golem', '#ff8a7a', '#7fffe0', {
+  aggro: true, elite: true, armored: true, hpMul: 3.0, atkMul: 1.3, defMul: 1.4, scale: 1.3, speed: 2.9, respawn: 0, glow: '#7fffe0',
+  drops: [['korallenast', 0.6], ['trank', 0.12], ['gezeitenpanzer', 0.006]],
+});
+mob('flutling', 'Flutling', 15, 'puff', '#5fe0f0', '#e6fffb', {
+  aggro: true, hpMul: 0.6, atkMul: 0.8, scale: 0.8, speed: 4.6, respawn: 0, xpMul: 0.3, gold: [0, 0],
+});
+mob('knacks', 'Panzerkrabbe Knacks', 16, 'crab', '#c8402f', '#ffe0c8', {
+  aggro: true, boss: 'mini', armored: true, hpMul: 12, atkMul: 1.55, defMul: 1.4, scale: 2.2, speed: 3.2, interval: 1.9, respawn: 0, xpMul: 6,
+  gold: [100, 170], glow: '#ff9a7a',
+  drops: [['perlensohlen', 0.06], ['perlenring', 0.05], ['gezeitenperle', 0.4], ['trank', 0.6]],
+});
+mob('korallenkoloss', 'Korallenkoloss', 16, 'golem', '#ff7a6a', '#9fffe8', {
+  aggro: true, boss: 'mini', armored: true, hpMul: 12.5, atkMul: 1.5, defMul: 1.35, scale: 2.1, speed: 2.8, interval: 2.0, respawn: 0, xpMul: 6,
+  gold: [100, 170], glow: '#7fffe0',
+  drops: [['korallenkrone', 0.06], ['gezeitenpanzer', 0.05], ['gezeitenperle', 0.4], ['trank', 0.6]],
+});
+// Schutzperle der Gezeitenkönigin: steht still, muss zerstört werden
+mob('perlenauge', 'Perlenauge', 17, 'wisp', '#ffe8f0', '#7fffe0', {
+  static: true, aggro: false, hpMul: 2.4, atkMul: 0, scale: 1.4, respawn: 0, xpMul: 0, gold: [0, 0], glow: '#ffe8f0', drops: [],
+});
+mob('nerissa', 'Gezeitenkönigin Nerissa', 17, 'wisp', '#2fb8d0', '#ffe8f0', {
+  aggro: true, boss: 'final', hpMul: 36, atkMul: 1.9, defMul: 1.15, scale: 3.3, speed: 3.3, range: 3.0, interval: 2.0, respawn: 0,
+  xpMul: 19, gold: [380, 560], glow: '#7fffe0',
+  drops: [],
+});
+
+// ---------- Dungeon 4: Frostzitadelle ----------
+mob('frostwolf', 'Frostwolf', 25, 'wolf', '#dff2ff', '#5f9ad8', {
+  aggro: true, elite: true, hpMul: 2.1, atkMul: 1.3, speed: 4.8, interval: 1.6, leap: true, respawn: 0, glow: '#bfe8ff',
+  drops: [['wolfspelz', 0.5], ['eissplitter', 0.3], ['froststiefel', 0.005]],
+});
+mob('eisgeist', 'Eisgeist', 25, 'wisp', '#bfe8ff', '#ffffff', {
+  aggro: true, elite: true, hpMul: 1.9, atkMul: 1.35, range: 7, ranged: 'frost', interval: 2.0, respawn: 0, glow: '#bfe8ff',
+  drops: [['geisteressenz', 0.4], ['eissplitter', 0.3], ['mana', 0.12], ['eiskrone', 0.004]],
+});
+mob('frostskelett', 'Frostskelett', 26, 'skeleton', '#e6f4ff', '#3f7fd0', {
+  aggro: true, elite: true, hpMul: 2.4, atkMul: 1.3, respawn: 0, glow: '#8fd8ff',
+  drops: [['knochensplitter', 0.5], ['eissplitter', 0.3], ['trank_gross', 0.1], ['frostsiegel', 0.004]],
+});
+mob('eisgolem', 'Eisgolem', 26, 'golem', '#bfe0f5', '#5fb0ff', {
+  aggro: true, elite: true, armored: true, hpMul: 3.2, atkMul: 1.35, defMul: 1.5, scale: 1.35, speed: 2.7, interval: 2.2, respawn: 0, glow: '#8fd8ff',
+  drops: [['golemkern', 0.4], ['eissplitter', 0.5], ['trank_gross', 0.12], ['frostpanzer', 0.004]],
+});
+mob('frostwelpe', 'Frostwelpe', 26, 'wolf', '#f0f8ff', '#8fc8f0', {
+  aggro: true, hpMul: 0.6, atkMul: 0.8, scale: 0.75, speed: 5.0, respawn: 0, xpMul: 0.3, gold: [0, 0],
+});
+mob('fenrik', 'Eiswolf Fenrik', 27, 'wolf', '#f4fbff', '#3f7fd0', {
+  aggro: true, boss: 'mini', hpMul: 13, atkMul: 1.6, defMul: 1.2, scale: 2.3, speed: 4.4, interval: 1.6, leap: true, respawn: 0, xpMul: 6,
+  gold: [200, 320], glow: '#bfe8ff',
+  drops: [['froststiefel', 0.06], ['frostsiegel', 0.05], ['frostherz', 0.4], ['trank_gross', 0.6]],
+});
+mob('frostwaechter', 'Frostwächter', 27, 'golem', '#d8efff', '#3f7fd0', {
+  aggro: true, boss: 'mini', armored: true, hpMul: 14, atkMul: 1.6, defMul: 1.4, scale: 2.2, speed: 2.8, interval: 2.1, respawn: 0, xpMul: 6,
+  gold: [200, 320], glow: '#8fd8ff',
+  drops: [['eiskrone', 0.05], ['frostpanzer', 0.05], ['frostherz', 0.4], ['trank_gross', 0.6]],
+});
+// Eiskristall des Frostkönigs: steht still, muss zerstört werden
+mob('eiskristall', 'Ewiger Eiskristall', 28, 'wisp', '#8fd8ff', '#ffffff', {
+  static: true, aggro: false, hpMul: 2.8, atkMul: 0, scale: 1.5, respawn: 0, xpMul: 0, gold: [0, 0], glow: '#bfe8ff', drops: [],
+});
+mob('glazius', 'Frostkönig Glazius', 28, 'boneking', '#e4f4ff', '#3f7fd0', {
+  aggro: true, boss: 'final', hpMul: 44, atkMul: 2.1, defMul: 1.3, scale: 3.4, speed: 3.4, range: 2.9, interval: 2.1, respawn: 0,
+  xpMul: 22, gold: [800, 1200], glow: '#bfe8ff',
+  drops: [],
+});
+
 // ---------- Dungeon 2: Gruft von Nachtfels ----------
 mob('gruftwicht', 'Gruftwicht', 19, 'skeleton', '#e6dfcc', '#3a2f55', {
   aggro: true, elite: true, hpMul: 2.2, atkMul: 1.2, respawn: 0,

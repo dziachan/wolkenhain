@@ -103,6 +103,22 @@ export class Scene3D {
       this.hemi.color.set('#9ab8ff'); this.hemi.groundColor.set('#3a2a3a'); this.hemi.intensity = 0.85;
       this.sun.color.set('#a8c8ff'); this.sun.intensity = 0.45;
       this.sun.castShadow = false;
+    } else if (kind === 'temple') {
+      // versunkener Tempel: tiefes Meeresblau, türkises Licht von oben
+      if (this.gradeMat) this.gradeMat.uniforms.uDark.value = 0.6;
+      s.background = new THREE.Color('#04202c');
+      s.fog = new THREE.Fog('#06303e', 24, 64);
+      this.hemi.color.set('#9ff8ff'); this.hemi.groundColor.set('#2a4a48'); this.hemi.intensity = 1.15;
+      this.sun.color.set('#bffcff'); this.sun.intensity = 0.7;
+      this.sun.castShadow = false;
+    } else if (kind === 'ice') {
+      // Eisfestung: kalt und hell, bläulicher Nebel
+      if (this.gradeMat) this.gradeMat.uniforms.uDark.value = 0.45;
+      s.background = new THREE.Color('#0c1a2c');
+      s.fog = new THREE.Fog('#1a3048', 26, 70);
+      this.hemi.color.set('#e0f0ff'); this.hemi.groundColor.set('#4a6a8a'); this.hemi.intensity = 1.3;
+      this.sun.color.set('#d8ecff'); this.sun.intensity = 0.8;
+      this.sun.castShadow = false;
     } else if (kind === 'crypt') {
       if (this.gradeMat) this.gradeMat.uniforms.uDark.value = 1;
       s.background = new THREE.Color('#07050c');

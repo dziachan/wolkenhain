@@ -554,6 +554,31 @@ export class WorldView {
       this.group.add(m);
       for (const s of [-1, 1]) { const g = glowSprite('#c08cff', 2.4, 0.8); g.position.set(c.x + s * 3.6, h(c.x, c.z) + 8.6, c.z); this.group.add(g); this.flames.push(g); }
     }
+    for (const c of map.decor.filter((d) => d.t === 'templegate')) {
+      const y = h(c.x, c.z);
+      const m = new THREE.Mesh(P.templeGateGeo(), this.propMat);
+      m.position.set(c.x, y, c.z);
+      m.castShadow = true;
+      this.group.add(m);
+      // Wasserschimmer im Torbogen und leuchtende Perle im Giebel
+      const veil = new THREE.Mesh(new THREE.PlaneGeometry(6.6, 4.6), new THREE.MeshBasicMaterial({ color: '#3fd8e8', transparent: true, opacity: 0.45, depthWrite: false, blending: THREE.AdditiveBlending }));
+      veil.position.set(c.x, y + 2.4, c.z - 0.45);
+      this.group.add(veil);
+      this.animated.push((dt, t) => { veil.material.opacity = 0.32 + Math.sin(t * 2.2) * 0.12; });
+      const pearl = glowSprite('#7fffe0', 3, 0.85); pearl.position.set(c.x, y + 6.9, c.z + 0.5); this.group.add(pearl); this.flames.push(pearl);
+    }
+    for (const c of map.decor.filter((d) => d.t === 'frostgate')) {
+      const y = h(c.x, c.z);
+      const m = new THREE.Mesh(P.frostGateGeo(), this.propMat);
+      m.position.set(c.x, y, c.z);
+      m.castShadow = true;
+      this.group.add(m);
+      const veil = new THREE.Mesh(new THREE.PlaneGeometry(5.8, 5.4), new THREE.MeshBasicMaterial({ color: '#9fd8ff', transparent: true, opacity: 0.4, depthWrite: false, blending: THREE.AdditiveBlending }));
+      veil.position.set(c.x, y + 2.8, c.z - 0.45);
+      this.group.add(veil);
+      this.animated.push((dt, t) => { veil.material.opacity = 0.28 + Math.sin(t * 1.6) * 0.1; });
+      for (const sx of [-1, 1]) { const g = glowSprite('#bfe8ff', 2.6, 0.85); g.position.set(c.x + sx * 4, y + 10.8, c.z); this.group.add(g); this.flames.push(g); }
+    }
 
     // Gras & Blumen (nur Optik)
     const rnd = mulberry32(777);
@@ -987,7 +1012,8 @@ export class WorldView {
   // ---------------------------------------------------------------- Dungeon
   buildDungeon() {
     const map = this.map;
-    const cave = map.theme === 'cave';
+    const theme = map.theme;
+    const cave = theme === 'cave';
     this.s3d.setMood(map.theme);
     const floorTex = canvasTex(paintDungeonFloor(map));
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(map.w, map.h), new THREE.MeshLambertMaterial({ map: floorTex }));
@@ -1002,6 +1028,10 @@ export class WorldView {
     for (let j = 0; j < map.h; j++)
       for (let i = 0; i < map.w; i++) {
         if (map.walkableCell(i, j)) continue;
+        // Becken und Säulen bekommen ihre eigene Optik, keine Wandklötze
+        const cx = i + 0.5, cz = j + 0.5;
+        if ((map.def.pools || []).some(([x, z, r]) => Math.hypot(cx - x, cz - z) < r + 0.9)) continue;
+        if ((map.def.pillars || []).some(([x, z]) => Math.hypot(cx - x, cz - z) < 1.6)) continue;
         let near = false;
         for (let dj = -1; dj <= 1 && !near; dj++) for (let di = -1; di <= 1; di++) if (map.walkableCell(i + di, j + dj)) { near = true; break; }
         if (!near) continue;
@@ -1016,19 +1046,42 @@ export class WorldView {
       this.addInstanced(tall, P.stalagmiteGeo(), { mat, shadow: false });
       this.addInstanced(walls.map((w) => ({ ...w, y: 0.6, s: w.s * 1.1 })), (() => { const g = g2.clone(); const c = new Float32Array(g.attributes.position.count * 3).fill(0.42); g.setAttribute('color', new THREE.BufferAttribute(c, 3)); return g; })(), { mat, shadow: false });
     } else {
-      const tex = canvasTex(wallTexture('brick'), true);
-      const geo = new THREE.BoxGeometry(1, 3, 1);
-      geo.translate(0, 1.5, 0);
-      const mat = new THREE.MeshLambertMaterial({ map: tex });
+      // Krypta: lila Ziegel · Tempel: heller Sandstein mit Korallenbewuchs · Eis: Eisblöcke mit Schneekappe
+      const kind = theme === 'temple' ? 'sandstone' : theme === 'ice' ? 'ice' : 'brick';
+      const tex = canvasTex(wallTexture(kind), true);
+      const H = theme === 'ice' ? 3.3 : 3;
+      const geo = new THREE.BoxGeometry(1, H, 1);
+      geo.translate(0, H / 2, 0);
+      const mat = theme === 'ice' ? new THREE.MeshLambertMaterial({ map: tex, emissive: '#16324a', emissiveIntensity: 0.6 }) : new THREE.MeshLambertMaterial({ map: tex });
       this.addInstanced(walls.map((w) => ({ ...w, r: 0 })), geo, { mat, shadow: false });
       const cap = new THREE.BoxGeometry(1.08, 0.25, 1.08);
-      cap.translate(0, 3.1, 0);
-      this.addInstanced(walls.map((w) => ({ ...w, r: 0 })), cap, { mat: new THREE.MeshLambertMaterial({ color: '#4a4460' }), shadow: false });
+      cap.translate(0, H + 0.1, 0);
+      const capCol = { temple: '#cbb98f', ice: '#f4faff', crypt: '#4a4460' }[theme] || '#4a4460';
+      this.addInstanced(walls.map((w) => ({ ...w, r: 0 })), cap, { mat: new THREE.MeshLambertMaterial({ color: capCol, emissive: theme === 'ice' ? '#3a5a7a' : '#000000' }), shadow: false });
     }
     // Deko
     const byT = {};
     for (const d of map.decor) (byT[d.t] ||= []).push(d);
-    if (byT.pillar) this.addInstanced(byT.pillar, P.pillarGeo());
+    if (byT.pillar) this.addInstanced(byT.pillar, theme === 'temple' ? P.templePillarGeo() : theme === 'ice' ? P.icePillarGeo() : P.pillarGeo());
+    if (byT.coral) for (let v = 0; v < 3; v++) { const l = byT.coral.filter((d) => d.v === v); if (l.length) this.addInstanced(l, P.coralGeo(v), { shadow: false }); }
+    if (byT.seaweed) this.addInstanced(byT.seaweed, P.seaweedGeo(), { shadow: false });
+    if (byT.shells) this.addInstanced(byT.shells, P.shellsGeo(), { shadow: false });
+    if (byT.icespike) this.addInstanced(byT.icespike, P.iceSpikeGeo(), { mat: new THREE.MeshLambertMaterial({ vertexColors: true, emissive: '#2a5a8a', emissiveIntensity: 0.5 }), shadow: false });
+    if (byT.icicle) this.addInstanced(byT.icicle.map((d) => ({ ...d, s: 1 })), P.icicleGeo(), { mat: new THREE.MeshLambertMaterial({ vertexColors: true, emissive: '#3a6a9a', emissiveIntensity: 0.6 }), shadow: false });
+    if (byT.snowdrift) this.addInstanced(byT.snowdrift, P.snowdriftGeo(), { shadow: false });
+    // Wasserbecken im Tempel: leuchtendes Wasser mit Steinrand
+    for (const [x, z, r] of map.def.pools || []) {
+      const water = new THREE.Mesh(new THREE.CircleGeometry(r, 40), new THREE.MeshLambertMaterial({ color: '#1fa8c0', emissive: '#0f6a88', emissiveIntensity: 0.9, transparent: true, opacity: 0.88 }));
+      water.rotation.x = -Math.PI / 2; water.position.set(x, 0.12, z);
+      water.userData.noSee = true;
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(r + 0.15, 0.28, 6, 40), new THREE.MeshLambertMaterial({ color: '#d8c8a0' }));
+      rim.rotation.x = -Math.PI / 2; rim.position.set(x, 0.18, z);
+      const shine = new THREE.Mesh(new THREE.RingGeometry(r * 0.3, r * 0.95, 40), new THREE.MeshBasicMaterial({ color: '#9ff8ff', transparent: true, opacity: 0.25, depthWrite: false, blending: THREE.AdditiveBlending }));
+      shine.rotation.x = -Math.PI / 2; shine.position.set(x, 0.14, z);
+      this.group.add(water, rim, shine);
+      this.animated.push((dt, t) => { shine.material.opacity = 0.15 + Math.sin(t * 1.7 + x) * 0.1; shine.scale.setScalar(1 + Math.sin(t * 0.9 + z) * 0.05); });
+      const g = glowSprite('#5ff0ff', r * 1.6, 0.35); g.position.set(x, 0.6, z); this.group.add(g);
+    }
     if (byT.stalagmite) this.addInstanced(byT.stalagmite, P.stalagmiteGeo());
     if (byT.pebbles) this.addInstanced(byT.pebbles, P.pebblesGeo(), { shadow: false });
     if (byT.bones) this.addInstanced(byT.bones, P.bonesGeo(), { shadow: false });
@@ -1047,8 +1100,8 @@ export class WorldView {
       L.position.set(x, 3.2, z);
       this.group.add(L);
       this.lights.push({ L, base: 28, ph: Math.random() * 6 });
-      if (cave) {
-        const m = new THREE.Mesh(P.crystalClusterGeo(), new THREE.MeshLambertMaterial({ vertexColors: true, color: col, emissive: col, emissiveIntensity: 0.8 }));
+      if (cave || theme === 'ice' || theme === 'temple') {
+        const m = new THREE.Mesh(theme === 'temple' ? P.coralGeo(1) : P.crystalClusterGeo(), new THREE.MeshLambertMaterial({ vertexColors: true, color: col, emissive: col, emissiveIntensity: 0.8 }));
         m.position.set(x + 1.5, 0, z - 1);
         m.scale.setScalar(1.4);
         this.group.add(m);
@@ -1132,8 +1185,8 @@ export class WorldView {
     this.pdata = [];
     for (let i = 0; i < N; i++) this.pdata.push({ x: Math.random() * 60 - 30, y: Math.random() * 10, z: Math.random() * 60 - 30, s: Math.random() * 6.28 });
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    const col = this.map.theme === 'overworld' ? '#ffffff' : this.map.theme === 'cave' ? '#9fe8ff' : '#d8b8ff';
-    const mat = new THREE.PointsMaterial({ size: this.map.theme === 'overworld' ? 0.28 : 0.2, map: glowTex(col), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: col });
+    const col = { overworld: '#ffffff', cave: '#9fe8ff', temple: '#bffcff', ice: '#ffffff' }[this.map.theme] || '#d8b8ff';
+    const mat = new THREE.PointsMaterial({ size: { overworld: 0.28, temple: 0.26, ice: 0.3 }[this.map.theme] || 0.2, map: glowTex(col), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: col });
     this.points = new THREE.Points(geo, mat);
     this.points.frustumCulled = false;
     this.group.add(this.points);
@@ -1159,8 +1212,12 @@ export class WorldView {
       this.pdata.forEach((p, i) => {
         if (zone === 'moor' || zone === 'forest') { p.y += dt * .34; p.x += Math.sin(t * 1.2 + p.s) * dt * .4; }
         else if (over) { p.y -= dt * 0.6; p.x += Math.sin(t + p.s) * dt * 0.8; p.z += dt * 0.3; }
+        else if (this.map.theme === 'temple') { p.y += dt * (0.6 + (p.s % 1) * 0.6); p.x += Math.sin(t * 2 + p.s) * dt * 0.25; }   // Luftblasen steigen auf
+        else if (this.map.theme === 'ice') { p.y -= dt * 0.9; p.x += Math.sin(t * 0.7 + p.s) * dt * 0.5; p.z += dt * 0.15; }   // Schneefall
         else { p.y += Math.sin(t * 0.8 + p.s) * dt * 0.2; p.x += Math.cos(t * 0.5 + p.s) * dt * 0.3; }
-        if (p.y < 0 || p.y > 11) p.y = over ? (p.y < 0 ? 10 : 0) : Math.random() * 4;
+        if (this.map.theme === 'temple' && p.y > 8) p.y = 0;
+        else if (this.map.theme === 'ice' && p.y < 0) p.y = 9;
+        else if (p.y < 0 || p.y > 11) p.y = over ? (p.y < 0 ? 10 : 0) : Math.random() * 4;
         if (p.x > 30) p.x -= 60; if (p.x < -30) p.x += 60;
         if (p.z > 30) p.z -= 60; if (p.z < -30) p.z += 60;
         arr[i * 3] = focus.x + p.x; arr[i * 3 + 1] = (over ? focus.y : 0) + p.y; arr[i * 3 + 2] = focus.z + p.z;

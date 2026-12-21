@@ -95,6 +95,8 @@ const S = (v) => v * K;
 export const TOWN = { x: S(100), z: S(150) };
 const T = (x, z) => [x - 100 + TOWN.x, z - 150 + TOWN.z];   // Stadt-Koordinaten (altes Raster) -> Welt
 export const CAVE = [S(30), S(66)], CRYPT = [S(100), S(17)];
+// neue Dungeons (schon in Weltkoordinaten): versunkener Tempel am Glitzersee, Eisfestung am Gebirgsrand im Nordosten
+export const TEMPLE = [264, 262], FROST = [298, 100];
 export const LAKE = { x: S(151), z: S(170), r: 16 };
 export const RESPAWN = { x: TOWN.x, z: TOWN.z - 6 };
 
@@ -260,6 +262,10 @@ function buildOverworld() {
   for (const [dx, dz, r] of [[-5, 0, 2.6], [5, 0, 2.6], [-3, -3, 3], [3, -3, 3], [0, -4, 3]]) m.block(CAVE[0] + dx, CAVE[1] + dz, r);
   add({ t: 'cryptgate', x: CRYPT[0], z: CRYPT[1], block: 0 });
   for (const [dx, dz, r] of [[-6, 0, 2.2], [6, 0, 2.2], [0, -4, 4]]) m.block(CRYPT[0] + dx, CRYPT[1] + dz, r);
+  add({ t: 'templegate', x: TEMPLE[0], z: TEMPLE[1], block: 0 });
+  for (const [dx, dz, r] of [[-5.5, 0, 1.6], [5.5, 0, 1.6], [0, -3.5, 3.6]]) m.block(TEMPLE[0] + dx, TEMPLE[1] + dz, r);
+  add({ t: 'frostgate', x: FROST[0], z: FROST[1], block: 0 });
+  for (const [dx, dz, r] of [[-6, 0, 2.2], [6, 0, 2.2], [0, -4.5, 4.2]]) m.block(FROST[0] + dx, FROST[1] + dz, r);
   // Ruinen im Moor
   const ruins = [[86, 30], [114, 30], [80, 44], [122, 42], [58, 22], [140, 20], [92, 10], [108, 10]];
   for (const [x0, z0] of ruins) for (const [x, z] of [[S(x0), S(z0)]]) add({ t: 'ruin', x, z, s: 0.8 + rnd() * 0.5, r: rnd() * 6.28, v: Math.floor(rnd() * 3), block: 1 });
@@ -285,13 +291,23 @@ function buildOverworld() {
     ['kieselfuerst', 170, 128, 5, 1], ['irrlichtmutter', 56, 30, 5, 1], ['golemherz', 176, 30, 5, 1],
   ];
   // Lager weiter auseinander: größerer Radius, etwas mehr Monster, aber viel lockerer verteilt
+  // Lager rücken von den Toren der neuen Dungeons weg, damit man dort nicht mitten im Rudel steht
+  const awayFromGates = (x, z, r) => {
+    for (const [gx, gz] of [TEMPLE, FROST]) {
+      const d = Math.hypot(x - gx, z - gz), need = r + 12;
+      if (d < need) { const k = need / Math.max(0.1, d); x = gx + (x - gx) * k; z = gz + (z - gz) * k; }
+    }
+    return [x, z];
+  };
   for (const [mob, x0, z0, r0, n0] of spawnDefs) {
-    const x = S(x0), z = S(z0), r = n0 > 1 ? r0 * 1.9 : r0 * 1.6, n = n0 > 1 ? Math.round(n0 * 2.6) : 1;
+    const r = n0 > 1 ? r0 * 1.9 : r0 * 1.6, n = n0 > 1 ? Math.round(n0 * 2.6) : 1;
+    const [x, z] = awayFromGates(S(x0), S(z0), r);
     m.spawns.push({ mob, x, z, r, n }); SP.push([x, z, r]);
   }
   // zusätzliche Lager in den neuen, weiten Gebieten (bereits in Weltkoordinaten)
-  for (const [mob, x, z, r, n] of [['puschel', 160, 284, 12, 8], ['huepfpilz', 206, 246, 12, 7], ['puschel', 45, 290, 18, 10], ['blattling', 230, 240, 18, 8], ['waldwolf', 30, 132, 16, 8], ['hornhase', 30, 245, 18, 9],
+  for (let [mob, x, z, r, n] of [['puschel', 160, 284, 12, 8], ['huepfpilz', 206, 246, 12, 7], ['puschel', 45, 290, 18, 10], ['blattling', 230, 240, 18, 8], ['waldwolf', 30, 132, 16, 8], ['hornhase', 30, 245, 18, 9],
     ['steinkrabbe', 300, 215, 16, 8], ['kobold', 300, 125, 16, 8], ['moorgeist', 20, 55, 18, 9], ['knochenwicht', 115, 25, 16, 8], ['schattenwolf', 300, 20, 14, 7]]) {
+    [x, z] = awayFromGates(x, z, r);
     m.spawns.push({ mob, x, z, r, n }); SP.push([x, z, r]);
   }
   // Lücken füllen: überall, wo weit und breit kein Lager ist, kommt eins hin (Monster passend zum Gebiet)
@@ -304,6 +320,7 @@ function buildOverworld() {
       const zone = zoneAt(x, z);
       if (!ZONE_MOBS[zone] || !m.walkable(x, z)) continue;
       if (Math.hypot(x - TOWN.x, z - TOWN.z) < 48 || Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r + 10) continue;
+      if (Math.hypot(x - TEMPLE[0], z - TEMPLE[1]) < 24 || Math.hypot(x - FROST[0], z - FROST[1]) < 24) continue;
       if (m.spawns.some((sp) => Math.hypot(sp.x - x, sp.z - z) < sp.r + 16)) continue;
       const list = ZONE_MOBS[zone];
       // auf der Wiese: je weiter von der Stadt, desto stärker
@@ -331,6 +348,7 @@ function buildOverworld() {
     if (Math.hypot(x - TOWN.x, z - TOWN.z) < 30) return true;
     if (Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r + 3) return true;
     if (Math.hypot(x - CAVE[0], z - CAVE[1] - 4) < 9 || Math.hypot(x - CRYPT[0], z - CRYPT[1] - 3) < 11) return true;
+    if (Math.hypot(x - TEMPLE[0], z - TEMPLE[1] - 3) < 11 || Math.hypot(x - FROST[0], z - FROST[1] - 3) < 12) return true;
     return false;
   };
   for (let gz = 2; gz < H - 2; gz += 3.2)
@@ -386,8 +404,10 @@ function buildOverworld() {
       ['hanni', 120, 150, -1.57], ['wache', 95, 124, 0], ['kristall', 100, 137.5, 0]].map(([npc, x, z, f]) => { const [px, pz] = T(x, z); return { npc, x: px, z: pz, f }; }),
     { npc: 'hoehlenportal', x: CAVE[0], z: CAVE[1] + 4.5, f: 0 },
     { npc: 'gruftportal', x: CRYPT[0], z: CRYPT[1] + 4.5, f: 0 },
+    { npc: 'tempelportal', x: TEMPLE[0], z: TEMPLE[1] + 4.2, f: 0 },
+    { npc: 'frostportal', x: FROST[0], z: FROST[1] + 4.8, f: 0 },
   ];
-  for (const n of m.npcs) if (n.npc !== 'hoehlenportal' && n.npc !== 'gruftportal') m.block(n.x, n.z, n.npc === 'kristall' ? 1.2 : 0.4);
+  for (const n of m.npcs) if (!n.npc.endsWith('portal')) m.block(n.x, n.z, n.npc === 'kristall' ? 1.2 : 0.4);
   // Sammelstellen für Aufträge: fest verteilt (gleicher Zufall auf Server und Client)
   const gr = mulberry32(4242);
   const taken = [];
@@ -486,6 +506,81 @@ export const DUNGEONS = {
     lights: [[50, 104, '#ffb35a'], [50, 78, '#c08cff'], [18, 70, '#ffb35a'], [25, 34, '#ff6a8a'], [75, 27, '#c08cff'], [60, 10, '#c08cff'], [90, 10, '#c08cff'], [60, 44, '#ffb35a'], [90, 44, '#ffb35a'],
       [16, 102, '#ff6a8a'], [85, 73, '#c08cff'], [85, 52, '#ffb35a']],
   },
+  // Versunkener Tempel unter dem Glitzersee: Korallen, Wasserbecken, türkises Licht
+  korallentempel: {
+    name: 'Korallentempel', acc: 'den Korallentempel', theme: 'temple', w: 110, h: 120, minLevel: 13, rec: '14–18', boss: 'nerissa',
+    entrance: { map: 'welt', x: TEMPLE[0], z: TEMPLE[1] + 8 },
+    rects: [
+      [47, 100, 63, 114], [53, 88, 57, 100],
+      [38, 68, 72, 88],                         // Halle der Becken
+      [24, 75, 38, 80], [6, 60, 24, 94],        // Westschrein (Knacks)
+      [72, 75, 86, 80], [86, 60, 104, 94],      // Ostschrein (Korallenkoloss)
+      [53, 44, 57, 68],                         // Gezeitengang
+      [34, 30, 76, 44],                         // Vorhalle der Perlen
+      [53, 21, 57, 30],
+      [28, 3, 82, 21],                          // Thronsaal der Gezeitenkönigin
+    ],
+    pillars: [[42, 72], [68, 72], [42, 84], [68, 84], [10, 64], [20, 64], [10, 90], [20, 90], [90, 64], [100, 64], [90, 90], [100, 90],
+      [38, 33], [72, 33], [38, 41], [72, 41], [33, 7], [77, 7], [33, 17], [77, 17], [44, 6], [66, 6]],
+    // Becken (nicht begehbar, mit Wasser): Mitte der Beckenhalle, Seitenschreine, Thronsaal
+    pools: [[55, 78, 4.2], [15, 77, 3.4], [95, 77, 3.4], [44, 38.5, 2.2], [66, 38.5, 2.2]],
+    start: [55, 107], exit: [55, 111.5],
+    packs: [
+      [['tempelkrabbe', 46, 74], ['tempelkrabbe', 64, 74], ['muschelkaefer', 50, 83], ['muschelkaefer', 60, 83]],
+      [['gezeitengeist', 12, 70], ['tempelkrabbe', 17, 84], ['tempelkrabbe', 20, 70]],
+      [['knacks', 15, 66], ['muschelkaefer', 10, 74], ['muschelkaefer', 20, 76]],
+      [['korallenwaechter', 92, 70], ['gezeitengeist', 99, 84], ['muschelkaefer', 89, 86]],
+      [['korallenkoloss', 95, 66], ['gezeitengeist', 90, 80], ['gezeitengeist', 100, 80]],
+      [['korallenwaechter', 44, 34], ['gezeitengeist', 48, 41], ['tempelkrabbe', 40, 35.5]],
+      [['korallenwaechter', 66, 34], ['gezeitengeist', 62, 41], ['tempelkrabbe', 70, 35.5]],
+      [['nerissa', 55, 9]],
+    ],
+    doors: [
+      { r: [53, 64, 57, 65.9], need: [0, 1, 2, 3, 4], msg: 'Beide Schreine sind gereinigt – der Gezeitengang öffnet sich!' },
+      { r: [53, 25, 57, 26.9], need: [5, 6], seal: true, msg: 'Die Perlenwächter sind gefallen. Nerissa erwartet euch …' },
+    ],
+    lights: [[55, 104, '#5ff0ff'], [55, 78, '#5ff0ff'], [15, 77, '#7fffd0'], [95, 77, '#7fffd0'], [55, 37, '#ff9fd0'],
+      [55, 12, '#5ff0ff'], [36, 12, '#ff9fd0'], [74, 12, '#ff9fd0'], [55, 94, '#7fffd0'], [55, 56, '#5ff0ff']],
+  },
+  // Eisfestung am Gebirgsrand: Brücke, Vorhof, große Halle, zwei Türme, Eisgalerie, Thron
+  frostzitadelle: {
+    name: 'Frostzitadelle', theme: 'ice', w: 120, h: 140, minLevel: 24, rec: '25–30', boss: 'glazius',
+    entrance: { map: 'welt', x: FROST[0], z: FROST[1] + 9 },
+    rects: [
+      [50, 124, 70, 137], [57, 108, 63, 124],   // Torhof und Eisbrücke
+      [42, 90, 78, 108],                        // Vorhof
+      [57, 78, 63, 90],
+      [34, 52, 86, 78],                         // Große Halle
+      [18, 62, 34, 66], [4, 46, 18, 82],        // Westturm (Fenrik)
+      [86, 62, 102, 66], [102, 46, 116, 82],    // Ostturm
+      [57, 40, 63, 52],
+      [38, 28, 82, 40],                         // Eisgalerie
+      [57, 21, 63, 28],
+      [28, 2, 92, 21],                          // Thronsaal des Frostkönigs
+    ],
+    pillars: [[46, 94], [74, 94], [46, 104], [74, 104], [40, 57], [80, 57], [40, 73], [80, 73], [52, 65], [68, 65],
+      [8, 50], [14, 50], [8, 78], [14, 78], [106, 50], [112, 50], [106, 78], [112, 78],
+      [44, 31], [76, 31], [44, 37], [76, 37], [33, 6], [87, 6], [33, 17], [87, 17]],
+    start: [60, 131], exit: [60, 135.5],
+    packs: [
+      [['frostwolf', 52, 96], ['frostwolf', 68, 96], ['eisgeist', 60, 102]],
+      [['frostskelett', 50, 104], ['frostskelett', 70, 104], ['eisgeist', 60, 93]],
+      [['eisgolem', 44, 62], ['frostskelett', 48, 70], ['eisgeist', 40, 66]],
+      [['eisgolem', 76, 62], ['frostskelett', 72, 70], ['eisgeist', 80, 66]],
+      [['frostwaechter', 60, 58], ['frostskelett', 56, 54], ['frostskelett', 64, 54]],
+      [['fenrik', 11, 52], ['frostwolf', 8, 60], ['frostwolf', 14, 60], ['frostwolf', 11, 70]],
+      [['eisgolem', 109, 54], ['eisgeist', 105, 64], ['eisgeist', 113, 64], ['frostskelett', 109, 74]],
+      [['frostskelett', 46, 34], ['frostskelett', 74, 34], ['eisgolem', 60, 31], ['eisgeist', 52, 37], ['eisgeist', 68, 37]],
+      [['glazius', 60, 9]],
+    ],
+    doors: [
+      { r: [57, 82, 63, 83.9], need: [0, 1], msg: 'Der Vorhof ist frei – das Eistor zur großen Halle schmilzt.' },
+      { r: [57, 44, 63, 45.9], need: [2, 3, 4, 5, 6], msg: 'Halle und Türme sind gefallen. Weiter zur Eisgalerie!' },
+      { r: [57, 23, 63, 24.9], need: [7], seal: true, msg: 'Die Galerie schweigt. Glazius erhebt sich von seinem Thron …' },
+    ],
+    lights: [[60, 130, '#bfe8ff'], [60, 99, '#8fd8ff'], [60, 65, '#bfe8ff'], [11, 64, '#8fd8ff'], [109, 64, '#8fd8ff'], [60, 34, '#d0c8ff'],
+      [60, 12, '#bfe8ff'], [38, 12, '#8fd8ff'], [82, 12, '#8fd8ff'], [60, 116, '#8fd8ff']],
+  },
 };
 
 function buildDungeon(id) {
@@ -515,6 +610,7 @@ function buildDungeon(id) {
       m.grid[j * D.w + i] = ok ? 1 : 0;
     }
   if (D.pillars) for (const [x, z] of D.pillars) { m.block(x, z, 1.1); m.decor.push({ t: 'pillar', x, z }); }
+  if (D.pools) for (const [x, z, r] of D.pools) m.block(x, z, r);
   m.packs = D.packs;
   // Siegeltore: Rechtecke im Weg, die erst aufgehen, wenn die genannten Gruppen besiegt sind (need: Gruppen-Nummern).
   // seal: schließt sich zusätzlich, solange der Endboss kämpft.
@@ -530,8 +626,11 @@ function buildDungeon(id) {
   }
   m.npcs = [{ npc: 'ausgang', x: D.exit[0], z: D.exit[1], f: 0 }];
 
-  // Deko (nicht blockierend) entlang der Wände
-  const rnd = mulberry32(id === 'gruft' ? 77 : 55);
+  // Deko (nicht blockierend) entlang der Wände – Tore zählen dabei als offen, sonst stünde Deko mitten im Gang
+  if (m.doors) m.doorOpen = new Set(m.doors.map((_, i) => i));
+  const rnd = mulberry32({ gruft: 77, korallentempel: 91, frostzitadelle: 33 }[id] || 55);
+  const WALL_DECO = { cave: ['glowshroom', 'stalagmite'], crypt: ['bones', 'candles'], temple: ['coral', 'seaweed'], ice: ['icespike', 'icicle'] };
+  const FLOOR_DECO = { cave: 'pebbles', crypt: 'bones', temple: 'shells', ice: 'snowdrift' };
   for (let j = 1; j < D.h - 1; j++)
     for (let i = 1; i < D.w - 1; i++) {
       if (!m.walkableCell(i, j)) continue;
@@ -539,13 +638,15 @@ function buildDungeon(id) {
       for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (!m.walkableCell(i + di, j + dj)) wallN++;
       const r = rnd();
       if (wallN > 0 && r < 0.07) {
-        const t = D.theme === 'cave' ? (rnd() < 0.55 ? 'glowshroom' : 'stalagmite') : rnd() < 0.5 ? 'bones' : 'candles';
+        const pair = WALL_DECO[D.theme] || WALL_DECO.crypt;
+        const t = rnd() < (D.theme === 'cave' ? 0.55 : 0.5) ? pair[0] : pair[1];
         m.decor.push({ t, x: i + 0.5, z: j + 0.5, s: 0.6 + rnd() * 0.6, r: rnd() * 6.28, v: Math.floor(rnd() * 3) });
       } else if (wallN === 0 && r < 0.012) {
-        const t = D.theme === 'cave' ? 'pebbles' : 'bones';
+        const t = FLOOR_DECO[D.theme] || 'bones';
         m.decor.push({ t, x: i + 0.5, z: j + 0.5, s: 0.5 + rnd() * 0.4, r: rnd() * 6.28, v: Math.floor(rnd() * 3) });
       }
     }
+  if (m.doors) m.doorOpen = new Set();
   return m;
 }
 

@@ -34,6 +34,16 @@ export const SETS = {
     items: ['sturmhelm', 'sturmharnisch', 'sturmstiefel', 'sturmring'],
     bonus: { 2: { aspd: 8 }, 3: { crit: 7, critdmg: 15 }, 4: { chain: 18, dmgPct: 8 } },
   },
+  koralle: {
+    name: 'Gezeitenwacht', lvl: 15,
+    items: ['korallenkrone', 'gezeitenpanzer', 'perlensohlen', 'perlenring'],
+    bonus: { 2: { hp: 90, def: 10 }, 3: { crit: 5, ls: 2 }, 4: { aspd: 12, dmgPct: 9, mana: 3 } },
+  },
+  frost: {
+    name: 'Ewiger Frost', lvl: 26,
+    items: ['eiskrone', 'frostpanzer', 'froststiefel', 'frostsiegel'],
+    bonus: { 2: { atk: 20, matk: 20, hp: 120 }, 3: { crit: 7, critdmg: 25 }, 4: { aspd: 15, dmgPct: 14, chain: 15 } },
+  },
   nachtfels: {
     name: 'Schatten von Nachtfels', lvl: 22,
     items: ['knochenkrone', 'schattenmantel', 'schattenstiefel', 'seelenring'],

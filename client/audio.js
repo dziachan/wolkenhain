@@ -282,6 +282,8 @@ export class Sound {
       town: { scale: [0, 2, 4, 7, 9, 12, 14, 16], root: 60, bpm: 96, chords: [[0, 4, 7], [5, 9, 12], [7, 11, 14], [0, 4, 7], [9, 12, 16], [5, 9, 12], [2, 5, 9], [7, 11, 14]], wave: 'triangle' },
       cave: { scale: [0, 3, 5, 7, 10, 12, 15], root: 55, bpm: 72, chords: [[0, 3, 7], [8, 12, 15], [5, 8, 12], [7, 10, 14]], wave: 'sine' },
       crypt: { scale: [0, 1, 5, 7, 8, 12, 13], root: 50, bpm: 66, chords: [[0, 3, 7], [1, 5, 8], [0, 3, 7], [-2, 1, 5]], wave: 'sine' },
+      temple: { scale: [0, 2, 4, 6, 7, 11, 12], root: 57, bpm: 70, chords: [[0, 4, 7], [2, 6, 9], [-1, 2, 6], [4, 7, 11]], wave: 'sine' },
+      ice: { scale: [0, 2, 3, 7, 9, 12, 14], root: 52, bpm: 62, chords: [[0, 3, 7], [-4, 0, 3], [-2, 2, 5], [-5, -1, 2]], wave: 'triangle' },
     }[this.theme] || null;
     if (!SC) return;
     const beat = 60 / SC.bpm / 2;

@@ -833,3 +833,97 @@ export function lakePlantsGeo(rnd) {
   }
   return merge(parts);
 }
+
+// ------------------------------------------------------------ Korallentempel und Frostzitadelle
+// Verzweigte Koralle (Fächer aus schrägen Ästen mit Kugelspitzen)
+export function coralGeo(v = 0) {
+  const r = mulberry32(300 + v), parts = [];
+  const col = ['#ff7a6a', '#ff9ad0', '#ffb05a'][v % 3];
+  for (let k = 0; k < 6; k++) {
+    const a = (k / 6) * Math.PI * 2 + r(), tilt = 0.25 + r() * 0.45, h = 0.6 + r() * 0.6;
+    const x = Math.sin(a) * Math.sin(tilt) * h * 0.5, z = Math.cos(a) * Math.sin(tilt) * h * 0.5;
+    parts.push(part(cyl(0.04, 0.08, h, 5), col, { x, y: h * 0.45, z, rx: Math.cos(a) * tilt, rz: -Math.sin(a) * tilt }));
+    parts.push(part(sph(0.09, 6, 5), shade(col, 0.25), { x: x * 2, y: h * 0.92, z: z * 2 }));
+  }
+  parts.push(part(ico(0.22, 0), shade(col, -0.2), { y: 0.1, sy: 0.6 }));
+  return merge(parts);
+}
+// Seetang: lange, schmale, gebogene Blätter
+export function seaweedGeo() {
+  const parts = [];
+  for (let k = 0; k < 4; k++) {
+    const a = k * 1.7, h = 1.2 + k * 0.25;
+    parts.push(part(cone(0.09, h, 4), k % 2 ? '#2fa06a' : '#4fc08a', { x: Math.cos(a) * 0.15, y: h / 2, z: Math.sin(a) * 0.15, rz: (k - 1.5) * 0.12, rx: Math.sin(a) * 0.15, dark: '#145a3a' }));
+  }
+  return merge(parts);
+}
+export function shellsGeo() {
+  return merge([
+    part(sph(0.16, 8, 4), '#ffe8f0', { y: 0.05, sy: 0.35, rz: 0.2 }),
+    part(cone(0.1, 0.25, 6), '#ffd0b0', { x: 0.25, y: 0.05, z: 0.08, rz: Math.PI / 2 }),
+    part(sph(0.06, 6, 5), '#ffffff', { x: -0.18, y: 0.06, z: 0.12 }),
+  ]);
+}
+export function iceSpikeGeo() {
+  return merge([
+    part(cone(0.32, 1.6, 5), '#cfeaff', { y: 0.8, jitter: 0.06, seed: 70, dark: '#7fb8e8' }),
+    part(cone(0.18, 0.9, 5), '#e8f6ff', { x: 0.3, y: 0.42, z: 0.12, rz: -0.25, dark: '#8fc8f0' }),
+    part(cone(0.14, 0.7, 5), '#e8f6ff', { x: -0.25, y: 0.33, z: -0.1, rz: 0.3, dark: '#8fc8f0' }),
+  ]);
+}
+// Eiszapfen hängen an der Wandkrone (Spitze nach unten)
+export function icicleGeo() {
+  return merge([0, 1, 2].map((k) => part(cone(0.1 - k * 0.015, 0.9 - k * 0.2, 5), '#e8f6ff', { x: (k - 1) * 0.22, y: 2.6 - (0.9 - k * 0.2) / 2, rx: Math.PI, dark: '#9fd0f5' })));
+}
+export function snowdriftGeo() {
+  return merge([
+    part(sph(0.5, 10, 6), '#f4faff', { y: 0, sy: 0.3, sx: 1.4, smooth: true, dark: '#c8e0f0' }),
+    part(sph(0.3, 8, 6), '#ffffff', { x: 0.4, y: 0.02, z: 0.15, sy: 0.35, smooth: true, dark: '#d0e4f2' }),
+  ]);
+}
+// Tempelsäule mit Korallenbewuchs, Eissäule (für Pfeiler in den neuen Dungeons)
+export function templePillarGeo() {
+  return merge([
+    part(box(1.6, 0.4, 1.6), '#d8c8a0', { y: 0.2, dark: '#9a8a68' }),
+    part(cyl(0.6, 0.66, 3.6, 12), '#e8dcb8', { y: 2.2, dark: '#a89870' }),
+    part(box(1.6, 0.4, 1.6), '#d8c8a0', { y: 4.2 }),
+    part(sph(0.3, 6, 5), '#ff7a6a', { x: 0.55, y: 1.0, z: 0.3 }), part(sph(0.22, 6, 5), '#ff9ad0', { x: -0.5, y: 2.6, z: 0.35 }),
+    part(cone(0.08, 0.6, 4), '#2fa06a', { x: 0.65, y: 0.4, z: -0.3 }),
+  ]);
+}
+export function icePillarGeo() {
+  return merge([
+    part(box(1.6, 0.5, 1.6), '#9fc0d8', { y: 0.25, dark: '#6a8aa8' }),
+    part(cyl(0.55, 0.7, 3.6, 6), '#cfeaff', { y: 2.3, dark: '#8fbce0', jitter: 0.05, seed: 44 }),
+    part(new THREE.OctahedronGeometry(0.55, 0), '#e8f6ff', { y: 4.6, sy: 1.6 }),
+  ]);
+}
+// Eingang Korallentempel: Säulentor aus hellem Stein, mit Korallen bewachsen, Muschelgiebel
+export function templeGateGeo() {
+  const parts = [
+    part(cyl(0.7, 0.8, 5.6, 10), '#e8dcb8', { x: -3.4, y: 2.8, dark: '#a89870' }),
+    part(cyl(0.7, 0.8, 5.6, 10), '#e8dcb8', { x: 3.4, y: 2.8, dark: '#a89870' }),
+    part(box(8.6, 1.0, 1.8), '#d8c8a0', { y: 6.0 }),
+    part(new THREE.SphereGeometry(1.5, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), '#ffd0c0', { y: 6.5, sz: 0.4, dark: '#e8a090' }),
+    part(box(7.6, 0.3, 3), '#d0c09a', { y: 0.15, z: 1.2 }),
+    part(box(7, 4.8, 1), '#0e3040', { y: 2.4, z: -1.0 }),
+  ];
+  const r = mulberry32(310);
+  for (let k = 0; k < 9; k++) parts.push(part(sph(0.25 + r() * 0.2, 6, 5), ['#ff7a6a', '#ff9ad0', '#ffb05a'][k % 3], { x: (r() < 0.5 ? -1 : 1) * (3.2 + r() * 0.8), y: r() * 5, z: 0.5 + r() * 0.3 }));
+  for (let k = 0; k < 6; k++) parts.push(part(cone(0.1, 1.2 + r(), 4), '#2fa06a', { x: (r() - 0.5) * 8, y: 0.6, z: 1 + r() * 1.5, rz: (r() - 0.5) * 0.4 }));
+  return merge(parts);
+}
+// Eingang Frostzitadelle: schwere Eistürme mit Zinnen und Eisspitzen
+export function frostGateGeo() {
+  const parts = [
+    part(box(2.2, 7.5, 2.2), '#b8d4ea', { x: -4, y: 3.75, dark: '#6f90b0' }),
+    part(box(2.2, 7.5, 2.2), '#b8d4ea', { x: 4, y: 3.75, dark: '#6f90b0' }),
+    part(box(10.4, 1.6, 2.4), '#a8c8e0', { y: 7.4 }),
+    part(box(6, 5.6, 1), '#10202e', { y: 2.8, z: -1.0 }),
+    part(box(8.6, 0.35, 3.2), '#c8dcec', { y: 0.17, z: 1.3 }),
+  ];
+  for (const x of [-4.6, -3.4, 3.4, 4.6]) parts.push(part(box(0.6, 0.8, 0.6), '#b8d4ea', { x, y: 7.9 }));
+  for (const [x, h] of [[-4, 3], [4, 3], [0, 2.2], [-2, 1.4], [2, 1.4]]) parts.push(part(cone(0.45, h, 5), '#e8f6ff', { x, y: 8.2 + h / 2, dark: '#9fd0f5' }));
+  for (const x of [-2.6, -1.6, -0.6, 0.6, 1.6, 2.6]) parts.push(part(cone(0.12, 0.7, 4), '#e8f6ff', { x, y: 6.25, z: 1.0, rx: Math.PI }));
+  return merge(parts);
+}

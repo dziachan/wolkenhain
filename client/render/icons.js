@@ -85,6 +85,22 @@ function equipIcon(ctx, def) {
         case 'mushroom': ctx.beginPath(); ctx.ellipse(32, 42, 26, 22, 0, Math.PI, 0); ctx.closePath(); fill(ctx, vgrad(ctx, 20, 42, shade(c, 0.3), c)); for (const [x, y, r] of [[22, 32, 4], [34, 26, 5], [44, 34, 3.5]]) { circ(ctx, x, y, r); fill(ctx, c2); } break;
         case 'crown': case 'bonecrown': ctx.beginPath(); ctx.moveTo(12, 46); for (const [x, y] of [[12, 20], [22, 32], [32, 14], [42, 32], [52, 20], [52, 46]]) ctx.lineTo(x, y); ctx.closePath(); fill(ctx, vgrad(ctx, 14, 46, L.h === 'crown' ? '#fff1a0' : '#ffffff', c)); circ(ctx, 32, 38, 4); fill(ctx, c2); break;
         case 'flower': for (let k = 0; k < 5; k++) drawFlower(ctx, 14 + k * 9, 34 + (k % 2) * 4, 6, k % 2 ? c : '#fff', c2); break;
+        case 'coral': {   // Reif mit Korallenästen und Perlen
+          ctx.beginPath(); ctx.ellipse(32, 44, 20, 7, 0, 0, Math.PI * 2); stroke(ctx, c2, 4);
+          for (const [x, h, a] of [[16, 18, -0.5], [24, 26, -0.2], [32, 30, 0], [40, 26, 0.2], [48, 18, 0.5]]) {
+            ctx.beginPath(); ctx.moveTo(x, 42); ctx.lineTo(x + a * h, 42 - h); stroke(ctx, c, 4);
+            ctx.beginPath(); ctx.moveTo(x + a * h * 0.5, 42 - h * 0.5); ctx.lineTo(x + a * h * 0.5 + 6 * Math.sign(a || 1), 42 - h * 0.75); stroke(ctx, c, 3);
+            circ(ctx, x + a * h, 42 - h, 3); fill(ctx, '#ffe8f0');
+          }
+          break;
+        }
+        case 'icecrown': {   // hohe Eiszacken
+          ctx.beginPath(); ctx.moveTo(10, 46);
+          for (const [x, y] of [[12, 26], [18, 36], [24, 16], [29, 34], [32, 6], [35, 34], [40, 16], [46, 36], [52, 26], [54, 46]]) ctx.lineTo(x, y);
+          ctx.closePath(); fill(ctx, vgrad(ctx, 8, 46, '#ffffff', c)); stroke(ctx, c2, 1.5);
+          circ(ctx, 32, 40, 4); fill(ctx, c2);
+          break;
+        }
       }
       break;
     }

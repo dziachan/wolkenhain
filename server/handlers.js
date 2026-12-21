@@ -63,13 +63,13 @@ function enterDungeon(p, dId, tier = 1) {
   if (!inst) {
     inst = new Instance(dId, { partyId: p.party?.id, owner: p.id, size: p.party ? p.party.members.length : 1, tier });
     owner.dungeons[dId] = inst.id;
-    if (p.party) for (const m of p.party.members) if (m !== p) sysMsg(m, `${p.name} hat die ${D.name} betreten. Folge über das Portal!`);
+    if (p.party) for (const m of p.party.members) if (m !== p) sysMsg(m, `${p.name} hat ${D.acc || "die " + D.name} betreten. Folge über das Portal!`);
   }
   p.target = null;
   moveToInstance(p, inst, D.start[0] + (Math.random() - 0.5) * 2, D.start[1] + (Math.random() - 0.5) * 2);
   const n = inst.dungeon.size;
   const T = inst.dungeon.tier || 1, ti = tierInfo(T);
-  sysMsg(p, `Du betrittst die ${D.name}${T > 1 ? ` – Stufe ${T} (Monster +${ti.hp} % Leben, +${ti.atk} % Schaden, Beute +${ti.loot} %)` : ''}. Empfohlene Stufe ${D.rec}. Monster angepasst für ${n} Spieler${n > 1 ? '' : ' (solo)'}. Der Endboss ist für Gruppen gedacht — nehmt euch in Acht!`);
+  sysMsg(p, `Du betrittst ${D.acc || "die " + D.name}${T > 1 ? ` – Stufe ${T} (Monster +${ti.hp} % Leben, +${ti.atk} % Schaden, Beute +${ti.loot} %)` : ''}. Empfohlene Stufe ${D.rec}. Monster angepasst für ${n} Spieler${n > 1 ? '' : ' (solo)'}. Der Endboss ist für Gruppen gedacht — nehmt euch in Acht!`);
 }
 
 export function leaveDungeon(p, toTown = false) {
@@ -92,6 +92,24 @@ const CHEST_LOOT = {
     },
     set: 'nachtfels', pool: ['goldring'], rare: [],
     extra: [['seelenkristall', 1], ['trank_gross', 3]], gold: [450, 750], minR: 2, luck: 1,
+  },
+  korallentempel: {
+    set: 'koralle',
+    cls: {
+      krieger: ['runenklinge', 'flammenklinge', 'ritterruestung'], faust: ['tigerfaeuste', 'meistergi'], magier: ['mondstab', 'sternenrobe'],
+      waldlaeufer: ['elfenbogen', 'waldmantel'], priester: ['lichtzepter', 'lichtornat'],
+    },
+    pool: ['eisenstiefel', 'goldring'], rare: [],
+    extra: [['gezeitenperle', 1], ['trank', 4]], gold: [240, 380], minR: 1, luck: 0.85,
+  },
+  frostzitadelle: {
+    set: 'frost',
+    cls: {
+      krieger: ['drachenzahn', 'drachenschlaechter'], faust: ['drachenfaeuste'], magier: ['sternenstab'],
+      waldlaeufer: ['sturmbogen'], priester: ['sonnenzepter'],
+    },
+    pool: ['seelenring'], rare: [],
+    extra: [['frostherz', 1], ['trank_gross', 4]], gold: [750, 1150], minR: 2, luck: 1.25,
   },
 };
 

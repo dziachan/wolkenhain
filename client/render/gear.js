@@ -316,6 +316,31 @@ export function buildHat(H) {
     case 'bunny': for (const s of [1, -1]) { const e = lock(c, V(s * 0.09, top + 0.0, HC.z - 0.02), V(s * 0.15, 1, -0.1), V(0, 0, 1), 0.32, 0.055, 0.03, -0.2, 0); out.push(e, lock(c2, V(s * 0.09, top + 0.03, HC.z - 0.0), V(s * 0.15, 1, -0.1), V(0, 0, 1), 0.25, 0.03, 0.035, -0.2, 0, { outline: false })); } break;
     case 'cat': for (const s of [1, -1]) { out.push(spike(c, onHead(0.5, s * 0.85, 1.05), V(s * 0.45, 1, 0), 0.16, 0.075), spike(c2, onHead(0.5, s * 0.85, 1.08), V(s * 0.45, 1, 0.1), 0.1, 0.04, { outline: false })); } break;
     case 'mushroom': { out.push(cap(1.55, 0.48, c, -0.15)); for (const [th, ph] of [[0.2, 0], [0.5, 1], [0.5, -1], [0.55, 2.4], [0.55, -2.4], [0.35, Math.PI]]) out.push(sphere(c2, onHead(th, ph, 1.53), 0.045, 1, 0.5, 1)); break; }
+    case 'coral': {   // Korallenkrone: Reif mit verzweigten Korallen und Perlen
+      const y0 = top - 0.02;
+      out.push(band(0.263, 0.012, c2, HC.y + 0.095, Math.PI / 2 + 0.11));
+      for (let i = 0; i < 7; i++) {
+        const a = (i / 7) * Math.PI * 2, px = Math.sin(a) * HR * 0.95, pz = HC.z + Math.cos(a) * HR * 0.95;
+        const len = i % 2 ? 0.13 : 0.2;
+        out.push(spike(c, V(px, y0, pz), V(Math.sin(a) * 0.5, 1, Math.cos(a) * 0.5), len, 0.026));
+        out.push(spike(c, V(px * 1.05, y0 + len * 0.5, pz + Math.cos(a) * 0.02), V(Math.sin(a + 0.8), 1, Math.cos(a + 0.8)), len * 0.55, 0.018));
+        out.push(sphere(i % 2 ? '#ffe8f0' : c2, V(px * 1.25, y0 + len, HC.z + (pz - HC.z) * 1.25), 0.024, 1, 1, 1, { emissive: i % 2 ? '#ffffff' : c2, outline: false }));
+      }
+      out.push(gem(c2, V(0, HC.y + 0.065, HC.z + 0.265), 0.034));
+      break;
+    }
+    case 'icecrown': {   // Eiskrone: hohe Eiszacken, in der Mitte die größte, leuchtend
+      const y0 = top - 0.03;
+      out.push(band(HR * 1.06, 0.022, c, HC.y + 0.11, Math.PI / 2 - 0.2));
+      for (let i = -4; i <= 4; i++) {
+        const a = i * 0.32, px = Math.sin(a) * HR * 1.02, pz = HC.z + Math.cos(a) * HR * 1.02;
+        const len = 0.26 - Math.abs(i) * 0.035;
+        out.push(spike(i % 2 ? '#ffffff' : c, V(px, y0 - Math.abs(i) * 0.01, pz), V(Math.sin(a) * 0.25, 1, 0.15), len, 0.03, { emissive: c2 }));
+      }
+      for (const sx of [1, -1]) out.push(spike(c, V(sx * HR * 0.9, HC.y + 0.1, HC.z - 0.05), V(sx, 0.5, -0.4), 0.16, 0.03, { emissive: c2 }));
+      out.push(gem(c2, V(0, HC.y + 0.11, HC.z + HR * 1.07), 0.042));
+      break;
+    }
     case 'crown': case 'bonecrown': {
       const bone = H.h === 'bonecrown';
       const y0 = top + 0.04;
@@ -516,6 +541,8 @@ export function buildArmor(B, out, cls) {
       out.cape.userData.cloth = cloth;
       S2.push(out.cape);
     }
+    // Sets ohne eigenes Blender-Modell (Korallentempel, Frostzitadelle): ihre Silhouette aus Grundformen obendrauf
+    if (B.deco && !ARMOR[B.deco] && PROC_SETS.has(B.deco)) setSignature(B.deco, B, out, B.tier || 0, true);
     return;
   }
   switch (B.s) {
@@ -871,10 +898,12 @@ function skull(p, r, eye, out) {
   for (const e of [1, -1]) { g.add(sphere('#1a1020', V(e * r * 0.38, r * 0.05, r * 0.82), r * 0.26, 1, 1, 0.5, { outline: false })); g.add(sphere(eye, V(e * r * 0.38, r * 0.05, r * 0.95), r * 0.1, 1, 1, 1, { emissive: eye, outline: false })); }
   return g;
 }
-function setSignature(d, B, out, t) {
-  const S1 = out.Spine1, S2 = out.Spine2, H = out.Hips, LA = out.LeftArm, RA = out.RightArm;
+const PROC_SETS = new Set(['koralle', 'frost']);
+function setSignature(d, B, out, t, keep = false) {
+  const S1 = out.Spine1, S2 = out.Spine2 || (out.Spine2 = []), H = out.Hips, LA = out.LeftArm, RA = out.RightArm;
   const c = B.c, c2 = B.c2 || shadeHex(c, -0.3);
-  const sides = (fn, k = 1.45) => { LA.length = 0; RA.length = 0; LA.push(grow(fn(1), 1, k)); RA.push(grow(fn(-1), -1, k)); };
+  // keep: Ärmel des Modells behalten und die Schulterteile nur dazulegen
+  const sides = (fn, k = 1.45) => { if (!keep) { LA.length = 0; RA.length = 0; } LA.push(grow(fn(1), 1, k)); RA.push(grow(fn(-1), -1, k)); };
   const glow = t >= 3;
   switch (d) {
     case 'puschel': {   // dicker Flauschkragen, Flauschschultern, Bommelschwanz
@@ -934,6 +963,24 @@ function setSignature(d, B, out, t) {
       sides((s) => { const g = new THREE.Group(); for (let i = 0; i < 2; i++) { const b = framed('boltP', BOLT, { frame: metal, fill: c2, depth: 0.018, w: 0.01, glow: c2 }); b.scale.set(s * (1.1 - i * 0.25), 1.1 - i * 0.25, 1); b.position.copy(shoulderBase(s)).add(V(s * 0.02, 0.0 - i * 0.04, -0.03 + i * 0.06)); b.rotation.set(0, -s * 0.5, -s * (0.2 + i * 0.5)); g.add(b); } return g; });
       for (const s of [1, -1]) { const w = framed('boltW', BOLT, { frame: metal, fill: c2, rim: '#ffffff', rimGlow: glow ? '#ffffff' : undefined, depth: 0.02, w: 0.012, glow: c2 }); w.scale.set(s * 3.0, 3.0, 1); w.position.set(s * 0.05, 1.3, -0.27); w.rotation.set(0.3, s * 0.4 + Math.PI, 0); w.scale.x *= -1; S2.push(w); }
       const em = framed('boltE', BOLT, { frame: metal, fill: c2, depth: 0.02, w: 0.01, glow: c2 }); em.position.set(-0.08, 1.15, 0.17); em.scale.setScalar(0.9); S1.push(em);
+      break;
+    }
+    case 'koralle': {   // Muschel-Schulterpanzer mit Korallenästen, Perlenkette, Seetang-Schärpe, Korallenfächer am Rücken
+      const shell = (p, r, s) => { const g = new THREE.Group(); const m = part(geo('scallop', () => new THREE.SphereGeometry(1, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2)), '#ffd0c0', { ow: 0.006 }); m.scale.set(r, r * 0.55, r * 1.1); m.position.copy(p); m.rotation.z = -s * 0.5; g.add(m); for (let k = -2; k <= 2; k++) g.add(rod('#e8a090', p.clone().add(V(0, r * 0.45, 0)), p.clone().add(V(s * Math.cos(k * 0.5) * r * 0.9, r * 0.1, Math.sin(k * 0.5) * r)), 0.008)); return g; };
+      sides((s) => { const g = new THREE.Group(), b = shoulderBase(s).add(V(s * 0.03, 0.03, 0)); g.add(shell(b, 0.15, s)); for (let k = 0; k < 3; k++) { g.add(spike('#ff7a6a', b.clone().add(V(s * 0.04, 0.06, -0.06 + k * 0.06)), V(s * 0.4, 1, (k - 1) * 0.4), 0.15 - k * 0.02, 0.022)); g.add(sphere(c2, b.clone().add(V(s * (0.08 + k * 0.01), 0.2 - k * 0.02, -0.06 + k * 0.06)), 0.022, 1, 1, 1, { emissive: c2, outline: false })); } return g; });
+      for (let k = 0; k < 11; k++) { const a = -1.1 + (k / 10) * 2.2; S2.push(sphere('#ffe8f0', V(Math.sin(a) * 0.15, 1.42 - Math.cos(a) * 0.05, 0.02 + Math.cos(a) * 0.13), 0.022, 1, 1, 1, { outline: false })); }
+      S1.push(sphere(c2, V(0, 1.31, 0.18), 0.045, 1, 1.2, 0.7, { emissive: c2 }));
+      for (let k = 0; k < 5; k++) { const a = (k - 2) * 0.35; S2.push(spike(k % 2 ? '#ff9ad0' : '#ff7a6a', V(Math.sin(a) * 0.1, 1.3, -0.22), V(Math.sin(a) * 1.4, 1, -0.4), 0.34 - Math.abs(k - 2) * 0.06, 0.035)); }
+      for (const [y, tilt] of [[1.12, 0.35]]) { const v = trim('#2fa06a', y, 0.19, 0.016); v.rotation.x = Math.PI / 2 + tilt; S1.push(v); }
+      break;
+    }
+    case 'frost': {     // Eiskristall-Schultern, Frostflügel aus Eisspitzen, Eisbrosche, Schneepelz am Kragen
+      const ice = '#d8f0ff', em = c2;
+      sides((s) => { const g = new THREE.Group(), b = shoulderBase(s).add(V(s * 0.03, 0.04, 0)); g.add(sphere('#f4faff', b, 0.09, 1.2, 0.7, 1.1)); for (const [dz, len, k] of [[-0.06, 0.2, 0.3], [0.0, 0.28, 0], [0.06, 0.2, -0.3]]) g.add(spike(ice, b.clone().add(V(s * 0.04, 0.05, dz)), V(s * 0.7, 1, k), len, 0.034, { emissive: em })); return g; });
+      for (let k = 0; k < 14; k++) { const a = (k / 14) * Math.PI * 2; S2.push(sphere(k % 2 ? '#ffffff' : '#e8f4ff', V(Math.sin(a) * 0.16, 1.44, -0.02 + Math.cos(a) * 0.13), 0.045)); }
+      for (const s of [1, -1]) for (let k = 0; k < 4; k++) S2.push(spike(k % 2 ? '#ffffff' : ice, V(s * 0.08, 1.32 - k * 0.07, -0.22), V(s * (1.2 - k * 0.15), 0.9 - k * 0.35, -0.5), 0.42 - k * 0.07, 0.04, { emissive: glow ? em : undefined }));
+      S1.push(spike(ice, V(0, 1.24, 0.18), V(0, 1, 0.2), 0.1, 0.04, { emissive: em }), spike(ice, V(0, 1.24, 0.18), V(0, -1, 0.2), 0.07, 0.035, { emissive: em }));
+      for (let k = 0; k < 7; k++) { const a = (k / 7) * Math.PI * 2; H.push(spike(ice, V(Math.sin(a) * 0.2, 0.98, Math.cos(a) * 0.17), V(Math.sin(a) * 0.3, -1, Math.cos(a) * 0.3), 0.09, 0.025)); }
       break;
     }
     case 'nachtfels': { // Totenkopf-Schultern, Rippenpanzer, Seelenflammen, Knochendornen am Rücken

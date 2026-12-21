@@ -122,6 +122,16 @@ A('sturmhelm', 'head', 'Sturmhelm', 19, { def: 15, hp: 60, dex: 2 }, { h: 'helm'
 A('sturmharnisch', 'body', 'Sturmharnisch', 19, { def: 34, hp: 100 }, { cut: 'sturm', s: 'jacket', c: '#2e3a5a', c2: '#7fd4ff', deco: 'sturm' }, 2600, { desc: SETD });
 A('sturmstiefel', 'feet', 'Sturmstiefel', 19, { def: 12, dex: 3 }, { cut: 'sturm', c: '#2e3a5a', c2: '#7fd4ff' }, 1900, { desc: SETD });
 A('sturmring', 'ring', 'Sturmring', 19, { dex: 3, int: 3, crit: 2 }, { c: '#7fd4ff' }, 2100, { desc: SETD });
+// Korallentempel: Gezeitenwacht
+A('korallenkrone', 'head', 'Korallenkrone', 15, { def: 12, hp: 45, int: 2 }, { h: 'coral', c: '#ff8a7a', c2: '#7fffe0' }, 1500, { desc: SETD });
+A('gezeitenpanzer', 'body', 'Gezeitenpanzer', 15, { def: 28, hp: 80, vit: 2 }, { cut: 'koralle', s: 'jacket', c: '#237f8f', c2: '#ff9a8a', deco: 'koralle' }, 1800, { desc: SETD });
+A('perlensohlen', 'feet', 'Perlensohlen', 15, { def: 10, dex: 2, hp: 20 }, { c: '#237f8f', c2: '#ffe8f0' }, 1300, { desc: SETD });
+A('perlenring', 'ring', 'Perlenring', 15, { str: 2, int: 2, dex: 2, crit: 1 }, { c: '#ffe8f0' }, 1500, { desc: SETD });
+// Frostzitadelle: Ewiger Frost
+A('eiskrone', 'head', 'Eiskrone', 26, { def: 26, hp: 120, str: 3, int: 3 }, { h: 'icecrown', c: '#d8f2ff', c2: '#5fb0ff' }, 7000, { desc: SETD });
+A('frostpanzer', 'body', 'Frostpanzer', 26, { def: 58, hp: 200, vit: 4 }, { cut: 'frost', s: 'jacket', c: '#e4f4ff', c2: '#3f7fd0', deco: 'frost' }, 8000, { desc: SETD });
+A('froststiefel', 'feet', 'Froststiefel', 26, { def: 21, dex: 4, hp: 40 }, { cut: 'frost', c: '#cfe6f7', c2: '#3f7fd0' }, 6000, { desc: SETD });
+A('frostsiegel', 'ring', 'Frostsiegel', 26, { str: 5, vit: 5, dex: 5, int: 5, crit: 2 }, { c: '#8fd8ff' }, 7000, { desc: SETD });
 
 // ---------- Legendäre Unikate (nur von seltenen Monstern, Champions und Bossen) ----------
 function L(id, slot, name, lvl, stats, look, fx, extra = {}) {
@@ -166,6 +176,10 @@ E('schattenfell', 'Schattenfell', { k: 'fur', c: '#5a4a80' }, 42);
 E('golemkern', 'Golemkern', { k: 'gem', c: '#6fd3ff' }, 50);
 E('koenigsspore', 'Königsspore', { k: 'spore', c: '#f5c542' }, 150);
 E('seelenkristall', 'Seelenkristall', { k: 'gem', c: '#c08cff' }, 320);
+E('korallenast', 'Korallenast', { k: 'shell', c: '#ff8a7a' }, 30);
+E('gezeitenperle', 'Gezeitenperle', { k: 'gem', c: '#ffe8f0' }, 220);
+E('eissplitter', 'Eissplitter', { k: 'gem', c: '#bfe8ff' }, 55);
+E('frostherz', 'Frostherz', { k: 'gem', c: '#5fb0ff' }, 480);
 
 // ---------- Veredeln ----------
 I.funkelstein = { id: 'funkelstein', name: 'Funkelstein', slot: 'etc', lvl: 1, icon: { k: 'gem', c: '#8fe8ff' }, price: 240, sell: 40, stack: 99,

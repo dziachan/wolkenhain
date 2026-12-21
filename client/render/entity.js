@@ -332,7 +332,7 @@ export class NpcEnt extends SpriteEnt {
       this.group.add(this.ring);
       this.shadow.scale.setScalar(2);
     } else if (this.special === 'portal') {
-      const col = this.def.exit ? '#8fffb0' : this.def.dungeon === 'gruft' ? '#c08cff' : '#7fd8ff';
+      const col = this.def.exit ? '#8fffb0' : { gruft: '#c08cff', korallentempel: '#5ff0ff', frostzitadelle: '#d8f0ff' }[this.def.dungeon] || '#7fd8ff';
       const c = document.createElement('canvas');
       c.width = c.height = 128;
       const x = c.getContext('2d');

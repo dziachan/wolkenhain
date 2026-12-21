@@ -1,4 +1,6 @@
 // Instanzen: die Oberwelt (dauerhaft) und Dungeon-Instanzen (pro Gruppe).
+import { tickTrial, trialInfo } from './trials.js';
+import { flyTick } from './sky.js';
 import { G, sendAll } from './game.js';
 import { Mob, Npc, Chest, nextId } from './entities.js';
 import { getMap, DUNGEONS, ZONES, zoneAt, TOWN } from '../shared/maps.js';
@@ -63,7 +65,7 @@ export class Instance {
           const [x, z] = pos;
           const m = new Mob(sp.mob, x, z, this);
           m.area = sp;
-          rollChamp(m);
+          if (!this.map.sky) rollChamp(m);
           this.addMob(m);
         }
     }
@@ -128,6 +130,7 @@ export class Instance {
 
   addPlayer(p, x, z) {
     p.inst = this;
+    p.trapHit = null;
     [p.x, p.z] = this.map.walkable(x, z) ? [x, z] : this.map.nearestWalkable(x, z);
     p.known.clear();
     p.target = null;
@@ -171,6 +174,10 @@ export class Instance {
     const next = new Set();
     doors.forEach((g, gi) => {
       const done = (g.need || []).every((k) => !alive.has(k));
+      if(g.switches) {
+        this.dungeon.ready=done;
+        if(!this.dungeon.unlocked) return;
+      }
       if (done && !(g.seal && this.sealed)) next.add(gi);
     });
     const old = this.map.doorOpen;
@@ -261,10 +268,11 @@ export class Instance {
         for (const t of due) this.resolveTelegraph(t);
       }
     }
+    if(this.map.trial) tickTrial(this,now);
     for (const p of this.players.values()) this.updatePlayer(p, now, dt);
     for (const m of this.mobs.values()) this.updateMob(m, now, dt);
     for (const d of this.drops.values()) if (now > d.expire) this.drops.delete(d.id);
-    if (!this.dungeon) { this.invasionTick(now); this.goblinTick(now); }
+    if (this.mapId === 'welt') { this.invasionTick(now); this.goblinTick(now); }
   }
 
   // ------------------------------------------------------------ Schatzkobold: alle paar Minuten bei einem Spieler in der Wildnis
@@ -280,7 +288,7 @@ export class Instance {
     }
     if (now < this.goblinAt || !this.players.size) return;
     this.goblinAt = now + (7 + Math.random() * 6) * 60000;
-    const cand = [...this.players.values()].filter((p) => !p.dead && Math.hypot(p.x - TOWN_X, p.z - TOWN_Z) > 35);
+    const cand = [...this.players.values()].filter((p) => !p.dead && !p.flight && Math.hypot(p.x - TOWN_X, p.z - TOWN_Z) > 35);
     if (!cand.length) return;
     const p = cand[Math.floor(Math.random() * cand.length)];
     let x = p.x, z = p.z;
@@ -333,7 +341,7 @@ export class Instance {
     sendAll({ t: 'chat', ch: 'world', from: '⚠', msg: `${def.name}-Invasion in ${zone}! Besiegt den Anführer für fette Beute!` });
   }
 
-  updatePlayer(p, now) {
+  updatePlayer(p, now, dt) {
     if (p.dead) return;
     if (p.buffs.length && p.buffs.some((b) => b.until <= now)) {
       for (const b of p.buffs) if (b.until <= now && b.shield) p.shield = 0;
@@ -351,6 +359,7 @@ export class Instance {
         p.mp = Math.min(p.s.maxMp, p.mp + p.s.maxMp * 0.005 + p.s.int * 0.05);
       }
     }
+    if (p.flight) return flyTick(p,now,dt);
     if (p.casting && now >= p.casting.until) finishCast(p);
     if (p.target && !p.casting) {
       const m = this.mobs.get(p.target);
@@ -393,7 +402,7 @@ export class Instance {
         const [x, z] = m.area ? this.placeIn(m.area, m) : [m.home.x, m.home.z];
         m.x = x; m.z = z; m.home = { x, z };
         m.respawnAt = 0;
-        if (!this.dungeon) rollChamp(m);
+        if (this.mapId === 'welt') rollChamp(m);
         m.hp = m.maxHp;
         m.reset();
         m.version++;
@@ -429,12 +438,12 @@ export class Instance {
 
     for (const pid of m.threat.keys()) {
       const p = this.players.get(pid);
-      if (!p || p.dead) m.threat.delete(pid);
+      if (!p || p.dead || p.flight) m.threat.delete(pid);
     }
     let t = null;
     if (m.tauntUntil > now) {
       const p = this.players.get(m.tauntBy);
-      if (p && !p.dead) t = p;
+      if (p && !p.dead && !p.flight) t = p;
     }
     if (!t && m.threat.size) {
       let best = -1;
@@ -444,7 +453,7 @@ export class Instance {
       const range = m.def.boss ? 9 : 4.5;   // kleiner Sichtkreis: man zieht nur, wen man ziehen will
       let bd = range;
       for (const p of this.players.values()) {
-        if (p.dead || p.c.level >= m.level + 10) continue;
+        if (p.dead || p.flight || p.c.level >= m.level + 10) continue;
         const d = dist(p, m);
         if (d < bd) { bd = d; t = p; }
       }
@@ -533,6 +542,14 @@ export class Instance {
       }
       return;
     }
+    const patrol=this.map.trial?.patrols[m.packIdx];
+    if(patrol) {
+      const [dx,dz,min,max]=patrol;
+      const phase=(now-this.dungeon.started)/1000*1.65/(max-min);
+      const offset=min+(max-min)*Math.abs(1-Math.abs(phase%2));
+      this.moveToward(m,m.home.x+dx*offset,m.home.z+dz*offset,2.1,dt,now);
+      return;
+    }
     // Herumwandern
     if (now >= m.wanderAt) {
       m.wanderAt = now + 4000 + Math.random() * 6000;
@@ -600,7 +617,11 @@ export class Instance {
       for (const n of this.npcs.values()) visit(n, false);
       for (const c of this.chests.values()) visit(c, false);
       for (const id of p.known.keys()) if (!seen.has(id)) { gone.push(id); p.known.delete(id); }
-      const msg = { t: 's', e: ents };
+      const msg = { t:'s', e:ents, time:now };
+      if(this.map.trial) msg.trial=trialInfo(this,now);
+      if (G.whale) msg.whale=G.whale.start;
+      for(const o of this.players.values()) if(o.flight && seen.has(o.id))
+        (msg.air ||= []).push([o.id,o.x,o.z,r1(o.flight.y),o.f,!!o.flight.landing]);
       if (spawns.length) msg.a = spawns;
       if (gone.length) msg.d = gone;
       const vit = [Math.round(p.hp), Math.round(p.mp), p.s.maxHp, p.s.maxMp, Math.round(p.shield)];

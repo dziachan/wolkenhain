@@ -42,6 +42,7 @@ const server = http.createServer((req, res) => {
 });
 
 // ------------------------------------------------------------ Spielwelt
+G.dev = process.env.DEV === '1';
 const core = createCore(store);
 core.start();
 

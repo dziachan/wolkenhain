@@ -142,6 +142,25 @@ function fanWithGap(m, n, len, w, delay, mult) {
   }
 }
 const SCRIPTS = {
+  orkan: {
+    init: () => ({ next:G.now+2600, beat:0 }),
+    tick(m,b,now) {
+      if(now<b.next) return;
+      b.next=now+(m.hp<m.maxHp*.45?5200:6800);
+      if(++b.beat%3===0) {
+        shout(m,'Schließt die Blaslöcher! Ein Wächter je Strudel!');
+        soak(m,Math.min(5,engaged(m).length),6,2.4,4000,1.8);
+        return;
+      }
+      // Zwei gegenläufige Fontänen wandern in drei Wellen über den Rücken.
+      shout(m,'Der Wal holt Luft! Weicht zwischen die Fontänen aus!');
+      const x=m.x,z=m.z;
+      for(let i=0;i<3;i++) for(let j=-2;j<=2;j++) {
+        const a=x+j*5.8, c=z+(i-1)*5*(b.beat%2?1:-1);
+        if((j+i)%2 && m.inst.map.walkable(a,c)) circleAt(m,a,c,3,1550+i*680,1.65,'Walfontäne');
+      }
+    },
+  },
   dornenmutter: {
     init: (m) => ({ dorn: 6000, soak: 14000 }),
     tick(m, bs, now) {

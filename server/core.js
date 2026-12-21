@@ -6,6 +6,7 @@ import { G, sendAll } from './game.js';
 import * as trade from './trade.js';
 import * as friends from './friends.js';
 import * as board from './board.js';
+import { whaleTick } from './sky.js';
 import { Instance } from './instance.js';
 import { Player } from './entities.js';
 import { handle, meData } from './handlers.js';
@@ -20,7 +21,8 @@ export function createCore(store, { log = console.log } = {}) {
 
   function saveChar(p) {
     const c = p.c;
-    if (p.inst && !p.inst.dungeon) { c.x = p.x; c.z = p.z; }
+    if (p.flight || p.inst?.map.sky) { c.x = RESPAWN.x; c.z = RESPAWN.z; }
+    else if (p.inst && !p.inst.dungeon) { c.x = p.x; c.z = p.z; }
     else if (p.inst?.dungeon) { const e = DUNGEONS[p.inst.mapId].entrance; c.x = e.x; c.z = e.z; }
     c.map = 'welt';
     c.hp = p.dead ? Math.round(p.s.maxHp * 0.5) : Math.round(p.hp);
@@ -123,6 +125,7 @@ export function createCore(store, { log = console.log } = {}) {
     G.now = now;
     const dt = Math.min(0.2, (now - last) / 1000);
     last = now;
+    whaleTick(now,Instance);
     for (const inst of G.instances.values()) {
       try { inst.update(now, dt); } catch (e) { console.error('Instanz-Fehler', e); }
     }

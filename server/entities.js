@@ -93,7 +93,7 @@ export class Player {
       if (d.uniq || SET_OF[it.id] || it.r >= 3) t = Math.min(3, t + 1);
       return t ? { ...d.look, tier: t } : d.look;
     };
-    return { ...this.c.look, body: lk('body'), head: lk('head'), weapon: lk('weapon'), feet: lk('feet'), cls: this.c.cls, r: e.weapon?.r || 0, wu: e.weapon?.u | 0, bu: e.body?.u | 0, mount: this.c.riding ? this.c.mount : null, set: completeSet(e) };
+    return { ...this.c.look, body: lk('body'), head: lk('head'), weapon: lk('weapon'), feet: lk('feet'), cls: this.c.cls, r: e.weapon?.r || 0, wu: e.weapon?.u | 0, bu: e.body?.u | 0, mount: this.flight?.mount || (this.c.riding ? this.c.mount : null), set: completeSet(e) };
   }
   state() {
     let st = 0;

@@ -5,7 +5,7 @@ import { mitigate, missChance, levelDiffXp, xpToNext, XP_RATE } from '../shared/
 import { SKILLS, skillValues } from '../shared/data/skills.js';
 import { QUESTS, NPCS } from '../shared/data/npcs.js';
 import { PARTY_SHARE_RANGE, MAX_LEVEL, GCD, CLASS_LEVEL } from '../shared/constants.js';
-import { makeItem } from './inventory.js';
+import { makeItem, addItem } from './inventory.js';
 import { ITEMS } from '../shared/data/items.js';
 import { SET_OF } from '../shared/data/sets.js';
 import { CHAMPS } from '../shared/data/mobs.js';
@@ -43,7 +43,7 @@ export function magicDamage(p, mob, mult) {
 }
 
 export function addThreat(mob, p, v) {
-  if (mob.dead || p.dead) return;
+  if (mob.dead || p.dead || p.flight) return;
   const had = mob.threat.size > 0;
   mob.threat.set(p.id, (mob.threat.get(p.id) || 0) + v);
   if (!had) onAggro(mob, p);
@@ -55,7 +55,7 @@ function onAggro(mob, p) {
 }
 
 export function damageMob(p, mob, amount, o = {}) {
-  if (mob.dead) return;
+  if (mob.dead || p.flight) return;
   const inst = mob.inst;
   const now = G.now;
   p.combatUntil = now + 6000;
@@ -97,7 +97,7 @@ function procs(p, mob, v, o, fx) {
 }
 
 export function damagePlayer(src, p, amount, o = {}) {
-  if (p.dead || !p.inst) return;
+  if (p.dead || !p.inst || p.flight) return;
   const inst = p.inst;
   const now = G.now;
   if (!o.unavoidable && rnd() < Math.min(0.25, 0.03 + p.s.dex * 0.002)) {
@@ -127,7 +127,7 @@ export function damagePlayer(src, p, amount, o = {}) {
 }
 
 export function healPlayer(src, dst, amount, skill) {
-  if (dst.dead) return;
+  if (dst.dead || dst.flight) return;
   const v = Math.max(1, Math.round(Math.min(amount, dst.s.maxHp - dst.hp)));
   dst.hp = Math.min(dst.s.maxHp, dst.hp + amount);
   dst.inst.near(dst, { t: 'heal', s: src.id, d: dst.id, v: Math.round(amount), hp: Math.round(dst.hp), k: skill });
@@ -179,6 +179,10 @@ export function revivePlayer(p, pct, x, z) {
 function creditGroup(mob, killer) {
   const inst = mob.inst;
   const key = mob.tag || killer.tagKey();
+  if(mob.def.boss==='world') {
+    const list=[...inst.players.values()].filter(p=>!p.dead && mob.threat.has(p.id) && dist(p,mob)<48);
+    return {list,key};
+  }
   let list = [];
   if (key[0] === 'g') {
     const party = G.parties.get(+key.slice(1));
@@ -211,8 +215,15 @@ export function killMob(mob, killer) {
       K._total = (K._total || 0) + 1;
       if (mob.champ) K._champ = (K._champ || 0) + 1;
       checkAch(p);
+      if(mob.def.boss==='world' && rnd()<.35) {
+        const ring=makeItem('walreif',.8,2);
+        if(addItem(p.c,ring)) {
+          notice(p,'Du erhältst den Reif des Wolkenwals!','quest');
+          p.dirtyMe=true;
+        } else inst.addDrop(new Drop(ring,p.x,p.z,'p'+p.id));
+      }
     }
-    if (mob.def.rare) sendAll({ t: 'chat', ch: 'world', from: '⚔', msg: `${list.map((p) => p.name).join(', ')} ${n > 1 ? 'haben' : 'hat'} ${mob.def.name} besiegt!` });
+    if (mob.def.rare || mob.def.boss==='world') sendAll({ t: 'chat', ch: 'world', from: '⚔', msg: `${list.map((p) => p.name).join(', ')} ${n > 1 ? 'haben' : 'hat'} ${mob.def.name} besiegt!` });
     // Gold aufteilen
     const [gmin, gmax] = mob.def.gold;
     const gold = Math.round((gmin + rnd() * (gmax - gmin)) * (mob.champ ? CHAMPS[mob.champ].gold || 3 : 1) * (1 + 0.25 * ((mob.inst.dungeon?.tier || 1) - 1)));
@@ -298,7 +309,7 @@ export function killMob(mob, killer) {
 }
 
 // Zufällige Ausrüstung um die Stufe des Monsters (keine Sets, keine Unikate)
-const EQUIP = Object.values(ITEMS).filter((d) => ['weapon', 'head', 'body', 'feet', 'ring'].includes(d.slot) && !d.uniq && !SET_OF[d.id]);
+const EQUIP = Object.values(ITEMS).filter((d) => ['weapon', 'head', 'body', 'feet', 'ring'].includes(d.slot) && !d.uniq && d.id!=='walreif' && !SET_OF[d.id]);
 function worldItem(lvl, luck, minR) {
   const pool = EQUIP.filter((d) => d.lvl >= lvl - 6 && d.lvl <= lvl + 1);
   if (!pool.length) return null;
@@ -428,7 +439,7 @@ export function useSkill(p, id, tid, x, z) {
   const lv = p.c.skills[id] | 0;
   if (lv < 1) return fail(p, 'Fertigkeit noch nicht gelernt');
   if (def.cls !== 'vagabund' && def.cls !== p.c.cls) return fail(p, 'Falsche Klasse');
-  if (p.dead) return false;
+  if (p.dead || p.flight) return false;
   const now = G.now;
   if ((p.cd[id] || 0) > now) return fail(p, 'Noch nicht bereit');
   if (p.gcdUntil > now || p.casting) return false;

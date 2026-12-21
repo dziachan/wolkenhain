@@ -40,6 +40,8 @@ export function meData(p) {
 }
 
 // ---------------------------------------------------------------- Instanz-Wechsel
+import { travel, steer, toggleFlight } from './sky.js';
+
 export function moveToInstance(p, inst, x, z) {
   if (p.inst) p.inst.removePlayer(p);
   inst.addPlayer(p, x, z);
@@ -184,7 +186,7 @@ export function exploreCheck(p) {
     for (const l of lms) {
       if (p.c.lm[l.t] || Math.hypot(p.x - l.x, p.z - l.z) > 13) continue;
       p.c.lm[l.t] = 1;
-      const n = Object.keys(p.c.lm).length;
+      const n = lms.filter(l => p.c.lm[l.t]).length;
       const xp = Math.round(20 + p.c.level * p.c.level * 2.5);
       giveXp(p, xp);
       p.c.gold += 20 + p.c.level * 5;
@@ -196,7 +198,7 @@ export function exploreCheck(p) {
   const act = p.c.quests.active;
   for (const qid in act) {
     const q = QUESTS[qid];
-    if (!q || questType(q) !== 'explore' || act[qid] >= 1) continue;
+    if (!q || (q.map || 'welt') !== p.inst.map.id || questType(q) !== 'explore' || act[qid] >= 1) continue;
     if (Math.hypot(p.x - q.at.x, p.z - q.at.z) < q.at.r) {
       act[qid] = 1;
       notice(p, `${q.name}: Ort gefunden! Zurück zu ${NPCS[questGiver(q)].name}.`, 'quest');
@@ -424,7 +426,7 @@ function useItem(p, slot) {
   if (def.use.home) {
     removeItem(p.c, it.id, 1);
     p.dirtyMe = true;
-    if (p.inst.dungeon) leaveDungeon(p, true);
+    if (p.inst.dungeon || p.inst.map.sky) leaveDungeon(p, true);
     else {
       p.x = RESPAWN.x; p.z = RESPAWN.z + 2;
       p.send({ t: 'tp', x: p.x, z: p.z, fx: 1 });
@@ -575,6 +577,7 @@ function chat(p, raw) {
       exploreCheck(p);
       return;
     }
+    case 'wal': G.testWhale=G.now-(rest[0]==='ende'?1080001:0); return;
     case 'invasion': if (!p.inst.dungeon) { p.inst.invasion = null; p.inst.invasionAt = 1; } return;
     case 'kobold': if (!p.inst.dungeon) { p.inst.goblin = null; p.inst.goblinAt = 1; } return;
     case 'jackpot': {   // Testbeute auf den Boden: je ein Teil jeder Seltenheit, ein Set-Teil, ein Unikat
@@ -638,7 +641,11 @@ export function handle(p, m) {
   const now = G.now;
   const inst = p.inst;
   if (!inst) return;
+  if (p.flight && !['fly','steer','lift','chat','ping','pm','friend'].includes(m.t)) return;
   switch (m.t) {
+    case 'fly': return toggleFlight(p);
+    case 'steer': return steer(p,m);
+    case 'lift': case 'fall': return travel(p,m,Instance);
     case 'mv': {
       if (p.dead || !num(m.x) || !num(m.z)) return;
       const dt = Math.min(1, (now - (p.lastMoveAt || now)) / 1000);
@@ -678,7 +685,7 @@ export function handle(p, m) {
     case 'chat': return chat(p, m.msg);
     case 'respawn': {
       if (!p.dead) return;
-      if (inst.dungeon) revivePlayer(p, 0.5, inst.map.respawn.x, inst.map.respawn.z);
+      if (inst.dungeon || inst.map.sky) revivePlayer(p, 0.5, inst.map.respawn.x, inst.map.respawn.z);
       else revivePlayer(p, 0.5, RESPAWN.x + (Math.random() - 0.5) * 3, RESPAWN.z + 1);
       p.send({ t: 'tp', x: p.x, z: p.z });
       return;
@@ -703,7 +710,7 @@ export function handle(p, m) {
       const d = inst.drops.get(m.id);
       if (!d || p.dead) return;
       if (dist(p, d) > PICKUP_RANGE + 1) return p.send({ t: 'err', msg: 'Zu weit entfernt' });
-      if (d.ownerUntil > now && d.owner !== p.tagKey()) return p.send({ t: 'err', msg: 'Das gehört (noch) jemand anderem' });
+      if (d.ownerUntil > now && d.owner !== p.tagKey() && d.owner!=='p'+p.id) return p.send({ t: 'err', msg: 'Das gehört (noch) jemand anderem' });
       if (!addItem(p.c, d.item)) return p.send({ t: 'err', msg: 'Inventar ist voll' });
       inst.drops.delete(d.id);
       p.send({ t: 'got', item: d.item.id, r: d.item.r || 0, n: d.item.n || 1 });

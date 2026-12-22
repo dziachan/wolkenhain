@@ -1,4 +1,5 @@
 // Verarbeitung aller Client-Nachrichten eines eingeloggten Spielers.
+import { wegRespawn, wegSkip } from './wege.js';
 import { COSTUMES, COSTUME_SLOTS, costumePrice } from '../shared/data/costumes.js';
 import { G, sysMsg, notice, sendAll } from './game.js';
 import { Instance } from './instance.js';
@@ -612,7 +613,7 @@ function chat(p, raw) {
       if (rest[0] === '0') { b.cineUntil = 0; b.shields = null; p.target = b.id; damageMob(p, b, b.hp + 1, { dev: true }); return; }
       if (rest[0] === '2') { b.hp = Math.min(b.hp, b.maxHp * 0.34); return; }
       for (const m of p.inst.mobs.values()) if (m !== b && !m.dead) { m.dead = true; m.removeAt = G.now; }
-      p.inst.dungeon.unlocked = true; p.inst.updateDoors();
+      wegSkip(p.inst); p.inst.updateDoors();
       const [x, z] = p.inst.map.nearestWalkable(b.x, b.z + 5);
       p.x = x; p.z = z; p.send({ t: 'tp', x, z, fx: 1 }); addThreat(b, p, 10);
       return;
@@ -749,7 +750,8 @@ export function handle(p, m) {
     case 'chat': return chat(p, m.msg);
     case 'respawn': {
       if (!p.dead) return;
-      if (inst.dungeon || inst.map.sky) revivePlayer(p, 0.5, inst.map.respawn.x, inst.map.respawn.z);
+      if (inst.weg) { inst.weg.vals.delete(p.id); revivePlayer(p, 0.5, ...inst.map.nearestWalkable(...wegRespawn(inst))); }
+      else if (inst.map.sky) revivePlayer(p, 0.5, inst.map.respawn.x, inst.map.respawn.z);
       else revivePlayer(p, 0.5, RESPAWN.x + (Math.random() - 0.5) * 3, RESPAWN.z + 1);
       p.send({ t: 'tp', x: p.x, z: p.z });
       return;

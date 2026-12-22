@@ -829,6 +829,23 @@ def crystal(a):
             m.plume(INK,[(s*.166,.142,0,.042),(s*.463,.667,0,.096),(s*.591,1.284,0,.059),(s*.426,1.551,0,0)])
     a.gait='float'
 
+def seal(a):
+    # Seelensiegel: gebundener Seelenstein mit Schädel, Ketten und vier Grabpfeilern
+    m=a.body
+    m.form(INK,[(.02,.52,.52),(.12,.55,.55,0,0,'5b3a8c'),(.2,.4,.4),(.26,.34,.34)],8)
+    m.form('9551cf',[(.3,.03,.03),(.62,.27,.27,0,0,'e6b8ff'),(1.2,.33,.33),(1.62,.2,.2,0,0,'ff92ed'),(1.95,.012,.012)],6)
+    for y,t in ((.66,.34),(1.18,-.34)):m.band(GOLD,0,y,0,.4,.4,.034,t)
+    m.ball(MILK,0,1.02,.33,.2,.19,.12)
+    m.ball(MILK,0,.88,.36,.12,.08,.08)
+    for s in S:m.ball(INK,s*.078,1.02,.43,.056,.066,.04)
+    m.crest(GOLD,0,1.33,.33,.12)
+    for i in range(4):
+        u=(i+.5)*tau/4
+        m.spike(INK,.52*sin(u),.1,.52*cos(u),.66*sin(u),1.12,.66*cos(u),.13,.9,'9551cf')
+        m.ball('ff92ed',.66*sin(u),1.2,.66*cos(u),.075)
+        m.rod((.62*sin(u),.86,.62*cos(u)),(.24*sin(u),1.12,.24*cos(u)),.03,.03,GOLD)
+    a.gait='float'
+
 def siren(a):
     m,c,t=a.body,a.c,a.id
     queen=t=='nerissa'
@@ -874,6 +891,7 @@ def siren(a):
 def wisp(a):
     c,b,t,m=a.c,a.b,a.id,a.body
     if t in ('eiskristall','grabkristall'):return crystal(a)
+    if t=='seelensiegel':return seal(a)
     if t in ('nerissa','schattenpriesterin'):return siren(a)
     a.gait='float'
     if t=='perlenauge':
@@ -946,7 +964,8 @@ def build():
         parts=list(a.emit())
         all_models.append((m,parts))
     bpy.ops.export_scene.gltf(filepath=str(dest),export_format='GLB',export_normals=True,export_extras=True,
-                              export_texcoords=False,export_materials='NONE',export_vertex_color='ACTIVE',export_yup=True)
+                              export_texcoords=False,export_materials='NONE',export_yup=True,
+                              **({'export_vertex_color':'ACTIVE'} if bpy.app.version>=(4,2,0) else {'export_colors':True}))
     # Im Atelier bleiben alle Gelenke einzeln bearbeitbar.
     mat=bpy.data.materials.new('Wolkenhain · Handbemalt')
     mat.use_nodes=True

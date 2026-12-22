@@ -725,9 +725,8 @@ input:focus { border-color: var(--sky2); box-shadow: 0 0 0 3px #6cc4ff55; }
 .boss-bar.shielded .bar .f { background: linear-gradient(#9fe8ff, #3aa0d8) !important; }
 .boss-bar.shielded .tname::after { content: ' · Schutzkristalle zerstören!'; font-size: 12px; color: #9fe8ff; letter-spacing: 0; }
 
-.trial-hint {position:absolute;bottom:108px;left:50%;transform:translateX(-50%);pointer-events:none}
 .lift-dock { position:absolute; left:50%; transform:translateX(-50%); bottom:102px; display:flex; gap:5px; align-items:center; pointer-events:none; }
-.lift-dock button, .lift-dock span:not(:empty), .trial-hint {
+.lift-dock button, .lift-dock span:not(:empty) {
   font-weight:bold;font-size:14px;line-height:1.3; white-space:nowrap; padding:7px 13px;
   color:#fff9dd; text-shadow:0 1px #283356; border:2px solid #ffda85; border-radius:17px;
   background:linear-gradient(#386984,#2a4160); box-shadow:0 2px 3px #26183266;
@@ -751,7 +750,6 @@ input:focus { border-color: var(--sky2); box-shadow: 0 0 0 3px #6cc4ff55; }
  .chat-log {height:69px;font-size:10px}
  .chat.idle {pointer-events:none}
  .chat input {pointer-events:auto}
- .trial-hint {white-space:normal;width:max-content;max-width:72vw;bottom:76px;font-size:12px}
  .lift-dock {bottom:78px;max-width:60vw}
  .target-frame {scale:.68;transform-origin:top left}
 }
@@ -761,7 +759,6 @@ input:focus { border-color: var(--sky2); box-shadow: 0 0 0 3px #6cc4ff55; }
  .chat {bottom:135px}
  .lift-dock {bottom:252px;max-width:94vw;width:max-content}
  .target-frame {top:84px;left:30%}
- .trial-hint {bottom:249px}
 }
 /* Uhrzeit und Wetter an der Karte */
 .minimap .clock { font-size: 11px; color: #6a5a8a; margin-top: 2px; min-height: 13px; }
@@ -876,3 +873,24 @@ body.cine #ui * { pointer-events: none !important; }
 .panel-title .gi { width: 22px; height: 22px; vertical-align: -5px; }
 .window .close .gi { width: 13px; height: 13px; vertical-align: -1px; }
 .logo-top .gi { width: 1em; height: 1em; vertical-align: -.14em; }
+
+/* Dungeon-Spielweisen (client/render/wege.js) */
+.weg-hud { position: absolute; left: 12px; top: 112px; width: 214px; padding: 8px 12px 10px; display: flex; flex-direction: column; gap: 3px; font-size: 13px; }
+.weg-hud b { font-size: 15px; } .weg-hud b .gi { width: 20px; height: 20px; vertical-align: -5px; }
+.weg-hud small { color: #8a6a4a; font-size: 12px; } .weg-hud small.bad { color: #d8283a; font-weight: 800; animation: lowhp 0.7s infinite; }
+.weg-bar { height: 11px; border-radius: 6px; background: #3a2a22; overflow: hidden; border: 1.5px solid #5a3a22; }
+.weg-bar i { display: block; height: 100%; transition: width .4s linear; background: linear-gradient(#ffe48a, #f0a020); }
+.weg-bar.licht i { background: linear-gradient(#d8fbff, #4ac0f0); } .weg-bar.warm i { background: linear-gradient(#ffd08a, #ff6a2a); }
+.weg-bar.low i { background: linear-gradient(#ff9a8a, #e0283a); }
+.weg-pips { display: flex; gap: 8px; padding: 3px 0; }
+.weg-pips i { width: 20px; height: 20px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #f0d8ff, #9a5ae0 60%, #5a2a9a); border: 2px solid #4a2a6a; box-shadow: 0 0 8px #b06aff; }
+.weg-pips i.on { background: #6a5a54; box-shadow: none; opacity: .45; }
+.weg-tide { position: absolute; right: 10px; top: 9px; width: 16px; height: 44px; border: 2px solid #5a3a22; border-radius: 6px; overflow: hidden; background: #e8dcc0; }
+.weg-tide i { position: absolute; left: 0; right: 0; bottom: 0; background: linear-gradient(#7ff0ff, #1a90c0); }
+.weg-dark { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; }
+.weg-over { position: absolute; inset: 0; pointer-events: none; z-index: 2; opacity: 0; transition: opacity .3s; }
+.weg-over.jagd { background: radial-gradient(ellipse, transparent 45%, #6a0a2acc 100%); } .weg-over.jagd.mine { animation: lowvig .5s infinite alternate; }
+.weg-over.aufstieg { background: radial-gradient(ellipse, transparent 38%, #d8f0ffcc 82%, #fff 100%); }
+@keyframes lowvig { from { filter: brightness(.8); } to { filter: brightness(1.4); } }
+body.cine .weg-hud { opacity: 0; }
+@media (max-width: 760px), (pointer:coarse) and (max-width:970px) { .weg-hud { scale: .66; transform-origin: top left; top: 76px; } }

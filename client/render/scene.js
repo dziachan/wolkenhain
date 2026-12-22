@@ -119,6 +119,14 @@ export class Scene3D {
       this.hemi.color.set('#e0f0ff'); this.hemi.groundColor.set('#4a6a8a'); this.hemi.intensity = 1.3;
       this.sun.color.set('#d8ecff'); this.sun.intensity = 0.8;
       this.sun.castShadow = false;
+    } else if (kind === 'storm') {
+      // Außenseite der Frostzitadelle: Dämmerung über den Wolken, dichter Schnee
+      if (this.gradeMat) this.gradeMat.uniforms.uDark.value = 0.15;
+      s.background = new THREE.Color('#8ea6c8');
+      s.fog = new THREE.Fog('#8ea6c8', 34, 92);
+      this.hemi.color.set('#eaf2ff'); this.hemi.groundColor.set('#6a80a8'); this.hemi.intensity = 1.5;
+      this.sun.color.set('#ffe2c4'); this.sun.intensity = 1.5;
+      this.sun.castShadow = false;
     } else if (kind === 'crypt') {
       if (this.gradeMat) this.gradeMat.uniforms.uDark.value = 1;
       s.background = new THREE.Color('#07050c');
@@ -189,7 +197,7 @@ export class Scene3D {
     const ndc = new THREE.Vector2((mx / window.innerWidth) * 2 - 1, -(my / window.innerHeight) * 2 + 1);
     this.raycaster.setFromCamera(ndc, this.camera);
     const o = this.raycaster.ray.origin, d = this.raycaster.ray.direction;
-    if(map?.sky) {
+    if(map?.sky || map?.def?.height) {
       // Bei flacher Sicht schneiden steile Brücken den Strahl mehrfach.
       // Die erste sichtbare Oberseite treffen, leere Zellen überspringen.
       const gap=t=>o.y+t*d.y-heightAt(o.x+t*d.x,o.z+t*d.z);
@@ -207,7 +215,7 @@ export class Scene3D {
           if(map.walkable(x,z)) return {x,z};
         }
         prev=delta;
-        if(o.y+t*d.y<0) break;
+        if(o.y+t*d.y<(map.sky?0:-4)) break;
       }
     }
     let h = this.target.y;

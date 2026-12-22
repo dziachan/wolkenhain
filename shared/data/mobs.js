@@ -213,6 +213,10 @@ mob('schattenpriesterin', 'Schattenpriesterin Nyx', 21, 'wisp', '#5a3a8a', '#e0c
 mob('grabkristall', 'Grabeskristall', 23, 'wisp', '#7d3fc0', '#ffffff', {
   static: true, aggro: false, hpMul: 2.6, atkMul: 0, scale: 1.5, respawn: 0, xpMul: 0, gold: [0, 0], glow: '#c08cff', drops: [],
 });
+// Seelensiegel in den vier Flügeln der Gruft: brechen alle vier, wird Varkh sterblich
+mob('seelensiegel', 'Seelensiegel', 20, 'wisp', '#c08cff', '#ffffff', {
+  static: true, aggro: false, hpMul: 3.2, atkMul: 0, scale: 1.7, respawn: 0, xpMul: 0, gold: [0, 0], glow: '#c08cff', drops: [],
+});
 mob('knochenkoenig', 'Knochenkönig Varkh', 23, 'boneking', '#ece6d4', '#7d3fc0', {
   aggro: true, boss: 'final', hpMul: 40, atkMul: 2.0, defMul: 1.25, scale: 3.3, speed: 3.4, range: 2.8, interval: 2.1, respawn: 0,
   xpMul: 20, gold: [600, 900], glow: '#c08cff',

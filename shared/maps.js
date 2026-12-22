@@ -3,6 +3,7 @@
 import { mulberry32, fbm, smoothstep, lerp, distToSegment, clamp } from './rng.js';
 import { buildTown, onStreet, NORTH_GATE } from './town.js';
 import { TRIALS } from './trials.js';
+import { WEGE, TIDE } from './wege.js';
 import { buildSky } from './sky.js';
 import { GATHER } from './data/npcs.js';
 
@@ -380,157 +381,11 @@ function buildOverworld() {
 // DUNGEONS
 // =====================================================================
 export const DUNGEONS = {
-  wurzelhoehle: {
-    name: 'Wurzelhöhle', theme: 'cave', w: 120, h: 120, minLevel: 8, rec: '10–14', boss: 'pilzkoenig', arena: [31, 17, 17, 13],
-    entrance: { map: 'welt', x: S(30), z: S(66) + 8 },
-    shapes: [
-      { e: [50, 106, 9, 7] }, { c: [50, 100, 45, 87, 3.2] },
-      { e: [44, 82, 11, 8] }, { c: [41, 76, 30, 62, 3] },
-      { e: [28, 56, 10, 9] }, { c: [36, 52, 56, 48, 3] },
-      // Ostflügel: Kristallgrotte und Wurzelhalle (Rundweg zurück zur Mitte)
-      { c: [54, 82, 72, 84, 3] }, { e: [80, 84, 11, 9] }, { c: [84, 76, 92, 64, 3] },
-      { e: [95, 55, 11, 9] }, { c: [86, 52, 74, 47, 3] },
-      { e: [65, 46, 12, 9] }, { c: [65, 38, 64, 30, 3.2] },
-      { e: [64, 24, 10, 7] },
-      // Sporenkammer (Seitenhöhle hinter der Dornenmutter)
-      { c: [73, 23, 90, 23, 3] }, { e: [99, 24, 11, 9] },
-      { c: [56, 22, 46, 20, 3.4] },
-      // große Thronhöhle des Pilzkönigs
-      { e: [31, 17, 17, 13] },
-    ],
-    start: [50, 104], exit: [50, 110.5],
-    packs: [
-      [['leuchtpilz', 40, 81], ['leuchtpilz', 47, 80], ['moosschaber', 43, 85]],
-      [['wurzelwaechter', 30, 52], ['moosschaber', 33, 55]],
-      [['leuchtpilz', 22, 59], ['leuchtpilz', 25, 62], ['moosschaber', 20, 55]],
-      [['leuchtpilz', 77, 81], ['moosschaber', 82, 87], ['leuchtpilz', 84, 81]],
-      [['wurzelwaechter', 76, 88], ['moosschaber', 73, 85]],
-      [['kristallkoloss', 96, 55], ['leuchtpilz', 91, 52], ['leuchtpilz', 100, 58]],
-      [['leuchtpilz', 60, 44], ['leuchtpilz', 63, 48], ['moosschaber', 58, 48]],
-      [['wurzelwaechter', 71, 44], ['moosschaber', 74, 48]],
-      [['leuchtpilz', 95, 21], ['leuchtpilz', 101, 28], ['moosschaber', 97, 25], ['wurzelwaechter', 103, 21]],
-      [['dornenmutter', 64, 21], ['sporling', 59, 24], ['sporling', 69, 24]],
-      [['pilzkoenig', 31, 13]],
-    ],
-    // Siegeltore: Mitte erst, wenn beide Flügel frei sind; Norden nach der Mitte; Thronhöhle nach Sporenkammer + Dornenmutter
-    doors: [
-      { switches:true, r: [48, 45, 49.9, 55], need: [0, 1, 2, 3, 4, 5], msg: 'Beide Flügel sind gesäubert – das Wurzelsiegel zur großen Höhle bricht!' },
-      { switches:true, r: [77, 43, 78.9, 53], need: [0, 1, 2, 3, 4, 5] },
-      { r: [60, 33, 69, 34.9], need: [6, 7], msg: 'Der Weg nach Norden ist frei.' },
-      { r: [50, 16, 51.9, 26], need: [8, 9], seal: true, msg: 'Die Dornen weichen – der Pilzkönig erwartet euch!' },
-    ],
-    lights: [[50, 102, '#7fd8ff'], [44, 82, '#8fffb0'], [28, 56, '#c08cff'], [80, 84, '#8fffb0'], [95, 55, '#7fd8ff'], [65, 46, '#7fd8ff'], [64, 24, '#ff8fd0'], [99, 24, '#c08cff'],
-      [33, 17, '#ffd26b'], [20, 22, '#8fd8ff'], [44, 22, '#8fd8ff'], [20, 9, '#ffd26b'], [42, 9, '#ffd26b']],
-  },
-  gruft: {
-    name: 'Gruft von Nachtfels', theme: 'crypt', w: 100, h: 116, minLevel: 17, rec: '18–24', boss: 'knochenkoenig', arena: [75, 27, 19, 19],
-    entrance: { map: 'welt', x: S(100), z: S(17) + 9 },
-    rects: [
-      [43, 100, 57, 112], [48, 86, 52, 100], [36, 70, 64, 86], [22, 76, 36, 80],
-      [10, 54, 26, 84], [16, 42, 20, 54], [10, 26, 40, 42], [40, 32, 56, 36], [56, 8, 94, 46],
-      // Beinhaus (West) und Kapelle (Ost) mit zweitem Zugang zur Thronhalle
-      [26, 103, 43, 107], [6, 92, 26, 112],
-      [64, 76, 74, 80], [74, 56, 96, 90], [83, 46, 87, 56],
-    ],
-    pillars: [[42, 74], [58, 74], [42, 82], [58, 82], [14, 60], [22, 60], [14, 78], [22, 78],
-      [62, 14], [88, 14], [62, 40], [88, 40], [68, 27], [82, 27],
-      [10, 96], [22, 96], [10, 108], [22, 108], [78, 61], [92, 61], [78, 85], [92, 85]],
-    start: [50, 105], exit: [50, 109.5],
-    packs: [
-      [['gruftwicht', 46, 77], ['gruftwicht', 54, 77], ['gruftspinne', 50, 80]],
-      [['gruftwicht', 13, 101], ['gruftwicht', 18, 106], ['gruftspinne', 16, 99], ['gruftspinne', 20, 103]],
-      [['geisterritter', 18, 66], ['gruftspinne', 21, 69]],
-      [['gruftwicht', 15, 74], ['gruftwicht', 20, 72], ['gruftspinne', 18, 70]],
-      [['geisterritter', 82, 69], ['gruftwicht', 86, 73], ['gruftwicht', 80, 75]],
-      [['schattenpriesterin', 86, 81], ['gruftspinne', 81, 86], ['gruftspinne', 91, 77]],
-      [['ossar', 25, 31], ['gruftwicht', 20, 35], ['gruftwicht', 30, 35]],
-      [['knochenkoenig', 75, 17]],
-    ],
-    // Siegeltore: Westflügel nach Halle + Beinhaus, Norden nach dem Westflügel, Thronhalle (zwei Zugänge) nach Ossar + Kapelle
-    doors: [
-      { switches:true, r: [33, 75, 34.9, 81], need: [0, 1], msg: 'Das Knochensiegel zum Westflügel zerfällt.' },
-      { r: [15, 49, 21, 50.9], need: [2, 3], msg: 'Der Weg zu Ossars Kammer ist frei.' },
-      { r: [52, 31, 53.9, 37], need: [4, 5, 6], seal: true, msg: 'Ossar und die Priesterin sind gefallen – die Thronhalle öffnet sich!' },
-      { r: [82, 50, 88, 51.9], need: [4, 5, 6], seal: true },
-    ],
-    lights: [[50, 104, '#ffb35a'], [50, 78, '#c08cff'], [18, 70, '#ffb35a'], [25, 34, '#ff6a8a'], [75, 27, '#c08cff'], [60, 10, '#c08cff'], [90, 10, '#c08cff'], [60, 44, '#ffb35a'], [90, 44, '#ffb35a'],
-      [16, 102, '#ff6a8a'], [85, 73, '#c08cff'], [85, 52, '#ffb35a']],
-  },
-  // Versunkener Tempel unter dem Glitzersee: Korallen, Wasserbecken, türkises Licht
-  korallentempel: {
-    name: 'Korallentempel', acc: 'den Korallentempel', theme: 'temple', w: 110, h: 120, minLevel: 13, rec: '14–18', boss: 'nerissa', arena: [55, 12, 27, 9],
-    entrance: { map: 'welt', x: TEMPLE[0], z: TEMPLE[1] + 8 },
-    rects: [
-      [47, 100, 63, 114], [53, 88, 57, 100],
-      [38, 68, 72, 88],                         // Halle der Becken
-      [24, 75, 38, 80], [6, 60, 24, 94],        // Westschrein (Knacks)
-      [72, 75, 86, 80], [86, 60, 104, 94],      // Ostschrein (Korallenkoloss)
-      [53, 44, 57, 68],                         // Gezeitengang
-      [34, 30, 76, 44],                         // Vorhalle der Perlen
-      [53, 21, 57, 30],
-      [28, 3, 82, 21],                          // Thronsaal der Gezeitenkönigin
-    ],
-    pillars: [[42, 72], [68, 72], [42, 84], [68, 84], [10, 64], [20, 64], [10, 90], [20, 90], [90, 64], [100, 64], [90, 90], [100, 90],
-      [38, 33], [72, 33], [38, 41], [72, 41], [33, 7], [77, 7], [33, 17], [77, 17], [44, 6], [66, 6]],
-    // Becken (nicht begehbar, mit Wasser): Mitte der Beckenhalle, Seitenschreine, Thronsaal
-    pools: [[55, 78, 4.2], [15, 77, 3.4], [95, 77, 3.4], [44, 38.5, 2.2], [66, 38.5, 2.2]],
-    start: [55, 107], exit: [55, 111.5],
-    packs: [
-      [['tempelkrabbe', 46, 74], ['tempelkrabbe', 64, 74], ['muschelkaefer', 50, 83], ['muschelkaefer', 60, 83]],
-      [['gezeitengeist', 12, 70], ['tempelkrabbe', 17, 84], ['tempelkrabbe', 20, 70]],
-      [['knacks', 15, 66], ['muschelkaefer', 10, 74], ['muschelkaefer', 20, 76]],
-      [['korallenwaechter', 92, 70], ['gezeitengeist', 99, 84], ['muschelkaefer', 89, 86]],
-      [['korallenkoloss', 95, 66], ['gezeitengeist', 90, 80], ['gezeitengeist', 100, 80]],
-      [['korallenwaechter', 44, 34], ['gezeitengeist', 48, 41], ['tempelkrabbe', 40, 35.5]],
-      [['korallenwaechter', 66, 34], ['gezeitengeist', 62, 41], ['tempelkrabbe', 70, 35.5]],
-      [['nerissa', 55, 9]],
-    ],
-    doors: [
-      { switches:true, r: [53, 64, 57, 65.9], need: [0, 1, 2, 3, 4], msg: 'Beide Schreine sind gereinigt – der Gezeitengang öffnet sich!' },
-      { r: [53, 25, 57, 26.9], need: [5, 6], seal: true, msg: 'Die Perlenwächter sind gefallen. Nerissa erwartet euch …' },
-    ],
-    lights: [[55, 104, '#5ff0ff'], [55, 78, '#5ff0ff'], [15, 77, '#7fffd0'], [95, 77, '#7fffd0'], [55, 37, '#ff9fd0'],
-      [55, 12, '#5ff0ff'], [36, 12, '#ff9fd0'], [74, 12, '#ff9fd0'], [55, 94, '#7fffd0'], [55, 56, '#5ff0ff']],
-  },
-  // Eisfestung am Gebirgsrand: Brücke, Vorhof, große Halle, zwei Türme, Eisgalerie, Thron
-  frostzitadelle: {
-    name: 'Frostzitadelle', theme: 'ice', w: 120, h: 140, minLevel: 24, rec: '25–30', boss: 'glazius', arena: [60, 11.5, 32, 9.5], fires: [[48, 7], [60, 16], [72, 7], [60, 5]],
-    entrance: { map: 'welt', x: FROST[0], z: FROST[1] + 9 },
-    rects: [
-      [50, 124, 70, 137], [57, 108, 63, 124],   // Torhof und Eisbrücke
-      [42, 90, 78, 108],                        // Vorhof
-      [57, 78, 63, 90],
-      [34, 52, 86, 78],                         // Große Halle
-      [18, 62, 34, 66], [4, 46, 18, 82],        // Westturm (Fenrik)
-      [86, 62, 102, 66], [102, 46, 116, 82],    // Ostturm
-      [57, 40, 63, 52],
-      [38, 28, 82, 40],                         // Eisgalerie
-      [57, 21, 63, 28],
-      [28, 2, 92, 21],                          // Thronsaal des Frostkönigs
-    ],
-    pillars: [[46, 94], [74, 94], [46, 104], [74, 104], [40, 57], [80, 57], [40, 73], [80, 73], [52, 65], [68, 65],
-      [8, 50], [14, 50], [8, 78], [14, 78], [106, 50], [112, 50], [106, 78], [112, 78],
-      [44, 31], [76, 31], [44, 37], [76, 37], [33, 6], [87, 6], [33, 17], [87, 17]],
-    start: [60, 131], exit: [60, 135.5],
-    packs: [
-      [['frostwolf', 52, 96], ['frostwolf', 68, 96], ['eisgeist', 60, 102]],
-      [['frostskelett', 50, 104], ['frostskelett', 70, 104], ['eisgeist', 60, 93]],
-      [['eisgolem', 44, 62], ['frostskelett', 48, 70], ['eisgeist', 40, 66]],
-      [['eisgolem', 76, 62], ['frostskelett', 72, 70], ['eisgeist', 80, 66]],
-      [['frostwaechter', 60, 58], ['frostskelett', 56, 54], ['frostskelett', 64, 54]],
-      [['fenrik', 11, 52], ['frostwolf', 8, 60], ['frostwolf', 14, 60], ['frostwolf', 11, 70]],
-      [['eisgolem', 109, 54], ['eisgeist', 105, 64], ['eisgeist', 113, 64], ['frostskelett', 109, 74]],
-      [['frostskelett', 46, 34], ['frostskelett', 74, 34], ['eisgolem', 60, 31], ['eisgeist', 52, 37], ['eisgeist', 68, 37]],
-      [['glazius', 60, 9]],
-    ],
-    doors: [
-      { switches:true, r: [57, 82, 63, 83.9], need: [0, 1], msg: 'Der Vorhof ist frei – das Eistor zur großen Halle schmilzt.' },
-      { r: [57, 44, 63, 45.9], need: [2, 3, 4, 5, 6], msg: 'Halle und Türme sind gefallen. Weiter zur Eisgalerie!' },
-      { r: [57, 23, 63, 24.9], need: [7], seal: true, msg: 'Die Galerie schweigt. Glazius erhebt sich von seinem Thron …' },
-    ],
-    lights: [[60, 130, '#bfe8ff'], [60, 99, '#8fd8ff'], [60, 65, '#bfe8ff'], [11, 64, '#8fd8ff'], [109, 64, '#8fd8ff'], [60, 34, '#d0c8ff'],
-      [60, 12, '#bfe8ff'], [38, 12, '#8fd8ff'], [82, 12, '#8fd8ff'], [60, 116, '#8fd8ff']],
-  },
+  // Grundrisse, Gruppen, Tore und Spielweise stehen in shared/wege.js
+  wurzelhoehle: { name: 'Wurzelhöhle', theme: 'cave', minLevel: 8, rec: '10–14', boss: 'pilzkoenig', entrance: { map: 'welt', x: S(30), z: S(66) + 8 }, ...WEGE.wurzelhoehle },
+  gruft: { name: 'Gruft von Nachtfels', theme: 'crypt', minLevel: 17, rec: '18–24', boss: 'knochenkoenig', entrance: { map: 'welt', x: S(100), z: S(17) + 9 }, ...WEGE.gruft },
+  korallentempel: { name: 'Korallentempel', acc: 'den Korallentempel', theme: 'temple', minLevel: 13, rec: '14–18', boss: 'nerissa', entrance: { map: 'welt', x: TEMPLE[0], z: TEMPLE[1] + 8 }, ...WEGE.korallentempel },
+  frostzitadelle: { name: 'Frostzitadelle', theme: 'ice', minLevel: 24, rec: '25–30', boss: 'glazius', entrance: { map: 'welt', x: FROST[0], z: FROST[1] + 9 }, ...WEGE.frostzitadelle },
 };
 
 function buildDungeon(id) {
@@ -553,16 +408,23 @@ function buildDungeon(id) {
           } else if (s.c) {
             const [x1, z1, x2, z2, r] = s.c;
             if (distToSegment(x, z, x1, z1, x2, z2) < r) ok = true;
-          }
+          } else if (s.o) { if (Math.hypot(x - s.o[0], z - s.o[1]) <= s.o[2]) ok = true; }
+          else if (s.ring) { const d = Math.hypot(x - s.ring[0], z - s.ring[1]); if (d >= s.ring[2] && d <= s.ring[3]) ok = true; }
         }
       if (D.rects) for (const [x0, z0, x1, z1] of D.rects) if (x >= x0 && x <= x1 && z >= z0 && z <= z1) ok = true;
+      if (D.walk?.(x, z)) ok = true;
       if (i < 1 || j < 1 || i >= D.w - 1 || j >= D.h - 1) ok = false;
       m.grid[j * D.w + i] = ok ? 1 : 0;
     }
   if (D.pillars) for (const [x, z] of D.pillars) { m.block(x, z, 1.1); m.decor.push({ t: 'pillar', x, z }); }
   if (D.pools) for (const [x, z, r] of D.pools) m.block(x, z, r);
   m.packs = D.packs;
-  m.trial = TRIALS[id];
+  m.trial = { ...TRIALS[id], traps: D.traps };
+  // Höhen: groundAt = fester Boden, heightAt = worauf man steht oder schwimmt (tide setzt nur der Client)
+  if (D.height) {
+    m.groundAt = D.height;
+    m.heightAt = (x, z) => Math.max(D.height(x, z), m.tide === undefined ? -99 : m.tide - TIDE.swim);
+  }
   // Siegeltore: Rechtecke im Weg, die erst aufgehen, wenn die genannten Gruppen besiegt sind (need: Gruppen-Nummern).
   // seal: schließt sich zusätzlich, solange der Endboss kämpft.
   if (D.doors) {

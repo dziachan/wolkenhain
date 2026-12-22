@@ -72,9 +72,6 @@ export class HUD {
     this.guide = new QuestGuide(game);
     this.root = document.getElementById('ui');
     this.root.innerHTML = '';
-    this.trialHint=h('div','trial-hint');
-    this.trialHint.hidden=true;
-    this.root.append(this.trialHint);
     this.wins = {};
     this.zTop = 10;
     this.cdUntil = {};
@@ -1795,7 +1792,7 @@ export class HUD {
   death(m) {
     this.close('death');
     const w = h('div', 'death');
-    w.innerHTML = `<div class="panel"><div class="panel-title">Du bist gefallen…</div><p>${m.by ? `Besiegt von <b>${esc(m.by)}</b>.` : ''}${m.lost ? `<br>Du verlierst ${fmt(m.lost)} EP.` : ''}</p><p><small>${this.g.party ? 'Ein Priester in deiner Gruppe kann dich wiederbeleben.' : ''}</small></p><button class="btn big blue">${this.g.dungeon ? 'Am Dungeon-Eingang erwachen' : 'In Wolkenhain erwachen'}</button></div>`;
+    w.innerHTML = `<div class="panel"><div class="panel-title">Du bist gefallen…</div><p>${m.by ? `Besiegt von <b>${esc(m.by)}</b>.` : ''}${m.lost ? `<br>Du verlierst ${fmt(m.lost)} EP.` : ''}</p><p><small>${this.g.party ? 'Ein Priester in deiner Gruppe kann dich wiederbeleben.' : ''}</small></p><button class="btn big blue">${this.g.dungeon ? { aufstieg: 'Am letzten Feuer erwachen', finsternis: 'Am letzten Leuchtpilz erwachen' }[this.map.def?.weg] || 'Am Dungeon-Eingang erwachen' : 'In Wolkenhain erwachen'}</button></div>`;
     w.querySelector('button').addEventListener('click', () => this.g.send({ t: 'respawn' }));
     this.root.appendChild(w);
     this.wins.death = w;
@@ -1843,6 +1840,11 @@ export class HUD {
         const walk = map.walkableCell(i, j);
         let col;
         if (map.sky) col = walk ? (map.id==='wal'?[79,169,182]:[150,197,129]) : [78,124,165];
+        else if (map.def?.height) {
+          // Höhe als Helligkeit: tief dunkel, hoch hell
+          const y = map.groundAt(i + .5, j + .5), f = map.def.open ? .62 + y / 38 : .72 + y / 9;
+          col = walk ? (map.def.open ? [190, 210, 240] : [110, 190, 200]).map((v) => Math.min(255, v * f)) : map.def.open ? [58, 72, 104] : [16, 34, 46];
+        }
         else if (map.isDungeon) col = walk ? (map.theme === 'cave' ? [120, 100, 130] : [110, 100, 140]) : [30, 22, 38];
         else {
           col = ZC[zoneAt(i + 0.5, j + 0.5)] || [120, 200, 90];
@@ -1866,15 +1868,18 @@ export class HUD {
     ctx.save();
     ctx.clearRect(0, 0, S, S);
     ctx.beginPath(); ctx.arc(S / 2, S / 2, S / 2, 0, Math.PI * 2); ctx.clip();
-    ctx.fillStyle = this.map.isDungeon ? '#1a1220' : '#4a7a3a';
+    ctx.fillStyle = this.map.def?.open ? '#3a4868' : this.map.isDungeon ? '#1a1220' : '#4a7a3a';
     ctx.fillRect(0, 0, S, S);
     ctx.translate(S / 2, S / 2);
     ctx.rotate(g.s3d.yaw);
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(this.miniBg, -g.px * sc, -g.pz * sc, this.map.w * sc, this.map.h * sc);
+    const wege = g.world?.wege;
+    if (wege?.fog) ctx.drawImage(wege.fog, -g.px * sc, -g.pz * sc, this.map.w * sc, this.map.h * sc);
     const dot = (x, z, c, r) => { ctx.fillStyle = c; ctx.beginPath(); ctx.arc((x - g.px) * sc, (z - g.pz) * sc, r, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = '#0008'; ctx.lineWidth = 1; ctx.stroke(); };
     for (const e of g.ents.values()) {
       if (Math.abs(e.rx - g.px) > R * 1.5 || Math.abs(e.rz - g.pz) > R * 1.5) continue;
+      if (e.k === 'm' && wege?.fog && Math.hypot(e.rx - g.px, e.rz - g.pz) > 10) continue;   // in der Finsternis nur, was im Licht steht
       if (e.k === 'm' && !e.dead) dot(e.rx, e.rz, e.def.boss ? '#ff3a6a' : e.def.aggro ? '#ff8a3a' : '#ffd84a', e.def.boss ? 4.5 : 2.4);
       else if (e.k === 'n') {
         const nd = NPCS[e.npc];
@@ -1894,10 +1899,9 @@ export class HUD {
       dot(a.x,a.z,'#c7ffff',5);
       dot(a.x,a.z,'#1695ce',2.6);
     }
-    if(this.map.trial) {
+    g.world?.wege?.drawMap(dot);
+    if(this.map.trial && this.map.def.weg !== 'finsternis') {
       for(const [x,z] of this.map.trial.traps) dot(x,z,'#ff815e',3.3);
-      if(!this.map.doorOpen.has(0)) this.map.trial.pads.forEach(([x,z],i)=>
-        dot(x,z,g.world.trial?.pads[i]?'#82ffad':'#ffdd59',5));
     }
     // Sehenswürdigkeiten als kleine Rauten
     for (const l of this.map.landmarks || []) {

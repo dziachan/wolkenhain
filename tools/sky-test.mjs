@@ -139,16 +139,13 @@ assert.equal(b.inst.id, world.id);
 assert.ok(!G.instances.has(wal.id) && !b.dead);
 console.log('Vier Aufwinde, drei Bodenreittiere, Inselwege, sichere Fälle, Walkampf und Abstieg geprüft.');
 
-for(const [id,t] of Object.entries(TRIALS)) {
-  const inst=new Instance(id);
+for(const id of Object.keys(TRIALS)) {
+  const inst=new Instance(id), t=inst.map.trial;
   world.removePlayer(a);
   inst.addPlayer(a,...inst.map.def.start);
   send(a,'fly');
   assert.ok(!a.flight);
-  for(const [x,z] of t.pads) {
-    assert.ok(inst.map.walkable(x,z),id);
-    assert.ok(findPath(inst.map,a.x,a.z,x,z,50000)?.length,id+' Schalter nicht erreichbar');
-  }
+  for(const [x,z] of t.traps) assert.ok(findPath(Object.assign(Object.create(inst.map),{doorOpen:new Set(inst.map.doors.map((_,i)=>i))}),a.x,a.z,x,z,100000)?.length,id+' Falle nicht am Weg');
   for(const [x,z] of t.traps) assert.ok(inst.map.walkable(x,z),id+' Falle '+x+' '+z);
   for(const m of inst.mobs.values()) {
     const route=t.patrols[m.packIdx];
@@ -177,15 +174,7 @@ for(const [id,t] of Object.entries(TRIALS)) {
   assert.ok(hurt<a.s.maxHp);
   tickTrial(inst,9400);
   assert.equal(a.hp,hurt);
-  place(a,...t.pads[0]);
-  tickTrial(inst,10000);
-  place(a,...t.pads[1]);
-  tickTrial(inst,23000);
-  assert.ok(!inst.map.doorOpen.has(0));
-  place(a,...t.pads[0]);
-  tickTrial(inst,25000);
-  assert.ok(inst.map.doorOpen.has(0));
   inst.removePlayer(a);
   world.addPlayer(a,160,209);
-  console.log(id+' · Schalterfenster, Fallen und Patrouillen geprüft.');
+  console.log(id+' · Fallen und Patrouillen geprüft.');
 }

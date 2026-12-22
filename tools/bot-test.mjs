@@ -74,10 +74,10 @@ await sleep(400);
 assert([...a.ents.values()].some((e) => e.k === 'p' && e.name === b.name), 'Gleiche Instanz (B sichtbar für A)');
 
 // Durch den Dungeon kämpfen: alle Monster bis zum Boss
-const order = [[44, 84], [28, 58]];
+const order = [[39, 88], [37, 65]];
 let kills = 0;
 for (const [x, z] of order) {
-  await Promise.all([a.walkTo(x, z + 8, 1), b.walkTo(x + 1, z + 9, 1)]);
+  await Promise.all([a.walkTo(x, z, 4), b.walkTo(x, z, 4)]);
   for (let rep = 0; rep < 12; rep++) {
     const m1 = a.nearestMob((e) => Math.hypot(e.x - x, e.z - z) < 14);
     if (!m1) break;
@@ -95,10 +95,14 @@ for (const [x, z] of order) {
     }
   }
 }
+// Zwei Leuchtpilze anzünden
+for (const [x, z] of [[36, 86], [40, 64]]) { await a.walkTo(x, z, 0.5); await sleep(400); }
+const lit = a.events.filter((e) => e.t === 'weg').pop()?.lit || [];
+assert(lit.length >= 2, `Leuchtpilze brennen (${lit.length})`);
 // Endboss gezielt angehen
 for (const bot of [a, b]) { bot.chat('/level 22'); bot.chat('/heal'); }
 await sleep(300);
-for (const bot of [a, b]) bot.chat('/tp 33 27');
+for (const bot of [a, b]) bot.chat('/boss');
 await sleep(800);
 await sleep(500);
 const boss = a.nearestMob((e) => e.mob === 'pilzkoenig');
@@ -113,7 +117,7 @@ if (boss) {
 }
 // Falls zwei Bots den Boss nicht schaffen (für 5er-Gruppen ausgelegt): Dev-Abschluss, um Truhe & Abschluss zu prüfen
 a.chat('/heal');
-if (boss && !a.ents.get(boss.id) && !a.dclear) { a.chat('/tp 33 27'); await sleep(800); }
+if (boss && !a.ents.get(boss.id) && !a.dclear) { a.chat('/tp 31 20'); await sleep(800); }
 const bossLeft = boss && a.ents.get(boss.id);
 if (bossLeft && !bossLeft.dead && !(bossLeft.st & 2)) {
   log('   Boss nach 2,5 Min. bei', bossLeft.hp, 'LP — Dev-Abschluss per /toeten');

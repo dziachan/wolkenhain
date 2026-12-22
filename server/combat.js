@@ -1,4 +1,5 @@
 // Kampf: Schaden, Heilung, Tod, Erfahrung, Beute, Fertigkeiten.
+import { immune, lightBonus } from './wege.js';
 import { G, notice, sysMsg, sendAll } from './game.js';
 import { Drop } from './entities.js';
 import { push, autoMain, defOf, execMain, stanceHit, spreadDots, guardOf, nodeNews } from './builds.js';
@@ -61,6 +62,11 @@ export function damageMob(p, mob, amount, o = {}) {
   if (mob.dead || mob.cineUntil > G.now) return;   // während der Vorstellung kämpft niemand
   const inst = mob.inst;
   const now = G.now;
+  const why = !o.dev && immune(mob);
+  if (why) {
+    if (!(p.immAt > now)) { p.immAt = now + 1200; p.send({ t: 'imm', id: mob.id, msg: why }); }
+    return;
+  }
   p.combatUntil = now + 6000;
   if (o.miss) {
     inst.near(mob, { t: 'h', s: p.id, d: mob.id, m: 1, k: o.skill });
@@ -70,6 +76,7 @@ export function damageMob(p, mob, amount, o = {}) {
   const fx = p.s.fx || {};
   if (fx.exec && mob.hp < mob.maxHp * 0.3) amount *= 1 + fx.exec / 100;   // Henker
   if (!o.dev && mob.shields && mob.shields.some((c) => !c.dead)) amount *= 0.12;   // Schutzkristalle stehen noch
+  if (inst.weg) amount *= lightBonus(inst, mob);
   const v = Math.max(1, Math.round(amount));
   mob.hp -= v;
   if (!mob.tag) mob.tag = p.tagKey();

@@ -9,6 +9,7 @@ const { G } = await import('../server/game.js');
 G.dev = true;
 const { createCore } = await import('../server/core.js');
 const { DUNGEONS } = await import('../shared/maps.js');
+const { wegSkip } = await import('../server/wege.js');
 const errors = [];
 const origErr = console.error;
 console.error = (...a) => { errors.push(a.map(String).join(' ')); origErr(...a); };
@@ -45,14 +46,9 @@ for (const id of list) {
   assert.equal(pb.inst, inst, id + ': beide in derselben Instanz');
   // alle Gruppen außer dem Boss sofort besiegen → Tore offen
   for (const m of inst.mobs.values()) if (m.def.id !== bossId) { m.hp = 0; m.dead = true; inst.onMobKilled?.(m, pa); }
-  inst.updateDoors();
-  assert.ok(!inst.map.doorOpen.has(0), id + ': beide Schalter fehlen');
-  [pa.x,pa.z]=inst.map.trial.pads[0];
+  wegSkip(inst); inst.updateDoors();
   step(250);
-  assert.ok(!inst.map.doorOpen.has(0), id + ': ein Schalter reicht nicht');
-  [pb.x,pb.z]=inst.map.trial.pads[1];
-  step(250);
-  const allOpen = inst.map.doors.every((_, i) => inst.map.doorOpen.has(i));
+  const allOpen = inst.map.doors.every((d, i) => d.tide || inst.map.doorOpen.has(i));
   assert.ok(allOpen, id + ': alle Tore offen, nachdem die Gruppen besiegt sind');
   for (const [p, dx] of [[pa, -1.2], [pb, 1.2]]) { p.x = bx + dx; p.z = bz + 2.2; }
   const boss = [...inst.mobs.values()].find((m) => m.def.id === bossId);

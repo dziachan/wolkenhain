@@ -147,14 +147,13 @@ export class QuestGuide {
     const [ax, az] = this.route[0] || [x, z];
     if (this.route.length && !map.los(px, pz, ax, az)) this.sx = Infinity;
     arrow.style.transform = 'rotate(' + Math.atan2(az - pz, ax - px) + 'rad)';
-    this.trail.hidden = near;
+    this.trail.hidden = near || map.def?.weg === 'finsternis';   // im Labyrinth zeigen nur Pilze den Weg
   }
   walk() {
     const g = this.g, goal = this.goal;
     if (!goal || g.data.quests.active[this.id] === undefined || !g.isAlive()) return;
     const { npc, x, z } = goal;
     const route = findPath(g.map, g.px, g.pz, x, z, 50000);
-    if(g.world?.trial && !route?.length) return g.hud.note('Das Tor wartet auf die beiden goldenen Schalter.','warn');
     if (!route?.length) return g.hud.note(openDoorPath(g.map, g.px, g.pz, x, z) ? 'Ein Siegeltor versperrt den Weg – besiege erst die Monster dieses Abschnitts.' : 'Von hier gibt es keinen freien Weg.', 'warn');
     g.stopAttack();
     g.setTarget(null);

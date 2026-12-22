@@ -1,4 +1,5 @@
 // Spiel-Client: Welt, Figuren, Eingabe, Netzwerk-Nachrichten.
+import { Wege } from './render/wege.js';
 import { Cinema } from './cinema.js';
 import { Arena } from './render/arena.js';
 import * as THREE from 'three';
@@ -98,9 +99,11 @@ export class Game {
     if (newMap) {
       if (this.world) this.world.dispose();
       this.ambient?.dispose();
+      this.world?.wege?.dispose();
       this.ambient = null;
       this.map = getMap(m.map);
       this.world = new WorldView(this.s3d, this.map);
+      if (this.map.def?.weg) this.world.wege = new Wege(this, this.world);
       // Tag, Nacht und Wetter nur in der Oberwelt
       if (m.map === 'welt') this.ambient = new Ambient(this, this.world);
       this.world.setQuality(this.s3d.q);
@@ -221,6 +224,8 @@ export class Game {
     on('clock', (m) => { this.clockOff = m.now - Date.now(); this.forceWeather = m.w || null; });
     // Endboss: Raserei-Countdown (Restzeit in ms, 0 = Kampf vorbei)
     on('boss', (m) => this.cinema.boss(m));
+    on('weg', (m) => this.world.wege?.set(m));
+    on('imm', (m) => { const e = this.ents.get(m.id); if (e) this.fx.text(e, m.msg, 'missn', { static: true, life: 1.4 }); this.sound.play('error'); });
     on('room', (m) => this.arena.set(m.k ? m : null));
     on('bossinfo', (m) => { const e = this.ents.get(m.id); if (e) e.enrageAt = m.left ? performance.now() + m.left : 0; });
     // Siegeltore im Dungeon: offene Tore sind begehbar (gleiche Regel wie auf dem Server)
@@ -261,7 +266,7 @@ export class Game {
     });
     on('refined', (m) => this.hud.refineResult(m));
     on('event', (m) => this.hud.event(m));
-    on('dclear', (m) => setTimeout(() => { this.hud.dclear(m); this.sound.play('victory'); }, 3000));   // nach der Zeitlupe
+    on('dclear', (m) => setTimeout(() => { if (this.dungeon) this.dungeon.cleared = true; this.hud.dclear(m); this.sound.play('victory'); }, 3000));   // nach der Zeitlupe
     on('pong', (m) => { this.ping = performance.now() - m.ts; this.diag.pings.push([performance.now(), this.ping]); });
     setInterval(() => this.send({ t: 'ping', ts: performance.now() }), 2000);
   }
@@ -315,16 +320,7 @@ export class Game {
       e.pushPos(r[1], r[2], r[3], r[4], r[5], r[6], now);
     }
     this.lifts.sync(m);
-    this.world.trial=m.trial;
-    if(m.trial) {
-      const t=m.trial;
-      const hint=t.solo?'Beide Schalter in '+(t.left||12)+' s betreten':'Beide Schalter gleichzeitig besetzen';
-      const pads=this.map.trial.pads;
-      const target=pads.find((_,i)=>!t.pads[i]);
-      const distance=target?Math.round(Math.hypot(target[0]-this.px,target[1]-this.pz)):0;
-      this.hud.trialHint.textContent=hint+' · '+t.pads.filter(Boolean).length+'/2 · '+distance+' m';
-    }
-    this.hud.trialHint.hidden=!m.trial;
+    if (m.w !== undefined && this.world.wege) this.world.wege.val = m.w;
     if (m.v) {
       this.vit = m.v;
       if (this.me) { this.me.hp = m.v[0]; this.me.mhp = m.v[2]; }
@@ -432,6 +428,7 @@ export class Game {
   myMain() { const m = this.data; return m?.build && m.skills[MAIN] ? mainFor({ cls: m.cls, level: m.lvl, build: m.build }) : null; }
 
   onFx(m) {
+    if (this.world?.wege?.fx(m)) return;
     if (this.fx.buildFx(m)) { if (m.fx === 'path') this.sound.play('levelup', m.id === this.myId ? 1 : 0.4); return; }
     switch (m.fx) {
       case 'boom': this.fx.boom(m); this.sound.play('boom'); break;
@@ -884,6 +881,7 @@ export class Game {
       // Für Vorschau und Klick dieselbe Kameraposition verwenden, auch während des Zoomens.
       this.s3d.camera.updateMatrixWorld();
       if (this.mouse.overWorld && !this.mouse.rdown) this.setHover(this.pick(this.mouse.x, this.mouse.y));
+      this.world.wege?.update(dt, this.t, { x: f.rx, y: f.airY ?? this.heightAt(f.rx, f.rz), z: f.rz });
       this.world.update(dt, this.t, { x: f.rx, y: f.airY ?? this.heightAt(f.rx, f.rz), z: f.rz });
       if (this.ambient) this.ambient.update(dt, this.t, { x: f.rx, y: f.airY ?? this.heightAt(f.rx, f.rz), z: f.rz });
       this.fx.update(wdt);

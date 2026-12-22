@@ -6,6 +6,7 @@ import * as P from './props.js';
 import { STREETS } from '../../shared/town.js';
 import { furnishTown, townLife } from './town.js';
 import { buildTrials } from './trials.js';
+import { buildTower, buildLevels, addBoxes } from './wege.js';
 import { buildAir } from './sky.js';
 import { buildLake } from './lake.js';
 import { groundDetail, paintOverworldGround, paintDungeonFloor, wallTexture, stuccoTexture, tileTexture, glowTexture } from './textures.js';
@@ -284,6 +285,7 @@ export class WorldView {
   heightAt(x, z) {
     return this.map.heightAt(x, z);
   }
+  ground(x, z) { return (this.map.groundAt || this.map.heightAt)(x, z); }
 
   // Wasser im Brunnen: Becken- und Schalenflächen mit Wellen, Wasservorhänge von den Schalenrändern,
   // Strahlen aus den Fischmäulern, Schaumringe und Spritzer – alles animiert
@@ -1039,14 +1041,18 @@ export class WorldView {
     const map = this.map;
     const theme = map.theme;
     const cave = theme === 'cave';
-    this.s3d.setMood(map.theme);
+    this.s3d.setMood(map.def.open ? 'storm' : map.theme);
     const floorTex = canvasTex(paintDungeonFloor(map));
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(map.w, map.h), new THREE.MeshLambertMaterial({ map: floorTex }));
-    floor.rotation.x = -Math.PI / 2;
-    floor.position.set(map.w / 2, 0, map.h / 2);
-    floor.receiveShadow = true;
-    floor.userData.noSee = true;
-    this.group.add(floor);
+    if (map.def.levels) buildLevels(this, floorTex);
+    const tower = map.def.open && buildTower(this, floorTex);
+    const floor = !map.def.height && new THREE.Mesh(new THREE.PlaneGeometry(map.w, map.h), new THREE.MeshLambertMaterial({ map: floorTex }));
+    if (floor) {
+      floor.rotation.x = -Math.PI / 2;
+      floor.position.set(map.w / 2, 0, map.h / 2);
+      floor.receiveShadow = true;
+      floor.userData.noSee = true;
+      this.group.add(floor);
+    }
     // Wände: jede gesperrte Zelle mit begehbarem Nachbarn
     const walls = [];
     const rnd = mulberry32(5);
@@ -1059,8 +1065,14 @@ export class WorldView {
         if ((map.def.pillars || []).some(([x, z]) => Math.hypot(cx - x, cz - z) < 1.6)) continue;
         let near = false;
         for (let dj = -1; dj <= 1 && !near; dj++) for (let di = -1; di <= 1; di++) if (map.walkableCell(i + di, j + dj)) { near = true; break; }
-        if (!near) continue;
-        walls.push({ x: i + 0.5, z: j + 0.5, r: rnd() * 6.28, s: cave ? 1.0 + rnd() * 0.55 : 1, y: 0 });
+        if (!near || map.def.open) continue;
+        const wall = { x: i + 0.5, z: j + 0.5, r: rnd() * 6.28, s: cave ? 1.0 + rnd() * 0.55 : 1, y: 0 };
+        if (!map.def.levels) { walls.push(wall); continue; }
+        // verschiedene Höhen: Wand vom tiefsten Nachbarn bis über den höchsten (mindestens über die Flut)
+        let lo = 9, hi = -9;
+        for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) if (map.walkableCell(i + di, j + dj)) { const y = map.groundAt(cx + di, cz + dj); lo = Math.min(lo, y); hi = Math.max(hi, y); }
+        const own = map.groundAt(cx, cz);
+        for (let y = lo; ; y += 3) { const last = y + 3 >= Math.max(3, hi + 3); walls.push({ ...wall, y: (last ? Math.max(3, hi + 3) - 3 : y) - own, top: last }); if (last) break; }
       }
     if (cave) {
       const geo = P.rockGeo(1);
@@ -1078,11 +1090,15 @@ export class WorldView {
       const geo = new THREE.BoxGeometry(1, H, 1);
       geo.translate(0, H / 2, 0);
       const mat = theme === 'ice' ? new THREE.MeshLambertMaterial({ map: tex, emissive: '#16324a', emissiveIntensity: 0.6 }) : new THREE.MeshLambertMaterial({ map: tex });
+      if (tower) {
+        const rocks = new THREE.MeshLambertMaterial({ color: '#b8cce4', emissive: '#1a2c44', emissiveIntensity: 0.5 });
+        addBoxes(this, tower.bricks, tower.unit, mat); addBoxes(this, tower.stones, tower.unit, rocks);
+      }
       this.addInstanced(walls.map((w) => ({ ...w, r: 0 })), geo, { mat, shadow: false });
       const cap = new THREE.BoxGeometry(1.08, 0.25, 1.08);
       cap.translate(0, H + 0.1, 0);
       const capCol = { temple: '#cbb98f', ice: '#f4faff', crypt: '#4a4460' }[theme] || '#4a4460';
-      this.addInstanced(walls.map((w) => ({ ...w, r: 0 })), cap, { mat: new THREE.MeshLambertMaterial({ color: capCol, emissive: theme === 'ice' ? '#3a5a7a' : '#000000' }), shadow: false });
+      this.addInstanced(walls.filter((w) => w.top !== false).map((w) => ({ ...w, r: 0 })), cap, { mat: new THREE.MeshLambertMaterial({ color: capCol, emissive: theme === 'ice' ? '#3a5a7a' : '#000000' }), shadow: false });
     }
     // Deko
     const byT = {};
@@ -1122,15 +1138,16 @@ export class WorldView {
     // Lichter
     for (const [x, z, col] of map.def.lights) {
       const L = new THREE.PointLight(col, 28, 22, 1.6);
-      L.position.set(x, 3.2, z);
+      const y = map.heightAt(x, z);
+      L.position.set(x, y + 3.2, z);
       this.group.add(L);
       this.lights.push({ L, base: 28, ph: Math.random() * 6 });
       if (cave || theme === 'ice' || theme === 'temple') {
         const m = new THREE.Mesh(theme === 'temple' ? P.coralGeo(1) : P.crystalClusterGeo(), new THREE.MeshLambertMaterial({ vertexColors: true, color: col, emissive: col, emissiveIntensity: 0.8 }));
-        m.position.set(x + 1.5, 0, z - 1);
+        m.position.set(x + 1.5, y, z - 1);
         m.scale.setScalar(1.4);
         this.group.add(m);
-        const g = glowSprite(col, 4, 0.5); g.position.set(x + 1.5, 1.2, z - 1); this.group.add(g);
+        const g = glowSprite(col, 4, 0.5); g.position.set(x + 1.5, y + 1.2, z - 1); this.group.add(g);
       } else {
         const m = new THREE.Mesh(P.brazierGeo(), this.propMat);
         m.position.set(x, 0, z);
@@ -1143,11 +1160,12 @@ export class WorldView {
   // ---------------------------------------------------------------- Siegeltore (Dungeon-Abschnitte)
   buildDoors() {
     const map = this.map;
-    const col = DOOR_COLOR[map.theme] || '#c08cff';
+    const base = DOOR_COLOR[map.theme] || '#c08cff', col = base;
     const wallTex = canvasTex(doorTexture(col));
     wallTex.wrapS = THREE.RepeatWrapping;
-    const stone = new THREE.MeshToonMaterial({ color: map.theme === 'cave' ? '#6a6058' : '#4a4460', gradientMap: toonGradient() });
+    const stone = new THREE.MeshToonMaterial({ color: { cave: '#6a6058', ice: '#a8bedc', temple: '#b8a884' }[map.theme] || '#4a4460', gradientMap: toonGradient() });
     this.doors = map.doors.map((d, gi) => {
+      const col = d.tide ? (d.tide > 0 ? '#ffc86a' : '#3a8fff') : base;
       // begehbare Torzellen sammeln → Wand quer zum Gang
       let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
       for (let k = 0; k < map.doorOf.length; k++) if (map.doorOf[k] === gi) { const i = k % map.w, j = (k / map.w) | 0; x0 = Math.min(x0, i); x1 = Math.max(x1, i + 1); z0 = Math.min(z0, j); z1 = Math.max(z1, j + 1); }
@@ -1155,7 +1173,7 @@ export class WorldView {
       const alongZ = (x1 - x0) < (z1 - z0);
       const span = alongZ ? z1 - z0 : x1 - x0;
       const g = new THREE.Group();
-      g.position.set((x0 + x1) / 2, 0, (z0 + z1) / 2);
+      g.position.set((x0 + x1) / 2, map.heightAt((x0 + x1) / 2, (z0 + z1) / 2) - (d.tide > 0 ? 0.6 : 0), (z0 + z1) / 2);
       if (alongZ) g.rotation.y = Math.PI / 2;
       const tex = wallTex.clone(); tex.needsUpdate = true; tex.repeat.set(span / 3, 1);
       const wall = new THREE.Mesh(new THREE.PlaneGeometry(span, 3.4), new THREE.MeshBasicMaterial({ map: tex, color: col, transparent: true, opacity: 0.85, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
@@ -1245,7 +1263,7 @@ export class WorldView {
         else if (p.y < 0 || p.y > 11) p.y = over ? (p.y < 0 ? 10 : 0) : Math.random() * 4;
         if (p.x > 30) p.x -= 60; if (p.x < -30) p.x += 60;
         if (p.z > 30) p.z -= 60; if (p.z < -30) p.z += 60;
-        arr[i * 3] = focus.x + p.x; arr[i * 3 + 1] = (over || this.map.sky ? focus.y : 0) + p.y; arr[i * 3 + 2] = focus.z + p.z;
+        arr[i * 3] = focus.x + p.x; arr[i * 3 + 1] = (over || this.map.sky || this.map.def?.open ? focus.y : 0) + p.y; arr[i * 3 + 2] = focus.z + p.z;
       });
       this.points.geometry.attributes.position.needsUpdate = true;
     }

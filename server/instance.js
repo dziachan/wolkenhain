@@ -1,5 +1,6 @@
 // Instanzen: die Oberwelt (dauerhaft) und Dungeon-Instanzen (pro Gruppe).
-import { tickTrial, trialInfo } from './trials.js';
+import { tickTrial } from './trials.js';
+import { wegInit, wegInfo, wegTick, wegGate, wegKilled, wegValue, huntTick } from './wege.js';
 import { G, sendAll } from './game.js';
 import { Mob, Npc, Chest, nextId } from './entities.js';
 import { getMap, DUNGEONS, ZONES, zoneAt, TOWN } from '../shared/maps.js';
@@ -57,6 +58,7 @@ export class Instance {
           this.addMob(m);
         }
       });
+      wegInit(this);
       this.updateDoors();
     } else {
       // viele Monster, aber mit Abstand zueinander: man kann einzeln kämpfen oder bewusst mehrere ziehen
@@ -144,9 +146,11 @@ export class Instance {
       dungeon: this.dungeon ? { name: this.dungeon.def.name, cleared: this.dungeon.cleared } : null,
     });
     if (this.map.doors) p.send({ t: 'doors', open: [...this.map.doorOpen] });
+    if (this.weg) { this.weg.vals.delete(p.id); p.send(wegInfo(this)); }
     if (this.room) p.send(roomFor(this));
     p.dirtyMe = true;
     p.lastVitals = '';
+    p.wegVal = null;
     if (p.party) p.party.dirty = true;
   }
 
@@ -176,11 +180,7 @@ export class Instance {
     for (const m of this.mobs.values()) if (!m.dead && m.packIdx !== undefined) alive.add(m.packIdx);
     const next = new Set();
     doors.forEach((g, gi) => {
-      const done = (g.need || []).every((k) => !alive.has(k));
-      if(g.switches) {
-        this.dungeon.ready=done;
-        if(!this.dungeon.unlocked) return;
-      }
+      const done = (g.need || []).every((k) => !alive.has(k)) && wegGate(this, g);
       if (done && !(g.seal && this.sealed)) next.add(gi);
     });
     const old = this.map.doorOpen;
@@ -205,7 +205,7 @@ export class Instance {
       p.version++;
       p.send({ t: 'tp', x: p.x, z: p.z });
     }
-    for (const gi of opened) if (!doors[gi].seal || !this.unsealing) this.all({ t: 'note', msg: doors[gi].msg || 'Ein Siegel ist gebrochen – der Weg ist frei!', kind: 'quest' });
+    for (const gi of opened) if (!doors[gi].tide && doors[gi].msg !== '' && (!doors[gi].seal || !this.unsealing)) this.all({ t: 'note', msg: doors[gi].msg || 'Ein Siegel ist gebrochen – der Weg ist frei!', kind: 'quest' });
   }
   setSeal(on) {
     if (!this.map.doors || this.sealed === on) return;
@@ -249,7 +249,7 @@ export class Instance {
         const side = dx * Math.cos(t.ang) - dz * Math.sin(t.ang);
         hit = along >= -0.5 && along <= t.len && Math.abs(side) <= t.w / 2 + 0.3;
       }
-      if (hit) damagePlayer(t.src, p, t.dmg, { unavoidable: true, interrupt: true });
+      if (hit) damagePlayer(t.src, p, t.pct ? p.s.maxHp * t.pct : t.dmg, { unavoidable: true, interrupt: true, raw: !!t.pct });
     }
   }
 
@@ -271,7 +271,8 @@ export class Instance {
         for (const t of due) this.resolveTelegraph(t);
       }
     }
-    if(this.map.trial) tickTrial(this,now);
+    if (this.map.trial) tickTrial(this, now);
+    wegTick(this, now, dt);
     for (const p of this.players.values()) this.updatePlayer(p, now, dt);
     for (const m of this.mobs.values()) this.updateMob(m, now, dt);
     for (const d of this.drops.values()) if (now > d.expire) this.drops.delete(d.id);
@@ -454,6 +455,7 @@ export class Instance {
       }
       return;
     }
+    if (m.hunt) { huntTick(this, m, now, dt); return; }
     if (m.dots.length) {
       for (const d of m.dots) {
         if (now >= d.next && d.until >= now - 50) {
@@ -610,6 +612,7 @@ export class Instance {
   // ------------------------------------------------------------ Dungeon-Ereignisse
   onMobKilled(mob) {
     if (!this.dungeon) return;
+    wegKilled(this, mob);
     this.updateDoors();
     if (mob.def.boss !== 'final' || this.dungeon.cleared) return;
     this.dungeon.cleared = true;
@@ -666,7 +669,8 @@ export class Instance {
       for (const c of this.chests.values()) visit(c, false);
       for (const id of p.known.keys()) if (!seen.has(id)) { gone.push(id); p.known.delete(id); }
       const msg = { t:'s', e:ents, time:now };
-      if(this.map.trial) msg.trial=trialInfo(this,now);
+      const val = this.weg && wegValue(this, p);
+      if (val !== undefined && val !== p.wegVal) msg.w = p.wegVal = val;
       if (G.whale) msg.whale=G.whale.start;
       if (spawns.length) msg.a = spawns;
       if (gone.length) msg.d = gone;

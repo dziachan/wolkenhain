@@ -227,7 +227,7 @@ export function paintDungeonFloor(map) {
   // begehbare Fläche
   for (let j = 0; j < map.h; j++)
     for (let i = 0; i < map.w; i++) {
-      if (!map.walkableCell(i, j)) continue;
+      if (!map.walkableCell(i, j) && !map.def.open) continue;
       const n = fbm(i / 6, j / 6, 9, 3);
       if (cave) ctx.fillStyle = mix(mix('#4a3a30', '#3d4a2c', smoothstep(0.4, 0.7, n)), '#2f2a3a', smoothstep(0.65, 0.85, valueNoise(i / 3, j / 3, 4)) * 0.6);
       else if (temple) ctx.fillStyle = mix(mix('#c8b48a', '#a89a78', n), '#5a9a9a', smoothstep(0.6, 0.85, valueNoise(i / 4, j / 4, 6)) * 0.5);
@@ -262,7 +262,7 @@ export function paintDungeonFloor(map) {
         if (rnd() < 0.18) { ctx.fillStyle = 'rgba(255,255,240,0.08)'; ctx.fillRect(x + 2, y + 2, t - 4, t - 4); }
         if ((x / t + y / t) % 6 === 0) { ctx.strokeStyle = 'rgba(40,170,180,0.55)'; ctx.lineWidth = 3; ctx.strokeRect(x + 6, y + 6, t - 12, t - 12); }
       }
-    for (const [x0, z0, x1, z1] of [[53, 44, 57, 100], [53, 3, 57, 30]]) {
+    for (const [x0, z0, x1, z1] of [[53, 60, 57, 100], [53, 3, 57, 26]]) {
       ctx.fillStyle = 'rgba(30,140,160,0.55)'; ctx.fillRect(x0 * px, z0 * px, (x1 - x0) * px, (z1 - z0) * px);
       ctx.strokeStyle = '#ffd8a0'; ctx.lineWidth = 3; ctx.strokeRect(x0 * px + 4, z0 * px + 4, (x1 - x0) * px - 8, (z1 - z0) * px - 8);
     }
@@ -291,7 +291,7 @@ export function paintDungeonFloor(map) {
       ctx.strokeStyle = 'rgba(90,140,190,0.5)'; ctx.lineWidth = 1 + rnd(); ctx.stroke();
     }
     // blauer Läufer durch Halle und Thron
-    for (const [x0, z0, x1, z1] of [[57, 44, 63, 124], [57, 4, 63, 28]]) {
+    for (const [x0, z0, x1, z1] of (map.def.open ? [] : [[57, 4, 63, 28]])) {
       ctx.fillStyle = 'rgba(50,100,180,0.5)'; ctx.fillRect(x0 * px, z0 * px, (x1 - x0) * px, (z1 - z0) * px);
       ctx.strokeStyle = '#e8f6ff'; ctx.lineWidth = 3; ctx.strokeRect(x0 * px + 4, z0 * px + 4, (x1 - x0) * px - 8, (z1 - z0) * px - 8);
     }
@@ -313,8 +313,9 @@ export function paintDungeonFloor(map) {
       ctx.fillStyle = '#5a2a6a'; ctx.fillRect(x0 * px, z0 * px, (x1 - x0) * px, (z1 - z0) * px);
       ctx.strokeStyle = '#d4a84a'; ctx.lineWidth = 3; ctx.strokeRect(x0 * px + 4, z0 * px + 4, (x1 - x0) * px - 8, (z1 - z0) * px - 8);
     };
-    runner(48, 86, 52, 108);
-    runner(68, 14, 82, 44);
+    runner(58, 88, 62, 116);
+    // Rundhalle: Ringe und Kreuz aus Teppich um den Thron
+    for (const [r, wd] of [[16.5, 1.4], [9, 0.8], [4, 0.5]]) for (const [col, k] of [['#5a2a6a', 1], ['#d4a84a', 0.25]]) { ctx.beginPath(); ctx.arc(60 * px, 58 * px, r * px, 0, 7); ctx.strokeStyle = col; ctx.lineWidth = wd * px * k; ctx.stroke(); }
     // Knochenstaub
     for (let k = 0; k < 400; k++) {
       const x = rnd() * map.w, z = rnd() * map.h;
@@ -322,6 +323,7 @@ export function paintDungeonFloor(map) {
       ell(ctx, x * px, z * px, 1 + rnd() * 2, 0.8 + rnd(), rnd() * 3); fill(ctx, 'rgba(220,210,190,0.35)');
     }
   }
+  if (map.def.open) return c;
   // dunkler Rand an Wänden (Ambient Occlusion)
   for (let j = 0; j < map.h; j++)
     for (let i = 0; i < map.w; i++) {

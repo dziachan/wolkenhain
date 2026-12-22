@@ -224,6 +224,15 @@ const BUILD = {
   },
   wisp(def) {
     const b = new THREE.Group();
+    // Feste Kristalle und Siegel: schwebender Splitterkranz um einen großen Kern statt eines Irrlichts
+    if (def.static) {
+      const shard = geo('mshard', () => new THREE.OctahedronGeometry(0.3, 0));
+      const core = part(shard, def.c, { ow: OW, emissive: def.c }); core.scale.set(1.25, 2.6, 1.25); core.position.y = 1.05; b.add(core);
+      const ring = new THREE.Group(); ring.position.y = 0.55;
+      for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2, s = part(shard, i % 2 ? def.c : lighten(def.c, 0.35), { ow: OW, emissive: def.c }); s.position.set(Math.sin(a) * 0.62, -0.12 + (i % 3) * 0.1, Math.cos(a) * 0.62); s.scale.set(0.5, 1.15, 0.5); s.rotation.set(Math.cos(a) * 0.45, 0, -Math.sin(a) * 0.45); ring.add(s); }
+      b.add(ring);
+      return { body: b, gait: 'float', arms: [], tail: ring, h: 2, glow: def.c };
+    }
     const body = part(geo('mwisp', () => { const pts = []; for (let i = 0; i <= 12; i++) { const t = i / 12; pts.push(new THREE.Vector2(Math.sin(t * Math.PI) * 0.45 * (1 - t * 0.35) + 0.02, t * 1.1)); } return new THREE.LatheGeometry(pts, 18); }), def.c, { ow: OW, emissive: def.c });
     body.position.y = 0.45; b.add(body);
     eyes(b, 0.14, 1.0, 0.36, 0.08, false, '#1a3a4a');

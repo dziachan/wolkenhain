@@ -38,10 +38,12 @@ for (const pack of packs.slice(0, -1)) {
     if (await bot.fight(m, 60000)) kills++;
   }
 }
+// Wurzelhöhle: fehlende Leuchtpilze anzünden, damit sich die Dornen öffnen
+for (const [x, z] of DUNGEONS[DUNGEON].shrooms || []) await bot.walkTo(x, z, 1.5);
 const tPacks = Date.now() - t0;
 const boss = await (async () => {
   const [, bx, bz] = packs[packs.length - 1][0];
-  await bot.walkTo(bx, bz + 8, 2);
+  await bot.walkTo(bx, bz + 6, 2);
   await sleep(400);
   return bot.nearestMob((e) => e.mob === bossId);
 })();

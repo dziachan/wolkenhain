@@ -66,15 +66,15 @@ export class Ambient {
   }
 
   update(dt, t, focus) {
-    const now = this.g.serverNow();
-    const tday = dayTime(now), dl = daylight(tday);
+    const now = this.g.serverNow(), F = this.fix;   // fix: feste Tageszeit und festes Wetter (Prolog)
+    const tday = F ? F.t : dayTime(now), dl = daylight(tday);
     this.night = 1 - dl;
-    const zone = zoneAt(focus.x, focus.z);
+    const zone = F ? 'forest' : zoneAt(focus.x, focus.z);
     const region = weatherRegion(zone, focus.x, focus.z, FROST);
-    const wNow = this.g.forceWeather || weatherAt(region, now);
+    const wNow = F ? F.w : this.g.forceWeather || weatherAt(region, now);
     this.weather = wNow;
     // Wetter weich ein- und ausblenden
-    for (const k of Object.keys(this.w)) this.w[k] += ((wNow === k ? 1 : 0) - this.w[k]) * Math.min(1, dt * 0.35);
+    for (const k of Object.keys(this.w)) this.w[k] += ((wNow === k ? 1 : F?.wind && k === 'wind' ? F.wind * 0.6 : 0) - this.w[k]) * Math.min(1, dt * (F?.speed || 0.35));
     const { regen, nebel, wind, schnee } = this.w;
 
     // ---- Licht und Himmel
@@ -130,7 +130,7 @@ export class Ambient {
       if (this.g.sound.night !== (this.night > 0.6)) { this.g.sound.night = this.night > 0.6; this.g.sound.startMusic(5); }
       const W = WEATHER[wNow];
       const icon = wNow === 'klar' ? (this.night > 0.5 ? W.nightIcon : W.icon) : W.icon;
-      this.g.hud.setClock?.(`${icon} ${clockText(now)} · ${W.name}`);
+      this.g.hud.setClock?.(F ? (wNow === 'klar' ? '☀️ Morgen' : '🌧️ Sturmnacht') : `${icon} ${clockText(now)} · ${W.name}`);
     }
   }
   moveFlakes(F, on, dt, t, fx, fy, fz, step, top) {

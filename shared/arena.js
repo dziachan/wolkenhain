@@ -1,6 +1,7 @@
 // Zweite Boss-Phase: der Raum selbst wird zum Gegner. Server und Client rechnen mit derselben Geometrie.
 // room = { k, x, z, rx, rz, at, ms, … }, at = Beginn der laufenden Bewegung in der jeweils eigenen Uhr.
 export const ROOMS = {
+  gewitterkeiler: { k: 'sturm', pct: 0, name: 'Das Auge des Sturms', hint: 'Blitze schlagen ein – bleib in Bewegung!' },   // ohne eigenen Raum, nur Ansage
   pilzkoenig: { k: 'dornen', pct: 0.05, name: 'Die Wurzeln erwachen', hint: 'Dornen wuchern von den Wänden – bleib in der Mitte!', bad: 'Raus aus den Dornen!' },
   nerissa: { k: 'flut', pct: 0.06, name: 'Die Flut kommt', hint: 'Das Wasser wechselt die Seite – lauf mit der Ebbe!', bad: 'Raus aus dem Wasser!' },
   glazius: { k: 'frost', pct: 0.06, name: 'Ewiger Winter', hint: 'Nur am brennenden Feuer erfrierst du nicht!', bad: 'Zurück ans Feuer!' },

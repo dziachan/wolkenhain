@@ -237,7 +237,7 @@ export class Npc {
     this.version = 1;
   }
   full() {
-    return { id: this.id, k: 'n', npc: this.npc, x: this.x, z: this.z, f: this.f, v: 1 };
+    return { id: this.id, k: 'n', npc: this.npc, x: this.x, z: this.z, f: this.f, v: 1, walk: this.walk };
   }
 }
 
@@ -251,6 +251,6 @@ export class Chest {
     this.version = 1;
   }
   full() {
-    return { id: this.id, k: 'c', x: this.x, z: this.z, v: 1 };
+    return { id: this.id, k: 'c', x: this.x, z: this.z, v: 1, kiste: this.kiste ? 1 : undefined };
   }
 }

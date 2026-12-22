@@ -157,6 +157,7 @@ const BUILD = {
     }
     return { body: b, gait: 'walk', legs, head, tail, h: 1.3, glow: def.glow };
   },
+  boar(def) { return BUILD.wolf(def); },
   crab(def) {
     const b = new THREE.Group();
     b.add(S(def.c, 0.5, 0, 0.45, 0, 1.15, 0.55, 0.9));

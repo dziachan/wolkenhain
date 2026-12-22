@@ -7,7 +7,7 @@ import { isEquip } from './inventory.js';
 export const GEAR_CHANCE = 0.025;
 const CLASS_BIAS = 0.60;
 const CHEST_CLASS_CHANCE = 0.40;
-const regular = d => isEquip(d) && !d.uniq && d.id !== 'walreif' && !SET_OF[d.id];
+const regular = d => isEquip(d) && !d.uniq && d.id !== 'walreif' && !d.fest && !SET_OF[d.id];
 const gear = Object.values(ITEMS).filter(regular);
 const highest = Math.max(...gear.map(d => d.lvl));
 const pick = (items, random) => items[Math.floor(random() * items.length)];

@@ -7,6 +7,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 from forge import Mesh, clear, save, shade
 
+# Danach: gltf-transform quantize waffen.glb waffen.glb --quantize-position 14 --quantize-normal 8 --quantize-color 8
 clear()
 GOLD, LIGHT, BRASS = 'e99b38', 'ffe394', '915029'
 SILVER, ICE, BLUE = 'afc7df', 'f5fcff', '526483'
@@ -124,7 +125,7 @@ def sword(key, length, width, core, light, edge, trim, stone):
             for s in SIDES:
                 wing([(s*.03,.14,.01),(s*width*1.02,.37,.036),(s*width*1.36,.63,.005)],INK,EBONY,trim,.05)
                 wing([(s*.02,.27,.005),(s*width*.56,.53,.013),(s*.03,length*.85,.001)],RED,FIRE,RED,.041,target=glow)
-    elif key in ('knight','broad','flame'):
+    elif key in ('knight','broad','flame','caravan'):
         m.plate(mirror([(0,.15),(.021,.235),(.009,length*.8),(0,length*.94)]),.053,trim,bevel=.15,edge=LIGHT)
     for s in SIDES:
         if plain:
@@ -145,6 +146,7 @@ def sword(key, length, width, core, light, edge, trim, stone):
 
 
 sword('short',.56,.066,'778baa',SILVER,ICE,BRASS,'63cbd7')
+sword('caravan',.68,.074,'2e6fa8','b9d6ee',ICE,GOLD,'9fd8ff')   # Karawanenklinge aus dem Prolog
 sword('broad',.75,.081,BLUE,SILVER,ICE,'436498','48caff')
 sword('thorn',.8,.076,'348352','83ce43','eeff9b','b273d7','aeff39')
 sword('knight',.86,.086,'7d94c3','d3e2ef',ICE,GOLD,RED)

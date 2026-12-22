@@ -450,6 +450,75 @@ def wolf(a):
         for i in range(3):head.spike(c,.1*i-.1,1.322,.46,.15,.198-i*.036,-.32,.08)
     a.size=.884
 
+def boar(a):
+    # Sturmwild: Frischling, Keiler und Donnerhauer. Buckel, tiefer Kopf, Hauer, Blitzkristalle auf dem Kamm.
+    t,c,b,m=a.id,a.c,a.b,a.body
+    piglet=t in ('sturmfrischling','blitzfrischling')
+    big=t=='gewitterkeiler'
+    dark=shade(c,.62)
+    m.ball(c,0,.62,-.16,.43,.42,.66,n=16)
+    m.ball(c,0,.76 if not piglet else .68,.2,.45,.46 if not piglet else .36,.42,n=16)
+    m.ball(dark,0,.4,-.1,.33,.25,.52,n=12)
+    for s in S:
+        for i in range(2):
+            z=.29 if i==0 else -.5
+            x=s*.235
+            leg=a.joint('leg'+str(2*i+int(s>0)),x,.46,z)
+            leg.ball(c,x,.41,z,.155,.2,.17)
+            leg.plume(dark,[(x,.38,z,.115),(x,.2,z-.02,.078),(x,.07,z+.01,.088)],8)
+            for k in S:leg.ball(INK,x+k*.045,.05,z+.06,.05,.05,.085,n=7)
+        # Zottiges Fell an Schulter und Flanke
+        for i in range(4):
+            m.spike(shade(c,1.25) if i%2 else dark,s*.36,.66-.03*i,.3-.24*i,s*.13,-.27,-.12,.12,.55)
+        if piglet:   # Streifen
+            for i in range(2):m.plume(b,[(s*(.2+.15*i),.98-.13*i,.15,.012),(s*(.24+.17*i),1.0-.16*i,-.2,.045),(s*(.2+.14*i),.9-.16*i,-.62,.01)],6,.5)
+    tail=a.joint('tail',0,.76,-.78)
+    tail.plume(c,[(0,.74,-.74,.05),(.03,.82,-.92,.04),(-.05,.92,-.98,.034),(.02,1.0,-.93,.03)],7)
+    tail.ball(b,.02,1.02,-.93,.075)
+    head=a.joint('head',0,.74,.45)
+    y=.7
+    head.ball(c,0,y+.02,.6,.33,.32,.36,n=16)
+    head.plume(shade(c,1.12),[(0,y-.02,.7,.25),(0,y-.08,.95,.19),(0,y-.1,1.1,.165)],12,.9)
+    head.ball('d98a9c',0,y-.1,1.13,.165,.145,.06,n=14)
+    for s in S:
+        head.ball('6a2a44',s*.06,y-.09,1.185,.034,.05,.02,n=8)
+        head.spike(c,s*.21,y+.24,.5,s*.2,.3,-.14,.12,.5)
+        head.spike('d98a9c',s*.225,y+.27,.53,s*.13,.19,-.08,.065,.4)
+        L=.55 if piglet else 1
+        # Hauer: nach vorn und in weitem Bogen nach oben
+        head.plume(BONE,[(s*.15,y-.17,.98,.05*L+.012),(s*(.17+.13*L),y-.17,1.02+.06*L,.055*L+.01),(s*(.17+.2*L),y-.17+.17*L,1.03+.08*L,.04*L),(s*(.17+.15*L),y-.17+.36*L,1.0+.05*L,0)],8,1,SNOW)
+        if not piglet:head.plume(BONE,[(s*.17,y-.1,.86,.04),(s*.33,y-.06,.9,.038),(s*.38,y+.09,.9,0)],7,1,SNOW)
+        head.ball(dark,s*.2,y+.17,.78,.12,.05,.1,s*.35)
+    face(head,.165,y+.08,.83,.085 if piglet else .062,ICE if not piglet else '5a78d8',not piglet,piglet)
+    # Borstenkamm bis über den Rücken
+    n=5 if piglet else 9
+    for i in range(n):
+        u=i/(n-1)
+        z=.5-1.02*u
+        h=(.17 if piglet else .36)*(1.1-.6*abs(u-.3))
+        m.spike(dark if i%2 else shade(c,1.35),0,1.0+(.1 if not piglet else -.07)-.26*u*u,z,0,h,-.16,.1,.6)
+    if t=='blitzfrischling':
+        for i in range(3):m.spike(ICE,(i-1)*.1,.95-.06*abs(i-1),.08-.26*i,(i-1)*.08,.36,-.1,.075,1,SNOW)
+    if not piglet:
+        for s in S:
+            for i in range(4 if big else 3):
+                z=.22-.25*i
+                m.spike(ICE if big else GOLD,s*.2,1.0-.05*i,z,s*(.24+.04*i),(.5 if big else .34)-.06*i,-.14,.095,1,SNOW)
+        m.band(BRASS,0,.7,.36,.45,.43,.035,1.45)
+    if big:
+        # Donnerhauer: Steinpanzer auf der Stirn, gesprungene Runen, Mähne aus Gewitterwolken
+        head.ball('6b6f8f',0,y+.27,.72,.24,.11,.2,n=9)
+        head.crest(GOLD,0,y+.3,.93,.09)
+        for i in range(5):
+            u=tau*(i-2)/9
+            m.ball('8d8ac0',.47*sin(u),.86+.31*cos(u),.36-.03*abs(i-2),.2,.17,.2,n=10)
+            m.ball('b7b4e0',.4*sin(u),.97+.26*cos(u),.28,.13,.1,.13,n=9)
+        for s in S:
+            m.plume(GOLD,[(s*.42,.88,.1,.018),(s*.46,.7,-.04,.03),(s*.43,.72,-.2,.026),(s*.44,.52,-.36,0)],5,.5)
+            head.spike(ICE,s*.13,y+.33,.66,s*.12,.36,-.1,.06,1,SNOW)
+    a.size=.9
+
+
 def jointed_legs(a,n,r,y,z,reach,c,claw):
     for s in S:
         for j in range(n):
@@ -949,7 +1018,7 @@ def wisp(a):
             for j in range(3):m.spike('ff9790',s*.258,.655+j*.16,0,s*.39,.061+j*.112,-.051,.109,.62,MILK)
         m.ball(SNOW,.141,1.352,-.034,.106)
 
-builders={'puff':puff,'shroom':shroom,'shroomking':shroom,'sprout':sprout,'bunny':bunny,'stump':stump,'wolf':wolf,'crab':crab,'beetle':beetle,'spider':spider,
+builders={'puff':puff,'shroom':shroom,'shroomking':shroom,'sprout':sprout,'bunny':bunny,'stump':stump,'wolf':wolf,'boar':boar,'crab':crab,'beetle':beetle,'spider':spider,
           'skeleton':knight,'boneking':knight,'golem':golem,'goblin':goblin,'wisp':wisp}
 
 def build():

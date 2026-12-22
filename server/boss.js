@@ -3,6 +3,8 @@ import { G } from './game.js';
 import { Mob } from './entities.js';
 import { bossIntro, phase, arenaTick, arenaEnd } from './arena.js';
 import { MOBS } from '../shared/data/mobs.js';
+import { moveWithCollision } from '../shared/path.js';
+import { summonBrood } from './prolog.js';
 
 const rnd = Math.random;
 
@@ -127,6 +129,7 @@ function hardEnrage(m, bs, t, limit, text) {
 
 const ENRAGE = { pilzkoenig: 240000, knochenkoenig: 300000, nerissa: 270000, glazius: 330000 };
 const START_SHOUT = {
+  gewitterkeiler: 'GRRRROOOOARR!',
   pilzkoenig: 'Wer trampelt durch MEIN Reich?!',
   knochenkoenig: 'Die Lebenden... in meiner Gruft? Ihr werdet mir dienen!',
   nerissa: 'Ihr bringt Staub in mein Heiligtum? Die Flut wird euch reinwaschen!',
@@ -143,6 +146,46 @@ function fanWithGap(m, n, len, w, delay, mult) {
   }
 }
 const SCRIPTS = {
+  // Donnerhauer (Prolog): stürmt in gerader Linie los. Kracht er dabei gegen den Fels, liegt er kurz benommen da.
+  gewitterkeiler: {
+    init: () => ({ rush: 2500, bolt: 6000, brood: 0, phase2: false, last: 0 }),
+    tick(m, bs, now) {
+      const t = now - bs.t0, list = engaged(m), p = list[0], dt = Math.min(0.2, (now - (bs.last || now)) / 1000);
+      bs.last = now;
+      if (bs.dash) {
+        const D = bs.dash;
+        if (now < D.from) return;
+        const step = 20 * dt, [x, z] = moveWithCollision(m.inst.map, m.x, m.z, Math.sin(D.a) * step, Math.cos(D.a) * step);
+        const went = Math.hypot(x - m.x, z - m.z);
+        m.x = x; m.z = z; m.f = D.a; m.moving = true; m.channelUntil = now + 250;
+        const crash = dt > 0 && went < step * 0.5;
+        if (crash || now > D.until) {
+          bs.dash = null; m.moving = false;
+          if (crash) {
+            m.channelUntil = m.stunUntil = now + 2600;
+            m.inst.near(m, { t: 'prolog', krach: 1, x: Math.round(m.x * 10) / 10, z: Math.round(m.z * 10) / 10, id: m.id }, 80);
+          }
+        }
+        return;
+      }
+      if (!p || now < m.stunUntil) return;
+      if (t > bs.rush) {
+        bs.rush = t + (bs.phase2 ? 6500 : 8000);
+        const a = Math.atan2(p.x - m.x, p.z - m.z), wait = bs.phase2 ? 1150 : 1400, len = Math.min(26, Math.hypot(p.x - m.x, p.z - m.z) + 9), run = len / 20 * 1000;   // bis knapp hinter das Ziel, damit er in der Arena bleibt
+        shout(m, 'Donnerhauer scharrt mit den Hufen!');
+        m.inst.addTelegraph({ sh: 'l', x: m.x, z: m.z, ang: a, len, w: 3.6, delay: wait, dmg: m.atk * 2.6, src: m });
+        m.channelUntil = now + wait + run; m.f = a;
+        bs.dash = { a, from: now + wait, until: now + wait + run };
+        return;
+      }
+      if (t > bs.bolt) {
+        bs.bolt = t + (bs.phase2 ? 2600 : 7000);
+        circleAt(m, p.x, p.z, 2.6, 1500, 1.5, 'blitz');
+        if (bs.phase2) for (let k = 0; k < 3; k++) { const a = rnd() * 6.28, d = 3 + rnd() * 8, x = p.x + Math.sin(a) * d, z = p.z + Math.cos(a) * d; if (m.inst.map.walkable(x, z)) circleAt(m, x, z, 2.6, 1500 + k * 250, 1.5, 'blitz'); }
+      }
+      if (!bs.phase2 && m.hp < m.maxHp * 0.5) { bs.phase2 = true; bs.rush = t + 3500; bs.bolt = t + 2500; phase(m, 2, now); summonBrood(m, 5); }
+    },
+  },
   orkan: {
     init: () => ({ next:G.now+2600, beat:0 }),
     tick(m,b,now) {
@@ -506,6 +549,8 @@ export function bossTick(m, now) {
   sc.tick(m, m.bs, now);
   checkShields(m);
 }
+
+export function bossEnd(inst, mob) { inst.telegraphs = inst.telegraphs.filter((t) => t.src !== mob); arenaEnd(inst); }
 
 export function bossPull(mob, p) {
   G.now = Date.now();

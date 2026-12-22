@@ -28,7 +28,7 @@ def save(name):
     path = str(DEST / (name + '.glb'))
     bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', export_normals=True,
                               export_texcoords=False, export_materials='NONE',
-                              export_vertex_color='ACTIVE', export_yup=True)
+                              **({'export_vertex_color': 'ACTIVE'} if bpy.app.version >= (4, 2, 0) else {'export_colors': True}), export_yup=True)
 
 
 class Mesh:

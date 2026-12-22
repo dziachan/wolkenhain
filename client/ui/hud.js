@@ -27,7 +27,7 @@ import { gearIcon, buildSettings, syncSettings } from './settings.js';
 export const SETTINGS_KEY = 'F10';
 
 // Bilder der Figur: 3D-Modell, falls geladen, sonst 2D-Chibi (doppelte Auflösung für scharfe Kanten)
-function portraitImg(look, size) {
+export function portraitImg(look, size) {
   if (!avatarsReady()) return renderPortrait(look, size);
   const c = renderAvatarImage(look, size * 2, size * 2, { mode: 'portrait', yaw: 0.3 });
   c.style.width = c.style.height = '100%';
@@ -132,7 +132,7 @@ export class HUD {
     this.menuBtn = {};
     for (const [id, ic, key, tip] of btns) {
       const b = h('button', '', `${ic}<small>${key}</small>`);
-      b.title = `${tip} (${key})`;
+      b.title = `${tip} (${key})`; b.dataset.id = id;
       b.addEventListener('click', () => this.toggle(id));
       this.menu.appendChild(b);
       this.menuBtn[id] = b;
@@ -316,7 +316,7 @@ export class HUD {
     this.me = m;
     const st = this.status;
     st.querySelector('.nm').textContent = m.name;
-    st.querySelector('.cl').textContent = CLASSES[m.cls]?.name || '';
+    st.querySelector('.cl').textContent = (CLASSES[m.cls]?.name || '') + (m.ghost ? ' · geborgt' : '');
     st.querySelector('.lvl-badge').textContent = 'Lv ' + m.lvl;
     // ab der Höchststufe füllt sich der Balken für die nächste Paragon-Stufe
     const par = m.pxpn > 0 && !(isFinite(m.xpn) && m.xpn);
@@ -337,9 +337,9 @@ export class HUD {
     if (this.wins.coll) this.renderColl();
     if (this.wins.pet) this.renderPet();
     // Hinweis-Abzeichen
-    this.badge('char', m.fsp);
-    this.badge('skills', m.fkp || (m.lvl >= CLASS_LEVEL && pathOpen(m) ? '!' : 0));
-    if (old && m.lvl === CLASS_LEVEL && old.lvl < CLASS_LEVEL && m.cls === 'vagabund') this.note('Stufe 15! Besuche Meisterin Elara in der Stadt, um deine Klasse zu wählen.', 'class');
+    this.badge('char', m.ghost ? 0 : m.fsp);
+    this.badge('skills', m.ghost ? 0 : m.fkp || (m.lvl >= CLASS_LEVEL && pathOpen(m) ? '!' : 0));
+    if (old && !m.ghost && m.lvl === CLASS_LEVEL && old.lvl < CLASS_LEVEL && m.cls === 'vagabund') this.note('Stufe 15! Besuche Meisterin Elara in der Stadt, um deine Klasse zu wählen.', 'class');
     this.buffSync(m.buffs);
   }
   badge(id, n) {
@@ -1792,7 +1792,7 @@ export class HUD {
   death(m) {
     this.close('death');
     const w = h('div', 'death');
-    w.innerHTML = `<div class="panel"><div class="panel-title">Du bist gefallen…</div><p>${m.by ? `Besiegt von <b>${esc(m.by)}</b>.` : ''}${m.lost ? `<br>Du verlierst ${fmt(m.lost)} EP.` : ''}</p><p><small>${this.g.party ? 'Ein Priester in deiner Gruppe kann dich wiederbeleben.' : ''}</small></p><button class="btn big blue">${this.g.dungeon ? { aufstieg: 'Am letzten Feuer erwachen', finsternis: 'Am letzten Leuchtpilz erwachen' }[this.map.def?.weg] || 'Am Dungeon-Eingang erwachen' : 'In Wolkenhain erwachen'}</button></div>`;
+    w.innerHTML = `<div class="panel"><div class="panel-title">Du bist gefallen…</div><p>${m.by ? `Besiegt von <b>${esc(m.by)}</b>.` : ''}${m.lost ? `<br>Du verlierst ${fmt(m.lost)} EP.` : ''}</p><p><small>${this.g.party ? 'Ein Priester in deiner Gruppe kann dich wiederbeleben.' : ''}</small></p><button class="btn big blue">${this.g.prolog ? 'Wieder aufstehen' : this.g.dungeon ? { aufstieg: 'Am letzten Feuer erwachen', finsternis: 'Am letzten Leuchtpilz erwachen' }[this.map.def?.weg] || 'Am Dungeon-Eingang erwachen' : 'In Wolkenhain erwachen'}</button></div>`;
     w.querySelector('button').addEventListener('click', () => this.g.send({ t: 'respawn' }));
     this.root.appendChild(w);
     this.wins.death = w;
@@ -1843,7 +1843,7 @@ export class HUD {
         else if (map.def?.height) {
           // Höhe als Helligkeit: tief dunkel, hoch hell
           const y = map.groundAt(i + .5, j + .5), f = map.def.open ? .62 + y / 38 : .72 + y / 9;
-          col = walk ? (map.def.open ? [190, 210, 240] : [110, 190, 200]).map((v) => Math.min(255, v * f)) : map.def.open ? [58, 72, 104] : [16, 34, 46];
+          col = walk ? (map.def.prolog ? [206, 170, 122] : map.def.open ? [190, 210, 240] : [110, 190, 200]).map((v) => Math.min(255, v * f)) : map.def.prolog ? [52, 88, 60] : map.def.open ? [58, 72, 104] : [16, 34, 46];
         }
         else if (map.isDungeon) col = walk ? (map.theme === 'cave' ? [120, 100, 130] : [110, 100, 140]) : [30, 22, 38];
         else {
@@ -1857,7 +1857,7 @@ export class HUD {
     this.miniBg = c;
     this.guide.update(this.trackId, this.qtrack);
     if (map.sky) this.setZoneName(map.name, map.id==='wal'?'Weltereignis':'Stufe 18–30');
-    else if (map.isDungeon) this.setZoneName(map.name, `Empfohlen: Stufe ${map.def.rec}`);
+    else if (map.isDungeon) this.setZoneName(map.name, map.def.prolog ? 'Auf der Straße nach Wolkenhain' : `Empfohlen: Stufe ${map.def.rec}`);
   }
   drawMinimap() {
     const cv = this.miniCv, ctx = cv.getContext('2d');

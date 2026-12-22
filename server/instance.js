@@ -1,9 +1,10 @@
 // Instanzen: die Oberwelt (dauerhaft) und Dungeon-Instanzen (pro Gruppe).
 import { tickTrial } from './trials.js';
 import { wegInit, wegInfo, wegTick, wegGate, wegKilled, wegValue, huntTick } from './wege.js';
+import { prologInit, prologInfo, prologTick, prologKilled } from './prolog.js';
 import { G, sendAll } from './game.js';
 import { Mob, Npc, Chest, nextId } from './entities.js';
-import { getMap, DUNGEONS, ZONES, zoneAt, TOWN } from '../shared/maps.js';
+import { getMap, instDef, ZONES, zoneAt, TOWN } from '../shared/maps.js';
 const TOWN_X = TOWN.x, TOWN_Z = TOWN.z;
 import { MOBS, CHAMPS, CHAMP_CHANCE, NIGHT_MOBS } from '../shared/data/mobs.js';
 import { isNight } from '../shared/worldtime.js';
@@ -41,7 +42,7 @@ export class Instance {
     this.timers = [];
     this.telegraphs = [];
     this.dungeon = this.map.isDungeon
-      ? { id: mapId, def: DUNGEONS[mapId], cleared: false, partyId: opts.partyId || 0, owner: opts.owner || 0, emptySince: Date.now(), started: Date.now(), size: Math.max(1, Math.min(5, opts.size || 1)), tier: Math.max(1, opts.tier || 1) }
+      ? { id: mapId, def: instDef(mapId), cleared: false, partyId: opts.partyId || 0, owner: opts.owner || 0, emptySince: Date.now(), started: Date.now(), size: Math.max(1, Math.min(5, opts.size || 1)), tier: Math.max(1, opts.tier || 1) }
       : null;
     for (const n of this.map.npcs) {
       const e = new Npc(n.npc, n.x, n.z, n.f);
@@ -58,7 +59,8 @@ export class Instance {
           this.addMob(m);
         }
       });
-      wegInit(this);
+      if (this.map.def.weg) wegInit(this);
+      if (this.map.def.prolog) prologInit(this);
       this.updateDoors();
     } else {
       // viele Monster, aber mit Abstand zueinander: man kann einzeln kämpfen oder bewusst mehrere ziehen
@@ -147,6 +149,7 @@ export class Instance {
     });
     if (this.map.doors) p.send({ t: 'doors', open: [...this.map.doorOpen] });
     if (this.weg) { this.weg.vals.delete(p.id); p.send(wegInfo(this)); }
+    if (this.prolog) p.send(prologInfo(this));
     if (this.room) p.send(roomFor(this));
     p.dirtyMe = true;
     p.lastVitals = '';
@@ -273,6 +276,7 @@ export class Instance {
     }
     if (this.map.trial) tickTrial(this, now);
     wegTick(this, now, dt);
+    if (this.prolog) prologTick(this, now, dt);
     for (const p of this.players.values()) this.updatePlayer(p, now, dt);
     for (const m of this.mobs.values()) this.updateMob(m, now, dt);
     for (const d of this.drops.values()) if (now > d.expire) this.drops.delete(d.id);
@@ -612,6 +616,7 @@ export class Instance {
   // ------------------------------------------------------------ Dungeon-Ereignisse
   onMobKilled(mob) {
     if (!this.dungeon) return;
+    if (this.prolog) return prologKilled(this, mob);
     wegKilled(this, mob);
     this.updateDoors();
     if (mob.def.boss !== 'final' || this.dungeon.cleared) return;
@@ -655,8 +660,8 @@ export class Instance {
           p.known.set(e.id, e.version);
         }
         if (mover && e !== p) {
-          const st = e.kind === 'p' ? e.state() : e.state_bits();
-          ents.push([e.id, r1(e.x), r1(e.z), Math.round(e.f * 100) / 100, st, Math.max(0, Math.round(e.hp)), e.moving ? 1 : 0]);
+          const st = e.kind === 'n' ? 0 : e.kind === 'p' ? e.state() : e.state_bits();
+          ents.push([e.id, r1(e.x), r1(e.z), Math.round(e.f * 100) / 100, st, Math.max(0, Math.round(e.hp || 0)), e.moving ? 1 : 0]);
         }
       };
       for (const o of this.players.values()) visit(o, true);
@@ -665,7 +670,7 @@ export class Instance {
         visit(m, true);
       }
       for (const d of this.drops.values()) visit(d, false);
-      for (const n of this.npcs.values()) visit(n, false);
+      for (const n of this.npcs.values()) visit(n, n.walk);
       for (const c of this.chests.values()) visit(c, false);
       for (const id of p.known.keys()) if (!seen.has(id)) { gone.push(id); p.known.delete(id); }
       const msg = { t:'s', e:ents, time:now };

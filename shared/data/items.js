@@ -18,6 +18,7 @@ const VAGABUND = ['vagabund'], KRIEGER = ['krieger'], MAGIER = ['magier'], WALD 
 
 // ---------- Waffen ----------
 W('holzknueppel', 'Holzknüppel', 1, 'club', { atk: 7 }, { c: '#a8733f', c2: '#6e4422' }, 20, { cls: VAGABUND });
+W('karawanenklinge', 'Karawanenklinge', 1, 'sword', { atk: 12 }, { c: '#dfeaf6', c2: '#2e6fa8', size: 0.9, glow: '#9fd8ff' }, 60, { cls: VAGABUND, fest: true });   // aus dem Prolog, fällt nirgends sonst
 W('kurzschwert', 'Kurzschwert', 5, 'sword', { atk: 15 }, { c: '#d9e2ea', c2: '#8a5a2b', size: 0.82 }, 180, { cls: VAGABUND });
 W('eisenschwert', 'Eisenschwert', 10, 'sword', { atk: 25 }, { c: '#eef4fb', c2: '#4a6fa5', size: 1 }, 650, { cls: VAGABUND });
 W('dornenklinge', 'Dornenklinge', 12, 'sword', { atk: 33, crit: 3 }, { c: '#9be36b', c2: '#5a3a80', size: 1.05, glow: '#b8ff7a' }, 900, { cls: VAGABUND });
@@ -45,7 +46,7 @@ W('sonnenzepter', 'Sonnenzepter', 22, 'scepter', { matk: 66, heal: 38 }, { c: '#
 
 // Eigene Form je Waffe für die 3D-Figur (client/render/gear.js)
 const WEAPON_STYLE = {
-  schlachtaxt: 'waraxe', kurzschwert: 'short', eisenschwert: 'broad', dornenklinge: 'thorn', ritterschwert: 'knight', runenklinge: 'rune', drachenzahn: 'dragon',
+  schlachtaxt: 'waraxe', kurzschwert: 'short', karawanenklinge: 'caravan', eisenschwert: 'broad', dornenklinge: 'thorn', ritterschwert: 'knight', runenklinge: 'rune', drachenzahn: 'dragon',
   lehrlingsstab: 'apprentice', mondstab: 'moon', sternenstab: 'star',
   jagdbogen: 'hunt', elfenbogen: 'elf', sturmbogen: 'storm',
   gebetszepter: 'prayer', lichtzepter: 'light', sonnenzepter: 'sun',
@@ -55,6 +56,7 @@ for (const [id, st] of Object.entries(WEAPON_STYLE)) I[id].look.st = st;
 
 // ---------- Rüstungen ----------
 A('leinenhemd', 'body', 'Leinenhemd', 1, { def: 3 }, { s: 'shirt', c: '#efe2c4', c2: '#8a6a45' }, 20);
+A('karawanenweste', 'body', 'Karawanenweste', 3, { def: 6, hp: 20 }, { s: 'leather', c: '#2e6fa8', c2: '#f0d8a0' }, 90, { fest: true });
 A('lederweste', 'body', 'Lederweste', 5, { def: 8, hp: 15 }, { s: 'vest', c: '#b07a48', c2: '#f2e6c8' }, 160);
 A('wanderjacke', 'body', 'Wanderjacke', 10, { def: 15, hp: 30 }, { s: 'jacket', c: '#283463', c2: '#b82845', cut: 'mariner' }, 600);
 A('sporenmantel', 'body', 'Sporenmantel', 12, { def: 20, hp: 50, vit: 2 }, { cut: 'sporen', s: 'jacket', c: '#8a5fc0', c2: '#efe0ff', deco: 'sporen' }, 900);

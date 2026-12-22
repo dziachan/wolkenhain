@@ -1,6 +1,7 @@
 // NPCs, Läden und (kleine, optionale) Aufträge.
 
 import { COSTUMES } from './costumes.js';
+import { AHNEN } from '../prolog.js';
 
 export const NPCS = {
   yuna: {
@@ -51,6 +52,13 @@ export const NPCS = {
       weapon: { w: 'sword', c: '#eef4fb', c2: '#2e5fa8', size: 1 } },
     greet: 'Nördlich liegt das Nebelmoor. Geh da erst hin, wenn du stark genug bist! Die Gruft dort... brr.',
   },
+  konrad: {   // Begleiter im Prolog
+    name: 'Wache Konrad', title: 'Karawanenwache', kind: 'chibi',
+    look: { hs: 0, hc: '#2a2a2a', ec: '#5a3a24', sk: '#e8b890', g: 'm',
+      body: { s: 'plate', c: '#b8c2cc', c2: '#2e5fa8', tier: 2 }, head: { h: 'helm', c: '#bcc6d0', c2: '#2e5fa8' }, feet: { c: '#5a6570' },
+      weapon: { w: 'sword', c: '#eef4fb', c2: '#2e5fa8', size: 1 } },
+  },
+  ...Object.fromEntries(Object.entries(AHNEN).map(([cls, a]) => ['stein_' + cls, { name: a.name, title: 'Stein berühren', kind: 'stein', ahne: cls }])),
   hanni: {
     name: 'Stallmeisterin Hanni', title: 'Reittiere', kind: 'chibi', stable: true,
     look: { hs: 4, hc: '#c0392b', ec: '#4fb36a', sk: '#f7d2b0', g: 'f',
@@ -111,6 +119,9 @@ export const QUESTS = {
   q_nachtlicht: { name:'Verirrte Sterne', map:'himmel', giver:'avia', lvl:28, after:'q_stern',kill:'sterngeist',n:9,xp:12500,gold:1450,items:[['schutzrolle',2]],
     text:'Befreie neun Sterngeister aus den Ruinen der Sternwarte. Ihre Lichter weisen dem Wal den Weg.' },
   // ---- Sonnenwiesen ----
+  q_ahnen: { name: 'Das Leuchten der Ahnen', lvl: 1, giver: 'wache', type: 'deliver', to: 'elara', xp: 60, gold: 40, items: [['trank_klein', 3]],
+    text: 'Vor der Stadt haben in der Sturmnacht die Ahnensteine geleuchtet! So etwas gab es seit hundert Jahren nicht. Erzähl das Meisterin Elara am Platz – sie weiß, was das heißt.',
+    done: 'Die Ahnen haben dir geantwortet? Dann lag ihre Kraft nicht nur im Stein. Werde stark, und komm mit Stufe 15 wieder zu mir. Dann gehört sie dir für immer.' },
   q_brief: { name: 'Post für die Meisterin', lvl: 1, type: 'deliver', to: 'elara', xp: 30, gold: 20, items: [['trank_klein', 2]],
     text: 'Kannst du diesen Brief zu Meisterin Elara bringen? Sie steht am Platz. Ich trau mich nicht, sie guckt immer so streng.',
     done: 'Ein Brief von Tobi? Wie aufmerksam. Danke dir, kleiner Bote!' },

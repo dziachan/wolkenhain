@@ -5,6 +5,7 @@ import { buildTown, onStreet, NORTH_GATE } from './town.js';
 import { TRIALS } from './trials.js';
 import { WEGE, TIDE } from './wege.js';
 import { buildSky } from './sky.js';
+import { PROLOG, PROLOG_DEF } from './prolog.js';
 import { GATHER } from './data/npcs.js';
 
 export class GameMap {
@@ -388,8 +389,11 @@ export const DUNGEONS = {
   frostzitadelle: { name: 'Frostzitadelle', theme: 'ice', minLevel: 24, rec: '25–30', boss: 'glazius', entrance: { map: 'welt', x: FROST[0], z: FROST[1] + 9 }, ...WEGE.frostzitadelle },
 };
 
+PROLOG_DEF.entrance = { map: 'welt', x: RESPAWN.x, z: RESPAWN.z + 3 };
+export const instDef = (id) => (id === PROLOG ? PROLOG_DEF : DUNGEONS[id]);   // auch der Prolog ist eine eigene Instanz
+
 function buildDungeon(id) {
-  const D = DUNGEONS[id];
+  const D = instDef(id);
   const m = new GameMap(id, D.name, D.w, D.h);
   m.isDungeon = true;
   m.theme = D.theme;
@@ -419,7 +423,7 @@ function buildDungeon(id) {
   if (D.pillars) for (const [x, z] of D.pillars) { m.block(x, z, 1.1); m.decor.push({ t: 'pillar', x, z }); }
   if (D.pools) for (const [x, z, r] of D.pools) m.block(x, z, r);
   m.packs = D.packs;
-  m.trial = { ...TRIALS[id], traps: D.traps };
+  m.trial = D.prolog ? null : { ...TRIALS[id], traps: D.traps };
   // Höhen: groundAt = fester Boden, heightAt = worauf man steht oder schwimmt (tide setzt nur der Client)
   if (D.height) {
     m.groundAt = D.height;
@@ -436,6 +440,13 @@ function buildDungeon(id) {
       for (let j = Math.floor(z0); j <= Math.floor(z1); j++)
         for (let i = Math.floor(x0); i <= Math.floor(x1); i++) if (i >= 0 && j >= 0 && i < D.w && j < D.h && m.grid[j * D.w + i] === 1) m.doorOf[j * D.w + i] = gi;
     });
+  }
+  if (D.prolog) {
+    for (const [x, z, , , r] of D.wagons) m.block(x, z, r);
+    for (const [x, z, r] of D.rocks) m.block(x, z, r);
+    for (const s of D.stones) m.block(s.x, s.z, 0.6);
+    m.npcs = D.stones.map((s) => ({ npc: 'stein_' + s.cls, x: s.x, z: s.z, f: Math.atan2(D.stones[2].x - s.x, 60 - s.z) }));
+    return m;
   }
   m.npcs = [{ npc: 'ausgang', x: D.exit[0], z: D.exit[1], f: 0 }];
 
@@ -468,7 +479,7 @@ export function getMap(id) {
   if (!cache.has(id)) {
     if (id === 'welt') cache.set(id, buildOverworld());
     else if (id === 'himmel' || id === 'wal') cache.set(id, buildSky(GameMap, id));
-    else if (DUNGEONS[id]) cache.set(id, buildDungeon(id));
+    else if (instDef(id)) cache.set(id, buildDungeon(id));
     else throw new Error('Unbekannte Karte ' + id);
   }
   return cache.get(id);

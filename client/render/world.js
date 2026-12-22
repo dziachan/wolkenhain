@@ -6,6 +6,7 @@ import * as P from './props.js';
 import { STREETS } from '../../shared/town.js';
 import { furnishTown, townLife } from './town.js';
 import { buildTrials } from './trials.js';
+import { buildSturmnacht } from './prolog.js';
 import { buildTower, buildLevels, addBoxes } from './wege.js';
 import { buildAir } from './sky.js';
 import { buildLake } from './lake.js';
@@ -265,6 +266,7 @@ export class WorldView {
       if(!map.sky) this.buildOverworld(h);
       buildAir(this);
     }
+    else if (map.def.prolog) buildSturmnacht(this);
     else {
       // Boden und Wände so bauen, als stünden alle Siegeltore offen; die Tore selbst kommen als eigene Barrieren dazu
       const open = map.doorOpen;
@@ -758,7 +760,8 @@ export class WorldView {
     this.group.add(disc);
   }
 
-  buildGates(h) {
+  buildGates(h) { this.loadGate(this.map.gates, h); }
+  loadGate(gates, h) {
     const group = new THREE.Group();
     this.group.add(group);
     new GLTFLoader().loadAsync(GATE_URL).then(({ scene }) => {
@@ -766,7 +769,7 @@ export class WorldView {
       scene.updateMatrixWorld(true);
       const model = scene.getObjectByName('Windtor');
       const geo = dequant(model.geometry.clone()).applyMatrix4(model.matrixWorld);
-      for (const { x, z, r, clock } of this.map.gates) {
+      for (const { x, z, r, clock } of gates) {
         if (clock) continue;
         const gate = new THREE.Mesh(geo, this.propMat);
         gate.userData.olw = .029;
@@ -1228,7 +1231,7 @@ export class WorldView {
     this.pdata = [];
     for (let i = 0; i < N; i++) this.pdata.push({ x: Math.random() * 60 - 30, y: Math.random() * 10, z: Math.random() * 60 - 30, s: Math.random() * 6.28 });
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    const col = { overworld: '#ffffff', cave: '#9fe8ff', temple: '#bffcff', ice: '#ffffff' }[this.map.theme] || '#d8b8ff';
+    const col = { nacht: '#cfe0ff', overworld: '#ffffff', cave: '#9fe8ff', temple: '#bffcff', ice: '#ffffff' }[this.map.theme] || '#d8b8ff';
     const mat = new THREE.PointsMaterial({ size: { overworld: 0.28, temple: 0.26, ice: 0.3 }[this.map.theme] || 0.2, map: glowTex(col), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: col });
     this.points = new THREE.Points(geo, mat);
     this.points.frustumCulled = false;

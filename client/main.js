@@ -164,7 +164,7 @@ function previewLoop3d() {
   previewRaf = requestAnimationFrame(step);
 }
 
-$('c-go').addEventListener('click', () => net.send({ t: 'create', look }));
+$('c-go').addEventListener('click', () => net.send({ t: 'create', look, prolog: !new URLSearchParams(location.search).has('stadt') }));
 
 // ---------------------------------------------------------------- Spielstart
 net.on('ready', async (m) => {

@@ -14,6 +14,8 @@ import { blobTexture } from './textures.js';
 import { glowSprite } from './world.js';
 import { MOBS, CHAMPS } from '../../shared/data/mobs.js';
 import { NPCS } from '../../shared/data/npcs.js';
+import { AHNEN } from '../../shared/prolog.js';
+import { CLASS_ORDER } from '../../shared/data/classes.js';
 import { SET_OF, SET_COLOR } from '../../shared/data/sets.js';
 import { ITEMS, RARITY_COLORS } from './itemmeta.js';
 import { ST_SIT, ST_DEAD, ST_CAST } from '../../shared/constants.js';
@@ -320,6 +322,7 @@ export class NpcEnt extends SpriteEnt {
   constructor(game, d) {
     super(game, d);
     this.npc = d.npc;
+    this.walk = d.walk;
     this.def = NPCS[d.npc];
     this.name = this.def.name;
     this.title = this.def.title;
@@ -331,6 +334,7 @@ export class NpcEnt extends SpriteEnt {
   }
   buildSpecial() {
     if (this.special === 'gather') return this.buildGather();
+    if (this.special === 'stein') return this.buildStein();
     if (this.special === 'crystal') {
       const mat = new THREE.MeshLambertMaterial({ color: '#8fe8ff', emissive: '#3ab8ff', emissiveIntensity: 0.8, transparent: true, opacity: 0.92 });
       this.crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.9, 0), mat);
@@ -373,6 +377,39 @@ export class NpcEnt extends SpriteEnt {
       const g = glowSprite(col, 5, 0.55); g.position.y = 1.7; this.group.add(g);
       this.shadow.visible = false;
     }
+  }
+  // Ahnenstein (Prolog): Menhir mit leuchtender Rune, davor die durchscheinende Gestalt des Ahnen
+  buildStein() {
+    const A = this.ahne = AHNEN[this.def.ahne], cls = this.def.ahne;
+    const stone = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.85, 3.6, 6), new THREE.MeshLambertMaterial({ color: '#8f93a8', flatShading: true }));
+    stone.position.y = 1.7; stone.scale.z = 0.6; stone.rotation.z = Math.sin(this.id) * 0.05; stone.castShadow = true;
+    const cap = new THREE.Mesh(new THREE.DodecahedronGeometry(0.52, 0), stone.material); cap.position.y = 3.5; cap.scale.set(1, 0.6, 0.62);
+    this.rune = new THREE.Mesh(new THREE.RingGeometry(0.2, 0.3, 4 + CLASS_ORDER.indexOf(cls)), new THREE.MeshBasicMaterial({ color: A.c, transparent: true, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false }));
+    this.rune.position.set(0, 2.5, 0.42);
+    this.glow = glowSprite(A.c, 4.5, 0.1); this.glow.position.y = 2;
+    this.group.add(stone, cap, this.rune, this.glow);
+    const look = { hs: { magier: 3, waldlaeufer: 2, priester: 1 }[cls] || 0, hc: '#ffffff', ec: A.c, sk: '#ffffff', g: cls === 'magier' || cls === 'waldlaeufer' ? 'f' : 'm', cls };
+    for (const id of A.gear) look[ITEMS[id].slot] = { ...ITEMS[id].look, tier: 3 };
+    const g = avatarsReady() && makeAvatar(look);
+    if (g) {
+      this.geist = g; g.root.position.set(0, 0.55, 0.9); g.root.scale.multiplyScalar(1.12); this.group.add(g.root);
+      this.geistMat = new THREE.MeshLambertMaterial({ color: '#ffffff', emissive: A.c, emissiveIntensity: 0.55, transparent: true, opacity: 0 });   // mit Tiefe, damit die Gestalt lesbar bleibt
+    }
+    this.shadow.scale.setScalar(1.6);
+  }
+  updateStein(dt, t) {
+    const S = this.game.prolog?.S?.id, on = ['steine', 'rotte', 'boss'].includes(S), mine = this.game.data?.ghost === this.def.ahne;
+    this.wake = (this.wake || 0) + ((on ? 1 : 0) - (this.wake || 0)) * Math.min(1, dt * 1.6);
+    this.rune.material.opacity = 0.12 + this.wake * (0.75 + Math.sin(t * 3 + this.id) * 0.2); this.rune.rotation.z = t * 0.5;
+    this.glow.material.opacity = this.wake * (mine ? 0.7 : 0.38);
+    this.label.el.style.visibility = on ? '' : 'hidden';
+    if (!this.geist) return;
+    this.geist.root.visible = this.wake > 0.05 && !mine;
+    if (!this.geist.root.visible) return;
+    this.geist.root.position.y = 0.55 + Math.sin(t * 1.4 + this.id) * 0.12;
+    this.geistMat.opacity = this.wake * (0.6 + Math.sin(t * 2.3 + this.id) * 0.1);
+    this.geist.setBase('idle'); this.geist.update(dt);
+    this.geist.root.traverse((o) => { if (o.isMesh && o.material !== this.geistMat) { o.material = this.geistMat; o.castShadow = false; } });
   }
   // Sammelstelle: kleine leuchtende Pflanzen, Pilze oder Kristalle
   buildGather() {
@@ -419,15 +456,16 @@ export class NpcEnt extends SpriteEnt {
   }
   frameCanvas(view, anim, fr) { return this.def.kind === 'chibi' ? renderChibi(this.def.look, view, anim, fr) : null; }
   update(dt, now) {
-    this.moving = false;
+    if (!this.walk) this.moving = false;
     // NPCs drehen sich zum Spieler, wenn er nah ist
-    if (this.avatar) {
+    if (this.avatar && !this.walk) {
       const me = this.game.me;
       if (this.baseF === undefined) this.baseF = this.f;
       this.f = me && Math.hypot(me.rx - this.rx, me.rz - this.rz) < 8 ? Math.atan2(me.rx - this.rx, me.rz - this.rz) : this.baseF;
     }
     super.update(dt, now);
     const t = now / 1000;
+    if (this.rune) this.updateStein(dt, t);
     if (this.crystal) {
       this.crystal.rotation.y += dt * 0.9;
       this.crystal.position.y = 2.6 + Math.sin(t * 2) * 0.18;
@@ -669,10 +707,10 @@ export class ChestEnt extends Ent {
     this.glow.position.y = 1;
     this.group.add(this.glow);
     this.label = new Label(game.labelLayer, 'name chest');
-    this.label.setHTML('<b>Schatztruhe</b><small>Klicken zum Öffnen</small>');
+    this.label.setHTML(`<b>${d.kiste ? 'Schmiedekiste' : 'Schatztruhe'}</b><small>Klicken zum Öffnen</small>`);
     this.rx = d.x; this.rz = d.z;
     this.opened = false;
-    this.fallT = 0;
+    this.fallT = d.kiste ? 9 : 0;   // Kisten der Karawane stehen schon da
     this.openT = -1;
   }
   // best = höchste Seltenheit des Inhalts: danach richtet sich die Lichtsäule

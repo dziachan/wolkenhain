@@ -13,23 +13,24 @@ import { applyLevelUps } from './combat.js';
 import { handle, meData } from './handlers.js';
 import { sendParty, leave as leaveParty } from './party.js';
 import { validName, newChar, sanitizeLook, LOOK_OPTIONS } from './account.js';
+import { startProlog } from './prolog.js';
 import { TICK_MS, SNAP_MS } from '../shared/constants.js';
-import { DUNGEONS, RESPAWN } from '../shared/maps.js';
+import { RESPAWN } from '../shared/maps.js';
 
 export function createCore(store, { log = console.log } = {}) {
   board.init(store.loadBoard?.(), store.saveBoard ? (d) => store.saveBoard(d) : null);
   G.overworld = G.overworld || new Instance('welt');
 
   function saveChar(p) {
-    const c = p.c;
+    const c = p.acc.char;   // unter geborgter Kraft (Prolog) ist p.c nur eine Kopie
     if (p.inst?.map.sky) { c.x = RESPAWN.x; c.z = RESPAWN.z; }
     else if (p.inst && !p.inst.dungeon) { c.x = p.x; c.z = p.z; }
-    else if (p.inst?.dungeon) { const e = DUNGEONS[p.inst.mapId].entrance; c.x = e.x; c.z = e.z; }
+    else if (p.inst?.dungeon) { const e = p.inst.map.def.entrance; c.x = e.x; c.z = e.z; }
     c.map = 'welt';
-    c.hp = p.dead ? Math.round(p.s.maxHp * 0.5) : Math.round(p.hp);
-    c.mp = Math.round(p.mp);
+    c.hp = p.ghost ? null : p.dead ? Math.round(p.s.maxHp * 0.5) : Math.round(p.hp);
+    c.mp = p.ghost ? null : Math.round(p.mp);
     try { store.saveAccount(p.acc); } catch (e) { console.error('Speichern fehlgeschlagen', p.name, e); }
-    board.update(p);
+    if (!p.ghost) board.update(p);
   }
 
   function enterWorld(sock, acc) {
@@ -42,7 +43,8 @@ export function createCore(store, { log = console.log } = {}) {
     G.players.set(p.id, p);
     G.byName.set(p.name.toLowerCase(), p);
     sock.send(JSON.stringify({ t: 'ready', dev: G.dev }));
-    G.overworld.addPlayer(p, p.c.x, p.c.z);
+    if (p.c.prolog !== undefined) startProlog(p, Instance);
+    else G.overworld.addPlayer(p, p.c.x, p.c.z);
     applyLevelUps(p);
     p.send({ t: 'chat', ch: 'sys', msg: `Willkommen in Wolkenhain, ${p.name}! Linksklick: laufen & angreifen · Mausrad: Zoom · /hilfe` });
     // Nach dem Online-Neustart gehört ein wiederverwendeter Name einem neuen Konto.
@@ -96,6 +98,7 @@ export function createCore(store, { log = console.log } = {}) {
         return err('Dieser Name wurde inzwischen vergeben. Bitte wähle einen anderen.');
       }
       const created = { ...acc, char: newChar(acc.name, sanitizeLook(m.look)) };
+      if (m.prolog) created.char.prolog = 0;   // der Client schickt neue Figuren zuerst in die Sturmnacht
       store.saveAccount(created);
       sock.acc = created;
       return enterWorld(sock, created);

@@ -9,7 +9,7 @@ if (process.env.GFX) await page.addInitScript((q) => { localStorage.setItem('wh-
 const errs = [];
 page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') errs.push(m.type() + ': ' + m.text()); });
 page.on('pageerror', (e) => errs.push('pageerror: ' + e.message + '\n' + (e.stack || '').split('\n').slice(0, 4).join('\n')));
-await page.goto(`http://localhost:${port}/${process.env.Q || ""}`);
+await page.goto(`http://localhost:${port}/${process.env.Q || "?stadt"}`);
 await sleep(600);
 await page.screenshot({ path: `${out}/01-login.png` });
 await page.fill('#l-name', name);

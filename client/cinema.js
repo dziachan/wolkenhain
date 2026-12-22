@@ -1,6 +1,7 @@
 // Regie: Kamerafahrten, Balken, Namenskarten und Zeitlupe für Bosse.
 const ease = (t) => (t < 0 ? 0 : t > 1 ? 1 : t * t * (3 - 2 * t));
 const TITLES = {
+  gewitterkeiler: 'Der Gewitterkeiler',
   pilzkoenig: 'Herrscher der Wurzeltiefe', nerissa: 'Königin der Gezeiten', glazius: 'Der ewige Winter', knochenkoenig: 'Herr der ewigen Nacht',
 };
 const el = (cls, html = '') => { const d = document.createElement('div'); d.className = cls; d.innerHTML = html; return d; };

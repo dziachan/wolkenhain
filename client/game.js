@@ -1,5 +1,6 @@
 // Spiel-Client: Welt, Figuren, Eingabe, Netzwerk-Nachrichten.
 import { Wege } from './render/wege.js';
+import { Prolog, arrival } from './render/prolog.js';
 import { Cinema } from './cinema.js';
 import { Arena } from './render/arena.js';
 import * as THREE from 'three';
@@ -8,7 +9,7 @@ import { WorldView } from './render/world.js';
 import { makeEnt, toScreen, PlayerEnt } from './render/entity.js';
 import { FX } from './render/fx.js';
 import { TargetMarker, pickEntity } from './render/target.js';
-import { HUD, SETTINGS_KEY } from './ui/hud.js';
+import { HUD, SETTINGS_KEY, portraitImg } from './ui/hud.js';
 import { Sound } from './audio.js';
 import { getMap, DUNGEONS, zoneAt, ZONES } from '../shared/maps.js';
 import { Ambient } from './render/ambient.js';
@@ -100,10 +101,13 @@ export class Game {
       if (this.world) this.world.dispose();
       this.ambient?.dispose();
       this.world?.wege?.dispose();
+      this.prolog?.dispose();
+      this.prolog = null;
       this.ambient = null;
       this.map = getMap(m.map);
       this.world = new WorldView(this.s3d, this.map);
       if (this.map.def?.weg) this.world.wege = new Wege(this, this.world);
+      if (this.map.def?.prolog) this.prolog = new Prolog(this, this.world, portraitImg);
       // Tag, Nacht und Wetter nur in der Oberwelt
       if (m.map === 'welt') this.ambient = new Ambient(this, this.world);
       this.world.setQuality(this.s3d.q);
@@ -120,6 +124,9 @@ export class Game {
       this.s3d.tilt = -.27;
       this.hud.zone(this.map.name, m.map==='wal'?'Weltereignis · Stufe 27–30':'Windhafen · Stufe 18–30');
       this.sound.music('sky');
+    } else if (this.prolog) {
+      this.zoneKey = this.map.id;
+      this.sound.music('moor');
     } else if (this.map.isDungeon) {
       this.hud.zone(this.map.name, m.dungeon?.cleared ? 'Bereits gesäubert' : `Dungeon · empfohlen Stufe ${this.map.def.rec}`);
       this.zoneKey = this.map.id;
@@ -224,6 +231,7 @@ export class Game {
     on('clock', (m) => { this.clockOff = m.now - Date.now(); this.forceWeather = m.w || null; });
     // Endboss: Raserei-Countdown (Restzeit in ms, 0 = Kampf vorbei)
     on('boss', (m) => this.cinema.boss(m));
+    on('prolog', (m) => { if (m.ankunft !== undefined) arrival(this, m.ankunft); else this.prolog?.set(m); });
     on('weg', (m) => this.world.wege?.set(m));
     on('imm', (m) => { const e = this.ents.get(m.id); if (e) this.fx.text(e, m.msg, 'missn', { static: true, life: 1.4 }); this.sound.play('error'); });
     on('room', (m) => this.arena.set(m.k ? m : null));
@@ -431,7 +439,7 @@ export class Game {
     if (this.world?.wege?.fx(m)) return;
     if (this.fx.buildFx(m)) { if (m.fx === 'path') this.sound.play('levelup', m.id === this.myId ? 1 : 0.4); return; }
     switch (m.fx) {
-      case 'boom': this.fx.boom(m); this.sound.play('boom'); break;
+      case 'boom': this.fx.boom(m); this.prolog?.boomAt(m); this.sound.play('boom'); break;
       case 'goblin': { const e = this.ents.get(m.id); if (e) { this.fx.shout(e, 'Schatzkobold!', 'multi'); this.fx.pillar(e.rx, e.rz, '#ffd23a', 6, 1.2, 1); } this.sound.play('rare'); break; }
       case 'multi': { const e = this.ents.get(m.id); if (e) { this.fx.shout(e, `${m.n}× Mehrfach-Kill! +${m.pct} % EP`, 'multi'); this.fx.ring(e.rx, e.rz, '#ffd23a', 0.5, 3 + m.n * 0.3, 0.5); } this.sound.play(m.n >= 5 ? 'levelup' : 'coin'); break; }
       case 'summon': this.fx.summon(m.x, m.z); break;
@@ -881,6 +889,7 @@ export class Game {
       // Für Vorschau und Klick dieselbe Kameraposition verwenden, auch während des Zoomens.
       this.s3d.camera.updateMatrixWorld();
       if (this.mouse.overWorld && !this.mouse.rdown) this.setHover(this.pick(this.mouse.x, this.mouse.y));
+      this.prolog?.update(dt, this.t, { x: f.rx, y: f.airY ?? this.heightAt(f.rx, f.rz), z: f.rz });
       this.world.wege?.update(dt, this.t, { x: f.rx, y: f.airY ?? this.heightAt(f.rx, f.rz), z: f.rz });
       this.world.update(dt, this.t, { x: f.rx, y: f.airY ?? this.heightAt(f.rx, f.rz), z: f.rz });
       if (this.ambient) this.ambient.update(dt, this.t, { x: f.rx, y: f.airY ?? this.heightAt(f.rx, f.rz), z: f.rz });

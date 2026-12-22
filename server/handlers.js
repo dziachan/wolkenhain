@@ -1,5 +1,6 @@
 // Verarbeitung aller Client-Nachrichten eines eingeloggten Spielers.
 import { wegRespawn, wegSkip } from './wege.js';
+import { prologNpc, prologChest, prologRespawn, endProlog, startProlog } from './prolog.js';
 import { COSTUMES, COSTUME_SLOTS, costumePrice } from '../shared/data/costumes.js';
 import { G, sysMsg, notice, sendAll } from './game.js';
 import { Instance } from './instance.js';
@@ -45,7 +46,7 @@ export function meData(p) {
     buffs: p.buffs.map((b) => ({ k: b.id, ms: Math.max(0, b.until - now) })),
     party: p.party ? p.party.id : 0,
     build: c.build || null, autoMain: c.autoMain !== false,
-    pets: c.pets || [], pet: c.pet || null,
+    pets: c.pets || [], pet: c.pet || null, ghost: p.ghost || undefined,
   };
 }
 
@@ -85,6 +86,7 @@ function enterDungeon(p, dId, tier = 1) {
 }
 
 export function leaveDungeon(p, toTown = false) {
+  if (p.inst?.prolog) return endProlog(p, true);
   const D = p.inst?.dungeon?.def;
   const ow = G.overworld;
   if (toTown || !D) moveToInstance(p, ow, RESPAWN.x + (Math.random() - 0.5) * 3, RESPAWN.z + 2);
@@ -126,6 +128,7 @@ const CHEST_LOOT = {
 };
 
 function openChest(p, chest) {
+  if (p.inst.prolog) return prologChest(p, chest);
   if (p.chestsOpened.has(chest.id)) return notice(p, 'Diese Truhe hast du schon geöffnet.', 'warn');
   const L = CHEST_LOOT[chest.dungeon];
   p.chestsOpened.add(chest.id);
@@ -599,6 +602,15 @@ function chat(p, raw) {
       p.combatUntil = 0; p.recalc(); p.hp = p.s.maxHp; p.mp = p.s.maxMp; p.version++; p.dirtyMe = true;
       return;
     }
+    case 'prolog': {   // Einstiegsabenteuer ab Schritt n (0 = Anfang)
+      if (p.inst.prolog) endProlog(p, true);
+      p.acc.char.prolog = parseInt(rest[0]) || 0;
+      if (p.acc.char.prolog > 2 && !p.acc.char.inv.includes(null)) return;
+      if (p.acc.char.prolog > 2) { p.acc.char.equip.weapon = { id: 'karawanenklinge', r: 1, b: {} }; p.recalc(); p.version++; }
+      p.inst.removePlayer(p);
+      startProlog(p, Instance);
+      return;
+    }
     case 'puppen': {   // Übungsziele, die viel aushalten und nicht zurückschlagen
       for (const m of p.inst.mobs.values()) if (m.puppe === p.id) { m.dead = true; m.removeAt = G.now; }
       for (let k = 0; k < Math.min(12, parseInt(rest[0]) || 5); k++) {
@@ -746,11 +758,13 @@ export function handle(p, m) {
       if (p.casting) return;
       return setRiding(p, !p.c.riding);
     case 'cancel': return cancelCast(p);
+    case 'prolog': if (m.a === 'skip') endProlog(p, true); return;
     case 'sit': if (!p.dead) { if (m.v) setRiding(p, false); p.sit = !!m.v; } return;
     case 'chat': return chat(p, m.msg);
     case 'respawn': {
       if (!p.dead) return;
-      if (inst.weg) { inst.weg.vals.delete(p.id); revivePlayer(p, 0.5, ...inst.map.nearestWalkable(...wegRespawn(inst))); }
+      if (inst.prolog) revivePlayer(p, 1, ...inst.map.nearestWalkable(...prologRespawn(inst)));
+      else if (inst.weg) { inst.weg.vals.delete(p.id); revivePlayer(p, 0.5, ...inst.map.nearestWalkable(...wegRespawn(inst))); }
       else if (inst.map.sky) revivePlayer(p, 0.5, inst.map.respawn.x, inst.map.respawn.z);
       else revivePlayer(p, 0.5, RESPAWN.x + (Math.random() - 0.5) * 3, RESPAWN.z + 1);
       p.send({ t: 'tp', x: p.x, z: p.z });
@@ -762,6 +776,7 @@ export function handle(p, m) {
       if (c) { if (dist(p, c) < 4.5) openChest(p, c); return; }
       if (!n) return;
       if (dist(p, n) > 7) return p.send({ t: 'err', msg: 'Zu weit entfernt' });
+      if (inst.prolog) return prologNpc(p, n);
       return npcDialog(p, n);
     }
     case 'npcact': return npcAction(p, m);

@@ -10,7 +10,7 @@ await page.addInitScript(() => { localStorage.setItem('wh-gfx', 'niedrig'); loca
 const errs = new Set();
 page.on('console', (m) => { if (m.type() === 'error') errs.add(m.text()); });
 page.on('pageerror', (e) => errs.add(e.message + '\n' + (e.stack || '').split('\n').slice(0, 4).join('\n')));
-await page.goto(`http://localhost:${port}/`);
+await page.goto(`http://localhost:${port}/?stadt`);
 await page.waitForSelector('#l-name');
 await page.fill('#l-name', 'Bild' + Math.random().toString(36).slice(2, 7).replace(/\d/g, 'x')); await page.fill('#l-pass', 'test1234'); await page.click('button[type=submit]');
 await page.waitForSelector('#create', { state: 'visible', timeout: 9000 }); await page.click('#c-go');

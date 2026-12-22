@@ -17,6 +17,7 @@ import { ACHIEVEMENTS } from '../shared/data/achievements.js';
 
 // Erfolge prüfen und freischalten (Titel)
 export function checkAch(p) {
+  if (p.ghost) return;   // geborgte Kraft im Prolog zählt nicht
   const c = p.c;
   for (const a of ACHIEVEMENTS) {
     if (c.ach[a.id] || a.stat(c) < a.goal) continue;
@@ -276,6 +277,7 @@ export function killMob(mob, killer, force = 0.6) {
     killer.rush.until = now + 5000;
     killer.send({ t: 'fx', fx: 'rush', id: killer.id, n: killer.rush.n });
   }
+  if (inst.prolog) { mob.removeAt = now + 5000; return inst.onMobKilled(mob, killer); }   // im Prolog gibt es Beute nur aus den Kisten
   const drop = (it, spread = 1.2) => {
     const a = rnd() * Math.PI * 2, r = 0.4 + rnd() * spread;
     let x = mob.x + Math.cos(a) * r, z = mob.z + Math.sin(a) * r;

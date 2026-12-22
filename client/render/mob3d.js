@@ -363,6 +363,8 @@ export class Mob3D {
     this.kb.x += (dx / l) * k; this.kb.z += (dz / l) * k;
     this.squash = 1;
   }
+  // Besiegt: fliegt in Weltrichtung davon, überschlägt sich bei viel Wucht, prallt auf und zerplatzt
+  launch(dx, dz, dist, w) { const l = Math.hypot(dx, dz) || 1; this.fly = { x: dx / l, z: dz / l, d: dist, h: 0.5 + w * 0.75, T: 0.36 + w * 0.12, turns: w > 1.3 ? 2 : 0 }; }
   attack() { this.atkT = 0; }
   update(dt, anim, moving, yaw, now) {
     if (now < (this.freezeUntil || 0) && anim !== 'dead') dt = 0;
@@ -379,6 +381,16 @@ export class Mob3D {
     if (anim === 'dead') {
       if (this.deadT < 0) this.deadT = 0;
       this.deadT += dt;
+      if (this.fly) {
+        const F = this.fly, sc = this.root.scale.x, k = Math.min(1, this.deadT / F.T), b = Math.min(1, Math.max(0, this.deadT - F.T) / 0.2);
+        const go = (F.d * (k * 0.86 + (1 - (1 - b) * (1 - b)) * 0.14)) / sc, c = Math.cos(yaw), s = Math.sin(yaw);
+        this.pivot.position.set((F.x * c - F.z * s) * go, (4 * F.h * k * (1 - k) + (k >= 1 ? F.h * 0.7 * b * (1 - b) : 0)) / sc, (F.x * s + F.z * c) * go);
+        this.pivot.rotation.x = -(Math.PI / 2 * 0.95 + F.turns * Math.PI) * k;
+        const e = Math.max(0, this.deadT - F.T - 0.34);
+        this.pivot.scale.setScalar(e > 0 ? Math.max(0.001, 1 - e * 5) * (1 + Math.sin(Math.min(1, e * 5) * Math.PI) * 0.4) : 1 - 0.12 * Math.sin(b * Math.PI));
+        this.root.rotation.y = yaw;
+        return;
+      }
       const k = Math.min(1, this.deadT / 0.35);
       this.pivot.rotation.x = -k * Math.PI / 2 * 0.95;
       this.pivot.position.y = Math.sin(k * Math.PI) * 0.4;
@@ -388,12 +400,12 @@ export class Mob3D {
       this.root.rotation.y = yaw;
       return;
     }
-    if (this.deadT >= 0) { this.deadT = -1; this.pivot.rotation.x = 0; this.pivot.position.y = 0; this.pivot.scale.setScalar(1); }
+    if (this.deadT >= 0) { this.deadT = -1; this.fly = null; this.pivot.rotation.x = 0; this.pivot.position.y = 0; this.pivot.scale.setScalar(1); }
     this.root.rotation.y = yaw;
     // Rückstoß abklingen lassen (in Weltkoordinaten -> lokal über Gruppe der Entität)
     this.kb.multiplyScalar(Math.exp(-dt * 9));
     this.pivot.position.set(0, 0, 0);
-    const c = Math.cos(-yaw), s = Math.sin(-yaw);
+    const c = Math.cos(yaw), s = Math.sin(yaw);
     this.pivot.position.x = this.kb.x * c - this.kb.z * s;
     this.pivot.position.z = this.kb.x * s + this.kb.z * c;
     this.move += ((moving ? 1 : 0) - this.move) * Math.min(1, dt * 8);

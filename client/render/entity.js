@@ -510,6 +510,17 @@ export class MobEnt extends SpriteEnt {
     // kein Einfärben: das Monster zuckt nur zusammen und wird leicht zurückgestoßen
     if (src) this.m3.knock(this.rx - src.rx, this.rz - src.rz, (crit ? 0.4 : 0.22) / Math.sqrt(this.def.scale || 1));
   }
+  // liefert Landepunkt und Zeit bis zum Zerplatzen
+  launch(src, w) {
+    if (!this.m3 || this.def.boss) return null;
+    let dx = this.rx - src.rx, dz = this.rz - src.rz;
+    const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
+    let d = (0.8 + w * 1.5) / Math.sqrt(this.def.scale || 1);
+    while (d > 0.3 && this.game.map && !this.game.map.walkable(this.rx + dx * d, this.rz + dz * d)) d -= 0.3;   // nicht durch Wände
+    this.f = this.yaw3 = Math.atan2(-dx, -dz);
+    this.m3.launch(dx, dz, d, w);
+    return { x: this.rx + dx * d, z: this.rz + dz * d, land: this.m3.fly.T * 1000, pop: this.m3.fly.T * 1000 + 360 };
+  }
   play(anim, dur) { super.play(anim, dur); if (this.m3 && anim === 'attack') this.m3.attack(); }
   frameCanvas(view, anim, fr) {
     if (anim === 'sit') anim = 'idle';
@@ -523,14 +534,17 @@ export class MobEnt extends SpriteEnt {
       this.yaw3 += angDiff(this.f, this.yaw3) * Math.min(1, dt * 10);
       this.m3.update(dt, this.dead ? 'dead' : 'live', this.moving && !this.dead, this.yaw3, now);
       this.ry = this.game.heightAt(this.rx, this.rz);
-      this.group.position.set(this.rx, this.ry, this.rz);
+      // im Treffer-Stopp zittert das Ziel statt stillzustehen
+      const j = now < (this.stopUntil || 0) ? 0.07 * this.scale : 0;
+      this.group.position.set(this.rx + (Math.random() - 0.5) * j, this.ry, this.rz + (Math.random() - 0.5) * j);
       this.shadow.position.y = 0.04;
       if (this.dead) {
+        if (this.m3.fly) this.shadow.position.set(this.m3.pivot.position.x, 0.04, this.m3.pivot.position.z);
         this.deadT = (this.deadT || 0) + dt;
         this.shadow.material.opacity = 0.55 * Math.max(0, 1 - Math.max(0, this.deadT - 1.1) * 3);
         if (this.aura) this.aura.visible = false;
         if (this.glow) this.glow.visible = false;
-      } else { this.deadT = 0; this.shadow.material.opacity = 0.55; if (this.aura) this.aura.visible = true; if (this.glow) this.glow.visible = true; }
+      } else { this.deadT = 0; this.shadow.position.set(0, 0.04, 0); this.shadow.material.opacity = 0.55; if (this.aura) this.aura.visible = true; if (this.glow) this.glow.visible = true; }
       if (this.aura) this.aura.material.opacity = 0.22 + Math.sin(now / 300) * 0.08;
       for (const a of [this.champAura, this.rareAura]) if (a) { a.visible = !this.dead; a.material.opacity = 0.35 + Math.sin(now / 220) * 0.15; }
       return;

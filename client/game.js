@@ -142,7 +142,14 @@ export class Game {
       if (e.k === 'm') {
         this.sound.play(e.def.boss ? 'bossdie' : 'die');
         const sz = e.def.scale || 1;
-        setTimeout(() => this.fx.pop(e.rx, (e.ry || 0) + 0.6 * sz, e.rz, e.def.c, sz), 1100);
+        const s = m.s && this.ents.get(m.s), L = s && e.launch(s, m.w || 0.6);
+        if (L) {
+          setTimeout(() => { this.fx.burst(L.x, this.heightAt(L.x, L.z) + 0.2, L.z, '#e8dcc0', 7, 2.6, 0.7, 0.4, 0.3); if (m.w > 1.2) this.sound.play('hit', 0.4); }, L.land);
+          setTimeout(() => this.fx.pop(L.x, this.heightAt(L.x, L.z) + 0.5 * sz, L.z, e.def.c, sz), L.pop);
+          this.fx.flash(e.rx, (e.ry || 0) + 0.8, e.rz, '#fff2c0', 2 + m.w, 0.16);
+          this.fx.ring(e.rx, e.rz, '#ffffff', 0.3, 1.4 + m.w * 0.6, 0.22);
+          if (s === this.me) { this.stop(e, 45 + m.w * 45); this.s3d.shake = Math.max(this.s3d.shake, 0.12 + m.w * 0.16); }
+        } else setTimeout(() => this.fx.pop(e.rx, (e.ry || 0) + 0.6 * sz, e.rz, e.def.c, sz), 1100);
         this.fx.stars(e.rx, (e.ry || 0) + 0.8, e.rz, 5);
         if (this.me && Math.hypot(e.rx - this.me.rx, e.rz - this.me.rz) < 22) this.fx.orbs(e.rx, (e.ry || 0) + 1, e.rz, this.me, e.def.boss ? 30 : 7);
       }
@@ -329,9 +336,21 @@ export class Game {
       else if (d === this.me) this.sound.play('hurt', 0.6);
       else if (s && s.k === 'p' && !m.k && this.me && Math.hypot(d.rx - this.me.rx, d.rz - this.me.rz) < 14) this.sound.play('hit', 0.25);
     }
+    // Treffer-Stopp: beide Beteiligten frieren für einen Wimpernschlag ein, dadurch wirkt der Schlag schwer
+    if (mine && !m.dot && !m.sd && d.k === 'm') this.stop(d, m.b ? 150 : m.c ? 80 : this.me.avatar?.wtype === 'greatsword' ? 55 : 32);
     if (d === this.me) this.hud.hurtFlash();
     if (mine && d.k === 'm' && !this.target) this.setTarget(d);
   }
+
+  stop(e, ms) {
+    const now = performance.now();
+    if (now < (this.stopNext || 0)) ms = Math.min(ms, 25);   // schnelle Skills sollen nicht ruckeln
+    this.stopNext = now + ms + 140;
+    e.stopUntil = Math.max(e.stopUntil || 0, now + ms);
+    if (this.me) this.me.stopUntil = Math.max(this.me.stopUntil || 0, now + ms * 0.8);
+  }
+  // Zeitlupe für alles außer der eigenen Steuerung (Boss-Tod)
+  slowmo(ms, k = 0.25) { this.slow = { until: performance.now() + ms, k }; }
 
   onAtk(m) {
     const s = this.ents.get(m.s), d = this.ents.get(m.d);
@@ -835,10 +854,10 @@ export class Game {
     if (this.map) {
       const moved = this.stepMe(dt);
       this.checkZone();
-      const rt = now - INTERP_MS;
+      const rt = now - INTERP_MS, wdt = this.slow && now < this.slow.until ? dt * this.slow.k : dt;
       for (const e of this.ents.values()) {
         if (e !== this.me && e.buf.length) e.interp(rt);
-        e.update(dt, now);
+        e.update(now < (e.stopUntil || 0) ? wdt * 0.04 : wdt, now);
       }
       if (moved && this.me.footfall) {
         this.sound.footstep(this.me.mountId, this.map.isDungeon ? this.map.theme : this.zoneKey, this.px, this.pz);
@@ -850,7 +869,7 @@ export class Game {
       if (this.mouse.overWorld && !this.mouse.rdown) this.setHover(this.pick(this.mouse.x, this.mouse.y));
       this.world.update(dt, this.t, { x: f.rx, y: f.airY ?? this.heightAt(f.rx, f.rz), z: f.rz });
       if (this.ambient) this.ambient.update(dt, this.t, { x: f.rx, y: f.airY ?? this.heightAt(f.rx, f.rz), z: f.rz });
-      this.fx.update(dt);
+      this.fx.update(wdt);
       this.marker.update(dt, this.target, this.hover);
       this.hud.frame(dt, now);
       this.updateLabels();

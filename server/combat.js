@@ -1,7 +1,7 @@
 // Kampf: Schaden, Heilung, Tod, Erfahrung, Beute, Fertigkeiten.
 import { G, notice, sysMsg, sendAll } from './game.js';
 import { Drop } from './entities.js';
-import { autoMain, defOf, execMain, stanceHit, spreadDots, guardOf, nodeNews } from './builds.js';
+import { push, autoMain, defOf, execMain, stanceHit, spreadDots, guardOf, nodeNews } from './builds.js';
 import { MAIN } from '../shared/data/paths.js';
 import { mitigate, missChance, levelDiffXp, xpToNext, XP_RATE } from '../shared/formulas.js';
 import { SKILLS, skillValues } from '../shared/data/skills.js';
@@ -76,7 +76,14 @@ export function damageMob(p, mob, amount, o = {}) {
   addThreat(mob, p, v * p.s.threatMul * (o.threat || 1));
   inst.near(mob, { t: 'h', s: p.id, d: mob.id, v, c: o.crit ? 1 : 0, k: o.skill, b: o.big ? 1 : undefined, sd: o.side ? 1 : undefined, dot: o.dot ? 1 : 0, hp: Math.max(0, mob.hp), mhp: mob.maxHp });
   if (!o.proc && !o.dot) procs(p, mob, v, o, fx);
-  if (mob.hp <= 0) killMob(mob, p);
+  // Wucht: schwere Treffer werfen normale Monster zurück und bringen sie kurz aus dem Tritt
+  const heavy = v / mob.maxHp;
+  if (!o.dot && !o.proc && mob.hp > 0 && !mob.def.boss && !mob.def.static && (o.crit || o.big || heavy > 0.18) && now > (mob.pushedAt || 0) + 700) {
+    mob.pushedAt = now;
+    push(mob, p.x, p.z, (o.big ? 1.5 : 0.6) / Math.sqrt(mob.def.scale || 1));
+    mob.nextAttack = Math.max(mob.nextAttack || 0, now + 350);
+  }
+  if (mob.hp <= 0) killMob(mob, p, o.dot ? 0.4 : Math.min(2.4, 0.5 + heavy * 0.9 + (o.crit ? 0.4 : 0) + (o.big ? 0.8 : 0)));
 }
 
 // Effekte bei eigenen Treffern
@@ -198,14 +205,15 @@ function creditGroup(mob, killer) {
   return { list, key };
 }
 
-export function killMob(mob, killer) {
+// force = Wucht des letzten Treffers: so weit fliegt das Monster beim Client
+export function killMob(mob, killer, force = 0.6) {
   const inst = mob.inst;
   const now = G.now;
   mob.dead = true;
   mob.hp = 0;
   mob.diedAt = now;
   spreadDots(mob);
-  inst.near(mob, { t: 'die', id: mob.id }, 60);
+  inst.near(mob, { t: 'die', id: mob.id, s: killer?.id, w: Math.round(force * 10) / 10 }, 60);
   const { list, key } = creditGroup(mob, killer);
   const n = list.length;
   if (n) {

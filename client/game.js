@@ -863,6 +863,13 @@ export class Game {
   }
 
   // ------------------------------------------------------------------ Hauptschleife
+  // Ein Fehler in einem Teil (Wetter, Raum, Anzeige …) darf nie das ganze Bild anhalten
+  part(name, fn) {
+    try { fn(); } catch (e) {
+      const F = this.broken ||= {};
+      if (!F[name]) { F[name] = 1; console.error('Bildfehler in ' + name, e); }
+    }
+  }
   loop() {
     requestAnimationFrame(this.loop);
     const tnow = performance.now();
@@ -879,7 +886,7 @@ export class Game {
       const rt = now - INTERP_MS, wdt = this.slow && now < this.slow.until ? dt * this.slow.k : dt;
       for (const e of this.ents.values()) {
         if (e !== this.me && e.buf.length) e.interp(rt);
-        e.update(now < (e.stopUntil || 0) ? wdt * 0.04 : wdt, now);
+        this.part('Figur ' + (e.def?.id || e.k), () => e.update(now < (e.stopUntil || 0) ? wdt * 0.04 : wdt, now));
       }
       if (moved && this.me.footfall) {
         this.sound.footstep(this.me.mountId, this.map.isDungeon ? this.map.theme : this.zoneKey, this.px, this.pz);
@@ -889,15 +896,16 @@ export class Game {
       // Für Vorschau und Klick dieselbe Kameraposition verwenden, auch während des Zoomens.
       this.s3d.camera.updateMatrixWorld();
       if (this.mouse.overWorld && !this.mouse.rdown) this.setHover(this.pick(this.mouse.x, this.mouse.y));
-      this.prolog?.update(dt, this.t, { x: f.rx, y: f.airY ?? this.heightAt(f.rx, f.rz), z: f.rz });
-      this.world.wege?.update(dt, this.t, { x: f.rx, y: f.airY ?? this.heightAt(f.rx, f.rz), z: f.rz });
-      this.world.update(dt, this.t, { x: f.rx, y: f.airY ?? this.heightAt(f.rx, f.rz), z: f.rz });
-      if (this.ambient) this.ambient.update(dt, this.t, { x: f.rx, y: f.airY ?? this.heightAt(f.rx, f.rz), z: f.rz });
-      this.fx.update(wdt);
-      this.arena.update(dt, now);
-      this.marker.update(dt, this.target, this.hover);
-      this.hud.frame(dt, now);
-      this.updateLabels();
+      const at = { x: f.rx, y: f.airY ?? this.heightAt(f.rx, f.rz), z: f.rz };
+      this.part('Prolog', () => this.prolog?.update(dt, this.t, at));
+      this.part('Dungeon', () => this.world.wege?.update(dt, this.t, at));
+      this.part('Welt', () => this.world.update(dt, this.t, at));
+      this.part('Wetter', () => this.ambient?.update(dt, this.t, at));
+      this.part('Effekte', () => this.fx.update(wdt));
+      this.part('Raum', () => this.arena.update(dt, now));
+      this.part('Ziel', () => this.marker.update(dt, this.target, this.hover));
+      this.part('Oberfläche', () => this.hud.frame(dt, now));
+      this.part('Namen', () => this.updateLabels());
       this.s3d.render();
     }
     this.frames++;

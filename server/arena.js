@@ -19,7 +19,7 @@ export function bossIntro(m, now, line) {
 export function phase(m, n, now = G.now) {
   const R = ROOMS[m.def.id], a = m.inst.map.def?.arena;
   m.inst.near(m, { t: 'boss', ev: 'phase', id: m.id, n, name: R?.name, hint: R?.hint }, 120);
-  if (!R || !a) return;
+  if (!R?.k || !a) return;   // ohne eigenen Raum bleibt es bei der Ansage
   const [x, z, rx, rz] = a;
   const room = { k: R.k, x, z, rx, rz, at: now, ms: 0, pct: R.pct, boss: m.id, hurtAt: now + 3000, nextAt: now + 12000 };
   if (R.k === 'dornen') Object.assign(room, { r0: Math.max(rx, rz) + 2, r: Math.min(rx, rz) * 0.74, ms: 7000, nextAt: Infinity });

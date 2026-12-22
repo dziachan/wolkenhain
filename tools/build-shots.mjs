@@ -1,5 +1,5 @@
-// Bilder aller Hauptskills im Spiel (Entwicklerserver nötig): node tools/build-shots.mjs <port> <ordner> <x,z> pfad.form.mod[!] …
-// „!“ löst zusätzlich die Meisterform aus.
+// Bilder aller Weg-Fertigkeiten im Spiel (Entwicklerserver nötig): node tools/build-shots.mjs <port> <ordner> <x,z> weg.form.mod …
+// Drückt nacheinander alle fünf Fertigkeiten über die echte Tastenleiste und fotografiert mitten im Effekt.
 import { chromium } from 'playwright';
 const [port, out, spot, ...list] = process.argv.slice(2);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -16,16 +16,22 @@ await page.fill('#l-name', 'Bild' + Math.random().toString(36).slice(2, 7).repla
 await page.waitForSelector('#create', { state: 'visible', timeout: 9000 }); await page.click('#c-go');
 await page.waitForFunction(() => window.__game?.me && window.__game?.data, null, { timeout: 25000 });
 const cmd = (c) => page.evaluate((m) => window.__game.send({ t: 'chat', ch: 'say', msg: m }), c);
+await page.evaluate(() => window.__game.send({ t: 'prolog', a: 'skip' })); await sleep(2500);
 await cmd('/level 30'); await cmd('/zeit 12'); await cmd('/wetter klar'); await cmd(TP); await sleep(900);
-await page.addStyleTag({ content: '.chat, .questlog, .notes, .zone-title, .toast, .tracker, .minimap { display: none !important }' });
+await page.addStyleTag({ content: '.chat, .questlog, .notes, .zone-title, .toast, .tracker, .qtrack, .minimap, .tut, .tutorial, .toasts { display: none !important }' });
 await page.mouse.move(450, 300); for (let k = 0; k < 6; k++) await page.mouse.wheel(0, -200);
+await page.evaluate(() => { const g = window.__game, o = g.onKit.bind(g); g.onKit = (m, s) => { if (s === g.me) window.__used = { k: m.k, t: performance.now() }; o(m, s); }; });
 for (const e of list) {
-  const [id, f, m] = e.replace('!', '').split('.');
+  const [id, f = 0, m = 0] = e.split('.');
   await cmd(TP); await cmd(`/pfad ${id} ${f} ${m}`); await cmd('/puppen 5'); await sleep(700);
-  await page.evaluate(() => { const g = window.__game; g.stopAttack(); const t = [...g.ents.values()].filter((e) => e.k === 'm' && !e.dead).sort((a, b) => Math.hypot(a.rx - g.px, a.rz - g.pz) - Math.hypot(b.rx - g.px, b.rz - g.pz))[0]; if (t) g.attack(t); window.__ult = 0; if (!g.__w) { g.__w = 1; const o = g.onMain.bind(g); g.onMain = (m, s) => { if (m.v.endsWith('!')) window.__ult = performance.now(); else window.__hit = performance.now(); o(m, s); }; } window.__hit = 0; });
-  await page.waitForFunction(() => window.__hit && performance.now() - window.__hit > 260, null, { timeout: 9000 }).catch(() => errs.add('kein Einsatz: ' + e));
-  await page.screenshot({ path: `${out}/${id}-${f}${m}.png` });
-  if (e.endsWith('!')) { await page.waitForFunction(() => window.__ult && performance.now() - window.__ult > 560, null, { timeout: 20000 }).catch(() => errs.add('keine Meisterform: ' + e)); await page.screenshot({ path: `${out}/${id}-${f}${m}-m.png` }); }
+  if (list.indexOf(e) === 0 || process.env.FENSTER) { await page.evaluate(() => window.__game.hud.toggle?.('skills')); await sleep(500); await page.screenshot({ path: `${out}/${id}-fenster.png` }); await page.evaluate(() => window.__game.hud.toggle('skills')); await sleep(200); }
+  for (const n of [1, 2, 3, 4, 5]) {
+    const k = id + n;
+    await cmd('/heal'); await page.evaluate((k) => { const g = window.__game; window.__used = null; const t = [...g.ents.values()].filter((e) => e.k === 'm' && !e.dead).sort((a, b) => Math.hypot(a.rx - g.px, a.rz - g.pz) - Math.hypot(b.rx - g.px, b.rz - g.pz))[0]; if (t && !g.target) g.setTarget(t); const i = g.data.hotbar.findIndex((v) => v?.s === k); if (i < 0) throw new Error(k + ' liegt nicht auf der Leiste'); g.useHotbar(i); }, k).catch((x) => errs.add(x.message.split('\n')[0]));
+    await page.waitForFunction((k) => window.__used?.k === k && performance.now() - window.__used.t > (k.endsWith('5') ? 620 : 280), k, { timeout: 6000 }).catch(() => errs.add('kein Einsatz: ' + k));
+    await page.screenshot({ path: `${out}/${id}-${n}.png` });
+    await sleep(900);
+  }
 }
 console.log([...errs].slice(0, 12).join('\n') || 'keine Fehler');
 await browser.close();

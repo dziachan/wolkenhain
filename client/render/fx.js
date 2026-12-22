@@ -4,7 +4,7 @@ import { glowTex } from './world.js';
 import { runeCircleTexture, telegraphTexture, starTexture } from './textures.js';
 import { toScreen } from './entity.js';
 import { makeCanvas } from './paint.js';
-import { mainVfx, mainHit, buildFx } from './buildfx.js';
+import { mainVfx, mainHit, buildFx, dashTrail } from './buildfx.js';
 import { skillVfx, skillHit, chainBolt } from './skillfx.js';
 
 function tex(c) {
@@ -265,6 +265,7 @@ export class FX {
   mainVfx(def, src, dst, x, z) { mainVfx(this, def, src, dst, x, z); }
   mainHit(def, src, dst) { mainHit(this, def, src, dst); }
   buildFx(m) { return buildFx(this, m); }
+  dashTrail(e, x, z, ms) { dashTrail(this, e, x, z, ms); }
   skillHit(def, src, dst) { skillHit(this, def, src, dst); }
   chainBolt(a, b) { chainBolt(this, a, b); }
   shakeCam(v) { this.game.s3d.shake = Math.max(this.game.s3d.shake, v); }

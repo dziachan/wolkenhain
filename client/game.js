@@ -16,7 +16,7 @@ import { Ambient } from './render/ambient.js';
 import { LiftMenu } from './ui/lifts.js';
 import { findPath, moveWithCollision } from '../shared/path.js';
 import { SKILLS } from '../shared/data/skills.js';
-import { MAIN, mainDef, mainFor, mainReach } from '../shared/data/paths.js';
+import { KIT, STATES, kitDef, kitFor, kitReach } from '../shared/data/paths.js';
 import { refineColor } from '../shared/data/refine.js';
 import { ITEMS } from '../shared/data/items.js';
 import { MOBS, CHAMPS } from '../shared/data/mobs.js';
@@ -187,6 +187,7 @@ export class Game {
     on('dead', (m) => { this.path = null; this.intent = null; this.hud.death(m); this.sound.play('death'); });
     on('alive', (m) => { this.hud.alive(); this.px = m.x; this.pz = m.z; });
     on('tp', (m) => {
+      this.dash = null; if (this.me) this.me.airY = null;
       this.px = m.x; this.pz = m.z; this.path = null;
       if (m.fx) { this.fx.pillar(m.x, m.z, '#8fe8ff', 7, 1.2); this.sound.play('teleport'); this.s3d.target.set(m.x, this.heightAt(m.x, m.z), m.z); this.intent = null; this.hud.hideDialogs(); }
     });
@@ -204,8 +205,9 @@ export class Game {
     });
     on('cast', (m) => {
       const e = this.ents.get(m.s);
-      if (e && m.k === MAIN) {   // Hauptskill: wiederholt sich ständig, daher ohne Ausruf
-        e.castRune = this.fx.rune(e.rx, e.rz, e === this.me ? this.myMain()?.icon.c || '#fff' : '#fff', 1.2, m.dur / 1000 + 0.1, e);
+      if (e && KIT[m.k]) {
+        e.castRune = this.fx.rune(e.rx, e.rz, KIT[m.k].icon.c, KIT[m.k].ult ? 2.4 : 1.2, m.dur / 1000 + 0.1, e);
+        if (KIT[m.k].type === 'ground' && m.x !== undefined) this.fx.rune(m.x, m.z, KIT[m.k].icon.c, KIT[m.k].radius, m.dur / 1000 + 0.6);
         if (e === this.me) this.hud.cast(m.v, m.dur);
         e.f = Math.atan2(m.x - e.rx, m.z - e.rz);
         e.play('cast', m.dur + 80, 'cast');
@@ -225,6 +227,11 @@ export class Game {
     });
     on('sk', this.onSkill);
     on('cd', (m) => { this.cds[m.k] = performance.now() + m.ms; if (m.k !== 'potion') this.gcdUntil = performance.now() + 500; this.hud.cooldown(m.k, m.ms); });
+    on('mk', (m) => this.onMark(m));
+    on('dash', (m) => this.onDash(m));
+    // Eigenart ausgelöst: Fertigkeit ist sofort bereit und leuchtet
+    on('bereit', (m) => { this.cds[m.k] = 0; this.hud.ready(m.k, m.ms); this.sound.play('ready', 0.5); });
+    on('charge', (m) => this.hud.charge(m.ms));
     on('buff', (m) => this.hud.buff(m.k, m.ms));
     on('fx', this.onFx);
     on('tele', (m) => { this.fx.telegraph(m); this.sound.play('warn'); });
@@ -390,7 +397,7 @@ export class Game {
 
   onSkill(m) {
     const s = this.ents.get(m.s);
-    if (m.k === MAIN) return this.onMain(m, s);
+    if (KIT[m.k]) return this.onKit(m, s);
     const def = SKILLS[m.k];
     if (!s || !def) return;
     const d = m.d ? this.ents.get(m.d) : null;
@@ -416,24 +423,51 @@ export class Game {
     this.sound.skill(def.id, m.s === this.myId ? .9 : .42 * Math.max(0, 1 - distance / 21));
   }
 
-  // Hauptskill des Pfads: m.v beschreibt Pfad, Ausbau und Entscheidungen („!“ = Meisterform)
-  onMain(m, s) {
-    const ult = m.v?.endsWith('!'), def = mainDef(ult ? m.v.slice(0, -1) : m.v, ult);
+  // Weg-Fertigkeit: m.v beschreibt den Ausbau (pathCode), m.b = durch die Eigenart verstärkt
+  onKit(m, s) {
+    const def = kitDef(m.k, m.v);
     if (!s || !def) return;
     const d = m.d ? this.ents.get(m.d) : null, mine = s === this.me;
     if (s.castRune) { s.castRune.t = s.castRune.life; s.castRune = null; }
-    if (mine) { this.hud.castEnd(false); this.hud.mainUsed(ult); }
-    if (m.x !== undefined && def.type !== 'stance') s.f = Math.atan2(m.x - s.rx, m.z - s.rz);
-    if (def.type === 'stance' && !ult) s.play('cast', 420, 'buff');
-    else if (def.look === 'wirbel') s.play('attack', 420, 'skill');
-    else s.play(def.magic || def.proj ? 'cast' : 'attack', Math.min(420, Math.max(260, def.cd * 700)), def.magic ? 'castp' : 'skill');
-    if (s.avatar?.wtype === 'bow' && m.x !== undefined) s.action.aim = d || { rx: m.x, rz: m.z };
-    if (def.proj && d && !ult) this.fx.projectile(s, d, def.proj, Math.max(120, Math.hypot(d.rx - s.rx, d.rz - s.rz) / 22 * 1000), () => this.fx.mainHit(def, s, d), def.size);
+    if (mine) { this.hud.castEnd(false); this.hud.kitUsed(def, m.b); }
+    if (m.x !== undefined && def.type !== 'self') s.f = Math.atan2(m.x - s.rx, m.z - s.rz);
+    const n = def.hits || (def.look === 'wirbel' || def.look === 'flammen' ? def.waves : 1), step = def.hitMs || def.waveMs || 150;
+    if (def.type === 'self') s.play('cast', 420, 'buff');
+    else if (def.type === 'melee' || def.type === 'dash' || def.type === 'aoeSelf' && !def.magic || def.look === 'wurf' || def.look === 'spalt' || def.look === 'vergeltung') {
+      for (let k = 0; k < Math.min(n, 13); k++) { const go = () => { if (!s.dead) s.play('attack', n > 1 ? Math.min(380, step + 60) : def.ult ? 620 : 420, 'skill'); }; if (k) setTimeout(go, k * step); else go(); }
+    } else s.play(def.magic || def.proj ? 'cast' : 'attack', def.look === 'flammen' ? n * step : 420, def.magic ? 'castp' : 'skill');
+    if (s.avatar?.wtype === 'bow' && m.x !== undefined) { if (def.type === 'self') s.action.kind = 'buff'; else s.action.aim = d || { rx: m.x, rz: m.z }; }
+    if (def.cd >= 9 && !def.ult) this.fx.shout(s, def.name + '!', 'skill');
+    if (def.proj && d && !def.ult) for (let k = 0; k < (def.hits || 1); k++) setTimeout(() => { if (this.ents.get(d.id) === d) this.fx.projectile(s, d, def.proj, Math.max(120, Math.hypot(d.rx - s.rx, d.rz - s.rz) / 22 * 1000), () => this.fx.mainHit(def, s, d), def.size); }, k * step);
     this.fx.mainVfx(def, s, d, m.x, m.z);
+    if (m.b) this.fx.sparkleUp(s.rx, s.ry || 0, s.rz, def.icon.c, 14, 0.8);
     const distance = Math.hypot(s.rx - this.px, s.rz - this.pz);
     this.sound.main(def, mine ? 0.9 : 0.42 * Math.max(0, 1 - distance / 21));
   }
-  myMain() { const m = this.data; return m?.build && m.skills[MAIN] ? mainFor({ cls: m.cls, level: m.lvl, build: m.build }) : null; }
+  myKit(id) { const m = this.data; return m?.build ? kitFor({ cls: m.cls, level: m.lvl, build: m.build }, id) : null; }
+  skillDef(id) { return KIT[id] ? this.myKit(id) : SKILLS[id]; }
+  // Zustände auf einem Ziel, die für meine Fertigkeiten zählen (vom Server, nur für mich)
+  onMark(m) {
+    const e = this.ents.get(m.id);
+    if (!e) return;
+    e.marks ||= {};
+    if (m.n) e.marks[m.k] = { n: m.n, until: performance.now() + m.ms }; else delete e.marks[m.k];
+  }
+  hasState(e, k) {
+    if (k === 'schild') return this.vit[4] > 0;
+    if (!e || e.dead || e.k !== 'm') return false;
+    if (k === 'low') return e.hp < e.mhp * 0.35;
+    const x = e.marks?.[k];
+    return x && x.until > performance.now() ? x.n : 0;
+  }
+  onDash(m) {
+    const e = this.ents.get(m.id);
+    if (!e) return;
+    this.fx.dashTrail(e, m.x, m.z, m.ms);
+    if (e !== this.me) return;
+    this.path = null;
+    this.dash = { x0: this.px, z0: this.pz, x: m.x, z: m.z, t: performance.now(), ms: m.ms };
+  }
 
   onFx(m) {
     if (this.world?.wege?.fx(m)) return;
@@ -486,8 +520,7 @@ export class Game {
 
   rangeTo(e) {
     const d = this.data?.d;
-    const main = this.data?.autoMain ? this.myMain() : null;
-    const r = main ? mainReach(main, d?.range || 1.6) - (main.range > 5 ? 0.6 : 0) : d ? d.range : 1.6;
+    const r = d ? d.range : 1.6;
     return r + 0.6 + (e.def?.scale ? 0.45 * e.def.scale : 0.45);
   }
 
@@ -512,22 +545,38 @@ export class Game {
     if (this.attacking) { this.send({ t: 'atk', id: 0 }); this.attacking = false; }
   }
 
-  useMain() {
-    const def = this.myMain();
-    if (!def) return this.hud.err('Wähle zuerst deinen Pfad (K)');
-    const t = this.target, e = t?.k === 'm' && !t.dead ? t : this.nearestMob(14);
-    if (!e) return def.noTarget ? this.send({ t: 'skill', k: MAIN }) : this.hud.err('Kein Ziel ausgewählt');
-    this.attack(e);   // wiederholt sich von selbst; ohne Automatik kommt der Skill einmal dazu
-    if (!this.data.autoMain || def.cd > 3) this.intent = { kind: 'skill', k: MAIN, e, range: Math.max(1.6, mainReach(def, this.data.d.range)) + 0.45 };
+  // Kurz vor Ablauf gedrückt? Dann merken und auslösen, sobald es geht.
+  queueSkill(id, wait) { this.queued = { id, at: performance.now() + wait, until: performance.now() + wait + 400 }; }
+  runQueue() {
+    const q = this.queued, now = performance.now();
+    if (!q || now < q.at) return;
+    this.queued = null;
+    if (now < q.until && this.isAlive()) this.useSkill(q.id);
+  }
+  useKit(id, def) {
+    const t = this.target, R = kitReach(def, this.data.d.range);
+    if (def.type === 'self') return this.send({ t: 'skill', k: id });
+    let e = t?.k === 'm' && !t.dead ? t : this.nearestMob(Math.max(12, R));
+    const away = e ? Math.hypot(e.rx - this.px, e.rz - this.pz) - 0.45 * (e.def?.scale || 1) : 99;
+    if (def.type === 'burst' || (def.type === 'aoeSelf' && (!e || def.waves > 4 || def.noTarget || away <= R || this.data.d.range > 5))) return this.send({ t: 'skill', k: id, id: e?.id });
+    if (!e) {
+      if (def.noTarget) return this.send({ t: 'skill', k: id });
+      return this.hud.err('Kein Ziel in der Nähe');
+    }
+    if (e !== t) this.setTarget(e);
+    this.intent = { kind: 'skill', k: id, e, range: Math.max(1.6, R) + (def.type === 'melee' ? 0.6 : 0.3) + 0.45 * (e.def?.scale || 1) };
+    this.send({ t: 'atk', id: e.id });
+    this.attacking = true;
   }
 
   useSkill(id) {
-    if (id === MAIN) { if (this.isAlive() && this.data) this.useMain(); return; }
-    const def = SKILLS[id];
+    const def = this.skillDef(id);
     if (!def || !this.isAlive() || !this.data) return;
     if ((this.data.skills[id] | 0) < 1) return this.hud.err('Fertigkeit noch nicht gelernt');
-    const now = performance.now();
-    if ((this.cds[id] || 0) > now) return this.hud.err('Noch nicht bereit');
+    const now = performance.now(), wait = Math.max(this.cds[id] || 0, this.gcdUntil || 0) - now;
+    if (wait > 550) return this.hud.err('Noch nicht bereit');
+    if (wait > 0 || this.me.castRune) return this.queueSkill(id, Math.max(wait, this.me.castRune ? 60 : 0) + 20);
+    if (KIT[id]) return this.useKit(id, def);
     const t = this.target;
     if (def.type === 'melee' || def.type === 'target') {
       const e = t && t.k === 'm' && !t.dead ? t : this.nearestMob(12);
@@ -735,6 +784,14 @@ export class Game {
       this.me.airY=this.heightAt(this.px,this.pz)+(d.fall?12*d.t*d.t:4*Math.sin(Math.PI*d.t));
       if(!d.t) { this.drift=null; this.me.airY=null; }
     }
+    this.runQueue();
+    if (this.dash) {   // Sprung einer Fertigkeit: der Server hat das Ziel schon festgelegt
+      const D = this.dash, k = Math.min(1, (performance.now() - D.t) / D.ms), e = 1 - (1 - k) * (1 - k);
+      this.px = D.x0 + (D.x - D.x0) * e; this.pz = D.z0 + (D.z - D.z0) * e;
+      this.me.rx = this.px; this.me.rz = this.pz; this.me.airY = this.heightAt(this.px, this.pz) + Math.sin(k * Math.PI) * 0.7;
+      if (k >= 1) { this.dash = null; this.me.airY = null; this.lastSent = ''; }
+      return false;
+    }
     let moving = false;
     const alive = this.isAlive();
     const spd = (this.data?.d?.speed || PLAYER_SPEED) * (this.data?.d?.slow ? 0.6 : 1);
@@ -802,8 +859,8 @@ export class Game {
           }
           else if (I.kind === 'pick') { this.send({ t: 'pick', id: I.e.id }); this.intent = null; }
           else if (I.kind === 'skill') {
-            if (!casting && performance.now() > this.gcdUntil) {
-              const def = I.k === MAIN ? this.myMain() : SKILLS[I.k];
+            if (!casting && performance.now() > Math.max(this.gcdUntil, this.cds[I.k] || 0)) {
+              const def = this.skillDef(I.k);
               if (!def) { this.intent = null; return false; }
               const msg = { t: 'skill', k: I.k };
               if (I.e) msg.id = I.e.id;
@@ -980,6 +1037,11 @@ export class Game {
         const hpPct = Math.max(0, Math.min(100, (e.hp / e.mhp) * 100));
         const ncol = e.def.rare ? '#ffd23a' : e.champ ? CHAMPS[e.champ].color : col;
         html = `<b style="color:${ncol}">${e.def.boss ? '★ ' : e.def.rare ? '👑 ' : e.champ ? '⚡ ' : e.def.elite ? '◆ ' : ''}${e.name}</b> <small>Lv${e.lvl}</small>` + (show ? `<i class="hp"><i style="width:${hpPct.toFixed(1)}%"></i></i>` : '');
+        // eigene Zustände auf dem Monster als kleine farbige Punkte mit Stapelzahl
+        if (e.marks && !e.dead) {
+          const t = performance.now(), on = Object.entries(e.marks).filter(([k, x]) => x.until > t && STATES[k]);
+          if (on.length) html += `<span class="mk">${on.map(([k, x]) => `<u style="--c:${STATES[k].c}">${x.n > 1 ? x.n : ''}</u>`).join('')}</span>`;
+        }
         e.label.el.className = 'wl name mob' + (hov ? ' hovered' : '') + (objective ? ' objective' : '') + (sel ? ' sel' : '') + (show ? '' : ' faint');
       } else if (e.k === 'p') {
         const party = this.party && this.party.m.some((m) => m.id === e.id);

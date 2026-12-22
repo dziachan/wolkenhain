@@ -1,92 +1,98 @@
-// Hauptskills der Pfade (shared/data/paths.js): Auswahl, automatische Wiederholung und Wirkung.
+// Weg-Fertigkeiten (shared/data/paths.js): Wahl des Wegs, Lernen, Eigenart und Wirkung im Kampf.
 import { G, notice } from './game.js';
 import { mitigate } from '../shared/formulas.js';
 import { SKILLS } from '../shared/data/skills.js';
-import { PATHS, MAIN, NODE_LEVELS, PATH_LEVEL, pathChangeCost, pathCode, mainDef, mainLevelMul, mainReach } from '../shared/data/paths.js';
+import { PATHS, KIT, PATH_LEVEL, FORM_LEVEL, MOD_LEVEL, MASTER_LEVEL, pathChangeCost, pathCode, kitDef, kitFor, kitKnown, kitMul } from '../shared/data/paths.js';
 import { moveWithCollision } from '../shared/path.js';
+import { GCD } from '../shared/constants.js';
 import { physDamage, magicDamage, damageMob, healPlayer, partyNear, addBuff } from './combat.js';
 
 const rnd = Math.random;
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
-export const mainOf = (p, ult = false) => mainDef(pathCode(p.c), ult);
-// Definition zu einer Fertigkeit; der Hauptskill hängt vom Spieler ab
-export const defOf = (p, id) => (id === MAIN ? mainOf(p) : SKILLS[id]);
+// Definition zu einer Fertigkeit; Weg-Fertigkeiten hängen von den Entscheidungen des Spielers ab
+export const defOf = (p, id) => (KIT[id] ? kitFor(p.c, id) : SKILLS[id]);
 
-// ------------------------------------------------------------------ Auswahl
+// ------------------------------------------------------------------ Lernen
+// Weg-Fertigkeiten kommen mit der Stufe von selbst (Rang 1 gratis); Fremdes verschwindet, Punkte werden dadurch wieder frei.
+export function syncKit(c) {
+  const known = kitKnown(c), fresh = [];
+  for (const id of Object.keys(c.skills)) if (!SKILLS[id] && !known.includes(id)) delete c.skills[id];
+  c.hotbar = (c.hotbar || []).map((h) => (h?.s && !SKILLS[h.s] && !known.includes(h.s) ? null : h));
+  known.forEach((id, i) => {
+    if (c.skills[id]) return;
+    c.skills[id] = 1; fresh.push(id);
+    const hb = c.hotbar, old = hb[i], free = (from) => hb.findIndex((h, j) => j >= from && j < 8 && !h);
+    if (!old) hb[i] = { s: id };
+    else if (old.s?.startsWith('v_')) { const f = free(5); if (f >= 0) hb[f] = old; hb[i] = { s: id }; }   // Vagabundenskill macht Platz
+    else { const f = free(0); if (f >= 0) hb[f] = { s: id }; }
+  });
+  return fresh;
+}
+
 export function buildAction(p, m) {
   const c = p.c;
+  if (p.ghost) return;
   if (p.combatUntil > G.now) return p.send({ t: 'err', msg: 'Erst nach dem Kampf möglich' });
+  const sparkle = () => p.inst.near(p, { t: 'fx', fx: 'path', id: p.id, c: PATHS[c.build.path].icon.c }, 60);
   if (m.a === 'path') {
-    const P = PATHS[m.id];
+    const P = Object.hasOwn(PATHS, m.id) ? PATHS[m.id] : null;
     if (!P || P.cls !== c.cls || c.level < PATH_LEVEL || c.build?.path === m.id) return;
     const cost = c.build ? pathChangeCost(c.level) : 0;
     if (c.gold < cost) return p.send({ t: 'err', msg: `Der Wechsel kostet ${cost} Gold` });
     c.gold -= cost;
     c.build = { path: m.id };
-    if (!c.skills[MAIN]) c.skills[MAIN] = 1;
-    // Hauptskill auf den ersten Platz, Bisheriges rückt auf einen freien
-    if (!c.hotbar.some((h) => h?.s === MAIN)) {
-      const old = c.hotbar[0], free = c.hotbar.findIndex((h, i) => i > 0 && !h);
-      if (old && free > 0) c.hotbar[free] = old;
-      c.hotbar[0] = { s: MAIN };
-    }
-    notice(p, `Dein Pfad: ${P.name}!`, 'class');
-    p.inst.near(p, { t: 'fx', fx: 'path', id: p.id, c: P.icon.c }, 60);
+    syncKit(c);
+    notice(p, `Dein Weg: ${P.name}!`, 'class');
   } else if (m.a === 'form' || m.a === 'mod') {
-    const k = m.a, lvl = NODE_LEVELS[k === 'form' ? 2 : 3], i = m.i | 0;
-    if (!c.build || c.level < lvl || (i !== 0 && i !== 1) || c.build[k] === i) return;
+    const k = m.a, i = m.i | 0;
+    if (!c.build || c.level < (k === 'form' ? FORM_LEVEL : MOD_LEVEL) || (i !== 0 && i !== 1) || c.build[k] === i) return;
     c.build[k] = i;
     notice(p, `${PATHS[c.build.path][k + 's'][i].name} gewählt!`, 'class');
-    p.inst.near(p, { t: 'fx', fx: 'path', id: p.id, c: PATHS[c.build.path].icon.c }, 60);
-  } else if (m.a === 'auto') { c.autoMain = !!m.v; p.dirtyMe = true; return; }
-  else return;
-  resetMain(p);
+  } else return;
+  sparkle();
+  resetKit(p);
   p.recalc();
   p.version++;
   p.dirtyMe = true;
 }
-export function resetMain(p) {
-  p.mainN = 0; p.autoN = 0; p.ramp = null;
-  p.buffs = p.buffs.filter((b) => b.id !== MAIN);
+export function resetKit(p) {
+  p.autoN = 0; p.charge = null; p.empower = null; p.procAt = 0;
+  p.buffs = p.buffs.filter((b) => !KIT[b.id]);
 }
-// Beim Stufenaufstieg: neue Ausbaustufe ansagen
+// Beim Stufenaufstieg: neue Fertigkeiten lernen und ansagen
 export function nodeNews(p, before) {
   const c = p.c, P = PATHS[c.build?.path];
   if (!P) return;
+  for (const id of syncKit(c)) notice(p, `Neue Fertigkeit: ${KIT[id].name}! Sie liegt auf deiner Leiste.`, 'class');
   const hit = (l) => before < l && c.level >= l;
-  if (hit(18)) notice(p, `Dein Hauptskill wächst: ${P.big.name}!`, 'class');
-  if (hit(21)) notice(p, 'Entscheide dich: Welche Form soll dein Hauptskill haben? (K)', 'class');
-  if (hit(25)) notice(p, 'Vertiefe deinen Hauptskill! (K)', 'class');
-  if (hit(29)) notice(p, `Meisterschaft erreicht: ${P.master.name}!`, 'class');
+  if (hit(FORM_LEVEL)) notice(p, 'Entscheide dich: Wie sollen sich deine Fertigkeiten verändern? (K)', 'class');
+  if (hit(MOD_LEVEL)) notice(p, 'Vertiefe deinen Weg! (K)', 'class');
+  if (hit(MASTER_LEVEL)) notice(p, `Meisterschaft erreicht: ${P.master.name}!`, 'class');
 }
 
-// ------------------------------------------------------------------ Im Kampf
-export const mainRange = (p, d, m) => mainReach(d, p.s.range) + 1 + (m?.radius || 0);
-
-// Automatische Wiederholung: liefert true, wenn der Hauptskill den normalen Angriff ersetzt
-export function autoMain(p, m, now, cast) {
-  const d = p.c.skills[MAIN] ? mainOf(p) : null;
-  if (!d || p.c.autoMain === false) return false;
-  const ready = (p.cd[MAIN] || 0) <= now && p.gcdUntil <= now;
-  const far = dist(p, m);
-  if (d.type === 'stance') {
-    if (ready && far <= p.s.range + 1 + m.radius) cast(p, m);
-    return false;   // Haltung verstärkt die normalen Angriffe
-  }
-  if (far > mainRange(p, d, m)) return false;
-  if (ready) { cast(p, m); return true; }
-  return d.cd < 3;   // bei langen Abklingzeiten füllen normale Schläge die Pause
+// ------------------------------------------------------------------ Eigenart: ein Ereignis macht eine Fertigkeit sofort bereit
+export function procKit(p, on) {
+  const P = p.c.build && PATHS[p.c.build.path]?.proc;
+  if (!P || P.on !== on || p.dead || p.procAt > G.now || rnd() > P.ch) return;
+  const id = p.c.build.path + P.k;
+  if (!p.c.skills[id] || p.empower?.k === id) return;
+  p.procAt = G.now + 3500;
+  p.cd[id] = 0;
+  p.empower = { k: id, until: G.now + 8000 };   // außerdem 35 % stärker und ohne Zauberzeit
+  p.send({ t: 'bereit', k: id, ms: 8000 });
 }
+export const empowered = (p, id) => p.empower?.k === id && p.empower.until > G.now;
 
+// ------------------------------------------------------------------ Bausteine
 const scale = (p, d, base) => {
   const add = Object.entries(d.sc).reduce((a, [k, v]) => a + (p.s[k] || 0) * v, 0);
-  return (base > 0 ? 1 + add / base : 1) * mainLevelMul(p.c.skills[MAIN]);
+  return (base > 0 ? 1 + add / base : 1) * kitMul(p.c.skills[d.id]);
 };
-function ward(q, frac, cap = 0.3) {
-  q.shield = Math.min(q.s.maxHp * cap, (q.shield || 0) + q.s.maxHp * frac);
+function ward(q, frac, cap = 0.35) {
+  q.shield = Math.min(q.s.maxHp * Math.max(cap, frac), (q.shield || 0) + q.s.maxHp * frac);
   q.buffs = q.buffs.filter((b) => b.id !== 'ward');
-  q.buffs.push({ id: 'ward', until: G.now + 6000, mods: {}, shield: true });
+  q.buffs.push({ id: 'ward', until: G.now + 8000, mods: {}, shield: true });
   q.dirtyMe = true;
 }
 export function push(m, x, z, d) {
@@ -97,54 +103,67 @@ export function push(m, x, z, d) {
   if (d < 0) d = -Math.min(-d, Math.max(0, l - 1.3));   // heranziehen, aber nicht durch den Spieler hindurch
   [m.x, m.z] = moveWithCollision(m.inst.map, m.x, m.z, dx * d, dz * d);
 }
-
-// Ein Treffer des Hauptskills mit allen Zusätzen
-function hit(p, d, m, mult, o = {}) {
-  if (m.dead) return 0;
-  const now = G.now, base = d.magic ? p.s.matk : p.s.atk;
-  mult *= scale(p, d, base);
-  if (d.exec && m.hp < m.maxHp * 0.35) mult *= 1 + d.exec;
-  if (d.opener && m.hp > m.maxHp * 0.9) mult *= 1 + d.opener;
-  if (d.shatter && (m.slowUntil > now || m.stunUntil > now)) mult *= 1 + d.shatter;
-  if (d.far) mult *= 1 + d.far * Math.min(1, Math.max(0, dist(p, m) - 3) / 10);
-  if (d.ramp && !o.side) {
-    if (p.ramp?.id !== m.id || p.ramp.until < now) p.ramp = { id: m.id, n: 0 };
-    mult *= 1 + d.ramp * p.ramp.n;
-    p.ramp.n = Math.min(d.rampMax, p.ramp.n + 1); p.ramp.until = now + 3500;
+// Spieler springt ein Stück weit; bleibt vor Wänden stehen
+export function dashTo(p, ang, len, ms = 170) {
+  const map = p.inst.map, n = Math.ceil(len / 0.35);
+  let x = p.x, z = p.z;
+  for (let k = 0; k < n; k++) {
+    const nx = x + Math.sin(ang) * len / n, nz = z + Math.cos(ang) * len / n;
+    if (!map.walkable(nx, nz)) break;
+    x = nx; z = nz;
   }
-  const r = (d.magic ? magicDamage : physDamage)(p, m, mult);
-  // eigener Krit-Bonus des Skills
-  if (!r.crit && !r.miss && d.critAdd && rnd() * 100 < d.critAdd) { r.crit = true; r.d *= p.s.critDmg || 1.8; }
-  if (r.crit && d.critDmg) r.d *= 1 + d.critDmg / 1.8;
-  damageMob(p, m, r.d, { crit: r.crit, miss: r.miss, skill: MAIN, threat: d.threat || 1, big: d.ult || d.dump ? 1 : 0, side: o.side });
-  if (r.miss) return 0;
-  if (d.leech) p.hp = Math.min(p.s.maxHp, p.hp + r.d * d.leech / 100);
-  if (!m.dead) {
-    if (d.slow) { m.slowUntil = now + (d.slowDur || 2) * 1000; m.slowF = 1 - d.slow; }
-    if (!m.def.boss && !m.def.static) {
-      if (d.stunC && rnd() < d.stunC) m.stunUntil = Math.max(m.stunUntil || 0, now + d.stun * 1000);
-      if (d.freeze && rnd() < d.freeze) { m.stunUntil = Math.max(m.stunUntil || 0, now + 1500); m.inst.near(m, { t: 'fx', fx: 'frozen', id: m.id, ms: 1500 }); }
-      if (d.ult) push(m, o.x ?? p.x, o.z ?? p.z, 1.6);
-    }
-    if (d.dot) addDot(p, d, m);
-  }
-  return r.d;
+  p.x = Math.round(x * 100) / 100; p.z = Math.round(z * 100) / 100;
+  if (!map.walkable(p.x, p.z)) { p.x = x; p.z = z; }
+  p.dashUntil = G.now + ms + 60;   // so lange zählen noch unterwegs befindliche Positionsmeldungen nicht
+  p.moveBudget = 2;
+  p.inst.near(p, { t: 'dash', id: p.id, x: p.x, z: p.z, ms });
 }
-function addDot(p, d, m) {
-  const now = G.now, k = 'haupt:' + d.path;
-  const base = d.magic ? p.s.matk : p.s.atk;
-  const one = Math.max(1, Math.round(mitigate(base * d.dot * scale(p, d, base), m.defv)));
-  let D = m.dots.find((x) => x.src === p && x.k === k);
-  if (!D) { D = { src: p, k, n: 0, next: now + 1000 }; m.dots.push(D); }
-  D.n = Math.min(d.stacks || 1, D.n + 1);
-  D.dmg = one * D.n;
-  D.until = now + d.dotDur * 1000;
-  D.leech = d.dotLeech; D.spread = d.spread; D.one = one; D.dur = d.dotDur;
-  if (d.detonate && D.n >= d.stacks) {
-    m.dots = m.dots.filter((x) => x !== D);
-    m.inst.near(m, { t: 'fx', fx: 'gift', x: m.x, z: m.z, r: 2.2 });
-    damageMob(p, m, one * d.stacks * d.dotDur * 0.5 * d.detonate, { skill: MAIN, big: 1 });
+
+// Zustände auf dem Ziel. Der Spieler bekommt sie gemeldet, damit seine Leiste reagieren kann.
+const tell = (p, m, k, n, ms) => p.send({ t: 'mk', id: m.id, k, n, ms: Math.round(ms) });
+const dotOf = (p, m, tag) => m.dots.find((x) => x.src === p && x.tag === tag);
+const markOf = (p, m, k) => m.marks?.find((x) => x.src === p && x.k === k && x.until > G.now);
+const stacksOf = (p, m, k) => dotOf(p, m, k)?.n || markOf(p, m, k)?.n || 0;
+function has(p, m, k) {
+  const now = G.now;
+  if (k === 'low') return m.hp < m.maxHp * 0.35;
+  if (k === 'full') return m.hp > m.maxHp * 0.9;
+  if (k === 'schild') return p.shield > 0;
+  if (k === 'kalt') return m.slowUntil > now;
+  if (k === 'starr') return m.stunUntil > now || m.starrUntil > now;
+  return stacksOf(p, m, k) > 0;
+}
+function addMark(p, m, M) {
+  let x = markOf(p, m, M.k);
+  if (!x) { x = { src: p, k: M.k, n: 0 }; m.marks = [...(m.marks || []).filter((y) => y.until > G.now), x]; }
+  x.n = Math.min(M.max || 1, x.n + 1); x.until = G.now + M.dur * 1000; x.vuln = M.vuln || 0;
+  tell(p, m, M.k, x.n, M.dur * 1000);
+}
+export const vulnOf = (p, m) => (m.marks || []).reduce((a, x) => a + (x.src === p && x.until > G.now ? x.vuln || 0 : 0), 0);
+// Betäuben und Einfrieren wirken nicht auf Bosse, zählen dort aber für Fertigkeiten, die darauf aufbauen
+function stiff(p, m, s, ice) {
+  const ms = s * 1000;
+  if (!m.def.boss && !m.def.static) {
+    m.stunUntil = Math.max(m.stunUntil || 0, G.now + ms);
+    if (ice) m.inst.near(m, { t: 'fx', fx: 'frozen', id: m.id, ms });
   }
+  m.starrUntil = Math.max(m.starrUntil || 0, G.now + ms);
+  tell(p, m, 'starr', 1, ms);
+}
+function chill(p, m, slow, dur) {
+  m.slowUntil = G.now + dur * 1000; m.slowF = 1 - slow;
+  tell(p, m, 'kalt', 1, dur * 1000);
+}
+function addDot(p, d, m, n = 1) {
+  const now = G.now, k = 'weg:' + d.tag, base = d.magic ? p.s.matk : p.s.atk;
+  const one = Math.max(1, Math.round(mitigate(base * d.dot * scale(p, d, base), m.defv)));
+  let D = dotOf(p, m, d.tag);
+  if (!D) { D = { src: p, k, tag: d.tag, n: 0, one: 0, next: now + 1000 }; m.dots.push(D); }
+  D.n = Math.max(D.n, Math.min(d.stacks || 1, D.n + n));
+  D.one = Math.max(D.one, one); D.dmg = D.one * D.n;
+  D.dur = d.dotDur; D.until = now + d.dotDur * 1000;
+  D.leech = d.dotLeech; D.spread = d.spread; D.cap = d.stacks || 1;
+  tell(p, m, d.tag, D.n, d.dotDur * 1000);
 }
 // Seuche: beim Tod springt das Gift über (aus killMob)
 export function spreadDots(mob) {
@@ -154,18 +173,65 @@ export function spreadDots(mob) {
     for (const m of mob.inst.mobsNear(mob.x, mob.z, D.spread)) {
       if (m === mob || m.dead) continue;
       m.dots = m.dots.filter((x) => !(x.src === D.src && x.k === D.k && x.n < D.n));
-      if (!m.dots.some((x) => x.src === D.src && x.k === D.k)) m.dots.push({ ...D, next: G.now + 1000, until: G.now + D.dur * 1000 });
+      if (!dotOf(D.src, m, D.tag)) m.dots.push({ ...D, next: G.now + 1000, until: G.now + D.dur * 1000 });
+      tell(D.src, m, D.tag, D.n, D.dur * 1000);
     }
   }
 }
 
-function burnZone(p, d, x, z) {
+// Ein Treffer mit allen Zusätzen
+function hit(p, d, m, mult, o = {}) {
+  if (m.dead) return 0;
+  const base = d.magic ? p.s.matk : p.s.atk;
+  mult *= scale(p, d, base);
+  let bonus = 0;
+  for (const [k, v] of Object.entries(d.vs || {})) if (has(p, m, k)) bonus += v;
+  if (d.eat && !o.side2) {
+    const n = stacksOf(p, m, d.eat);
+    if (n) {
+      bonus += n * d.eatX;
+      const D = dotOf(p, m, d.eat), keep = d.eatKeep || 0;
+      if (D) { if (keep) { D.n = Math.min(D.n, keep); D.dmg = D.one * D.n; } else m.dots = m.dots.filter((x) => x !== D); }
+      else m.marks = m.marks.filter((x) => x.src !== p || x.k !== d.eat);
+      tell(p, m, d.eat, D && keep ? D.n : 0, keep ? D?.until - G.now : 0);
+    }
+  }
+  mult *= 1 + bonus;
+  if (d.far) mult *= 1 + d.far * Math.min(1, Math.max(0, dist(p, m) - 3) / 10);
+  const r = (d.magic ? magicDamage : physDamage)(p, m, mult);
+  if (!r.crit && !r.miss && d.critAdd && rnd() * 100 < d.critAdd) { r.crit = true; r.d *= p.s.critDmg || 1.8; }
+  damageMob(p, m, r.d, { crit: r.crit, miss: r.miss, skill: d.id, threat: d.threat || 1, big: !o.side && (d.ult || bonus >= 0.6) ? 1 : 0, side: o.side });
+  if (r.miss) return 0;
+  if (r.crit) procKit(p, 'crit');
+  if (d.leech) p.hp = Math.min(p.s.maxHp, p.hp + r.d * d.leech / 100);
+  if (m.dead) {
+    if (d.reset && !o.side) { p.cd[d.id] = 0; p.send({ t: 'bereit', k: d.id, ms: 0 }); }
+    return r.d;
+  }
+  if (d.slow) chill(p, m, d.slow, d.slowDur || 2);
+  if (d.stun && (!d.stunC || rnd() < d.stunC) && !o.side2) stiff(p, m, d.stun);
+  if (d.freeze && (!d.freezeC || rnd() < d.freezeC)) stiff(p, m, d.freeze, true);
+  if (d.push) push(m, p.x, p.z, d.push);
+  else if (d.ult && !d.pull) push(m, o.x ?? p.x, o.z ?? p.z, 1.6);
+  if (d.dot && d.tag) addDot(p, d, m, o.side ? 1 : d.addStacks || 1);
+  if (d.mark) addMark(p, m, d.mark);
+  return r.d;
+}
+
+// Boden, auf dem etwas weiterwirkt: Feuer, Giftwolke, Bannkreis, Quelle
+function groundZone(p, d, x, z) {
   const inst = p.inst, Z = d.zone;
-  inst.near({ x, z }, { t: 'fx', fx: 'brand', x, z, r: Z.r, ms: Z.dur * 1000 });
+  inst.near({ x, z }, { t: 'fx', fx: 'zone', k: d.look, x, z, r: Z.r, ms: Z.dur * 1000 });
   for (let k = 1; k <= Z.dur; k++) inst.later(k * 1000, () => {
     if (p.inst !== inst) return;
-    const base = d.magic ? p.s.matk : p.s.atk;
-    for (const m of inst.mobsNear(x, z, Z.r)) damageMob(p, m, mitigate(base * Z.f * scale(p, d, base), m.defv), { skill: MAIN, dot: 1 });
+    const base = d.magic ? p.s.matk : p.s.atk, f = scale(p, d, base);
+    for (const m of inst.mobsNear(x, z, Z.r)) {
+      damageMob(p, m, mitigate(base * Z.f * f, m.defv), { skill: d.id, dot: 1 });
+      if (m.dead) continue;
+      if (Z.slow) chill(p, m, Z.slow, 1.5); else if (d.slow) chill(p, m, d.slow, 1.5);
+      if (Z.dots || d.look === 'teppich') addDot(p, Z.dots ? d : { ...d, dot: 0.1, dotDur: 6, stacks: d.stacks || 3, tag: 'brand' }, m);
+    }
+    if (Z.heal) for (const q of partyNear(p, 40)) if (!q.dead && q.inst === inst && Math.hypot(q.x - x, q.z - z) <= Z.r + 0.5 && q.hp < q.s.maxHp) healPlayer(p, q, base * Z.heal * f + p.s.heal * 0.5, d.id);
   });
 }
 const nearest = (inst, from, r, skip) => {
@@ -174,175 +240,204 @@ const nearest = (inst, from, r, skip) => {
   return best;
 };
 function splashHit(p, d, m, mult) {
-  if (!d.splash) return;
-  for (const o of p.inst.mobsNear(m.x, m.z, d.splash)) if (o !== m) hit(p, d, o, mult * d.splashF, { side: 1, x: m.x, z: m.z });
+  if (!d.splash) return 0;
+  let sum = 0;
+  const { slow, stun, reset, eat, ...rest } = d; void stun; void reset; void eat;
+  const s = { ...rest, slow };
+  for (const o of p.inst.mobsNear(m.x, m.z, d.splash)) if (o !== m) sum += hit(p, s, o, mult * d.splashF, { side: 1, side2: 1, x: m.x, z: m.z });
+  return sum;
 }
 function groupHit(p, d, list, mult, x, z) {
   // Ziehen und Umhauen: je mehr getroffen werden, desto härter
   const k = 1 + Math.min(d.crowd ? 0.9 : 0.4, (0.06 + (d.crowd || 0)) * Math.max(0, list.length - 1));
   const first = list.find((m) => m.id === p.target) || list[0];
-  for (const m of list) hit(p, d, m, mult * k, { x, z, side: m === first ? 0 : 1 });
+  let sum = 0;
+  for (const m of list) sum += hit(p, d, m, mult * k, { x, z, side: m === first ? 0 : 1 });
+  return sum;
 }
 // Verbündete mit der größten Wunde zuerst
 const wounded = (p, n) => partyNear(p, 16).filter((q) => !q.dead).sort((a, b) => a.hp / a.s.maxHp - b.hp / b.s.maxHp).slice(0, n);
 function care(p, d) {
   const base = p.s.matk, k = scale(p, d, base);
-  if (d.miracle) for (const q of partyNear(p, 18)) if (!q.dead) healPlayer(p, q, q.s.maxHp * d.miracle, MAIN);
+  if (d.healPct) healPlayer(p, p, p.s.maxHp * d.healPct, d.id);
+  if (d.miracle) for (const q of partyNear(p, 18)) if (!q.dead) healPlayer(p, q, q.s.maxHp * d.miracle, d.id);
+  if (d.wardAll) for (const q of partyNear(p, 18)) if (!q.dead) ward(q, d.wardAll * kitMul(p.c.skills[d.id]), 0.4);
+  if (!d.care) return;
   for (const q of wounded(p, d.careN)) {
     const v = base * d.care * k + p.s.heal * 2;
-    if (q.hp < q.s.maxHp) healPlayer(p, q, v, MAIN);
+    if (q.hp < q.s.maxHp) healPlayer(p, q, v, d.id);
     if (d.careWard) ward(q, d.careWard);
-    if (d.regen) for (let s = 1; s <= 4; s++) p.inst.later(s * 1000, () => { if (!q.dead && q.inst === p.inst && q.hp < q.s.maxHp) healPlayer(p, q, v * d.regen / 4, MAIN); });
+    if (d.regen) for (let s = 1; s <= 4; s++) p.inst.later(s * 1000, () => { if (!q.dead && q.inst === p.inst && q.hp < q.s.maxHp) healPlayer(p, q, v * d.regen / 4, d.id); });
   }
 }
 
-export function execMain(p, d0, target, x, z) {
+// ------------------------------------------------------------------ Einsatz
+export function execKit(p, d, target, x, z) {
   const inst = p.inst, now = G.now;
-  // Meisterform: jeder n-te Einsatz
-  let d = d0;
-  if (d0.nth && d0.type !== 'stance') { p.mainN = (p.mainN || 0) + 1; if (p.mainN >= d0.nth) { p.mainN = 0; d = mainOf(p, true); } }
-  p.cd[MAIN] = now + Math.max(0.35, d0.cd) * 1000;
-  p.combatUntil = target ? now + 6000 : p.combatUntil;
-  if (d0.cd >= 3) p.send({ t: 'cd', k: MAIN, ms: d0.cd * 1000 });
+  const boost = empowered(p, d.id) ? 1.35 : 1;
+  if (boost > 1) p.empower = null;
+  p.mp = Math.max(0, p.mp - p.s.maxMp * d.mp);
+  p.cd[d.id] = now + d.cd * 1000;
+  p.gcdUntil = now + GCD * 1000;
+  if (d.type !== 'self') p.combatUntil = target ? now + 6000 : p.combatUntil;
+  p.send({ t: 'cd', k: d.id, ms: d.cd * 1000 });
   if (target) { x ??= target.x; z ??= target.z; }
-  const ang = Math.atan2((x ?? p.x) - p.x, (z ?? p.z + 1) - p.z);
-  inst.near(p, { t: 'sk', s: p.id, k: MAIN, v: pathCode(p.c) + (d.ult ? '!' : ''), d: target?.id, x, z });
-  let mult = d.dmg;
-  if (d.dump) {
-    const spent = Math.floor(p.mp * d.dump);
-    p.mp -= spent;
-    mult += spent * d.dumpF * (d.dmg / 3) ** 0.5 * (d.hits ? 1 / d.hits : 1);
-  }
+  const ang = Math.atan2((x ?? p.x + Math.sin(p.f)) - p.x, (z ?? p.z + Math.cos(p.f)) - p.z);
+  inst.near(p, { t: 'sk', s: p.id, k: d.id, v: pathCode(p.c), d: target?.id, x, z, b: boost > 1 ? 1 : undefined });
+  let mult = d.dmg * boost;
+  if (d.dump) { const spent = Math.floor(p.mp * d.dump); p.mp -= spent; mult += spent * d.dumpF; }
+  if (d.dmg && p.charge?.until > now) { mult *= 1 + p.charge.x; p.charge = null; p.send({ t: 'charge', ms: 0 }); }
   if (d.ward) ward(p, d.ward);
-  if (d.care) care(p, d);
+  care(p, d);
+  p.dirtyMe = true;
   const ok = () => p.inst === inst && !p.dead;
-  const mendBy = (sum) => { if (d.mend && sum > 0) for (const q of wounded(p, d.mendN)) if (q.hp < q.s.maxHp) healPlayer(p, q, sum * d.mend, MAIN); };
+  const mend = (sum) => { if (d.mend && sum > 0) for (const q of wounded(p, d.mendN)) if (q.hp < q.s.maxHp) healPlayer(p, q, sum * d.mend, d.id); };
 
-  if (d.type === 'stance') {
-    addBuff(p, MAIN, { aspd: d.aspd, crit: d.critAdd || 0 }, d.dur);
-    return;
-  }
-  // Meisterform eines Einzelziel-Skills trifft einen ganzen Bereich um das Ziel
-  if (d.ult && ['target', 'line', 'cone', 'ground', 'melee'].includes(d.type) && target) {
-    inst.later(d.magic || p.s.ranged ? 520 : 260, () => {
-      if (!ok()) return;
-      if (d.pull) for (const m of inst.mobsNear(target.x, target.z, d.radius + 2)) push(m, target.x, target.z, -d.pull);
-      let sum = 0;
-      for (const m of inst.mobsNear(target.x, target.z, d.radius)) sum += hit(p, d, m, mult * (m === target ? 1 : 0.7), { x: target.x, z: target.z, side: m === target ? 0 : 1 });
-      mendBy(sum);
-      if (d.zone) burnZone(p, d, target.x, target.z);
-    });
-    return;
-  }
   switch (d.type) {
-    case 'melee':
-      for (let k = 0; k < (d.hits || 1); k++) inst.later(170 + k * 150, () => {
+    case 'self':
+      if (d.charge) { p.charge = { x: d.charge * kitMul(p.c.skills[d.id]), until: now + 8000 }; p.send({ t: 'charge', ms: 8000 }); }
+      if (d.buff) { addBuff(p, d.id, { aspd: d.buff.aspd || 0, crit: d.buff.crit || 0, atkPct: d.buff.atkPct || 0 }, d.buff.dur); p.buffs.at(-1).kit = d; }
+      break;
+    case 'dash': {
+      const far = Math.max(0, dist(p, target) - 1.1 - target.radius);
+      if (far > 0.3) dashTo(p, ang, far, Math.min(260, 110 + far * 14));
+      inst.later(far > 0.3 ? 190 : 120, () => {
         if (target.dead || target.inst !== inst || !ok()) return;
-        hit(p, d, target, mult);
+        hit(p, d, target, mult); splashHit(p, d, target, mult);
+      });
+      break;
+    }
+    case 'melee':
+      for (let k = 0; k < (d.hits || 1); k++) inst.later((d.ult ? 300 : 170) + k * (d.hitMs || 150), () => {
+        if (target.inst !== inst || !ok()) return;
+        if (!target.dead) hit(p, d, target, mult);
         splashHit(p, d, target, mult);
       });
       break;
-    case 'target': {
-      if (!target) break;
-      inst.later(d.proj ? Math.round(dist(p, target) / 22 * 1000) + 80 : 110, () => {
+    case 'target':
+      if (!target) break;   // Lebensstrahl ohne Gegner: nur Heilung
+      for (let h = 0; h < (d.hits || 1); h++) inst.later((d.proj ? Math.round(dist(p, target) / 22 * 1000) + 80 : d.ult ? 520 : 110) + h * (d.hitMs || 130), () => {
         if (target.inst !== inst || !ok()) return;
-        const at = { x: target.x, z: target.z };
-        let sum = hit(p, d, target, mult);
-        splashHit(p, d, target, mult);
-        if (d.zone) burnZone(p, d, at.x, at.z);
+        let sum = target.dead ? 0 : hit(p, d, target, mult);
+        sum += splashHit(p, d, target, mult);
         if (d.chain) {
           const seen = new Set([target.id]);
+          const { eat, ...c } = d; void eat;
           let from = target, f = d.chainF;
           for (let k = 0; k < d.chain; k++) {
             const m = nearest(inst, from, 7, seen);
             if (!m) break;
             seen.add(m.id);
             inst.near(p, { t: 'fx', fx: 'chain', a: from.id, b: m.id });
-            sum += hit(p, d, m, mult * f, { side: 1 });
+            sum += hit(p, c, m, mult * f, { side: 1 });
             from = m; f *= 0.9;
           }
         }
-        mendBy(sum);
+        mend(sum);
       });
       break;
-    }
     case 'aoeSelf': {
-      const go = (w) => inst.later((d.pull ? 260 : 130) + w * 380, () => {
+      const px = p.x, pz = p.z;
+      if (d.back) dashTo(p, ang + Math.PI, d.back, 150);
+      const first = d.pull ? 280 : 130;
+      for (let w = 0; w < (d.waves || 1); w++) inst.later(first + w * (d.waveMs || 400), () => {
         if (!ok()) return;
-        let list = inst.mobsNear(p.x, p.z, d.radius);
+        const cx = d.back ? px : p.x, cz = d.back ? pz : p.z;
+        if (d.pull && w) for (const m of inst.mobsNear(cx, cz, d.pull)) push(m, cx, cz, -d.pull);
+        let list = inst.mobsNear(cx, cz, d.radius);
         if (d.pick) list = list.sort(() => rnd() - 0.5).slice(0, d.pick);
-        if (d.look === 'gewitter' || d.look === 'zorn') for (const m of list) inst.near(m, { t: 'fx', fx: 'blitz', x: m.x, z: m.z });
-        groupHit(p, d, list, mult, p.x, p.z);
+        if (d.look === 'gewitter') for (const m of list) inst.near(m, { t: 'fx', fx: 'blitz', x: m.x, z: m.z });
+        mend(groupHit(p, d, list, mult, cx, cz));
       });
       if (d.pull) for (const m of inst.mobsNear(p.x, p.z, d.pull)) push(m, p.x, p.z, -d.pull);
-      for (let w = 0; w < (d.waves || 1); w++) go(w);
       break;
     }
-    case 'ground': {
+    case 'ground':
       for (let w = 0; w < (d.waves || 1); w++) inst.later((d.delay || 0.25) * 1000 + w * (d.waveMs || 400), () => {
         if (!ok()) return;
-        const list = inst.mobsNear(x, z, d.radius);
-        groupHit(p, d, list, mult, x, z);
-        if (w === 0 && d.zone) burnZone(p, d, x, z);
-        if (d.mend && list.length) mendBy((d.magic ? p.s.matk : p.s.atk) * mult);
+        groupHit(p, d, inst.mobsNear(x, z, d.radius), mult, x, z);
+        if (w === 0 && d.zone) groundZone(p, d, x, z);
+      });
+      break;
+    case 'trap': {
+      inst.near({ x, z }, { t: 'fx', fx: 'zone', k: d.look, x, z, r: d.radius * 0.5, ms: 10000, id: `${p.id}:${now}` });
+      let done = false;
+      for (let k = 1; k <= 40; k++) inst.later(300 + k * 240, () => {
+        if (done || !ok() || !inst.mobsNear(x, z, 1.5).length) return;
+        done = true;
+        inst.near({ x, z }, { t: 'fx', fx: 'schnapp', x, z, r: d.radius, id: `${p.id}:${now}` });
+        groupHit(p, d, inst.mobsNear(x, z, d.radius), mult, x, z);
       });
       break;
     }
-    case 'cone': case 'line': {
-      const sx = p.x, sz = p.z;
+    case 'burst':   // alles mit dem passenden Zustand im Umkreis platzt
       inst.later(140, () => {
         if (!ok()) return;
+        const list = inst.mobsNear(p.x, p.z, d.range).filter((m) => stacksOf(p, m, d.eat));
+        for (const m of list) {
+          inst.near(m, { t: 'fx', fx: d.look, x: m.x, z: m.z, r: 1.4 + stacksOf(p, m, d.eat) * 0.35 });
+          const [mx, mz] = [m.x, m.z];
+          hit(p, d, m, mult, { side: m.id === p.target ? 0 : 1 });
+          if (d.splash) for (const o of inst.mobsNear(mx, mz, d.splash)) if (o !== m) hit(p, d, o, mult * d.splashF, { side: 1, side2: 1 });
+        }
+        if (!list.length && target && !target.dead) hit(p, d, target, mult);
+      });
+      break;
+    case 'cone': case 'line': {
+      const n = d.waves || 1, back = d.type === 'line' && n > 1;   // Klingenwurf fliegt von einem festen Punkt aus, der Flammenwerfer geht mit
+      const sx = p.x, sz = p.z;
+      for (let w = 0; w < n; w++) inst.later(140 + w * (d.waveMs || 300), () => {
+        if (!ok()) return;
+        const ox = back ? sx : p.x, oz = back ? sz : p.z;
+        const a0 = w && !back && target && !target.dead ? Math.atan2(target.x - p.x, target.z - p.z) : w && !back ? p.f : ang;
         let list = [];
         for (const m of inst.mobs.values()) {
           if (m.dead) continue;
-          const dx = m.x - sx, dz = m.z - sz, l = Math.hypot(dx, dz);
+          const dx = m.x - ox, dz = m.z - oz, l = Math.hypot(dx, dz);
           if (l > d.range + m.radius) continue;
           if (d.type === 'line') {
-            const along = dx * Math.sin(ang) + dz * Math.cos(ang), side = Math.abs(dx * Math.cos(ang) - dz * Math.sin(ang));
+            const along = dx * Math.sin(a0) + dz * Math.cos(a0), side = Math.abs(dx * Math.cos(a0) - dz * Math.sin(a0));
             if (along > -0.6 && side <= d.width / 2 + m.radius) list.push([l, m]);
           } else {
-            let a = Math.abs(Math.atan2(dx, dz) - ang); if (a > Math.PI) a = 2 * Math.PI - a;
+            let a = Math.abs(Math.atan2(dx, dz) - a0); if (a > Math.PI) a = 2 * Math.PI - a;
             if (l < 1.2 + m.radius || a <= d.arc + Math.atan2(m.radius, l)) list.push([l, m]);
           }
         }
         list = list.sort((a, b) => a[0] - b[0]).slice(0, d.pick || 40).map((e) => e[1]);
-        let sum = 0;
-        const k = 1 + Math.min(0.4, 0.06 * Math.max(0, list.length - 1));
-        for (const m of list) { sum += hit(p, d, m, mult * k, { side: m === target ? 0 : 1 }); }
-        if (d.zone && target && rnd() < (d.cast ? 1 : 0.22)) burnZone(p, d, target.x, target.z);
-        mendBy(sum);
+        mend(groupHit(p, d, list, mult, ox, oz));
       });
       break;
     }
   }
 }
 
-// Haltungen (Sturmfaust, Kampfpriester): was ein normaler Treffer zusätzlich tut. r = { d, crit, miss }
+// Verstärkte normale Angriffe (Sturmrausch, Federleicht, Heiliger Zorn …). r = { d, crit, miss }
 export function stanceHit(p, m, r) {
-  const d = p.c.skills[MAIN] ? mainOf(p) : null;
-  if (d?.gain && !r.miss) { p.mp = Math.min(p.s.maxMp, p.mp + p.s.maxMp * d.gain); }
-  if (d?.type !== 'stance' || !p.buffs.some((b) => b.id === MAIN) || r.miss) return r;
-  const inst = p.inst, f = scale(p, d, d.magic ? p.s.matk : p.s.atk);
-  let v = r.d * f * (1 + (d.bonus || 0));
-  if (r.crit && d.critDmg) v *= 1 + d.critDmg / 1.8;
-  p.autoN = (p.autoN || 0) + 1;
-  if (d.every && p.autoN % d.every === 0) {
-    v *= d.everyF; r.big = 1;
-    if (!m.def.boss && !m.def.static) m.stunUntil = Math.max(m.stunUntil || 0, G.now + d.stun * 1000);
-    inst.near(m, { t: 'fx', fx: d.magic ? 'urteil' : 'nerv', id: m.id, x: m.x, z: m.z });
+  if (r.miss) return r;
+  if (p.c.build) p.mp = Math.min(p.s.maxMp, p.mp + p.s.maxMp * 0.012);   // normale Treffer bringen etwas Mana zurück
+  procKit(p, r.crit && PATHS[p.c.build?.path]?.proc.on === 'crit' ? 'crit' : 'auto');
+  const on = p.buffs.filter((b) => b.kit);
+  if (!on.length) return r;
+  const inst = p.inst;
+  let v = r.d, big, twice = 0, area = 0, areaF = 0, leech = 0;
+  for (const { kit: d } of on) {
+    const B = d.buff, f = kitMul(p.c.skills[d.id]);
+    v *= (B.bonus ? 1 + B.bonus * f : 1);
+    // Haltungen leben von den normalen Schlägen: die Werte des Wegs zählen hier mit
+    if (B.aspd || B.bonus) v *= Math.min(1.9, scale(p, d, d.magic ? p.s.matk : p.s.atk) / f);
+    twice = Math.max(twice, B.twice || 0); leech += B.leech || 0;
+    if (B.autoSplash) { area = Math.max(area, B.autoSplash); areaF = Math.max(areaF, B.autoSplashF * f); }
+    if (B.every) {
+      p.autoN = (p.autoN || 0) + 1;
+      if (p.autoN % B.every === 0) { v *= B.everyF; big = 1; if (B.stun) stiff(p, m, B.stun); inst.near(m, { t: 'fx', fx: 'nerv', id: m.id, x: m.x, z: m.z }); }
+    }
   }
-  if (d.twice && rnd() < d.twice) inst.later(90, () => { if (!m.dead && p.inst === inst) damageMob(p, m, v * 0.9, { crit: r.crit, skill: MAIN, side: 1 }); });
-  if (d.autoSplash) for (const o of inst.mobsNear(m.x, m.z, d.autoSplash)) if (o !== m) damageMob(p, o, v * d.autoSplashF, { skill: MAIN, side: 1 });
-  if (d.leech) p.hp = Math.min(p.s.maxHp, p.hp + v * d.leech / 100);
-  if (d.nth && p.autoN % d.nth === 0) {
-    const u = mainOf(p, true);
-    inst.near(p, { t: 'sk', s: p.id, k: MAIN, v: pathCode(p.c) + '!', d: m.id, x: m.x, z: m.z });
-    for (let k = 0; k < u.burst; k++) inst.later(120 + k * 110, () => {
-      if (p.inst !== inst || p.dead) return;
-      for (const o of inst.mobsNear(p.s.ranged ? m.x : p.x, p.s.ranged ? m.z : p.z, u.radius)) damageMob(p, o, v * u.burstF * (o === m ? 1 : 0.7), { crit: k === u.burst - 1, skill: MAIN, side: k ? 1 : 0, big: k === u.burst - 1 ? 1 : 0 });
-    });
-  }
-  return { ...r, d: v };
+  if (twice && rnd() < twice) inst.later(90, () => { if (!m.dead && p.inst === inst) damageMob(p, m, v * 0.9, { crit: r.crit, skill: on[0].id, side: 1 }); });
+  if (area) for (const o of inst.mobsNear(m.x, m.z, area)) if (o !== m) damageMob(p, o, v * areaF, { skill: on[0].id, side: 1 });
+  if (leech) p.hp = Math.min(p.s.maxHp, p.hp + v * leech / 100);
+  return { ...r, d: v, big };
 }
-// Schadensminderung des Pfads (Eisenhaut, Frostpanzer …)
-export const guardOf = (p) => (p.c.build && p.c.skills[MAIN] ? mainOf(p)?.guard || 0 : 0);
+// Schadensminderung und Dornen aus laufenden Weg-Fertigkeiten
+export const guardOf = (p) => Math.min(0.6, p.buffs.reduce((a, b) => a + (b.kit?.buff.guard || 0), 0));
+export const thornsOf = (p) => p.buffs.reduce((a, b) => a + (b.kit?.buff.thorns || 0), 0);
+export { kitDef };

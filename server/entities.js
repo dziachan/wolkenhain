@@ -1,6 +1,7 @@
 // Server-Entitäten: Spieler, Monster, Bodenbeute, NPCs.
 import { SKILLS } from '../shared/data/skills.js';
-import { PATHS, MAIN } from '../shared/data/paths.js';
+import { PATHS } from '../shared/data/paths.js';
+import { syncKit } from './builds.js';
 import { COSTUMES, wardrobe } from '../shared/data/costumes.js';
 import { computeStats, mobStats } from '../shared/formulas.js';
 import { ITEMS, fitsClass } from '../shared/data/items.js';
@@ -36,7 +37,7 @@ export class Player {
     this.sit = false;
     this.dead = false;
     this.lastMove = Date.now();
-    this.leapUntil = 0;
+    this.dashUntil = 0;
     this.combatUntil = 0;
     this.version = 1;
     this.shield = 0;
@@ -53,10 +54,10 @@ export class Player {
     }
     this.returnWeapons();
     this.c.talents ||= {};
-    // Frühere Klassenangriffe stecken jetzt im Hauptskill: Punkte zurückgeben, Leiste aufräumen
-    for (const id of Object.keys(this.c.skills)) if (!SKILLS[id] && id !== MAIN) delete this.c.skills[id];
-    this.c.hotbar = (this.c.hotbar || []).map((h) => (h?.s && !SKILLS[h.s] && h.s !== MAIN ? null : h));
-    if (this.c.build && PATHS[this.c.build.path]?.cls !== this.c.cls) { this.c.build = null; delete this.c.skills[MAIN]; }
+    // Weg-Fertigkeiten abgleichen: Unbekanntes (auch der frühere Hauptskill) gibt seine Punkte zurück, Fehlendes kommt dazu
+    if (this.c.build && PATHS[this.c.build.path]?.cls !== this.c.cls) this.c.build = null;
+    delete this.c.autoMain;
+    syncKit(this.c);
     this.c.kills ||= {};
     this.c.ach ||= {};
     this.c.found ||= {};
@@ -184,6 +185,7 @@ export class Mob {
     this.slowF = 1;
     this.stunUntil = 0;
     this.dots = [];
+    this.marks = null;
     this.tauntUntil = 0;
     this.tauntBy = null;
     this.tag = null;

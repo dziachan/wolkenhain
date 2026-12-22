@@ -3,7 +3,7 @@
 import { G, notice } from './game.js';
 import { Mob, Npc, Chest } from './entities.js';
 import { PROLOG, SCHRITTE, AHNEN, STEINE_Z, ARENA_Z, TOR_Z, bend, stepNo } from '../shared/prolog.js';
-import { MAIN } from '../shared/data/paths.js';
+import { PATHS } from '../shared/data/paths.js';
 import { SKILLS } from '../shared/data/skills.js';
 import { ITEMS } from '../shared/data/items.js';
 import { RESPAWN } from '../shared/maps.js';
@@ -115,18 +115,18 @@ export function endProlog(p, skipped = false) {
 // ---------------------------------------------------------------- Geborgte Kraft
 export function borrowPower(p, cls) {
   const A = AHNEN[cls], c = real(p);
-  const skills = Object.keys(SKILLS).filter((id) => SKILLS[id].cls === cls && SKILLS[id].req <= GHOST_LEVEL).slice(0, 3);
+  const skills = Object.keys(SKILLS).filter((id) => SKILLS[id].cls === cls && SKILLS[id].req <= GHOST_LEVEL).slice(0, 2);
   const g = structuredClone(c);
   // Freunde und Aussehen gehören weiter zur echten Figur
   g.friends = c.friends;
   Object.assign(g, {
-    cls, level: GHOST_LEVEL, xp: 0, paragon: 0, build: { path: A.path, form: 0, mod: 1 }, autoMain: true, talents: {}, stats: { ...A.stats },
-    skills: { [MAIN]: 5, ...Object.fromEntries(skills.map((id) => [id, 4])) },
+    cls, level: GHOST_LEVEL, xp: 0, paragon: 0, build: { path: A.path, form: 0, mod: 1 }, talents: {}, stats: { ...A.stats },
+    skills: Object.fromEntries([...PATHS[A.path].kit, ...skills].map((id) => [id, 3])),
     equip: { weapon: null, head: null, body: null, feet: { id: 'lederstiefel' }, ring: null }, inv: new Array(INVENTORY_SIZE).fill(null), hotbar: new Array(HOTBAR_SIZE).fill(null), returnWeapons: undefined, riding: false,
   });
   for (const id of A.gear) g.equip[ITEMS[id].slot] = { id, r: 3, b: {}, u: 8 };
   g.inv[0] = { id: 'trank_gross', n: 10 }; g.inv[1] = { id: 'mana', n: 10 };
-  [{ s: MAIN }, ...skills.map((s) => ({ s }))].forEach((h, i) => { g.hotbar[i] = h; });
+  [...PATHS[A.path].kit, ...skills].forEach((s, i) => { g.hotbar[i] = { s }; });
   g.hotbar[8] = { i: 'trank_gross' }; g.hotbar[9] = { i: 'mana' };
   swap(p, g, cls);
   p.inst.near(p, { t: 'prolog', kraft: cls, id: p.id });
@@ -134,7 +134,7 @@ export function borrowPower(p, cls) {
 function returnPower(p) { if (p.ghost) swap(p, real(p), null); }
 function swap(p, c, ghost) {
   p.c = c; p.ghost = ghost;
-  p.buffs = []; p.cd = {}; p.gcdUntil = 0; p.casting = null; p.shield = 0; p.mainN = 0; p.autoN = 0; p.ramp = null; p.rush = { n: 0, until: 0 };
+  p.buffs = []; p.cd = {}; p.gcdUntil = 0; p.casting = null; p.shield = 0; p.autoN = 0; p.charge = null; p.empower = null; p.procAt = 0; p.rush = { n: 0, until: 0 };
   p.recalc();
   p.hp = p.s.maxHp; p.mp = p.s.maxMp;
   p.version++; p.dirtyMe = true;

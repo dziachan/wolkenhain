@@ -21,7 +21,7 @@ mob('schatzkobold', 'Schatzkobold', 1, 'goblin', '#ffd23a', '#8b5a2b', {
 mob('sturmfrischling', 'Sturmfrischling', 1, 'boar', '#6a5f8c', '#c9b8e8', { scale: 0.8, speed: 3.4, hpMul: 0.75, atkMul: 0.55, gold: [2, 5], respawn: 0, leash: 60 });
 mob('blitzfrischling', 'Blitzfrischling', 20, 'boar', '#574b94', '#b8e8ff', { scale: 0.9, speed: 4.6, hpMul: 1.1, atkMul: 0.3, xpMul: 0, gold: [0, 0], respawn: 0, aggro: true, glow: '#7fd8ff' });
 mob('sturmkeiler', 'Sturmkeiler', 21, 'boar', '#4a3f78', '#ffd98a', { scale: 1.5, speed: 4, hpMul: 3, atkMul: 0.5, xpMul: 0, gold: [0, 0], respawn: 0, aggro: true, leap: true, glow: '#ffe06a' });
-mob('gewitterkeiler', 'Donnerhauer', 22, 'boar', '#3a3266', '#ffe06a', { boss: 'final', scale: 2.4, speed: 4.4, range: 2, interval: 2.2, hpMul: 27, atkMul: 0.6, xpMul: 0, gold: [0, 0], respawn: 0, aggro: true, glow: '#8fe0ff' });
+mob('gewitterkeiler', 'Donnerhauer', 22, 'boar', '#3a3266', '#ffe06a', { boss: 'final', scale: 2.4, speed: 4.4, range: 2, interval: 2.2, hpMul: 40, atkMul: 0.6, xpMul: 0, gold: [0, 0], respawn: 0, aggro: true, glow: '#8fe0ff' });
 
 // ---------- Oberwelt ----------
 mob('puschel', 'Puschel', 1, 'puff', '#ffe38a', '#f7b84b', {

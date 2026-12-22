@@ -1,4 +1,5 @@
 // Test-Bot: spricht das Spielprotokoll per WebSocket (für bot-test.mjs und solo-test.mjs).
+import { KIT } from '../shared/data/paths.js';
 import WebSocket from 'ws';
 import { getMap } from '../shared/maps.js';
 import { findPath } from '../shared/path.js';
@@ -107,7 +108,9 @@ export class Bot {
       const d = Math.hypot(e.x - this.x, e.z - this.z);
       if (d > 1.8) await this.walkTo(e.x, e.z, 1.4);
       else await sleep(200);
-      if (this.me && this.me.skills.v_hieb) this.send({ t: 'skill', k: 'v_hieb', id: mob.id });
+      const kit = Object.keys(this.me?.skills || {}).filter((k) => KIT[k]);   // Weg-Fertigkeiten reihum
+      if (kit.length) this.send({ t: 'skill', k: kit[(this.kitN = (this.kitN | 0) + 1) % kit.length], id: mob.id });
+      else if (this.me && this.me.skills.v_hieb) this.send({ t: 'skill', k: 'v_hieb', id: mob.id });
       if (process.env.DBG && Math.random() < 0.05) console.log('   dbg', this.name, 'pos', this.x.toFixed(1), this.z.toFixed(1), 'mob', e.x, e.z, 'hp', e.hp, 'd', d.toFixed(2), 'hits', this.events.filter((x) => x.t === 'h').length, 'tp', this.events.filter((x) => x.t === 'tp').length, 'err', this.events.filter((x)=>x.t==='err').map(x=>x.msg).slice(-2));
     }
     return false;

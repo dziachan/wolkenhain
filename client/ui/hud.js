@@ -10,8 +10,8 @@ import { RARITY, STAT_NAMES, SLOT_NAMES, EQUIP_SLOTS, HOTBAR_SIZE, INVENTORY_SIZ
 import { itemStats, computeStats, estimateDps } from '../../shared/formulas.js';
 import { zoneAt, TOWN } from '../../shared/maps.js';
 import { itemIcon, skillIcon } from '../render/icons.js';
-import { renderPath, mainIcon, mainTip, myMain, pathOpen } from './buildtab.js';
-import { MAIN, pathsFor, pathCode } from '../../shared/data/paths.js';
+import { renderPath, kitIcon, kitTip, pathOpen } from './buildtab.js';
+import { KIT, kitWants, pathCode, pathsFor } from '../../shared/data/paths.js';
 import { renderChibi, renderPortrait } from '../render/chibi.js';
 import { avatarsReady, renderAvatarImage, renderWeaponIcon, renderMountIcon } from '../render/avatar.js';
 import { SETS, SET_OF, SET_COLOR, setCounts, bonusText } from '../../shared/data/sets.js';
@@ -387,14 +387,14 @@ export class HUD {
       const v = hb[i];
       const key = v ? (v.s ? 's:' + v.s : 'i:' + v.i) : '';
       const cnt = v && v.i ? this.countItem(v.i) : null;
-      const sig = key + '|' + cnt + (v?.s === MAIN ? pathCode({ cls: this.me.cls, level: this.me.lvl, build: this.me.build }) : '');
+      const sig = key + '|' + cnt + (KIT[v?.s] ? pathCode({ cls: this.me.cls, level: this.me.lvl, build: this.me.build }) : '');
       if (s.dataset.sig === sig) return;
       s.dataset.sig = sig;
       s.querySelectorAll('canvas,.cnt').forEach((n) => n.remove());
       s.classList.toggle('empty', !v);
-      if (!v) { s.classList.remove('main'); return; }
-      s.classList.toggle('main', v.s === MAIN);
-      const cv = v.s ? canvasCopy(v.s === MAIN ? mainIcon(this.me) : skillIcon(v.s)) : canvasCopy(itemIcon(v.i));
+      s.classList.toggle('kit', !!KIT[v?.s]); s.classList.toggle('ulti', !!KIT[v?.s]?.ult);
+      if (!v) return;
+      const cv = v.s ? canvasCopy(KIT[v.s] ? kitIcon(this.me, v.s) : skillIcon(v.s)) : canvasCopy(itemIcon(v.i));
       s.insertBefore(cv, s.firstChild);
       if (v.i) { const c = h('span', 'cnt', cnt); s.appendChild(c); s.classList.toggle('none', !cnt); }
     });
@@ -404,7 +404,8 @@ export class HUD {
     const hb = this.me?.hotbar || [];
     this.hslots.forEach((s, i) => {
       const v = hb[i];
-      if (v && v.s && SKILLS[v.s]) {
+      if (v?.s && KIT[v.s]) s.classList.toggle('nomp', !this.me.skills[v.s] || mp < (this.g.vit?.[3] || 0) * (this.g.myKit(v.s)?.mp || 0));
+      else if (v && v.s && SKILLS[v.s]) {
         const lv = this.me.skills[v.s] | 0;
         const need = skillValues(SKILLS[v.s], Math.max(1, lv)).mp;
         s.classList.toggle('nomp', mp < need || lv < 1);
@@ -432,6 +433,14 @@ export class HUD {
       let until = k ? this.cdUntil[k] || 0 : 0;
       let dur = k ? this.cdDur[k] || 1 : 1;
       if (v && v.s && this.g.gcdUntil > now && this.g.gcdUntil > until) { until = this.g.gcdUntil; dur = 500; }
+      // Leuchten: durch die Eigenart bereit (golden) oder das Ziel hat genau den Zustand, auf den die Fertigkeit wartet
+      const kit = v?.s && KIT[v.s], up = kit && !(this.cdUntil[k] > now);
+      const hot = !!(up && this.readyUntil?.k === k && this.readyUntil.t > now);
+      const def = up && !hot ? this.g.myKit(k) : null, st = def && kitWants(def).find((w) => this.g.hasState(this.targetEnt, w));
+      const n = st && def.eat === st ? this.g.hasState(this.targetEnt, st) : 0;
+      s.classList.toggle('hot', hot);
+      s.classList.toggle('want', !!st || !!(up && !hot && this.chargeUntil > now && def?.dmg));
+      if (s.dataset.n !== String(n || '')) { s.dataset.n = n || ''; }
       let cd = s.querySelector('.cd');
       if (until > now) {
         if (!cd) { cd = h('div', 'cd'); s.appendChild(cd); const t = h('div', 'cdt'); s.appendChild(t); }
@@ -439,7 +448,10 @@ export class HUD {
         const pct = (left / dur) * 360;
         cd.style.background = `conic-gradient(rgba(20,10,30,.62) ${pct}deg, rgba(0,0,0,0) ${pct}deg)`;
         s.querySelector('.cdt').textContent = left > 1500 ? Math.ceil(left / 1000) : '';
-      } else if (cd) { cd.remove(); s.querySelector('.cdt')?.remove(); }
+      } else if (cd) {
+        cd.remove(); s.querySelector('.cdt')?.remove();
+        if (kit && kit.cd >= 6) { s.classList.remove('fresh'); void s.offsetWidth; s.classList.add('fresh'); }   // wieder bereit
+      }
     });
   }
 
@@ -456,11 +468,11 @@ export class HUD {
     this.buffBox.innerHTML = '';
     for (const [k, until] of this.buffs) {
       const d = h('div', 'buff');
-      if (k === MAIN) d.appendChild(canvasCopy(mainIcon(this.me), 30, 30));
+      if (KIT[k]) d.appendChild(canvasCopy(kitIcon(this.me, k), 30, 30));
       else if (SKILLS[k]) d.appendChild(canvasCopy(skillIcon(k), 30, 30));
       d.appendChild(h('b', '', ''));
       d.dataset.k = k;
-      this.tipOn(d, () => k === MAIN ? mainTip(this.me) : k === 'ward' ? '<div class="tt-name">Schutzschild</div><div class="tt-desc">Fängt Schaden ab, solange er hält.</div>' : SKILLS[k] ? `<div class="tt-name">${SKILLS[k].name}</div><div class="tt-desc">${skillDesc(SKILLS[k], this.me?.skills[k] || 1)}</div>` : k);
+      this.tipOn(d, () => KIT[k] ? kitTip(this.me, k) : k === 'ward' ? '<div class="tt-name">Schutzschild</div><div class="tt-desc">Fängt Schaden ab, solange er hält.</div>' : SKILLS[k] ? `<div class="tt-name">${SKILLS[k].name}</div><div class="tt-desc">${skillDesc(SKILLS[k], this.me?.skills[k] || 1)}</div>` : k);
       this.buffBox.appendChild(d);
     }
   }
@@ -516,13 +528,22 @@ export class HUD {
     this.castStart = performance.now();
     this.castDur = dur;
   }
-  // kurzer Puls auf dem Hauptskill in der Leiste; Meisterform leuchtet golden
-  mainUsed(ult) {
-    const i = (this.me?.hotbar || []).findIndex((v) => v?.s === MAIN), s = this.hslots[i];
+  slotOf(k) { return this.hslots[(this.me?.hotbar || []).findIndex((v) => v?.s === k)]; }
+  // Puls beim Auslösen; Entfesselung und verstärkte Fertigkeiten leuchten golden
+  kitUsed(def, boost) {
+    if (this.readyUntil?.k === def.id) this.readyUntil = null;
+    const s = this.slotOf(def.id);
     if (!s) return;
     s.classList.remove('beat', 'ult'); void s.offsetWidth;
-    s.classList.add('beat'); if (ult) s.classList.add('ult');
+    s.classList.add('beat'); if (def.ult || boost) s.classList.add('ult');
   }
+  ready(k, ms) {
+    this.cdUntil[k] = 0;
+    if (ms) this.readyUntil = { k, t: performance.now() + ms };
+    const s = this.slotOf(k);
+    if (s) { s.classList.remove('beat', 'ult'); void s.offsetWidth; s.classList.add('beat', 'ult'); }
+  }
+  charge(ms) { this.chargeUntil = performance.now() + ms; }
   castEnd(fail) {
     if (!this.castDur) return;
     this.castDur = 0;
@@ -902,7 +923,7 @@ export class HUD {
     return s + '</div>';
   }
   skillTip(id) {
-    if (id === MAIN) return mainTip(this.me);
+    if (KIT[id]) return kitTip(this.me, id);
     const def = SKILLS[id];
     if (!def) return '';
     const lv = this.me?.skills?.[id] | 0;
@@ -1783,7 +1804,7 @@ export class HUD {
   classDone(cls) {
     const C = CLASSES[cls];
     this.note(`Du bist jetzt ${C.name}!`, 'class');
-    this.note('Wähle jetzt deinen Pfad · Statuspunkte neu verteilen (C)', 'quest');
+    this.note('Wähle jetzt deinen Weg · Statuspunkte neu verteilen (C)', 'quest');
     setTimeout(() => { if (!this.wins.skills || this.wins.skills.classList.contains('hidden')) this.toggle('skills'); }, 1400);
     this.g.sound.play('levelup');
   }

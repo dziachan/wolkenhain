@@ -2,8 +2,8 @@
 import { immune, lightBonus } from './wege.js';
 import { G, notice, sysMsg, sendAll } from './game.js';
 import { Drop } from './entities.js';
-import { push, autoMain, defOf, execMain, stanceHit, spreadDots, guardOf, nodeNews } from './builds.js';
-import { MAIN } from '../shared/data/paths.js';
+import { push, defOf, execKit, stanceHit, spreadDots, guardOf, thornsOf, nodeNews, procKit, empowered, vulnOf, dashTo } from './builds.js';
+import { KIT } from '../shared/data/paths.js';
 import { mitigate, missChance, levelDiffXp, xpToNext, XP_RATE } from '../shared/formulas.js';
 import { SKILLS, skillValues } from '../shared/data/skills.js';
 import { QUESTS, NPCS } from '../shared/data/npcs.js';
@@ -78,6 +78,7 @@ export function damageMob(p, mob, amount, o = {}) {
   if (fx.exec && mob.hp < mob.maxHp * 0.3) amount *= 1 + fx.exec / 100;   // Henker
   if (!o.dev && mob.shields && mob.shields.some((c) => !c.dead)) amount *= 0.12;   // Schutzkristalle stehen noch
   if (inst.weg) amount *= lightBonus(inst, mob);
+  if (mob.marks && !o.dev) amount *= 1 + vulnOf(p, mob);   // Beutezeichen, gebrochene Rüstung
   const v = Math.max(1, Math.round(amount));
   mob.hp -= v;
   if (!mob.tag) mob.tag = p.tagKey();
@@ -141,6 +142,11 @@ export function damagePlayer(src, p, amount, o = {}) {
   p.combatUntil = now + 6000;
   if (p.casting && o.interrupt) cancelCast(p);
   inst.near(p, { t: 'h', s: src.id, d: p.id, v: d, ab, hp: Math.max(0, p.hp), mhp: p.s.maxHp });
+  if (src.kind === 'm' && d > 0) {
+    const th = thornsOf(p);
+    if (th && !src.dead) damageMob(p, src, d * th + p.s.atk * 0.3 * th, { proc: 1, skill: 'thorns' });
+    procKit(p, 'hurt');
+  }
   if (p.hp <= 0) killPlayer(p, src);
 }
 
@@ -409,9 +415,6 @@ function questProgress(p, mobId) {
   }
 }
 
-// Automatische Wiederholung des Hauptskills (Instanz ruft das statt des normalen Angriffs)
-export const tryMain = (p, m, now) => autoMain(p, m, now, (q, t) => useSkill(q, MAIN, t.id));
-
 // ---------------------------------------------------------------- Angriffe
 export function playerAutoAttack(p, mob) {
   const inst = p.inst;
@@ -469,7 +472,8 @@ export function partyNear(p, radius) {
 
 export function useSkill(p, id, tid, x, z) {
   const def = defOf(p, id);
-  if (!def) return fail(p, id === MAIN ? 'Wähle zuerst deinen Pfad (K)' : 'Unbekannte Fertigkeit');
+  if (!def) return fail(p, 'Unbekannte Fertigkeit');
+  if (KIT[id]) return useKit(p, def, tid, x, z);
   const lv = p.c.skills[id] | 0;
   if (lv < 1) return fail(p, 'Fertigkeit noch nicht gelernt');
   if (def.cls !== 'vagabund' && def.cls !== p.c.cls) return fail(p, 'Falsche Klasse');
@@ -481,13 +485,7 @@ export function useSkill(p, id, tid, x, z) {
   if (p.mp < vals.mp) return fail(p, 'Nicht genug Mana');
   const inst = p.inst;
   let target = null;
-  if (id === MAIN) {
-    target = inst.mobs.get(tid);
-    if (target?.dead) target = null;
-    if (!target && !def.noTarget && !['stance', 'aoeSelf'].includes(def.type)) return fail(p, 'Kein gültiges Ziel');
-    if (target && !['stance', 'aoeSelf'].includes(def.type) && dist(p, target) > Math.max(def.range, p.s.range) + 1.4 + target.radius) return fail(p, 'Zu weit entfernt');
-    if (target) { x = target.x; z = target.z; }
-  } else if (def.type === 'melee' || def.type === 'target') {
+  if (def.type === 'melee' || def.type === 'target') {
     target = inst.mobs.get(tid);
     if (!target || target.dead) return fail(p, 'Kein gültiges Ziel');
     const range = def.type === 'melee' ? p.s.range + 1.0 + target.radius : def.range + 1 + target.radius;
@@ -508,10 +506,46 @@ export function useSkill(p, id, tid, x, z) {
   if (p.sit) p.sit = false;
   if (def.cast > 0) {
     p.casting = { id, lv, tid: target?.id, x, z, until: now + def.cast * 1000, sx: p.x, sz: p.z };
-    inst.near(p, { t: 'cast', s: p.id, k: id, dur: def.cast * 1000, d: target?.id, x, z, v: id === MAIN ? def.name : undefined });
+    inst.near(p, { t: 'cast', s: p.id, k: id, dur: def.cast * 1000, d: target?.id, x, z });
     return true;
   }
   execSkill(p, def, lv, target, x, z);
+  return true;
+}
+
+// Weg-Fertigkeiten: Ziel, Reichweite und Mana prüfen, dann zaubern oder sofort ausführen
+const FREE = ['self', 'aoeSelf', 'burst'];
+function kitTarget(p, def, tid, x, z, slack) {
+  const inst = p.inst, free = FREE.includes(def.type), spot = def.type === 'ground' || def.type === 'trap';
+  let target = inst.mobs.get(tid);
+  if (target?.dead) target = null;
+  if (target) {
+    const d = dist(p, target);
+    if (!free && d > Math.max(def.range, p.s.range) + slack + target.radius) return 'Zu weit entfernt';
+    if (free && d > 20) target = null; else { x = target.x; z = target.z; }
+  } else if (spot && typeof x === 'number' && typeof z === 'number') {
+    if (Math.hypot(x - p.x, z - p.z) > def.range + slack) return 'Zu weit entfernt';
+  } else if (def.noTarget) { x = p.x; z = p.z; }
+  else if (!free) return 'Kein gültiges Ziel';
+  if (!Number.isFinite(x) || !Number.isFinite(z)) { x = p.x + Math.sin(p.f); z = p.z + Math.cos(p.f); }
+  return { target, x, z };
+}
+function useKit(p, def, tid, x, z) {
+  const now = G.now, id = def.id;
+  if (!p.c.skills[id]) return fail(p, 'Fertigkeit noch nicht gelernt');
+  if (p.dead) return false;
+  if ((p.cd[id] || 0) > now) return fail(p, 'Noch nicht bereit');
+  if (p.gcdUntil > now || p.casting) return false;
+  if (p.mp < p.s.maxMp * def.mp) return fail(p, 'Nicht genug Mana');
+  const T = kitTarget(p, def, tid, x, z, 1.6);
+  if (typeof T === 'string') return fail(p, T);
+  p.sit = false;
+  if (def.cast > 0 && !empowered(p, id)) {
+    p.casting = { id, tid: T.target?.id, x: T.x, z: T.z, until: now + def.cast * 1000, sx: p.x, sz: p.z };
+    p.inst.near(p, { t: 'cast', s: p.id, k: id, dur: def.cast * 1000, d: T.target?.id, x: T.x, z: T.z, v: def.name });
+    return true;
+  }
+  execKit(p, def, T.target, T.x, T.z);
   return true;
 }
 
@@ -528,11 +562,11 @@ export function finishCast(p) {
   const inst = p.inst;
   let target = null;
   if (!def) { inst.near(p, { t: 'castx', s: p.id }); return; }
-  if (c.id === MAIN) {
-    target = inst.mobs.get(c.tid);
-    if (!target || target.inst !== inst || dist(p, target) > def.range + 4 + target.radius) { inst.near(p, { t: 'castx', s: p.id }); return; }
-    if (target.dead) { inst.near(p, { t: 'castx', s: p.id }); return; }
-    execMain(p, def, target, target.x, target.z);
+  if (KIT[c.id]) {
+    // Stirbt das Ziel während des Zauberns, geht der Zauber trotzdem auf die Stelle (nur bei Flächen)
+    const T = kitTarget(p, def, c.tid, def.type === 'ground' ? c.x : undefined, c.z, 5);
+    if (typeof T === 'string') { inst.near(p, { t: 'castx', s: p.id }); return; }
+    execKit(p, def, T.target, T.x, T.z);
     return;
   }
   if (def.type === 'target' || def.type === 'melee') {
@@ -558,7 +592,6 @@ export function addBuff(p, id, mods, dur, shield = false) {
 }
 
 export function execSkill(p, def, lv, target, x, z) {
-  if (def.id === MAIN) { execMain(p, def, target, x, z); return; }
   const inst = p.inst;
   const now = G.now;
   const vals = skillValues(def, lv);
@@ -651,7 +684,10 @@ export function execSkill(p, def, lv, target, x, z) {
     }
     case 'self': {
       if (vals.healPct) healPlayer(p, p, p.s.maxHp * vals.healPct, def.id);
-      if (def.leap) p.leapUntil = now + 900;
+      if (def.leap) {   // weg vom Ziel, sonst rückwärts
+        const m = inst.mobs.get(p.target);
+        dashTo(p, m && !m.dead ? Math.atan2(p.x - m.x, p.z - m.z) : p.f + Math.PI, def.leap, 260);
+      }
       if (vals.buff) {
         if (vals.buff.shieldPct) {
           p.shield = Math.round(p.s.maxHp * vals.buff.shieldPct);

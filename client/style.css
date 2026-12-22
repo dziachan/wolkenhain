@@ -119,6 +119,13 @@ input:focus { border-color: var(--sky2); box-shadow: 0 0 0 3px #6cc4ff55; }
 .slot.empty { opacity: .75; }
 
 .menu-buttons { position: absolute; right: 12px; bottom: 24px; display: flex; gap: 5px; padding: 6px; }
+/* Menü bricht in mehrere Reihen um, bevor es die Skill-Leiste verdeckt; der Chat rückt über die Leiste */
+@media (min-width: 971px), (pointer:fine) {
+  @media (max-width: 1720px) { .menu-buttons { flex-wrap: wrap; justify-content: flex-end; width: 310px; } }
+  @media (max-width: 1420px) { .chat { bottom: 104px !important; } }
+  @media (max-width: 1220px) { .menu-buttons { width: 212px; } }
+  @media (max-width: 1010px) { .menu-buttons { width: 163px; } }
+}
 .menu-buttons button { width: 44px; height: 44px; border-radius: 10px; border: 2px solid var(--line2); background: linear-gradient(#fff, #efe2c4); font-size: 21px; cursor: var(--cursor-action, pointer); position: relative; padding: 0; }
 .menu-buttons button:hover { border-color: var(--sky2); }
 .menu-buttons button .badge { position: absolute; right: -5px; top: -6px; background: #ff4d6a; color: #fff; border-radius: 9px; font-size: 11px; padding: 0 5px; border: 2px solid #fff; font-family: var(--font); }
@@ -774,7 +781,7 @@ input:focus { border-color: var(--sky2); box-shadow: 0 0 0 3px #6cc4ff55; }
 .pet-hint { font-size: 12px; color: #8a6a4a; margin: 6px 0 8px; }
 .pet-empty { max-width: 280px; line-height: 1.5; }
 
-/* Pfad und Hauptskill */
+/* Weg und seine Fertigkeiten */
 .window .skill-list { width: min(590px, calc(100vw - 50px)); max-height: min(640px, calc(100vh - 190px)); }
 .path-box { display: grid; gap: 10px; padding-bottom: 6px; }
 .path-title { font-size: 17px; font-weight: 700; }
@@ -787,14 +794,18 @@ input:focus { border-color: var(--sky2); box-shadow: 0 0 0 3px #6cc4ff55; }
 .path-card p { margin: 0; font-size: 12.5px; line-height: 1.35; flex: 1; }
 .path-card small { font-size: 11.5px; color: #6a4a2a; }
 .path-card:disabled { opacity: .6; cursor: default; }
-.main-skill { --pc: #c9a46a; display: flex; gap: 12px; align-items: center; padding: 10px; border-radius: 12px; border: 3px solid var(--pc); background: linear-gradient(100deg, color-mix(in srgb, var(--pc) 26%, #fff), #fff 70%); }
 .main-icon { cursor: grab; flex: none; line-height: 0; }
-.main-info { flex: 1; min-width: 0; font-size: 12.5px; line-height: 1.35; }
-.main-info > small { color: #7a5a3a; }
-.main-info > b { display: block; font-size: 19px; line-height: 1.15; }
-.main-info p { margin: 3px 0; }
-.main-info span { display: block; font-weight: 700; color: #5a3a1a; }
-.main-info .sc { font-weight: 400; color: #a05a10; }
+.kit-head { display: flex; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 12px; background: linear-gradient(100deg, color-mix(in srgb, var(--pc) 34%, #fff), #fff 80%); }
+.kit-head > canvas { flex: none; } .kit-head > div { flex: 1; min-width: 0; }
+.kit-head b { font-size: 18px; } .kit-head p { margin: 2px 0 0; font-size: 12.5px; line-height: 1.35; } .kit-head .own { color: #a05a10; }
+.kit-row { display: flex; gap: 10px; align-items: center; padding: 6px 8px; border: 2px solid var(--cream2); border-left: 6px solid var(--pc); border-radius: 10px; background: #fff; }
+.kit-row.ulti { background: linear-gradient(100deg, #fff3c8, #fff 60%); border-color: #ffd45a; }
+.kit-row.locked { opacity: .5; }
+.kit-info { flex: 1; min-width: 0; font-size: 12.5px; line-height: 1.3; }
+.kit-info b { font-size: 15px; margin-right: 6px; } .kit-info em { font-style: normal; font-size: 11px; font-weight: 700; color: #a05a10; }
+.kit-info small { display: block; font-size: 11.5px; color: #7a5a3a; } .kit-info .plus { color: #2a7a3a; } .kit-info p { margin: 2px 0 0; }
+.kit-strip { display: flex; gap: 3px; justify-content: center; } .kit-strip span { line-height: 0; }
+.st { font-weight: 700; padding: 0 5px; border-radius: 6px; background: color-mix(in srgb, var(--c) 55%, #fff); color: #3a1e08; }
 .main-lv { text-align: center; flex: none; width: 58px; }
 .main-lv b { display: block; font-size: 26px; line-height: 1; }
 .main-lv small { display: block; font-size: 11px; color: #8a6a4a; margin-bottom: 4px; }
@@ -813,16 +824,23 @@ input:focus { border-color: var(--sky2); box-shadow: 0 0 0 3px #6cc4ff55; }
 .path-node.on .path-opt.pick:hover:not(:disabled) { opacity: 1; border-color: var(--pc); }
 .path-node.now .path-opt.pick { opacity: 1; border-color: var(--pc); animation: pathNow 1.6s ease-in-out infinite; }
 @keyframes pathNow { 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--pc) 45%, transparent); } }
-.path-foot { display: flex; gap: 10px; align-items: center; font-size: 12px; color: #7a5a3a; flex-wrap: wrap; }
-.path-foot span { flex: 1 1 200px; }
-.path-foot label { display: flex; gap: 5px; align-items: center; color: var(--ink); }
-.hotbar .slot.main { border-color: #ffd45a; }
+
+/* Leiste: hot = durch die Eigenart sofort bereit, want = Ziel hat den passenden Zustand, fresh = gerade wieder bereit */
+.hotbar .slot.kit { overflow: visible; } .hotbar .slot.kit canvas { border-radius: 8px; }
+.hotbar .slot.ulti { border-color: #ffd45a; }
+.hotbar .slot.want::after, .hotbar .slot.hot::after { content: ''; position: absolute; inset: -4px; border-radius: 12px; border: 3px solid #fff27a; box-shadow: 0 0 10px 2px #ffc83a, inset 0 0 8px #ffe27a; pointer-events: none; animation: slotWant .8s ease-in-out infinite alternate; }
+.hotbar .slot.hot::after { border-color: #fff; box-shadow: 0 0 18px 6px #ffb01a, inset 0 0 12px #fff2a0; animation-duration: .35s; }
+.hotbar .slot[data-n]:not([data-n=""])::before { content: attr(data-n); position: absolute; right: -7px; top: -9px; z-index: 3; min-width: 18px; height: 18px; border-radius: 9px; background: #ffcf3a; color: #3a1e08; font: 700 12px/18px var(--font); text-align: center; }
+.hotbar .slot.fresh { animation: slotFresh .35s ease-out; }
+@keyframes slotWant { from { opacity: .45; } to { opacity: 1; } }
+@keyframes slotFresh { 40% { filter: brightness(1.8); transform: scale(1.08); } }
+.wl .mk { display: flex; gap: 2px; justify-content: center; margin-top: 2px; } .wl .mk u { text-decoration: none; min-width: 13px; height: 13px; padding: 0 2px; border-radius: 7px; background: var(--c); color: #2a1408; font: 700 10px/13px var(--font); box-shadow: 0 0 0 1px #2a1408; }
 .hotbar .slot.beat { animation: mainBeat .28s ease-out; }
 .hotbar .slot.ult { animation: mainUlt .7s ease-out; }
 @keyframes mainBeat { 40% { transform: scale(1.08); } }
 @keyframes mainUlt { 30% { transform: scale(1.3); box-shadow: 0 0 26px 8px #ffd45a; } }
-@media (prefers-reduced-motion: reduce) { .hotbar .slot.beat, .hotbar .slot.ult, .path-node.now .path-opt.pick { animation: none; } }
-@media (max-width: 620px) { .path-node { flex-wrap: wrap; } .path-node .path-opt { flex-basis: calc(100% - 50px); } .path-node .path-opt + .path-opt { margin-left: 42px; } }
+@media (prefers-reduced-motion: reduce) { .hotbar .slot.beat, .hotbar .slot.ult, .hotbar .slot.fresh, .hotbar .slot.want::after, .hotbar .slot.hot::after, .path-node.now .path-opt.pick { animation: none; } }
+@media (max-width: 620px) { .kit-head { flex-wrap: wrap; } .kit-head > div { flex: 1 1 60%; } .kit-head .btn { margin-left: auto; } .path-node { flex-wrap: wrap; } .path-node .path-opt { flex-basis: calc(100% - 50px); } .path-node .path-opt + .path-opt { margin-left: 42px; } }
 
 /* ---------- Boss-Auftritte ---------- */
 .cine-bars i { position: fixed; left: 0; right: 0; height: 0; background: #000; z-index: 40; transition: height .45s ease; pointer-events: none; }
@@ -916,6 +934,7 @@ body.cine .weg-hud { opacity: 0; }
 .target-frame:not(.hidden) ~ .pro-hud { top: 74px; }
 /* Im Prolog zählt nur, was gerade gebraucht wird */
 body.prolog .chat, body.prolog .menu-buttons button:not([data-id=inv]):not([data-id=char]), body.prolog .qtrack, body.prolog .quest-trail { display: none !important; }
+body.prolog .menu-buttons { width: auto; }
 body.pro-hieb .hotbar .slot:first-of-type { animation: prohieb .7s infinite alternate; z-index: 2; }
 @keyframes prohieb { to { box-shadow: 0 0 0 4px #ffd23a, 0 0 22px #ffb020; transform: scale(1.12); } }
 body.cine .pro-hud { opacity: 0; pointer-events: none; }

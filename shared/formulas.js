@@ -2,6 +2,7 @@
 import { ITEMS, WEAPON_TYPES } from './data/items.js';
 import { CLASSES } from './data/classes.js';
 import { RARITY, EQUIP_SLOTS, MAX_LEVEL } from './constants.js';
+import { KIT } from './data/paths.js';
 import { REFINE_BONUS } from './data/refine.js';
 import { setBonusTotal } from './data/sets.js';
 import { EFFECTS, TALENTS } from './data/effects.js';
@@ -38,7 +39,7 @@ export function freeStatPoints(c) {
 }
 export function freeSkillPoints(c) {
   let used = 0;
-  for (const v of Object.values(c.skills || {})) used += v;
+  for (const [k, v] of Object.entries(c.skills || {})) used += KIT[k] ? v - 1 : v;   // Rang 1 der Weg-Fertigkeiten ist gratis
   return skillPointsTotal(c.level) - used;
 }
 

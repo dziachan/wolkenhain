@@ -1,10 +1,13 @@
-// Alle Pfade, Formen und Vertiefungen im Kampf: löst jeder Hauptskill aus, wie viel Schaden macht er, bleibt der Server fehlerfrei?
-// Aufruf: node tools/build-test.mjs [pfad oder klasse]  – je Klasse etwa 25 s, die fünf Klassen dürfen gleichzeitig laufen
+// Alle Wege, Formen und Vertiefungen im Kampf: kommt jede Fertigkeit zum Einsatz, wie viel Schaden entsteht, bleibt der Server fehlerfrei?
+// Aufruf: node tools/build-test.mjs [weg oder klasse] [-v für Schadensanteile]  – je Klasse etwa 25 s, die fünf Klassen dürfen gleichzeitig laufen
 import assert from 'node:assert/strict';
 let NOW = Date.now(); Date.now = () => NOW;
 const { G } = await import('../server/game.js'); G.dev = true;
 const { createCore } = await import('../server/core.js');
-const { PATHS, MAIN, pathCode, mainDef, NODE_LEVELS } = await import('../shared/data/paths.js');
+const { PATHS, KIT, pathCode, kitDef } = await import('../shared/data/paths.js');
+const { freeSkillPoints } = await import('../shared/formulas.js');
+const { syncKit } = await import('../server/builds.js');
+const { pressSkills } = await import('./rotation.mjs');
 const { CLASSES } = await import('../shared/data/classes.js');
 const { Mob } = await import('../server/entities.js');
 const { MOBS } = await import('../shared/data/mobs.js');
@@ -23,49 +26,74 @@ MOBS.puppe = { ...MOBS.puschel, id: 'puppe', lvl: 28, atkMul: 0, speed: 3, aggro
 const inst = p.inst;
 for (const m of [...inst.mobs.values()]) inst.mobs.delete(m.id);
 inst.map.spawns = []; inst.invasionAt = Infinity;   // nur die Testpuppen
-const run = (n, secs) => {
+const run = (n, secs, only) => {
   for (const m of [...inst.mobs.values()]) inst.mobs.delete(m.id);
-  p.x = 160; p.z = 290; p.hp = p.s.maxHp; p.mp = p.s.maxMp; p.target = null; p.cd = {}; p.gcdUntil = 0; p.casting = null;
+  p.x = 160; p.z = 290; p.hp = p.s.maxHp; p.mp = p.s.maxMp; p.target = null; p.cd = {}; p.gcdUntil = 0; p.casting = null; p.empower = p.charge = null; p.buffs = []; p.recalc();
   const far = p.s.ranged ? 6 : 1.8, list = [];
   for (let k = 0; k < n; k++) { const m = new Mob('puppe', 160 + (k % 3 - 1) * 1.3, 290 + far + Math.floor(k / 3) * 1.1, inst); m.maxHp = m.hp = 1e9; inst.addMob(m); list.push(m); }
   step(300); ev = [];
   send({ t: 'atk', id: list[0].id });
-  step(secs * 1000);
-  return { dps: list.reduce((a, m) => a + (1e9 - m.hp), 0) / secs, uses: ev.filter((e) => e.t === 'sk' && e.k === MAIN).length, ult: ev.filter((e) => e.t === 'sk' && e.v?.endsWith('!')).length };
+  let gap = 0, lastSk = NOW;
+  for (let t = 0; t < secs * 1000; t += 100) {
+    p.dashUntil = 0; if (only !== 'auto') { if (pressSkills(p, NOW, (k, id) => send({ t: 'skill', k, id }), { support: false, rank: only && ((s, v) => (s.id === only ? v : 0)) })) lastSk = NOW; }
+    gap = Math.max(gap, NOW - lastSk);
+    // Blitzsprung: wieder herangehen
+    const d = Math.hypot(p.x - 160, p.z - 290); if (d > 0.6 && !p.casting) { const f = Math.min(d, 0.55); send({ t: 'mv', x: p.x + (160 - p.x) / d * f, z: p.z + (290 - p.z) / d * f, f: p.f, m: 1 }); }
+    step(100);
+  }
+  const dmg = {}; for (const e of ev) if (e.t === 'h' && e.s === p.id && e.v) dmg[e.k || 'auto'] = (dmg[e.k || 'auto'] || 0) + e.v;
+  const uses = {}; for (const e of ev) if (e.t === 'sk') uses[e.k] = (uses[e.k] || 0) + 1;
+  const sum = Object.values(dmg).reduce((a, b) => a + b, 0);
+  return { dps: sum / secs, dmg, uses, n: Object.values(uses).reduce((a, b) => a + b, 0), gap: gap / 1000, sum, mp: p.mp / p.s.maxMp, ready: ev.filter((e) => e.t === 'bereit').length };
 };
-const only = process.argv[2];
+const only = process.argv[2], detail = process.argv.includes('-v');
 for (const P of Object.values(PATHS)) {
   if (only && P.id !== only && P.cls !== only) continue;
   const c = p.c;
   c.cls = P.cls; c.equip.weapon = { id: WEAPON[P.cls], r: 1, b: {} };
   const out = [];
-  for (const [lvl, form, mod] of [[15], [18], [21, 0], [21, 1], [29, 0, 0], [29, 0, 1], [29, 1, 0], [29, 1, 1]]) {
-    p.combatUntil = 0; c.level = lvl; c.gold = 1e6; c.build = null; c.skills = {};
+  for (const [lvl, form, mod] of [[15], [19], [23, 0], [23, 1], [29, 0, 0], [29, 0, 1], [29, 1, 0], [29, 1, 1]]) {
+    p.combatUntil = 0; c.level = lvl; c.gold = 1e6; c.build = null; c.skills = {}; c.hotbar.fill(null);
     c.stats = { str: 5, vit: 5, dex: 5, int: 5 };
     const main = Object.entries(P.sc).sort((a, b) => b[1] - a[1]), pts = (lvl - 1) * 2;
     c.stats[main[0][0]] += Math.round(pts * 0.6); c.stats[main[1]?.[0] || MAINSTAT[P.cls]] += Math.round(pts * 0.4);
+    if (P.id === 'waechter') { c.stats.vit -= Math.round(pts * 0.2); c.stats.str += Math.round(pts * 0.2); }
     send({ t: 'build', a: 'path', id: P.id });
     assert.equal(c.build?.path, P.id, P.id + ' gewählt');
+    const known = P.kit.filter((k) => lvl >= KIT[k].req);
+    assert.deepEqual(known.filter((k) => c.skills[k] === 1), known, P.id + ': Fertigkeiten gelernt');
+    assert.ok(known.every((k) => c.hotbar.some((h) => h?.s === k)), P.id + ': liegt auf der Leiste');
     if (form !== undefined) { send({ t: 'build', a: 'form', i: form }); assert.equal(c.build.form, form); }
     if (mod !== undefined) { send({ t: 'build', a: 'mod', i: mod }); assert.equal(c.build.mod, mod); }
-    c.skills[MAIN] = lvl >= 29 ? 10 : lvl >= 21 ? 5 : 2;
+    for (const k of known) c.skills[k] = lvl >= 29 ? 4 : lvl >= 23 ? 3 : 2;
     p.recalc();
-    const d = mainDef(pathCode(c));
-    assert.equal(d.stage, NODE_LEVELS.filter((l) => lvl >= l).length);
-    const one = run(1, 40), five = run(5, 40);
-    assert.ok(one.uses >= 2 && one.dps > 0, `${P.id} ${d.name}: löst nicht aus (${one.uses})`);
-    if (lvl === 29) assert.ok(one.ult + five.ult > 0, `${P.id} ${d.name}: Meisterform kam nicht`);
-    out.push(`   L${lvl} ${d.name.padEnd(18)} einzeln ${String(Math.round(one.dps)).padStart(5)}/s · Gruppe ${String(Math.round(five.dps)).padStart(6)}/s · ${one.uses} Einsätze, ${one.ult} Meisterformen`);
+    const secs = lvl === 29 ? 90 : 60, one = run(1, secs), five = run(5, secs), auto = run(1, 30, 'auto');
+    for (const k of known) {
+      assert.ok(one.uses[k], `${P.id}: ${KIT[k].name} kam gegen einen Gegner nie zum Einsatz`);
+      const d = kitDef(k, pathCode(c));
+      if (d.dmg) assert.ok(five.dmg[k] || five.dmg['weg:' + d.tag], `${P.id} L${lvl}: ${d.name} macht keinen Schaden ${JSON.stringify(five.uses)} ${JSON.stringify(five.dmg)}`);
+    }
+    const share = Object.entries(one.dmg).map(([k, v]) => [k, v / one.sum]), top = Math.max(...known.map((k) => (one.uses[k] || 0) / one.n));
+    if (lvl >= 19) assert.ok(top < 0.62, `${P.id} L${lvl}: eine Taste macht ${Math.round(top * 100)} % aller Einsätze`);
+    assert.ok(one.mp > 0.02, P.id + ': Mana leer');
+    out.push(`   L${lvl} ${(form === undefined ? '' : P.forms[form].name).padEnd(18)}${(mod === undefined ? '' : P.mods[mod].name).padEnd(20)} einzeln ${String(Math.round(one.dps)).padStart(5)}/s (nur Schläge ${Math.round(auto.dps)}) · Gruppe ${String(Math.round(five.dps)).padStart(6)}/s · ${(one.n / secs * 60).toFixed(0)} Tasten/min, längste Pause ${one.gap.toFixed(1)} s, Mana ${Math.round(one.mp * 100)} %`);
+    if (detail) out.push('        ' + share.sort((a, b) => b[1] - a[1]).map(([k, v]) => `${KIT[k]?.name || k} ${Math.round(v * 100)}%/${one.uses[k] || 0}×`).join(', '), '        Gruppe: ' + Object.entries(five.dmg).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${KIT[k]?.name || k} ${Math.round(v / five.sum * 100)}%`).join(', '));
   }
   console.log(`${CLASSES[P.cls].name} · ${P.name}\n${out.join('\n')}`);
 }
-// Heiler ohne Gegner, Wechselkosten, alte Skills
+// Heiler ohne Gegner, Wechselkosten, fremde Wege, alte Spielstände
 for (const m of [...inst.mobs.values()]) inst.mobs.delete(m.id);
-p.target = null; p.cd = {}; p.combatUntil = 0; p.c.cls = 'priester'; p.c.equip.weapon = { id: WEAPON.priester, r: 1, b: {} }; p.c.level = 21; p.c.build = null; p.c.skills = {}; p.c.gold = 100;
-send({ t: 'build', a: 'path', id: 'quell' }); step(6500); p.hp = 10; ev = []; send({ t: 'skill', k: MAIN });
-step(400); assert.ok(p.hp > 30, 'Lebensquell heilt ohne Gegner'); step(7000);
+p.target = null; p.cd = {}; p.combatUntil = 0; p.c.cls = 'priester'; p.c.equip.weapon = { id: WEAPON.priester, r: 1, b: {} }; p.c.level = 21; p.c.build = null; p.c.skills = {}; p.c.gold = 100; p.recalc();
+send({ t: 'build', a: 'path', id: 'quell' }); step(6500); p.hp = 10; ev = []; send({ t: 'skill', k: 'quell1' });
+step(400); assert.ok(p.hp > 30, 'Lebensstrahl heilt ohne Gegner'); step(7000);
 send({ t: 'build', a: 'path', id: 'kampf' }); assert.equal(p.c.build.path, 'quell', 'Wechsel kostet Gold');
-send({ t: 'build', a: 'path', id: 'feuer' }); assert.equal(p.c.build.path, 'quell', 'fremder Pfad geht nicht');
+send({ t: 'build', a: 'path', id: 'feuer' }); assert.equal(p.c.build.path, 'quell', 'fremder Weg geht nicht');
+send({ t: 'skill', k: 'feuer1' }); assert.equal(p.cd.feuer1, undefined, 'fremde Fertigkeit geht nicht');
+p.c.gold = 1e5; p.c.skills.quell1 = 5; const free = freeSkillPoints(p.c);
+send({ t: 'build', a: 'path', id: 'kampf' }); assert.equal(p.c.build.path, 'kampf'); assert.equal(freeSkillPoints(p.c), free + 4, 'Punkte kommen zurück');
+assert.ok(!p.c.hotbar.some((h) => h?.s?.startsWith('quell')) && p.c.hotbar.some((h) => h?.s === 'kampf1'), 'Leiste getauscht');
+const old = { cls: 'magier', level: 24, build: { path: 'frost', form: 1 }, skills: { haupt: 8, m_siphon: 2, v_hieb: 3 }, hotbar: [{ s: 'haupt' }, { s: 'v_hieb' }, { s: 'm_siphon' }, null, null, null, null, null, { i: 'mana' }, null] };
+syncKit(old); assert.equal(old.skills.haupt, undefined); assert.equal(Object.keys(old.skills).filter((k) => KIT[k]).length, 5); assert.deepEqual(old.hotbar.slice(0, 2).map((h) => h.s), ['frost1', 'frost2']); assert.ok(['frost3', 'frost4', 'frost5', 'm_siphon', 'v_hieb'].every((k) => old.hotbar.some((h) => h?.s === k)), JSON.stringify(old.hotbar));
 assert.equal(errors.length, 0, errors.slice(0, 2).join('\n'));
-console.log('Alle Pfade geprüft.');
+console.log('Alle Wege geprüft.');
 process.exit(0);

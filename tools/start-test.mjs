@@ -7,6 +7,7 @@ import { SCHRITTE, AHNEN, PROLOG, stepNo } from '../shared/prolog.js';
 import { findPath } from '../shared/path.js';
 import { readFileSync } from 'node:fs';
 import { ROOMS } from '../shared/arena.js';
+import { pressSkills } from './rotation.mjs';
 import { getMap } from '../shared/maps.js';
 
 const fehler = [], log0 = console.error;
@@ -37,7 +38,7 @@ function login(name, prolog = true) {
     });
     assert(ok, `Kommt nicht an: ${x},${z}`);
   };
-  T.fight = (max, dodge = true) => {   // nächstes Ziel angreifen, Hauptskill läuft von selbst; tritt aus Warnflächen heraus
+  T.fight = (max, dodge = true) => {   // nächstes Ziel angreifen, Fertigkeiten drücken wie ein Spieler; tritt aus Warnflächen heraus
     const st = T.st, hp0 = { min: 1, deaths: 0 };
     const ok = run(max, () => {
       const p = T.p; if (T.st !== st) return true;
@@ -50,7 +51,8 @@ function login(name, prolog = true) {
       const foe = [...T.inst.mobs.values()].filter((m) => !m.dead).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0];
       if (!foe) return false;
       if (p.target !== foe.id) send({ t: 'atk', id: foe.id });
-      if (Math.hypot(foe.x - p.x, foe.z - p.z) > p.s.range + foe.radius) move(foe.x - p.x, foe.z - p.z);
+      pressSkills(p, clock, (k, id) => { T.pressed = (T.pressed || 0) + 1; send({ t: 'skill', k, id }); });
+      if (Math.hypot(foe.x - p.x, foe.z - p.z) > p.s.range + foe.radius && p.dashUntil < clock) move(foe.x - p.x, foe.z - p.z);
       return false;
     });
     assert(ok, `Kampf ${st} dauert zu lange`);

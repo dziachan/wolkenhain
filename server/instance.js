@@ -10,7 +10,7 @@ import { MOBS, CHAMPS, CHAMP_CHANCE, NIGHT_MOBS } from '../shared/data/mobs.js';
 import { isNight } from '../shared/worldtime.js';
 import { findPath, moveWithCollision } from '../shared/path.js';
 import { VIEW_RADIUS, ST_COMBAT } from '../shared/constants.js';
-import { tryMain, addThreat, damageMob, damagePlayer, mobAttack, playerAutoAttack, finishCast } from './combat.js';
+import { addThreat, damageMob, damagePlayer, mobAttack, playerAutoAttack, finishCast } from './combat.js';
 import { bossTick } from './boss.js';
 import { arenaEnd, roomFor } from './arena.js';
 import { petTick } from './pets.js';
@@ -411,7 +411,6 @@ export class Instance {
     if (p.target && !p.casting) {
       const m = this.mobs.get(p.target);
       if (!m || m.dead) p.target = null;
-      else if (tryMain(p, m, now)) { p.sit = false; p.nextAttack = Math.max(p.nextAttack, now + 200); }
       else if (now >= p.nextAttack && dist(p, m) <= p.s.range + 1.0 + m.radius) {
         const rush = p.rush.until > now ? p.rush.n * (p.s.fx.rush || 0) / 100 : 0;   // Tempo-Rausch
         p.nextAttack = now + p.s.interval * (1 - Math.min(0.5, rush)) * 1000;
@@ -464,7 +463,10 @@ export class Instance {
       for (const d of m.dots) {
         if (now >= d.next && d.until >= now - 50) {
           d.next += 1000;
-          if (d.src.inst === this) damageMob(d.src, m, d.dmg, { dot: 1, skill: d.k });
+          if (d.src.inst === this) {
+            damageMob(d.src, m, d.dmg, { dot: 1, skill: d.k });
+            if (d.leech && !d.src.dead) d.src.hp = Math.min(d.src.s.maxHp, d.src.hp + d.dmg * d.leech / 100);
+          }
           if (m.dead) return;
         }
       }
@@ -588,7 +590,7 @@ export class Instance {
         m.moving = false;
         m.hp = m.maxHp;
         m.tag = null;
-        m.dots = [];
+        m.dots = []; m.marks = null;
         this.near(m, { t: 'hp', id: m.id, hp: m.hp, mhp: m.maxHp });
       }
       return;

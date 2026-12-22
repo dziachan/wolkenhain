@@ -1,326 +1,441 @@
-// Pfade: jede Klasse hat drei Spielweisen. Ein Pfad besteht aus EINEM Hauptskill, der sich im Kampf von selbst
-// wiederholt und mit dem Spieler wächst:
-//   Stufe 15 Grundform → 18 große Form → 21 Entscheidung (Form A oder B) → 25 Entscheidung (Vertiefung) → 29 Meisterschaft.
-// Meisterschaft: jeder n-te Einsatz wird zur Meisterform (riesig, eigener Effekt).
-// Der Hauptskill hat für alle die Kennung „haupt“; was er tut, ergibt sich aus Pfad und Entscheidungen.
+// Wege: jede Klasse hat drei Spielweisen. Ein Weg besteht aus FÜNF aktiven Fertigkeiten mit eigener Abklingzeit,
+// die aufeinander aufbauen (vorbereiten → ausnutzen → Entfesselung), und einer Eigenart, die zufällig eine davon bereit macht.
+//   Stufe 15: zwei Fertigkeiten · 17 · 19 · 23 (Entfesselung) · 21 und 25: Entscheidung, die einzelne Fertigkeiten verändert · 29 Meisterschaft.
+// Normale Angriffe laufen immer von selbst weiter; die Fertigkeiten drückt der Spieler.
+// Kennung einer Fertigkeit: Weg + Nummer, z. B. „feuer3“. Was sie genau tut, ergibt kitDef(id, pathCode(c)).
 import { SC_NAMES } from './skills.js';
 
-export const MAIN = 'haupt';
 export const PATH_LEVEL = 15;
-export const MAIN_MAX = 10;                       // mit Fertigkeitspunkten ausbaubar, je +4 % Schaden
-export const NODE_LEVELS = [15, 18, 21, 25, 29];
-export const pathChangeCost = (level) => level * 60;   // erster Pfad gratis, Wechsel kostet; Formen wechselt man frei
+export const SKILL_LEVELS = [15, 15, 17, 19, 23];
+export const FORM_LEVEL = 21, MOD_LEVEL = 25, MASTER_LEVEL = 29;
+export const KIT_MAX = 5;                              // mit Fertigkeitspunkten ausbaubar, je +9 % Wirkung
+export const pathChangeCost = (level) => level * 60;   // erster Weg gratis, Wechsel kostet; Entscheidungen wechselt man frei
+export const kitMul = (lv) => 1 + 0.09 * (Math.max(1, lv) - 1);
 
-const P = {};
-const path = (id, o) => { P[id] = { id, ...o }; };
+// Zustände am Ziel, auf die andere Fertigkeiten reagieren (Feld vs = +x Schaden, eat = verbraucht Stapel)
+export const STATES = {
+  kalt: { name: 'verlangsamt', c: '#8fe0ff' }, starr: { name: 'betäubt oder eingefroren', c: '#ffe05a' },
+  brand: { name: 'brennend', c: '#ff7a2a' }, blut: { name: 'blutend', c: '#ff4a5a' }, gift: { name: 'vergiftet', c: '#8fe35a' },
+  ladung: { name: 'aufgeladen', c: '#ffee5a' }, siegel: { name: 'mit Siegel', c: '#fff0a0' }, ziel: { name: 'markiert', c: '#ff9a3a' }, riss: { name: 'mit gebrochener Rüstung', c: '#ffb08a' },
+  low: { name: 'unter 35 % Leben', c: '#ff5a4a' }, full: { name: 'über 90 % Leben', c: '#ffffff' }, schild: { name: 'dein Schutzschild', c: '#8fc0ff' },
+};
+
+const P = {}, K = {};
+const path = (id, o) => {
+  o.kit.forEach((s, i) => {
+    s.id = id + (i + 1); s.path = id; s.cls = o.cls; s.no = i; s.req = SKILL_LEVELS[i]; s.ult = i === 4;
+    K[s.id] = { cast: 0, range: 0, mp: s.ult ? 0.07 : s.cd >= 10 ? 0.04 : s.cd >= 6 ? 0.028 : 0.018, max: KIT_MAX, sc: o.sc, magic: !!o.magic, size: 1, dmg: 0, ...s, icon: { k: s.icon, c: s.c || o.icon.c } };
+  });
+  P[id] = { id, ...o, kit: o.kit.map((s) => s.id) };
+};
 
 // ------------------------------------------------------------------ Krieger
 path('waechter', {
-  cls: 'krieger', name: 'Wächter', role: 'Beschützer', icon: { k: 'shield', c: '#8fc0ff' }, sc: { vit: 1.2 },
-  desc: 'Du stehst vorn. Jeder Schlag bindet Gegner an dich und macht dich härter.',
-  base: { name: 'Schildschlag', type: 'melee', cd: 1.4, dmg: 1.9, threat: 3, stunC: 0.15, stun: 0.8, look: 'k_schildschlag',
-    text: 'Ein Hieb mit dem Schild, der Gegner auf dich zieht und manchmal betäubt.' },
-  big: { name: 'Donnerschild', dmgX: 1.15, splash: 2.8, splashF: 0.6, text: 'Die Wucht trifft auch Gegner daneben.' },
+  cls: 'krieger', name: 'Wächter', role: 'Beschützer', icon: { k: 'shield', c: '#8fc0ff' }, sc: { vit: 1.2 }, pow: 1,
+  desc: 'Du stehst vorn und baust Schutzschilde auf, um sie dem Gegner dann um die Ohren zu hauen.',
+  play: 'Schildschlag gibt dir einen Schild, Vergeltung schlägt mit Schild viel härter zu.',
+  kit: [
+    { name: 'Schildschlag', type: 'melee', cd: 5, dmg: 2.2, threat: 3, stun: 0.8, ward: 0.06, look: 'k_schildschlag', icon: 'shield', text: 'Betäubt kurz und legt einen Schutzschild um dich.' },
+    { name: 'Erdstoß', type: 'aoeSelf', radius: 4.6, cd: 8, dmg: 1.7, slow: 0.4, slowDur: 3, threat: 3, look: 'k_erdstoss', icon: 'quake', text: 'Rammt den Schild in den Boden: alle ringsum werden verlangsamt und greifen dich an.' },
+    { name: 'Dornenpanzer', type: 'self', cd: 16, buff: { dur: 6, guard: 0.3, thorns: 0.7 }, look: 'panzer', icon: 'barrier', text: 'Du nimmst weniger Schaden, und wer dich schlägt, verletzt sich selbst.' },
+    { name: 'Vergeltung', type: 'cone', range: 6.5, arc: 0.9, cd: 10, dmg: 2.5, vs: { schild: 0.9 }, threat: 2, look: 'vergeltung', icon: 'wave', text: 'Eine Druckwelle nach vorn. Hält dein Schutzschild noch, trifft sie fast doppelt so hart.' },
+    { name: 'Titanenfall', type: 'aoeSelf', radius: 6.5, cd: 50, dmg: 5, stun: 2, ward: 0.25, threat: 3, look: 'ult', icon: 'rock', text: 'Du erschütterst alles im Umkreis, betäubst und bekommst einen gewaltigen Schild.' },
+  ],
   forms: [
-    { name: 'Bebenschild', type: 'aoeSelf', radius: 4.4, cd: 1.5, dmgX: 0.85, splash: 0, slow: 0.35, slowDur: 2, look: 'k_erdstoss', icon: 'quake', text: 'Du rammst den Schild in den Boden: alle ringsum werden getroffen, verlangsamt und greifen dich an.' },
-    { name: 'Vergeltung', dmgX: 1.1, ward: 0.035, icon: 'wall', text: 'Jeder Treffer legt einen Schutzschild um dich, der sich aufschichtet. Fast nicht totzukriegen.' },
+    { name: 'Bollwerk', icon: 'wall', text: 'Schildschlag gibt den doppelten Schild, Dornenpanzer hält 9 Sek.', set: { 1: { ward: 0.12 }, 3: { buff: { dur: 9 } } } },
+    { name: 'Sturmramme', icon: 'dash', text: 'Schildschlag wird zum Ansturm: du rammst dein Ziel aus 9 m Entfernung und triffst alle daneben.', set: { 1: { type: 'dash', range: 9, splash: 2.8, splashF: 0.7, stun: 1.2 } } },
   ],
   mods: [
-    { name: 'Eisenhaut', guard: 0.15, icon: 'barrier', text: 'Im Kampf nimmst du 15 % weniger Schaden.' },
-    { name: 'Lebenspakt', leech: 7, icon: 'heart', text: '7 % deines Schadens heilen dich.' },
+    { name: 'Lebenspakt', icon: 'heart', text: 'Erdstoß und Vergeltung heilen dich um 12 % ihres Schadens.', set: { 2: { leech: 12 }, 4: { leech: 12 } } },
+    { name: 'Donnerschritt', icon: 'bolt', text: 'Erdstoß ist größer und trifft 40 % härter.', set: { 2: { radius: 6, dmgX: 1.4 } } },
   ],
-  master: { name: 'Titanenfall', nth: 5, dmgX: 2.4, radius: 6, stunC: 1, stun: 1.4, text: 'Jeder 5. Schlag erschüttert alles im Umkreis und betäubt.' },
+  master: { name: 'Unverrückbar', text: 'Titanenfall ist nach 35 statt 50 Sek. wieder bereit.', set: { 5: { cd: 35 } } },
+  proc: { on: 'hurt', ch: 0.16, k: 1, text: 'Wirst du getroffen, ist Schildschlag manchmal sofort bereit.' },
 });
 path('henker', {
-  cls: 'krieger', name: 'Henker', role: 'Ein Schlag, ein Tod', icon: { k: 'slash', c: '#ff5a3a' }, sc: { str: 1.1 },
-  desc: 'Langsam und vernichtend. Du suchst dir ein Ziel und spaltest es.',
-  base: { name: 'Spaltschlag', type: 'melee', cd: 2.4, dmg: 3.5, critAdd: 5, look: 'k_spalter', text: 'Ein weit ausgeholter Schlag von oben.' },
-  big: { name: 'Schädelspalter', dmgX: 1.18, text: 'Schwerer, härter, lauter.' },
+  cls: 'krieger', name: 'Henker', role: 'Ein Ziel, ein Ende', icon: { k: 'slash', c: '#ff5a3a' }, sc: { str: 1.1 }, pow: 1,
+  desc: 'Du brichst die Rüstung, lässt das Ziel bluten und wartest auf den Moment für die Hinrichtung.',
+  play: 'Spaltschlag und Reißhieb bereiten vor. Unter 35 % Leben schlägt die Hinrichtung zu.',
+  kit: [
+    { name: 'Spaltschlag', type: 'melee', cd: 5, dmg: 2.7, mark: { k: 'riss', max: 1, dur: 7, vuln: 0.12 }, look: 'k_spalter', icon: 'axe', text: 'Bricht die Rüstung: das Ziel erleidet 7 Sek. lang 12 % mehr Schaden von dir.' },
+    { name: 'Reißhieb', type: 'melee', cd: 8, dmg: 1.5, dot: 0.42, dotDur: 6, tag: 'blut', look: 'reiss', icon: 'blood', c: '#ff3a4a', text: 'Reißt eine tiefe Wunde, die 6 Sek. lang blutet.' },
+    { name: 'Henkerssprung', type: 'dash', range: 10, cd: 11, dmg: 2, stun: 1, look: 'sprung', icon: 'dash', text: 'Du springst aus 10 m Entfernung auf dein Ziel und betäubst es.' },
+    { name: 'Hinrichtung', type: 'melee', cd: 12, dmg: 3, vs: { low: 1.4, blut: 0.4 }, reset: 1, look: 'hinrichtung', icon: 'skull', c: '#d8303a', text: 'Verheerend gegen Gegner unter 35 % Leben, stärker gegen Blutende. Stirbt das Ziel, ist sie sofort wieder bereit.' },
+    { name: 'Weltenspalter', type: 'melee', cd: 45, dmg: 9, splash: 4, splashF: 0.6, radius: 4, look: 'ult', icon: 'meteor', text: 'Eine riesige Klinge fällt vom Himmel auf dein Ziel.' },
+  ],
   forms: [
-    { name: 'Hinrichtung', exec: 0.9, icon: 'taunt', text: 'Gegner unter 35 % Leben erleiden fast doppelten Schaden. Boss-Killer.' },
-    { name: 'Erdspalter', type: 'line', range: 8.5, width: 2.8, dmgX: 0.82, look: 'spalt', icon: 'quake', text: 'Der Schlag reißt den Boden auf und trifft alle in einer Linie vor dir.' },
+    { name: 'Scharfrichter', icon: 'skull', text: 'Hinrichtung trifft Angeschlagene mit mehr als dreifacher Wucht.', set: { 4: { vs: { low: 2.3 } } } },
+    { name: 'Erdspalter', icon: 'quake', text: 'Spaltschlag reißt den Boden auf und trifft alle in einer 8 m langen Linie. Hinrichtung trifft auch Gegner daneben.', set: { 1: { type: 'line', range: 8.5, width: 2.8, look: 'spalt' }, 4: { splash: 3, splashF: 0.6 } } },
   ],
   mods: [
-    { name: 'Blutdurst', leech: 9, icon: 'heart', text: '9 % deines Schadens heilen dich.' },
-    { name: 'Rohe Gewalt', critAdd: 18, icon: 'aim', text: '+18 % Krit auf den Hauptskill.' },
+    { name: 'Blutdurst', icon: 'heart', text: 'Deine Blutungen heilen dich, die Hinrichtung ebenfalls.', set: { 2: { dotLeech: 70 }, 4: { leech: 15 } } },
+    { name: 'Rohe Gewalt', icon: 'aim', text: '+15 % Krit auf alle Fertigkeiten.', set: { '*': { critAdd: 15 } } },
   ],
-  master: { name: 'Weltenspalter', nth: 4, dmgX: 2.3, splash: 4, splashF: 0.7, radius: 4, text: 'Jeder 4. Schlag lässt eine riesige Klinge vom Himmel fallen.' },
+  master: { name: 'Fallbeil', text: 'Hinrichtung lädt 25 % schneller, Weltenspalter ist nach 34 Sek. bereit.', set: { 4: { cdX: 0.75 }, 5: { cd: 34 } } },
+  proc: { on: 'crit', ch: 0.3, k: 1, text: 'Kritische Treffer machen Spaltschlag manchmal sofort bereit.' },
 });
 path('klingentanz', {
-  cls: 'krieger', name: 'Klingentanz', role: 'Viele auf einmal', icon: { k: 'whirl', c: '#ffb03a' }, sc: { str: 0.7, dex: 0.5 },
-  desc: 'Mitten hinein. Je mehr Gegner um dich stehen, desto besser.',
-  base: { name: 'Rundumschlag', type: 'aoeSelf', radius: 3.8, cd: 1.15, dmg: 1.4, look: 'k_klingensturm', text: 'Ein Hieb im Kreis, der alle in der Nähe trifft.' },
-  big: { name: 'Klingenkreis', radius: 4.5, dmgX: 1.08, text: 'Größerer Kreis, schärfere Klinge.' },
+  cls: 'krieger', name: 'Klingentanz', role: 'Viele auf einmal', icon: { k: 'whirl', c: '#ffb03a' }, sc: { str: 0.7, dex: 0.5 }, pow: 1,
+  desc: 'Heranziehen, drehen, weiterdrehen. Je mehr Gegner um dich stehen, desto besser.',
+  play: 'Mit dem Sogschnitt einsammeln, dann den Klingensturm mitten hinein.',
+  kit: [
+    { name: 'Klingenkreis', type: 'aoeSelf', radius: 4.2, cd: 4.5, dmg: 1.6, look: 'k_klingensturm', icon: 'slash', text: 'Ein Hieb im Kreis, der alle um dich herum trifft.' },
+    { name: 'Sogschnitt', type: 'aoeSelf', radius: 4.4, pull: 8, cd: 10, dmg: 1.5, slow: 0.3, slowDur: 3, look: 'k_klingensturm', icon: 'magnet', c: '#ffd08a', text: 'Reißt Gegner aus 8 m Entfernung zu dir heran und schneidet dann alle auf einmal.' },
+    { name: 'Klingenwurf', type: 'line', range: 9.5, width: 2.4, waves: 2, waveMs: 480, cd: 7, dmg: 0.95, look: 'wurf', icon: 'spin', c: '#ffe0a0', text: 'Deine Klinge fliegt durch alle Gegner und kommt zurück: sie trifft zweimal.' },
+    { name: 'Klingensturm', type: 'aoeSelf', radius: 4.2, waves: 8, waveMs: 330, cd: 14, dmg: 0.52, look: 'wirbel', icon: 'whirl', text: 'Du drehst dich fast 3 Sek. lang und kannst dabei laufen.' },
+    { name: 'Orkan', type: 'aoeSelf', radius: 7, pull: 8, waves: 4, waveMs: 420, cd: 45, dmg: 1.5, look: 'ult', icon: 'wave', text: 'Ein Orkan aus Klingen saugt alles ein und schlägt viermal zu.' },
+  ],
   forms: [
-    { name: 'Klingensturm', cd: 0.5, dmgX: 0.46, look: 'wirbel', icon: 'whirl', text: 'Du hörst nicht mehr auf, dich zu drehen. Dauerschaden, auch im Laufen.' },
-    { name: 'Sogschnitt', cd: 1.7, dmgX: 1.5, pull: 7.5, icon: 'circle', text: 'Reißt Gegner aus 7 m zu dir heran und schneidet dann alle auf einmal.' },
+    { name: 'Endloser Tanz', icon: 'whirl', text: 'Klingensturm dauert über 4 Sek.', set: { 4: { waves: 13 } } },
+    { name: 'Tiefe Wunden', icon: 'blood', text: 'Klingenkreis und Klingenwurf lassen bluten. Sogschnitt trifft Blutende fast doppelt so hart.', set: { 1: { dot: 0.15, dotDur: 5, tag: 'blut' }, 3: { dot: 0.15, dotDur: 5, tag: 'blut' }, 2: { vs: { blut: 0.9 } } } },
   ],
   mods: [
-    { name: 'Tiefe Wunden', dot: 0.16, dotDur: 5, icon: 'rain', text: 'Getroffene bluten 5 Sek. lang.' },
-    { name: 'Kampfgier', leech: 4, icon: 'heart', text: '4 % des Schadens an jedem Gegner heilen dich.' },
+    { name: 'Kampfgier', icon: 'heart', text: 'Klingenkreis und Klingensturm heilen dich um 5 % des Schadens an jedem Gegner.', set: { 1: { leech: 5 }, 4: { leech: 5 } } },
+    { name: 'Scharfe Kante', icon: 'aim', text: '+14 % Krit auf alle Fertigkeiten.', set: { '*': { critAdd: 14 } } },
   ],
-  master: { name: 'Orkan', nth: 7, dmgX: 2.1, radius: 7, pull: 7, text: 'Jeder 7. Hieb wird zum Orkan, der alles einsaugt.' },
+  master: { name: 'Auge des Sturms', text: 'Orkan ist nach 32, Klingensturm nach 11 Sek. wieder bereit.', set: { 5: { cd: 32 }, 4: { cd: 11 } } },
+  proc: { on: 'auto', ch: 0.2, k: 1, text: 'Normale Treffer machen Klingenkreis manchmal sofort bereit.' },
 });
 
 // ------------------------------------------------------------------ Faustkämpfer
 path('himmelsfaust', {
-  cls: 'faust', name: 'Himmelsfaust', role: 'Alles in einen Schlag', icon: { k: 'shout', c: '#ff5a2a' }, sc: { str: 1.0, int: 0.8 },
-  desc: 'Du sammelst Kraft mit normalen Schlägen und entlädst dein ganzes Mana in einem einzigen Treffer.',
-  base: { name: 'Kraftfaust', type: 'melee', cd: 5, dmg: 3.7, dump: 0.5, dumpF: 0.026, gain: 0.05, look: 'f_haken', text: 'Verbraucht die Hälfte deines Manas. Je mehr Mana, desto härter. Normale Schläge füllen es auf.' },
-  big: { name: 'Donnerfaust', dmgX: 1.15, splash: 2.6, splashF: 0.4, text: 'Der Einschlag trifft auch die Umgebung.' },
+  cls: 'faust', name: 'Himmelsfaust', role: 'Alles in einen Schlag', icon: { k: 'fist', c: '#ff5a2a' }, sc: { str: 1.0, int: 0.8 }, pow: 1,
+  desc: 'Du sammelst Kraft und entlädst sie in einem einzigen, riesigen Treffer.',
+  play: 'Kinnhaken, Fokus, Asuras Zorn: in dieser Reihenfolge kommt die höchste Zahl im Spiel.',
+  kit: [
+    { name: 'Doppelschlag', type: 'melee', cd: 4, hits: 2, dmg: 1.05, look: 'f_haken', icon: 'fist', text: 'Zwei schnelle, harte Schläge.' },
+    { name: 'Kinnhaken', type: 'melee', cd: 9, dmg: 2.1, stun: 1.4, look: 'kinnhaken', icon: 'uppercut', text: 'Hebt das Ziel aus den Schuhen und betäubt es.' },
+    { name: 'Fokus', type: 'self', cd: 15, charge: 0.7, buff: { dur: 7, crit: 20 }, look: 'f_rausch', icon: 'sun', c: '#ffc04a', text: 'Du sammelst dich: deine nächste Fertigkeit trifft 70 % härter, dazu +20 % Krit für 7 Sek.' },
+    { name: 'Asuras Zorn', type: 'melee', cd: 15, dmg: 4.6, dump: 0.6, dumpF: 0.012, vs: { starr: 0.5 }, look: 'asura', icon: 'light', text: 'Legt den Großteil deines Manas in einen Schlag. +50 % gegen betäubte Ziele.' },
+    { name: 'Himmelsbruch', type: 'melee', cd: 45, dmg: 8.5, splash: 5, splashF: 0.6, radius: 5, stun: 1.2, look: 'ult', icon: 'meteor', text: 'Dein Schlag bricht den Himmel auf und reißt alle ringsum mit.' },
+  ],
   forms: [
-    { name: 'Asuras Zorn', cd: 9, dump: 1, dumpF: 0.032, dmgX: 1.2, look: 'asura', icon: 'light', text: 'Verbraucht dein GESAMTES Mana für einen gewaltigen Schlag. Die höchste Zahl im Spiel.' },
-    { name: 'Dreischlag', cd: 4.2, dump: 0.35, hits: 3, dmgX: 0.46, icon: 'slash', text: 'Drei Schläge in einem Atemzug, jeder kann einzeln critten.' },
+    { name: 'Alles oder nichts', icon: 'sun', text: 'Fokus verstärkt um 130 % statt 70 %.', set: { 3: { charge: 1.3 } } },
+    { name: 'Dreischlag', icon: 'slash', text: 'Doppelschlag trifft dreimal. Asuras Zorn lädt ein Drittel schneller.', set: { 1: { hits: 3, dmgX: 0.8 }, 4: { cdX: 0.67, dmgX: 0.75 } } },
   ],
   mods: [
-    { name: 'Erster Schlag', opener: 0.8, icon: 'eye', text: '+80 % Schaden gegen Ziele mit über 90 % Leben.' },
-    { name: 'Druckpunkt', critAdd: 30, icon: 'aim', text: '+30 % Krit auf den Hauptskill.' },
+    { name: 'Erster Schlag', icon: 'eye', text: '+80 % Schaden gegen Ziele mit über 90 % Leben.', set: { '*': { vs: { full: 0.8 } } } },
+    { name: 'Druckpunkt', icon: 'aim', text: '+25 % Krit auf Kinnhaken und Asuras Zorn.', set: { 2: { critAdd: 25 }, 4: { critAdd: 25 } } },
   ],
-  master: { name: 'Himmelsbruch', nth: 3, dmgX: 1.6, splash: 5, splashF: 0.6, radius: 5, stunC: 1, stun: 1.2, text: 'Jeder 3. Schlag bricht den Himmel auf und reißt alle ringsum mit.' },
+  master: { name: 'Ohne Grenzen', text: 'Himmelsbruch ist nach 32, Fokus nach 12 Sek. wieder bereit.', set: { 5: { cd: 32 }, 3: { cd: 12 } } },
+  proc: { on: 'crit', ch: 0.3, k: 1, text: 'Kritische Treffer machen Doppelschlag manchmal sofort bereit.' },
 });
 path('beben', {
-  cls: 'faust', name: 'Erderschütterer', role: 'Umhauen und platt machen', icon: { k: 'quake', c: '#e0a050' }, sc: { str: 0.8, vit: 0.6 },
-  desc: 'Zieh sie zusammen und hau sie alle auf einmal um.',
-  base: { name: 'Bebenfaust', type: 'aoeSelf', radius: 3.9, cd: 1.35, dmg: 2.1, stunC: 0.2, stun: 0.6, look: 'f_beben', text: 'Beide Fäuste in den Boden: trifft alle und haut manche um.' },
-  big: { name: 'Erdrutsch', radius: 4.6, dmgX: 1.15, text: 'Weiterer Umkreis, mehr Wucht.' },
+  cls: 'faust', name: 'Erderschütterer', role: 'Umhauen und platt machen', icon: { k: 'quake', c: '#e0a050' }, sc: { str: 0.8, vit: 0.6 }, pow: 1,
+  desc: 'Zieh sie zusammen, hau sie um und lass den Boden den Rest erledigen.',
+  play: 'Erdmagnet zieht heran, Bebenfaust verlangsamt, Nachbeben trifft Verlangsamte härter.',
+  kit: [
+    { name: 'Bebenfaust', type: 'aoeSelf', radius: 4.4, cd: 5, dmg: 1.8, slow: 0.35, slowDur: 3, look: 'f_beben', icon: 'quake', text: 'Beide Fäuste in den Boden: trifft und verlangsamt alle ringsum.' },
+    { name: 'Felswelle', type: 'line', range: 9, width: 2.8, cd: 8, dmg: 1.9, stun: 0.9, look: 'spalt', icon: 'wave', c: '#d08a5a', text: 'Ein Riss jagt durch den Boden und wirft alle in der Linie um.' },
+    { name: 'Erdmagnet', type: 'aoeSelf', radius: 4.8, pull: 9, cd: 12, dmg: 1.2, stun: 0.6, look: 'magnet', icon: 'magnet', c: '#ffd08a', text: 'Reißt alle aus 9 m Entfernung an dich heran.' },
+    { name: 'Nachbeben', type: 'aoeSelf', radius: 5.2, waves: 3, waveMs: 600, cd: 13, dmg: 0.95, vs: { kalt: 0.5 }, look: 'nachbeben', icon: 'rock', text: 'Der Boden bebt dreimal nach. +50 % gegen Verlangsamte.' },
+    { name: 'Kontinentalschlag', type: 'aoeSelf', radius: 7.5, cd: 48, dmg: 5, stun: 2, look: 'ult', icon: 'meteor', text: 'Bricht die Erde in weitem Umkreis auf und betäubt alles.' },
+  ],
   forms: [
-    { name: 'Nachbeben', waves: 2, dmgX: 0.58, radius: 5, icon: 'rain', text: 'Der Boden bebt ein zweites Mal nach.' },
-    { name: 'Hochschleudern', cd: 1.7, dmgX: 1.25, stunC: 0.65, stun: 1.0, icon: 'leap', text: 'Schleudert Gegner in die Luft. Sie kommen kaum noch zum Zug.' },
+    { name: 'Dauerbeben', icon: 'rain', text: 'Nachbeben bebt fünfmal.', set: { 4: { waves: 5 } } },
+    { name: 'Hochschleudern', icon: 'leap', text: 'Bebenfaust betäubt 0,8 Sek., Nachbeben trifft auch Betäubte 60 % härter.', set: { 1: { stun: 0.8, dmgX: 1.15 }, 4: { vs: { starr: 0.6 } } } },
   ],
   mods: [
-    { name: 'Steinhaut', guard: 0.14, icon: 'wall', text: 'Im Kampf nimmst du 14 % weniger Schaden.' },
-    { name: 'Wucht der Menge', crowd: 0.09, icon: 'circle', text: '+9 % Schaden je getroffenem Gegner.' },
+    { name: 'Steinhaut', icon: 'wall', text: 'Bebenfaust und Erdmagnet geben dir einen Schutzschild.', set: { 1: { ward: 0.05 }, 3: { ward: 0.14 } } },
+    { name: 'Wucht der Menge', icon: 'circle', text: '+8 % Schaden je zusätzlich getroffenem Gegner.', set: { '*': { crowd: 0.08 } } },
   ],
-  master: { name: 'Kontinentalschlag', nth: 5, dmgX: 2, radius: 7.5, stunC: 1, stun: 1.5, text: 'Jeder 5. Schlag bricht die Erde in weitem Umkreis auf.' },
+  master: { name: 'Plattentektonik', text: 'Kontinentalschlag ist nach 34, Erdmagnet nach 9 Sek. wieder bereit.', set: { 5: { cd: 34 }, 3: { cd: 9 } } },
+  proc: { on: 'hurt', ch: 0.16, k: 2, text: 'Wirst du getroffen, ist Felswelle manchmal sofort bereit.' },
 });
 path('sturm', {
-  cls: 'faust', name: 'Sturmfaust', role: 'Schneller als das Auge', icon: { k: 'whirl', c: '#ffe05a' }, sc: { dex: 0.45 },
-  desc: 'Kein großer Skill, nur Fäuste. Du versetzt dich in Rage und prügelst immer schneller.',
-  base: { name: 'Sturmhaltung', type: 'stance', cd: 10, dur: 12, aspd: 0.2, critAdd: 8, look: 'f_rausch', text: 'Hält dich dauerhaft im Rausch: 20 % schnellere Schläge, +8 % Krit.' },
-  big: { name: 'Sturmrausch', aspd: 0.28, critAdd: 12, text: '28 % schneller, +12 % Krit.' },
+  cls: 'faust', name: 'Sturmfaust', role: 'Schneller als das Auge', icon: { k: 'whirl', c: '#ffe05a' }, sc: { dex: 0.45 }, pow: 1,
+  desc: 'Deine normalen Schläge sind die Waffe. Die Fertigkeiten machen sie schneller und schneller.',
+  play: 'Sturmrausch an, Hundert Fäuste hinein, mit dem Sturmtritt zum nächsten Ziel.',
+  kit: [
+    { name: 'Sturmtritt', type: 'dash', range: 8.5, cd: 6, dmg: 1.7, look: 'sprung', icon: 'dash', text: 'Du schießt auf dein Ziel zu und trittst es.' },
+    { name: 'Wirbelkick', type: 'aoeSelf', radius: 3.9, cd: 7, dmg: 1.6, look: 'kick', icon: 'spin', c: '#c8f0ff', text: 'Ein Tritt im Kreis gegen alle ringsum.' },
+    { name: 'Sturmrausch', type: 'self', cd: 15, buff: { dur: 8, aspd: 0.4, crit: 10 }, look: 'f_rausch', icon: 'shout', text: '8 Sek. lang schlägst du 40 % schneller zu, +10 % Krit.' },
+    { name: 'Hundert Fäuste', type: 'melee', cd: 12, hits: 8, hitMs: 120, dmg: 0.48, look: 'hundert', icon: 'fist', c: '#ffb03a', text: 'Ein Hagel aus acht Schlägen in einer Sekunde. Jeder kann critten.' },
+    { name: 'Sturmgeist', type: 'self', cd: 50, buff: { dur: 12, aspd: 0.3, twice: 1, autoSplash: 3, autoSplashF: 0.5 }, look: 'ult', icon: 'wings', text: '12 Sek. lang trifft jeder normale Schlag doppelt und verletzt alle daneben.' },
+  ],
   forms: [
-    { name: 'Tausend Fäuste', twice: 0.33, icon: 'slash', text: '33 % Chance, dass jeder Schlag doppelt trifft.' },
-    { name: 'Nervenpunkt', every: 6, everyF: 2.2, stunC: 1, stun: 1.0, icon: 'taunt', text: 'Jeder 6. Schlag trifft mit 220 % und betäubt.' },
+    { name: 'Tausend Fäuste', icon: 'fist', text: 'Hundert Fäuste schlägt zwölfmal zu.', set: { 4: { hits: 12, hitMs: 95 } } },
+    { name: 'Nervenpunkt', icon: 'taunt', text: 'Im Sturmrausch trifft jeder 4. Schlag mit 230 % und betäubt.', set: { 3: { buff: { every: 4, everyF: 2.3, stun: 0.8 } } } },
   ],
   mods: [
-    { name: 'Tödliche Präzision', critDmg: 0.3, icon: 'aim', text: 'Kritische Treffer machen 30 % mehr Schaden.' },
-    { name: 'Adrenalin', leech: 5, icon: 'heart', text: '5 % deines Schadens heilen dich.' },
+    { name: 'Tödliche Präzision', icon: 'aim', text: 'Sturmrausch: +25 % Krit statt +10 %.', set: { 3: { buff: { crit: 25 } } } },
+    { name: 'Adrenalin', icon: 'heart', text: 'Im Sturmrausch heilen dich normale Schläge um 10 % ihres Schadens.', set: { 3: { buff: { leech: 10 } } } },
   ],
-  master: { name: 'Hundert-Hiebe-Sturm', nth: 14, burst: 6, burstF: 0.38, radius: 4, text: 'Jeder 14. Schlag entfesselt sechs Hiebe auf alle ringsum.' },
+  master: { name: 'Ohne Atem', text: 'Sturmrausch ist nach 12, Sturmgeist nach 36 Sek. wieder bereit.', set: { 3: { cd: 12 }, 5: { cd: 36 } } },
+  proc: { on: 'auto', ch: 0.14, k: 2, text: 'Normale Treffer machen Wirbelkick manchmal sofort bereit.' },
 });
 
 // ------------------------------------------------------------------ Magier
 path('feuer', {
-  cls: 'magier', name: 'Feuer', role: 'Brennen lassen', icon: { k: 'fire', c: '#ff6a2a' }, sc: { int: 1.0 }, magic: true,
-  desc: 'Explosionen, Flächenbrand, Meteore. Feuer kennt keine Einzelziele.',
-  base: { name: 'Feuerball', type: 'target', range: 12, cast: 0.8, cd: 0.5, dmg: 1.6, splash: 1.8, splashF: 0.4, proj: 'fire', look: 'm_feuerball', text: 'Ein Feuerball, der beim Aufprall platzt.' },
-  big: { name: 'Großer Feuerball', dmgX: 1.15, splash: 2.8, splashF: 0.65, size: 1.7, text: 'Doppelt so groß, die Explosion trifft die ganze Gruppe.' },
+  cls: 'magier', name: 'Feuer', role: 'Anzünden und sprengen', icon: { k: 'fire', c: '#ff6a2a' }, sc: { int: 1.0 }, magic: true, pow: 1,
+  desc: 'Du setzt alles in Brand, und dann sprengst du die Brände.',
+  play: 'Feuerball und Flammenwerfer stapeln Brand. Entzünden lässt alle Brände auf einmal explodieren.',
+  kit: [
+    { name: 'Feuerball', type: 'target', range: 12, cast: 0.8, cd: 3, dmg: 1.5, splash: 2.4, splashF: 0.5, dot: 0.1, dotDur: 6, stacks: 3, tag: 'brand', proj: 'fire', look: 'm_feuerball', icon: 'fire', text: 'Platzt beim Aufprall und setzt Getroffene in Brand (bis zu 3 Stapel).' },
+    { name: 'Flammenwerfer', type: 'cone', range: 7.5, arc: 0.55, waves: 6, waveMs: 240, cd: 9, dmg: 0.32, dot: 0.1, dotDur: 6, stacks: 3, tag: 'brand', look: 'flammen', icon: 'wave', c: '#ffa03a', text: 'Ein Feuerstrahl von 1,5 Sek., der alles vor dir in Brand setzt. Du kannst dabei laufen.' },
+    { name: 'Flammenteppich', type: 'ground', range: 12, radius: 3.6, delay: 0.35, cd: 13, dmg: 0.8, zone: { dur: 6, r: 3.6, f: 0.24 }, look: 'teppich', icon: 'circle', c: '#ff8a3a', text: 'Der Boden steht 6 Sek. lang in Flammen.' },
+    { name: 'Entzünden', type: 'burst', range: 13, cd: 10, dmg: 0.7, eat: 'brand', eatX: 0.75, look: 'zuenden', icon: 'sun', c: '#ffcf4a', text: 'Lässt jeden Brand in 13 m Umkreis explodieren. Je mehr Stapel, desto größer der Knall.' },
+    { name: 'Sonnensturz', type: 'ground', range: 13, radius: 6.5, cast: 1.1, delay: 0.55, cd: 45, dmg: 7, dot: 0.1, dotDur: 6, stacks: 3, tag: 'brand', look: 'ult', icon: 'meteor', text: 'Eine kleine Sonne stürzt auf dein Ziel.' },
+  ],
   forms: [
-    { name: 'Flammenwerfer', type: 'cone', range: 7.5, arc: 0.55, cast: 0, cd: 0.4, dmgX: 0.27, splash: 0, proj: null, look: 'flammen', icon: 'fire', text: 'Ein Dauerstrahl aus Feuer. Alles vor dir brennt, solange du willst.' },
-    { name: 'Meteor', type: 'ground', range: 12, radius: 4, cast: 1.2, cd: 0.6, delay: 0.6, dmgX: 1.2, splash: 0, proj: null, look: 'meteor', icon: 'meteor', text: 'Du holst Meteore vom Himmel. Langsam, riesig, vernichtend.' },
+    { name: 'Flammenmeer', icon: 'wave', text: 'Flammenwerfer brennt fast doppelt so lang, der Flammenteppich 10 Sek.', set: { 2: { waves: 10 }, 3: { zone: { dur: 10 } } } },
+    { name: 'Meteor', icon: 'meteor', text: 'Aus dem Flammenteppich wird ein Meteor: ein gewaltiger Einschlag statt brennendem Boden.', set: { 3: { name: 'Meteor', icon: 'meteor', cast: 0.7, delay: 0.6, radius: 4.2, cd: 11, dmg: 3, zone: null, dot: 0.1, dotDur: 6, stacks: 3, tag: 'brand', look: 'meteor', text: 'Holt einen Meteor vom Himmel, der alles in Brand setzt.' } } },
   ],
   mods: [
-    { name: 'Verbrannte Erde', zone: { dur: 4, r: 2.6, f: 0.22 }, icon: 'circle', text: 'Der Boden brennt 4 Sek. weiter und verletzt alle, die darin stehen.' },
-    { name: 'Weißglut', dot: 0.2, dotDur: 4, icon: 'light', text: 'Getroffene brennen 4 Sek. lang nach.' },
+    { name: 'Weißglut', icon: 'light', text: 'Brand stapelt bis 5 statt 3.', set: { 1: { stacks: 5 }, 2: { stacks: 5 }, 3: { stacks: 5 }, 5: { stacks: 5 } } },
+    { name: 'Kettenreaktion', icon: 'circle', text: 'Entzünden trifft auch Gegner neben den Brennenden und lädt 20 % schneller.', set: { 4: { splash: 3, splashF: 0.35, cdX: 0.8 } } },
   ],
-  master: { name: 'Sonnensturz', nth: 5, nthForm: [12, 4], dmgX: 2.1, radius: 6.5, look: 'sonne', text: 'Regelmäßig stürzt eine kleine Sonne auf dein Ziel.' },
+  master: { name: 'Zweite Sonne', text: 'Sonnensturz ist nach 32 Sek. wieder bereit und setzt sofort alle Stapel.', set: { 5: { cd: 32, addStacks: 5 } } },
+  proc: { on: 'auto', ch: 0.2, k: 1, text: 'Funkenflug: normale Treffer machen Feuerball manchmal sofort bereit, ohne Zauberzeit.' },
 });
 path('frost', {
-  cls: 'magier', name: 'Frost', role: 'Bremsen und zerbrechen', icon: { k: 'frost', c: '#8fe0ff' }, sc: { int: 0.8, vit: 0.4 }, magic: true,
+  cls: 'magier', name: 'Frost', role: 'Einfrieren und zerbrechen', icon: { k: 'frost', c: '#8fe0ff' }, sc: { int: 0.8, vit: 0.4 }, magic: true, pow: 1,
   desc: 'Nichts erreicht dich. Du bremst, frierst ein und zerschlägst das Eis.',
-  base: { name: 'Eissplitter', type: 'target', range: 12, cast: 0.6, cd: 0.5, dmg: 1.3, slow: 0.3, slowDur: 3, proj: 'frost', look: 'eis', text: 'Ein Splitter, der das Ziel verlangsamt.' },
-  big: { name: 'Eisspeer', type: 'line', range: 12, width: 1.8, dmgX: 1.12, slow: 0.4, proj: null, look: 'speer', text: 'Der Speer durchbohrt alle in einer Linie.' },
+  play: 'Frostnova friert ein, danach zerbrechen Eislanze und Zerschmettern das Eis.',
+  kit: [
+    { name: 'Eislanze', type: 'target', range: 12, cast: 0.6, cd: 3, dmg: 1.6, slow: 0.4, slowDur: 4, vs: { starr: 0.6 }, proj: 'frost', look: 'lanze', icon: 'spear', text: 'Verlangsamt das Ziel. +60 % gegen Eingefrorene.' },
+    { name: 'Frostnova', type: 'aoeSelf', radius: 5.6, cd: 12, dmg: 1, freeze: 2, slow: 0.5, slowDur: 5, look: 'nova', icon: 'frost', text: 'Friert alle ringsum 2 Sek. lang ein.' },
+    { name: 'Blizzard', type: 'ground', range: 12, radius: 4.8, delay: 0.3, waves: 5, waveMs: 600, cd: 13, dmg: 0.45, slow: 0.5, slowDur: 2, look: 'blizzard', icon: 'rain', text: 'Ein Schneesturm über einem Gebiet, der 3 Sek. lang tobt und alles ausbremst.' },
+    { name: 'Zerschmettern', type: 'line', range: 12, width: 2.2, cd: 9, dmg: 1.7, vs: { kalt: 0.5, starr: 0.6 }, look: 'speer', icon: 'slash', c: '#d8f4ff', text: 'Ein Eisspeer durch alle in der Linie. +50 % gegen Verlangsamte, noch einmal +60 % gegen Eingefrorene.' },
+    { name: 'Eiszeit', type: 'ground', range: 12, radius: 7, delay: 0.5, cd: 48, dmg: 6, freeze: 3, slow: 0.6, slowDur: 6, look: 'ult', icon: 'barrier', text: 'Alles im weiten Umkreis gefriert für 3 Sek.' },
+  ],
   forms: [
-    { name: 'Blizzard', type: 'ground', radius: 4.6, cast: 0.9, cd: 0.6, waves: 3, waveMs: 420, dmgX: 0.42, slow: 0.5, look: 'blizzard', icon: 'rain', text: 'Ein Schneesturm auf ein Gebiet. Wer hineinläuft, kommt kaum wieder heraus.' },
-    { name: 'Eislanze', type: 'target', cast: 1.0, dmgX: 1.3, shatter: 0.5, look: 'lanze', proj: 'frost', size: 1.8, icon: 'aim', text: 'Eine einzige große Lanze: +50 % gegen verlangsamte oder eingefrorene Gegner.' },
+    { name: 'Permafrost', icon: 'rain', text: 'Blizzard tobt 5 Sek. lang und friert gelegentlich ein.', set: { 3: { waves: 8, freeze: 1.2, freezeC: 0.2 } } },
+    { name: 'Splitterlanze', icon: 'spear', text: 'Eislanze zersplittert und trifft Gegner daneben. Zerschmettern trifft Verlangsamte doppelt so hart.', set: { 1: { splash: 2.6, splashF: 0.55 }, 4: { vs: { kalt: 1 } } } },
   ],
   mods: [
-    { name: 'Permafrost', freeze: 0.22, icon: 'frost', text: '22 % Chance, Gegner 1,5 Sek. einzufrieren (nicht bei Bossen).' },
-    { name: 'Frostpanzer', guard: 0.16, icon: 'barrier', text: 'Im Kampf nimmst du 16 % weniger Schaden.' },
+    { name: 'Frostpanzer', icon: 'wall', text: 'Frostnova und Zerschmettern geben dir einen Schutzschild.', set: { 2: { ward: 0.16 }, 4: { ward: 0.06 } } },
+    { name: 'Gletscherkern', icon: 'frost', text: 'Frostnova reicht 7,5 m weit und lädt ein Viertel schneller.', set: { 2: { radius: 7.5, cdX: 0.75 } } },
   ],
-  master: { name: 'Eiszeit', nth: 6, dmgX: 2.3, radius: 7, freeze: 1, look: 'eiszeit', text: 'Jeder 6. Zauber lässt alles im weiten Umkreis gefrieren.' },
+  master: { name: 'Ewiges Eis', text: 'Eiszeit ist nach 34, Zerschmettern nach 7 Sek. wieder bereit.', set: { 5: { cd: 34 }, 4: { cd: 7 } } },
+  proc: { on: 'auto', ch: 0.2, k: 1, text: 'Eisige Finger: normale Treffer machen Eislanze manchmal sofort bereit, ohne Zauberzeit.' },
 });
 path('blitz', {
-  cls: 'magier', name: 'Blitz', role: 'Schnell und überall', icon: { k: 'bolt', c: '#ffee5a' }, sc: { int: 0.7, dex: 0.6 }, magic: true,
-  desc: 'Keine Zauberzeit, kein Stillstand. Blitze springen von Gegner zu Gegner.',
-  base: { name: 'Blitzschlag', type: 'target', range: 11, cd: 0.9, dmg: 1.08, chain: 1, chainF: 0.6, look: 'm_kettenblitz', text: 'Sofort gewirkt, springt auf einen weiteren Gegner.' },
-  big: { name: 'Kettenblitz', chain: 3, chainF: 0.7, dmgX: 1.12, text: 'Springt auf bis zu drei weitere Gegner.' },
+  cls: 'magier', name: 'Blitz', role: 'Schnell und überall', icon: { k: 'bolt', c: '#ffee5a' }, sc: { int: 0.7, dex: 0.6 }, magic: true, pow: 1,
+  desc: 'Keine Zauberzeit, kein Stillstand. Du lädst Gegner auf und entlädst sie in Ketten.',
+  play: 'Blitzschlag lädt auf, Kettenblitz entlädt. Mit dem Blitzsprung bist du weg, bevor jemand trifft.',
+  kit: [
+    { name: 'Blitzschlag', type: 'target', range: 11, cd: 3, dmg: 1.4, mark: { k: 'ladung', max: 4, dur: 9 }, look: 'blitzschlag', icon: 'bolt', text: 'Sofort gewirkt. Lädt das Ziel auf (bis zu 4 Ladungen).' },
+    { name: 'Kettenblitz', type: 'target', range: 12, cd: 7, dmg: 1.3, chain: 4, chainF: 0.8, eat: 'ladung', eatX: 0.35, look: 'm_kettenblitz', icon: 'chain', text: 'Springt auf bis zu 4 weitere Gegner. Verbraucht Ladungen: je Ladung +35 % Schaden.' },
+    { name: 'Blitzsprung', type: 'aoeSelf', radius: 4.2, back: 7, cd: 12, dmg: 1.3, stun: 1, mark: { k: 'ladung', max: 4, dur: 9 }, look: 'blink', icon: 'dash', text: 'Du zuckst 7 m zurück. An deinem alten Platz schlägt der Blitz ein, betäubt und lädt auf.' },
+    { name: 'Gewitter', type: 'aoeSelf', radius: 7.5, pick: 6, waves: 8, waveMs: 480, cd: 15, dmg: 0.45, look: 'gewitter', icon: 'cloud', text: '4 Sek. lang schlagen Blitze um dich herum ein, auch im Laufen.' },
+    { name: 'Zorn des Himmels', type: 'ground', range: 12, radius: 6, delay: 0.45, cd: 45, dmg: 6.5, stun: 1.2, look: 'ult', icon: 'light', text: 'Ein gewaltiger Blitz schlägt in dein Ziel ein.' },
+  ],
   forms: [
-    { name: 'Gewitter', type: 'aoeSelf', radius: 7, pick: 6, chain: 0, cd: 0.8, dmgX: 0.72, look: 'gewitter', icon: 'rain', text: 'Über dir hängt eine Gewitterwolke: Blitze treffen bis zu 6 Gegner um dich, auch im Laufen.' },
-    { name: 'Dauerstrahl', chain: 0, cd: 0.35, dmgX: 0.26, ramp: 0.1, rampMax: 12, look: 'strahl', icon: 'light', text: 'Ein Strahl auf ein Ziel, der mit jedem Treffer 10 % stärker wird, bis auf über das Doppelte.' },
+    { name: 'Sturmauge', icon: 'cloud', text: 'Gewitter dauert über 6 Sek.', set: { 4: { waves: 13 } } },
+    { name: 'Überspannung', icon: 'bolt', text: 'Blitzschlag lädt alle 2 Sek., Kettenblitz bekommt +60 % je Ladung.', set: { 1: { cd: 2 }, 2: { eatX: 0.6 } } },
   ],
   mods: [
-    { name: 'Statik', stunC: 0.12, stun: 0.8, critAdd: 8, icon: 'taunt', text: '12 % Chance zu betäuben, +8 % Krit.' },
-    { name: 'Entladung', splash: 2.4, splashF: 0.4, icon: 'circle', text: 'Jeder Treffer schlägt auf Gegner daneben über.' },
+    { name: 'Statik', icon: 'taunt', text: '+12 % Krit, Blitzschlag betäubt oft kurz.', set: { '*': { critAdd: 12 }, 1: { stun: 0.7, stunC: 0.35 } } },
+    { name: 'Entladung', icon: 'circle', text: 'Blitzschlag und Kettenblitz schlagen auf Gegner daneben über.', set: { 1: { splash: 2.6, splashF: 0.45 }, 2: { splash: 2.4, splashF: 0.3 } } },
   ],
-  master: { name: 'Zorn des Himmels', nth: 8, nthForm: [8, 16], dmgX: 3, radius: 6, look: 'zorn', stunC: 1, stun: 1, text: 'Regelmäßig schlägt ein gewaltiger Blitz in dein Ziel ein.' },
+  master: { name: 'Herr der Stürme', text: 'Zorn des Himmels ist nach 32, Gewitter nach 12 Sek. wieder bereit.', set: { 5: { cd: 32 }, 4: { cd: 12 } } },
+  proc: { on: 'crit', ch: 0.25, k: 2, text: 'Kritische Treffer machen Kettenblitz manchmal sofort bereit.' },
 });
 
 // ------------------------------------------------------------------ Waldläufer
 path('scharf', {
-  cls: 'waldlaeufer', name: 'Scharfschütze', role: 'Ein Ziel, aus der Ferne', icon: { k: 'aim', c: '#ffd45a' }, sc: { dex: 1.2 },
-  desc: 'Größte Reichweite, höchste Krits. Tot, bevor er bei dir ist.',
-  base: { name: 'Gezielter Schuss', type: 'target', range: 14.5, cast: 0.7, cd: 0.5, dmg: 2.2, critAdd: 10, proj: 'arrow2', look: 'w_gezielt', text: 'Ein ruhiger, präziser Schuss.' },
-  big: { name: 'Durchschuss', type: 'line', range: 14.5, width: 1.6, dmgX: 1.12, look: 'durchschuss', text: 'Der Pfeil durchschlägt alles auf seinem Weg.' },
+  cls: 'waldlaeufer', name: 'Scharfschütze', role: 'Ein Ziel, aus der Ferne', icon: { k: 'aim', c: '#ffd45a' }, sc: { dex: 1.2 }, pow: 0.72,
+  desc: 'Markieren, zielen, Kopfschuss. Größte Reichweite, höchste Krits.',
+  play: 'Beutezeichen setzen, dann Kopfschuss auf das markierte Ziel.',
+  kit: [
+    { name: 'Gezielter Schuss', type: 'target', range: 14.5, cast: 0.5, cd: 4, dmg: 2.2, critAdd: 10, proj: 'arrow2', look: 'w_gezielt', icon: 'aim', text: 'Ein ruhiger Schuss mit hoher Krit-Chance.' },
+    { name: 'Durchschuss', type: 'line', range: 14.5, width: 1.7, cd: 8, dmg: 2, look: 'durchschuss', icon: 'spear', text: 'Der Pfeil durchschlägt alles auf seinem Weg.' },
+    { name: 'Beutezeichen', type: 'target', range: 14.5, cd: 14, dmg: 0.6, mark: { k: 'ziel', max: 1, dur: 9, vuln: 0.2 }, proj: 'arrow2', look: 'zeichen', icon: 'eye', c: '#ff9a3a', text: 'Markiert das Ziel: 9 Sek. lang erleidet es 20 % mehr Schaden von dir.' },
+    { name: 'Kopfschuss', type: 'target', range: 14.5, cast: 1, cd: 11, dmg: 3.8, critAdd: 25, vs: { ziel: 0.35, low: 0.4 }, proj: 'arrow2', look: 'kopfschuss', size: 1.6, icon: 'skull', text: 'Lange zielen, dann ein Schuss. Stärker gegen Markierte und gegen Angeschlagene.' },
+    { name: 'Sternenpfeil', type: 'target', range: 14.5, cd: 45, dmg: 9.5, splash: 3.8, splashF: 0.6, radius: 3.8, look: 'ult', icon: 'light', text: 'Dein Schuss wird zu einem fallenden Stern.' },
+  ],
   forms: [
-    { name: 'Kopfschuss', type: 'target', cast: 1.3, dmgX: 1.2, critAdd: 25, exec: 0.5, look: 'kopfschuss', proj: 'arrow2', size: 1.6, icon: 'eye', text: 'Lange zielen, dann ein Schuss mit riesiger Krit-Chance. Stark gegen Angeschlagene.' },
-    { name: 'Schnellfeuer', type: 'target', cast: 0, cd: 0.5, dmgX: 0.36, look: 'schnell', proj: 'arrow2', icon: 'slash', text: 'Pfeil um Pfeil ohne Pause, auch im Laufen.' },
+    { name: 'Adlerblick', icon: 'wings', text: 'Bis zu +40 % Schaden, je weiter das Ziel weg ist.', set: { '*': { far: 0.4 } } },
+    { name: 'Schnellfeuer', icon: 'rain', text: 'Gezielter Schuss wird zu drei schnellen Pfeilen ohne Zielzeit, auch im Laufen.', set: { 1: { name: 'Schnellfeuer', cast: 0, hits: 3, hitMs: 130, dmgX: 0.42, look: 'schnell' } } },
   ],
   mods: [
-    { name: 'Adlerblick', far: 0.35, icon: 'leap', text: 'Bis zu +35 % Schaden, je weiter das Ziel weg ist.' },
-    { name: 'Beutezeichen', ramp: 0.05, rampMax: 8, icon: 'taunt', text: 'Jeder Treffer aufs selbe Ziel macht den nächsten 5 % stärker (bis +40 %).' },
+    { name: 'Blattschuss', icon: 'blood', text: 'Kopfschuss und Durchschuss lassen 6 Sek. lang bluten.', set: { 2: { dot: 0.2, dotDur: 6, tag: 'blut' }, 4: { dot: 0.45, dotDur: 6, tag: 'blut' } } },
+    { name: 'Vogelfrei', icon: 'eye', text: 'Beutezeichen: +32 % Schaden für 13 Sek.', set: { 3: { mark: { dur: 13, vuln: 0.32 } } } },
   ],
-  master: { name: 'Sternenpfeil', nth: 5, nthForm: [4, 12], dmgX: 2.6, splash: 3.5, splashF: 0.6, radius: 3.5, look: 'stern', text: 'Regelmäßig wird dein Schuss zu einem fallenden Stern.' },
+  master: { name: 'Nachladen', text: 'Sternenpfeil ist nach 32, Kopfschuss nach 8 Sek. wieder bereit.', set: { 5: { cd: 32 }, 4: { cd: 8 } } },
+  proc: { on: 'crit', ch: 0.25, k: 4, text: 'Kritische Treffer machen Kopfschuss manchmal sofort bereit, ganz ohne Zielzeit.' },
 });
 path('gift', {
-  cls: 'waldlaeufer', name: 'Giftjäger', role: 'Langsam sterben lassen', icon: { k: 'poison', c: '#8fe35a' }, sc: { int: 0.8, dex: 0.5 },
-  desc: 'Du vergiftest einen nach dem anderen und schaust zu, wie sie umfallen.',
-  base: { name: 'Giftpfeil', type: 'target', range: 13, cd: 0.8, dmg: 0.6, dot: 0.27, dotDur: 6, stacks: 5, proj: 'arrowp', look: 'w_gift', text: 'Gift, das sich bis zu 5-mal aufschichtet.' },
-  big: { name: 'Giftwolke', splash: 2.8, splashF: 0.6, dmgX: 1.1, dotX: 1.15, text: 'Platzt beim Treffer und vergiftet alle daneben.' },
+  cls: 'waldlaeufer', name: 'Giftjäger', role: 'Vergiften und platzen lassen', icon: { k: 'poison', c: '#8fe35a' }, sc: { int: 0.8, dex: 0.5 }, pow: 1.1,
+  desc: 'Du vergiftest einen nach dem anderen und löst dann alles auf einmal aus.',
+  play: 'Gift stapeln mit Pfeil und Wolke, dann den Toxischen Ausbruch zünden.',
+  kit: [
+    { name: 'Giftpfeil', type: 'target', range: 13, cd: 3, dmg: 0.9, dot: 0.17, dotDur: 7, stacks: 5, addStacks: 2, tag: 'gift', splash: 2.4, splashF: 0.4, proj: 'arrowp', look: 'w_gift', icon: 'poison', text: 'Setzt 2 Stapel Gift (bis zu 5) auf das Ziel und spritzt auf Gegner daneben.' },
+    { name: 'Giftwolke', type: 'ground', range: 13, radius: 4, delay: 0.3, cd: 10, dmg: 0.3, zone: { dur: 6, r: 4, f: 0.06, dots: 1 }, dot: 0.17, dotDur: 7, stacks: 5, tag: 'gift', look: 'giftwolke', icon: 'cloud', text: 'Wer in der Wolke steht, bekommt jede Sekunde einen Stapel Gift.' },
+    { name: 'Dornenfalle', type: 'trap', range: 11, radius: 3.4, cd: 12, dmg: 1.8, freeze: 1.8, dot: 0.17, dotDur: 7, stacks: 5, addStacks: 2, tag: 'gift', look: 'falle', icon: 'trap', c: '#c0a060', text: 'Eine Falle, die beim ersten Schritt zuschnappt: hält alle fest und vergiftet sie.' },
+    { name: 'Toxischer Ausbruch', type: 'burst', range: 14, cd: 11, dmg: 0.5, eat: 'gift', eatX: 1, look: 'ausbruch', icon: 'sun', c: '#b8ff6a', text: 'Lässt alles Gift in 14 m Umkreis platzen. Je mehr Stapel, desto schlimmer.' },
+    { name: 'Schlangenregen', type: 'ground', range: 13, radius: 6, delay: 0.4, cd: 45, dmg: 4.2, dot: 0.17, dotDur: 7, stacks: 5, addStacks: 5, tag: 'gift', look: 'ult', icon: 'rain', text: 'Giftschlangen regnen auf ein Gebiet: sofort volle Stapel für alle.' },
+  ],
   forms: [
-    { name: 'Seuche', spread: 5, dotX: 1.15, icon: 'circle', text: 'Stirbt ein Vergifteter, springt sein Gift auf alle in der Nähe.' },
-    { name: 'Nervengift', detonate: 1.5, stacks: 5, icon: 'meteor', text: 'Beim 5. Stapel platzt das Gift auf einen Schlag.' },
+    { name: 'Seuche', icon: 'circle', text: 'Stirbt ein Vergifteter, springt sein Gift auf alle in der Nähe.', set: { '*': { spread: 5 } } },
+    { name: 'Nervengift', icon: 'skull', text: 'Toxischer Ausbruch macht 35 % mehr Schaden und lässt 2 Stapel zurück.', set: { 4: { dmgX: 1.35, eatKeep: 2 } } },
   ],
   mods: [
-    { name: 'Lähmung', slow: 0.4, slowDur: 3, icon: 'frost', text: 'Vergiftete laufen 40 % langsamer.' },
-    { name: 'Blutegel', dotLeech: 14, icon: 'heart', text: '14 % des Giftschadens heilen dich.' },
+    { name: 'Lähmung', icon: 'frost', text: 'Giftpfeil und Giftwolke verlangsamen um 45 %.', set: { 1: { slow: 0.45, slowDur: 3 }, 2: { slow: 0.45, slowDur: 3 } } },
+    { name: 'Blutegel', icon: 'heart', text: '14 % deines Giftschadens heilen dich.', set: { '*': { dotLeech: 14 } } },
   ],
-  master: { name: 'Schlangenregen', nth: 7, dmgX: 2.5, radius: 5.5, splash: 5.5, splashF: 1, look: 'schlange', text: 'Jeder 7. Pfeil lässt Giftschlangen auf ein Gebiet regnen.' },
+  master: { name: 'Königskobra', text: 'Schlangenregen ist nach 32, Toxischer Ausbruch nach 8 Sek. wieder bereit.', set: { 5: { cd: 32 }, 4: { cd: 8 } } },
+  proc: { on: 'auto', ch: 0.2, k: 1, text: 'Normale Treffer machen Giftpfeil manchmal sofort bereit.' },
 });
 path('pfeilsturm', {
-  cls: 'waldlaeufer', name: 'Pfeilsturm', role: 'Alles eindecken', icon: { k: 'rain', c: '#ffe0a0' }, sc: { dex: 0.8, str: 0.4 },
-  desc: 'Warum ein Pfeil, wenn es zehn sein können?',
-  base: { name: 'Fächerschuss', type: 'cone', range: 10, arc: 0.42, pick: 5, cd: 0.9, dmg: 1.5, look: 'faecher', text: 'Fünf Pfeile im Fächer.' },
-  big: { name: 'Pfeilwand', arc: 0.6, pick: 9, dmgX: 1.12, text: 'Neun Pfeile, breiterer Fächer.' },
+  cls: 'waldlaeufer', name: 'Pfeilsturm', role: 'Alles eindecken', icon: { k: 'rain', c: '#ffe0a0' }, sc: { dex: 0.8, str: 0.4 }, pow: 1.2,
+  desc: 'Warum ein Pfeil, wenn es zwanzig sein können?',
+  play: 'Pfeilregen verlangsamt den Haufen, Fächerschuss hinein, und wer zu nah kommt, fliegt mit der Salve weg.',
+  kit: [
+    { name: 'Fächerschuss', type: 'cone', range: 10, arc: 0.5, pick: 9, cd: 4, dmg: 1.4, look: 'faecher', icon: 'fan', text: 'Neun Pfeile im breiten Fächer.' },
+    { name: 'Pfeilregen', type: 'ground', range: 13, radius: 4.8, delay: 0.25, waves: 4, waveMs: 380, cd: 10, dmg: 0.5, slow: 0.3, slowDur: 2.5, look: 'rain', icon: 'rain', text: 'Vier Wellen Pfeile gehen auf ein Gebiet nieder und verlangsamen.' },
+    { name: 'Federleicht', type: 'self', cd: 15, buff: { dur: 7, aspd: 0.45, autoSplash: 3, autoSplashF: 0.45 }, look: 'feder', icon: 'wings', c: '#c8f0ff', text: '7 Sek. lang schießt du 45 % schneller, und jeder Pfeil zersplittert auf Gegner daneben.' },
+    { name: 'Rückstoßsalve', type: 'aoeSelf', radius: 6.5, push: 4, cd: 9, dmg: 1.5, look: 'rundum', icon: 'spin', text: 'Pfeile in alle Richtungen. Wer dir zu nahe kam, fliegt 4 m weit weg.' },
+    { name: 'Himmel voller Pfeile', type: 'ground', range: 13, radius: 7, delay: 0.3, waves: 5, waveMs: 320, cd: 45, dmg: 1.25, look: 'ult', icon: 'cloud', text: 'So viele Pfeile, dass es dunkel wird.' },
+  ],
   forms: [
-    { name: 'Pfeilregen', type: 'ground', range: 13, radius: 4.6, pick: 0, waves: 3, waveMs: 300, cast: 0.4, cd: 0.7, dmgX: 0.4, look: 'rain', icon: 'rain', text: 'Es regnet Pfeile auf ein Gebiet, drei Wellen hintereinander.' },
-    { name: 'Rundumschuss', type: 'aoeSelf', radius: 7.5, pick: 12, cd: 0.85, dmgX: 0.9, look: 'rundum', icon: 'whirl', text: 'Pfeile in alle Richtungen, auch im Laufen. Zieh sie hinter dir her.' },
+    { name: 'Pfeilwand', icon: 'fan', text: 'Fächerschuss wird fast zum Halbkreis und trifft 25 % härter.', set: { 1: { arc: 1.1, pick: 20, dmgX: 1.25 } } },
+    { name: 'Dauerregen', icon: 'rain', text: 'Pfeilregen dauert doppelt so lang.', set: { 2: { waves: 8 } } },
   ],
   mods: [
-    { name: 'Brandpfeile', dot: 0.15, dotDur: 4, icon: 'fire', text: 'Getroffene brennen 4 Sek. lang.' },
-    { name: 'Schwere Spitzen', slow: 0.35, slowDur: 2.5, critAdd: 8, icon: 'rock', text: 'Verlangsamt um 35 % und +8 % Krit.' },
+    { name: 'Brandpfeile', icon: 'fire', text: 'Fächerschuss, Pfeilregen und Salve lassen 4 Sek. lang brennen.', set: { 1: { dot: 0.13, dotDur: 4, tag: 'brand' }, 2: { dot: 0.13, dotDur: 4, tag: 'brand' }, 4: { dot: 0.13, dotDur: 4, tag: 'brand' } } },
+    { name: 'Schwere Spitzen', icon: 'rock', text: 'Fächerschuss: +50 % gegen Verlangsamte. +8 % Krit auf alles.', set: { '*': { critAdd: 8 }, 1: { vs: { kalt: 0.5 } } } },
   ],
-  master: { name: 'Himmel voller Pfeile', nth: 6, dmgX: 2, radius: 7, look: 'pfeilhimmel', text: 'Jeder 6. Schuss verdunkelt den Himmel mit Pfeilen.' },
+  master: { name: 'Ewiger Köcher', text: 'Himmel voller Pfeile ist nach 32, Federleicht nach 12 Sek. wieder bereit.', set: { 5: { cd: 32 }, 3: { cd: 12 } } },
+  proc: { on: 'auto', ch: 0.18, k: 1, text: 'Normale Treffer machen Fächerschuss manchmal sofort bereit.' },
 });
 
 // ------------------------------------------------------------------ Priester
 path('richter', {
-  cls: 'priester', name: 'Lichtrichter', role: 'Licht als Waffe', icon: { k: 'light', c: '#fff0a0' }, sc: { int: 1.0 }, magic: true,
-  desc: 'Der Himmel schlägt für dich zu. Ein Priester, der nicht heilt, sondern urteilt.',
-  base: { name: 'Heiliges Licht', type: 'target', range: 11, cast: 0.5, cd: 0.5, dmg: 1.35, look: 'p_licht', text: 'Ein Lichtstrahl von oben.' },
-  big: { name: 'Lichtsäule', splash: 2.4, splashF: 0.6, dmgX: 1.12, text: 'Der Strahl wird zur Säule und trifft die Umgebung.' },
+  cls: 'priester', name: 'Lichtrichter', role: 'Licht als Waffe', icon: { k: 'light', c: '#fff0a0' }, sc: { int: 1.0 }, magic: true, pow: 1,
+  desc: 'Der Himmel schlägt für dich zu. Du sammelst Siegel und sprichst dann das Urteil.',
+  play: 'Heiliges Licht und Lichtlanze setzen Siegel, das Urteil verbraucht sie.',
+  kit: [
+    { name: 'Heiliges Licht', type: 'target', range: 11, cast: 0.5, cd: 3, dmg: 1.6, mark: { k: 'siegel', max: 3, dur: 10 }, look: 'p_licht', icon: 'light', text: 'Ein Strahl von oben. Setzt ein Siegel (bis zu 3).' },
+    { name: 'Lichtlanze', type: 'line', range: 12, width: 2.1, cd: 7, dmg: 1.5, mark: { k: 'siegel', max: 3, dur: 10 }, look: 'lichtlanze', icon: 'spear', text: 'Durchdringt alle in der Linie und setzt bei jedem ein Siegel.' },
+    { name: 'Bannkreis', type: 'ground', range: 11, radius: 4, delay: 0.3, cd: 13, dmg: 0.5, slow: 0.4, slowDur: 1.5, zone: { dur: 6, r: 4, f: 0.24, slow: 0.4, heal: 0.22 }, look: 'bann', icon: 'circle', text: '6 Sek. heiliger Boden: verletzt und bremst Gegner, heilt dich und deine Gruppe.' },
+    { name: 'Urteil', type: 'target', range: 12, cd: 9, dmg: 1.4, eat: 'siegel', eatX: 0.6, splash: 3.4, splashF: 0.65, look: 'gericht', icon: 'hammer', c: '#ffd45a', text: 'Verbraucht alle Siegel für Säulen aus Licht: je Siegel +60 % Schaden.' },
+    { name: 'Jüngster Tag', type: 'ground', range: 12, radius: 6, delay: 0.45, cd: 45, dmg: 7, look: 'ult', icon: 'sun', text: 'Der Himmel öffnet sich über deinen Gegnern.' },
+  ],
   forms: [
-    { name: 'Himmelsgericht', type: 'ground', radius: 4, cast: 0.9, cd: 0.6, delay: 0.3, dmgX: 1.08, splash: 0, look: 'gericht', icon: 'bless', text: 'Mehrere Säulen schlagen auf ein ganzes Gebiet ein.' },
-    { name: 'Lichtlanze', type: 'line', range: 12, width: 2, cast: 0, cd: 0.8, dmgX: 0.66, splash: 0, look: 'lichtlanze', icon: 'aim', text: 'Ein waagrechter Strahl, sofort gewirkt, der alles durchdringt.' },
+    { name: 'Himmelsgericht', icon: 'hammer', text: 'Urteil trifft ein viel größeres Gebiet mit voller Wucht.', set: { 4: { splash: 5, splashF: 1 } } },
+    { name: 'Lichtflut', icon: 'light', text: 'Heiliges Licht ohne Zauberzeit, Lichtlanze lädt ein Drittel schneller.', set: { 1: { cast: 0 }, 2: { cdX: 0.67 } } },
   ],
   mods: [
-    { name: 'Gnade', mend: 0.35, mendN: 1, icon: 'heal', text: '35 % deines Schadens heilen den am stärksten verletzten Verbündeten.' },
-    { name: 'Blendung', critAdd: 14, slow: 0.25, slowDur: 2, icon: 'eye', text: '+14 % Krit, Getroffene werden langsamer.' },
+    { name: 'Gnade', icon: 'heal', text: '35 % des Schadens deiner Lichtstrahlen heilen den am stärksten Verletzten.', set: { 1: { mend: 0.35, mendN: 1 }, 2: { mend: 0.35, mendN: 1 }, 4: { mend: 0.35, mendN: 1 } } },
+    { name: 'Blendung', icon: 'eye', text: '+14 % Krit auf alles.', set: { '*': { critAdd: 14 } } },
   ],
-  master: { name: 'Jüngster Tag', nth: 6, dmgX: 2.6, radius: 6, look: 'juengster', text: 'Jeder 6. Zauber öffnet den Himmel.' },
+  master: { name: 'Letzte Instanz', text: 'Jüngster Tag ist nach 32, Urteil nach 7 Sek. wieder bereit.', set: { 5: { cd: 32 }, 4: { cd: 7 } } },
+  proc: { on: 'auto', ch: 0.2, k: 1, text: 'Normale Treffer machen Heiliges Licht manchmal sofort bereit, ohne Zauberzeit.' },
 });
 path('quell', {
-  cls: 'priester', name: 'Lebensquell', role: 'Heiler', icon: { k: 'heal', c: '#7dffa0' }, sc: { int: 1.0 }, magic: true,
-  desc: 'Du hältst alle am Leben und machst nebenbei Schaden. Der Skill sucht sich selbst, wer Hilfe braucht.',
-  base: { name: 'Lebensstrahl', type: 'target', range: 12, cd: 1.1, dmg: 0.95, care: 1.15, careN: 1, look: 'leben', noTarget: true, text: 'Trifft einen Gegner und heilt zugleich den am stärksten Verletzten. Geht auch ohne Gegner.' },
-  big: { name: 'Lebensflut', care: 1.35, careN: 2, dmgX: 1.1, text: 'Heilt zwei Verbündete gleichzeitig, stärker.' },
+  cls: 'priester', name: 'Lebensquell', role: 'Heiler', icon: { k: 'heal', c: '#7dffa0' }, sc: { int: 1.0 }, magic: true, pow: 1,
+  desc: 'Du hältst alle am Leben und machst nebenbei Schaden.',
+  play: 'Strahl für einen, Welle für alle, Engelsschild vor dem großen Angriff.',
+  kit: [
+    { name: 'Lebensstrahl', type: 'target', range: 12, cd: 3, dmg: 1.4, care: 1.2, careN: 1, noTarget: true, look: 'leben', icon: 'heal', text: 'Trifft einen Gegner und heilt zugleich den am stärksten Verletzten. Geht auch ohne Gegner.' },
+    { name: 'Heilende Welle', type: 'aoeSelf', radius: 6, cd: 8, dmg: 1.3, care: 1.3, careN: 3, noTarget: true, look: 'welle', icon: 'wave', c: '#8affd0', text: 'Eine Welle, die Gegner verletzt und die drei am stärksten Verletzten heilt.' },
+    { name: 'Engelsschild', type: 'self', cd: 15, wardAll: 0.14, look: 'p_segen', icon: 'wings', c: '#ffe07a', text: 'Ein Schutzschild für die ganze Gruppe.' },
+    { name: 'Lebensquelle', type: 'ground', range: 11, radius: 4.5, delay: 0.3, cd: 15, dmg: 0.4, noTarget: true, zone: { dur: 7, r: 4.5, f: 0.24, heal: 0.4 }, look: 'quelle', icon: 'circle', text: '7 Sek. lang sprudelt eine Quelle: Verbündete darin heilen, Gegner nehmen Schaden.' },
+    { name: 'Wunder', type: 'aoeSelf', radius: 9, cd: 60, dmg: 4.5, miracle: 0.4, noTarget: true, look: 'ult', icon: 'revive', text: 'Heilt die ganze Gruppe sofort um 40 % des Lebens und verbrennt Gegner ringsum.' },
+  ],
   forms: [
-    { name: 'Lebenskette', careN: 5, care: 1.15, chain: 2, chainF: 0.6, icon: 'circle', text: 'Springt durch die ganze Gruppe und durch drei Gegner.' },
-    { name: 'Schutzengel', careN: 1, care: 2.0, careWard: 0.06, icon: 'bless', text: 'Eine starke Heilung für einen, die ihm zusätzlich einen Schutzschild gibt. Ideal für den Tank.' },
+    { name: 'Lebenskette', icon: 'chain', text: 'Lebensstrahl heilt drei Verbündete und springt auf zwei weitere Gegner.', set: { 1: { careN: 3, chain: 2, chainF: 0.7 } } },
+    { name: 'Schutzengel', icon: 'bless', text: 'Lebensstrahl gibt dem Geheilten zusätzlich einen Schutzschild, Engelsschild ist deutlich stärker.', set: { 1: { careWard: 0.05 }, 3: { wardAll: 0.22 } } },
   ],
   mods: [
-    { name: 'Nachklang', regen: 0.3, icon: 'heart', text: 'Geheilte regenerieren noch 4 Sek. lang weiter.' },
-    { name: 'Zornige Gnade', dmgX: 1.4, icon: 'light', text: '40 % mehr Schaden, damit du auch allein gut vorankommst.' },
+    { name: 'Nachklang', icon: 'heart', text: 'Wer geheilt wurde, regeneriert noch 4 Sek. lang weiter.', set: { 1: { regen: 0.4 }, 2: { regen: 0.4 } } },
+    { name: 'Zornige Gnade', icon: 'light', text: '45 % mehr Schaden, damit du auch allein gut vorankommst.', set: { '*': { dmgX: 1.45 } } },
   ],
-  master: { name: 'Wunder', nth: 7, dmgX: 1.8, miracle: 0.22, radius: 10, look: 'wunder', text: 'Jeder 7. Zauber heilt die ganze Gruppe um 22 % des Lebens.' },
+  master: { name: 'Unerschöpflich', text: 'Wunder ist nach 42, Engelsschild nach 11 Sek. wieder bereit.', set: { 5: { cd: 42 }, 3: { cd: 11 } } },
+  proc: { on: 'auto', ch: 0.2, k: 2, text: 'Normale Treffer machen Heilende Welle manchmal sofort bereit.' },
 });
 path('kampf', {
-  cls: 'priester', name: 'Kampfpriester', role: 'Beten und draufhauen', icon: { k: 'bless', c: '#ffc04a' }, sc: { str: 0.9, dex: 0.4 }, magic: true,
-  desc: 'Deine normalen Treffer sind gesegnet. Der Schadenspriester für Auto-Angriffe.',
-  base: { name: 'Heiliger Zorn', type: 'stance', cd: 10, dur: 12, aspd: 0.18, bonus: 0.35, critAdd: 5, look: 'p_segen', text: 'Hält dich gesegnet: 18 % schneller, jeder Treffer macht 35 % mehr Schaden als Licht.' },
-  big: { name: 'Flammender Zorn', aspd: 0.24, bonus: 0.45, critAdd: 8, text: '24 % schneller, 45 % mehr Lichtschaden, +8 % Krit.' },
+  cls: 'priester', name: 'Kampfpriester', role: 'Beten und draufhauen', icon: { k: 'hammer', c: '#ffc04a' }, sc: { str: 0.9, dex: 0.4 }, magic: true, pow: 1,
+  desc: 'Gesegnete Schläge, die dich heilen, und ein Hammer, der alles beendet.',
+  play: 'Weihschlag setzt Siegel, der Richthammer verbraucht sie und betäubt.',
+  kit: [
+    { name: 'Weihschlag', type: 'melee', cd: 4, dmg: 1.8, leech: 12, mark: { k: 'siegel', max: 3, dur: 10 }, look: 'weih', icon: 'slash', text: 'Ein gesegneter Schlag, der dich heilt und ein Siegel setzt (bis zu 3).' },
+    { name: 'Lichtwirbel', type: 'aoeSelf', radius: 4.4, cd: 7, dmg: 1.4, mark: { k: 'siegel', max: 3, dur: 10 }, look: 'lichtwirbel', icon: 'spin', c: '#fff0a0', text: 'Trifft alle ringsum und setzt bei jedem ein Siegel.' },
+    { name: 'Heiliger Zorn', type: 'self', cd: 15, buff: { dur: 8, aspd: 0.3, bonus: 0.3 }, look: 'p_segen', icon: 'bless', text: '8 Sek. lang schlägst du 30 % schneller und 30 % härter zu.' },
+    { name: 'Richthammer', type: 'melee', cd: 10, dmg: 2, eat: 'siegel', eatX: 0.4, stun: 1.4, splash: 3, splashF: 0.5, look: 'hammer', icon: 'hammer', text: 'Ein Hammer aus Licht betäubt das Ziel und verbraucht Siegel: je Siegel +40 % Schaden.' },
+    { name: 'Engelsgestalt', type: 'self', cd: 55, buff: { dur: 12, atkPct: 0.2, guard: 0.2, aspd: 0.2, autoSplash: 3.4, autoSplashF: 0.6 }, healPct: 0.35, look: 'ult', icon: 'wings', text: 'Heilt dich, 12 Sek. lang +20 % Angriff und Tempo, 20 % weniger Schaden, und jeder Schlag trifft auch alle daneben.' },
+  ],
   forms: [
-    { name: 'Lichtsplitter', autoSplash: 2.8, autoSplashF: 0.55, icon: 'circle', text: 'Jeder Treffer zersplittert und verletzt alle daneben.' },
-    { name: 'Urteil', every: 5, everyF: 2.6, stunC: 1, stun: 0.8, icon: 'taunt', text: 'Jeder 5. Treffer ist ein Urteil: 260 % Schaden und Betäubung.' },
+    { name: 'Lichtsplitter', icon: 'circle', text: 'Im Heiligen Zorn zersplittert jeder normale Treffer auf alle daneben.', set: { 3: { buff: { autoSplash: 3, autoSplashF: 0.6 } } } },
+    { name: 'Hammerfest', icon: 'hammer', text: 'Richthammer lädt 30 % schneller und bekommt +65 % je Siegel.', set: { 4: { cdX: 0.7, eatX: 0.65 } } },
   ],
   mods: [
-    { name: 'Blutgebet', leech: 7, icon: 'heart', text: '7 % deines Schadens heilen dich.' },
-    { name: 'Märtyrer', guard: 0.12, critDmg: 0.25, icon: 'wall', text: '12 % weniger Schaden, Krits 25 % stärker.' },
+    { name: 'Blutgebet', icon: 'heart', text: 'Lichtwirbel und Richthammer heilen dich um 10 % ihres Schadens.', set: { 2: { leech: 10 }, 4: { leech: 10 } } },
+    { name: 'Märtyrer', icon: 'wall', text: 'Heiliger Zorn: dazu 20 % weniger Schaden und +12 % Krit.', set: { 3: { buff: { guard: 0.2, crit: 12 } } } },
   ],
-  master: { name: 'Engelsschar', nth: 12, burst: 5, burstF: 1.0, radius: 5, look: 'engel', text: 'Jeder 12. Treffer ruft fünf Engelsklingen herab.' },
+  master: { name: 'Erzengel', text: 'Engelsgestalt ist nach 40, Heiliger Zorn nach 12 Sek. wieder bereit.', set: { 5: { cd: 40 }, 3: { cd: 12 } } },
+  proc: { on: 'auto', ch: 0.18, k: 1, text: 'Normale Treffer machen Weihschlag manchmal sofort bereit.' },
 });
 
 export const PATHS = P;
+export const KIT = K;                                  // Grundform aller Weg-Fertigkeiten
 export const pathsFor = (cls) => Object.values(P).filter((p) => p.cls === cls);
 
 function apply(def, patch) {
   for (const [k, v] of Object.entries(patch)) {
-    if (k === 'dmgX') def.dmg = (def.dmg || 0) * v;
-    else if (k === 'dotX') def.dot = (def.dot || 0) * v;
+    if (k === 'dmgX') def.dmg *= v;
+    else if (k === 'cdX') def.cd = Math.round(def.cd * v * 10) / 10;
     else if (k === 'critAdd') def.critAdd = (def.critAdd || 0) + v;
-    else if (['text', 'nth', 'nthForm'].includes(k)) continue;
+    else if (k === 'icon') def.icon = { ...def.icon, k: v };
+    else if (v && typeof v === 'object') def[k] = { ...def[k], ...v };   // buff, vs, zone, mark ergänzen
     else def[k] = v;
   }
 }
 
-// Ausbaustand als kurzer Text, z. B. „feuer.3.a.b“ – so wissen andere Spieler, welcher Effekt zu sehen ist
+// Stand als kurzer Text, z. B. „feuer.0.1.0“ (Weg, Form, Vertiefung, Meister) – so sehen andere Spieler den richtigen Effekt
 export function pathCode(c) {
   const b = c.build;
-  if (!b || !P[b.path] || P[b.path].cls !== c.cls) return null;
-  const n = NODE_LEVELS.filter((l) => c.level >= l).length;
-  if (!n) return null;
-  return `${b.path}.${n}.${b.form ?? '-'}.${b.mod ?? '-'}`;
+  if (!b || !P[b.path] || P[b.path].cls !== c.cls || c.level < PATH_LEVEL) return null;
+  return `${b.path}.${c.level >= FORM_LEVEL ? b.form ?? '-' : '-'}.${c.level >= MOD_LEVEL ? b.mod ?? '-' : '-'}.${c.level >= MASTER_LEVEL ? 1 : 0}`;
 }
 const cache = new Map();
-// Fertiger Hauptskill aus dem Ausbaustand. ult = Meisterform
-export function mainDef(code, ult = false) {
-  if (!code) return null;
-  const key = code + (ult ? '!' : '');
+// Fertige Weg-Fertigkeit mit allen Entscheidungen
+export function kitDef(id, code) {
+  const base = K[id];
+  if (!base) return null;
+  const [pid, f, m, g] = (code || '').split('.');
+  if (pid !== base.path) return base;
+  const key = id + '|' + code;
   if (cache.has(key)) return cache.get(key);
-  const [id, ns, fs, ms] = code.split('.');
-  const p = P[id], n = +ns;
-  if (!p) return null;
-  const def = { id: MAIN, cls: p.cls, path: id, max: MAIN_MAX, cast: 0, range: 0, sc: p.sc, magic: !!p.magic, mp: [0, 0], icon: { ...p.icon }, stage: n, size: 1 };
-  apply(def, p.base);
-  if (n >= 2) apply(def, p.big);
-  const f = n >= 3 && fs !== '-' ? p.forms[+fs] : null;
-  if (f) { const { icon, ...rest } = f; apply(def, rest); def.icon.k = icon; def.form = +fs; }
-  if (n >= 4 && ms !== '-') { const { name, icon, ...rest } = p.mods[+ms]; void name; void icon; apply(def, rest); def.mod = +ms; }
-  if (n >= 5) def.nth = p.master.nthForm && def.form !== undefined ? p.master.nthForm[def.form] : p.master.nth;
-  if (ult) { apply(def, p.master); def.ult = true; def.look = p.master.look || 'meister'; }
-  def.desc = () => mainText(def);
+  const p = P[pid], def = { ...base, icon: { ...base.icon } };
+  def.dmg *= p.pow;
+  if (def.dot) def.dot *= p.pow;
+  if (def.zone) def.zone = { ...def.zone, f: def.zone.f * p.pow };
+  for (const o of [p.forms[f], p.mods[m], g === '1' ? p.master : null]) if (o) for (const n of ['*', base.no + 1]) if (o.set[n]) { apply(def, o.set[n]); if (n !== '*') def.plus = [...(def.plus || []), o.name]; }
   cache.set(key, def);
   return def;
 }
-export const mainFor = (c, ult) => mainDef(pathCode(c), ult);
-export const mainLevelMul = (lv) => 1 + 0.04 * (Math.max(1, lv) - 1);
+export const kitFor = (c, id) => { const code = pathCode(c); return code && K[id] ? kitDef(id, code) : null; };
+export const kitKnown = (c) => (pathCode(c) ? P[c.build.path].kit.filter((id) => c.level >= K[id].req) : []);
 
 const pc = (v) => Math.round(v * 100) + ' %';
-function mainText(d) {
-  const p = P[d.path];
-  const parts = [d.form !== undefined ? p.forms[d.form].text : d.stage >= 2 ? p.big.text : p.base.text];
-  if (d.mod !== undefined) parts.push(p.mods[d.mod].text);
-  if (d.nth) parts.push(p.master.text);
-  return parts.join(' ');
-}
+const de = (v) => String(Math.round(v * 10) / 10).replace('.', ',');
 // Zahlenzeile für die Oberfläche
-export function mainNumbers(d, lv) {
-  const m = mainLevelMul(lv), out = [];
-  if (d.type === 'stance') out.push(`Tempo +${pc(d.aspd)}`);
-  else out.push(`${pc(d.dmg * m)}${d.hits > 1 ? ` × ${d.hits}` : d.waves > 1 ? ` × ${d.waves}` : ''} Schaden`, `alle ${(Math.max(0.35, d.cd) + d.cast).toFixed(1).replace('.', ',')} s`);
-  if (d.radius && d.type !== 'melee' && d.type !== 'target') out.push(`${d.radius} m Umkreis`);
-  if (d.dot) out.push(`${pc(d.dot * m)} pro Sek. für ${d.dotDur} s`);
+export function kitNumbers(d, lv) {
+  const m = kitMul(lv), out = [];
+  if (d.dmg) out.push(`${pc(d.dmg * m)}${d.hits > 1 ? ` × ${d.hits}` : d.waves > 1 ? ` × ${d.waves}` : ''} Schaden`);
+  if (d.dot) out.push(`${pc(d.dot * m)} pro Sek.${d.stacks > 1 ? ' je Stapel' : ''} für ${d.dotDur} s`);
+  if (d.zone) out.push(`${pc(d.zone.f * m)} pro Sek. am Boden`);
   if (d.care) out.push(`heilt ${pc(d.care * m)}`);
+  if (d.ward) out.push(`Schild ${pc(d.ward)} deines Lebens`);
+  if (d.wardAll) out.push(`Schild ${pc(d.wardAll * m)} des Lebens`);
   if (d.critAdd) out.push(`+${d.critAdd} % Krit`);
+  if (d.leech) out.push(`${d.leech} % Lebensraub`);
   return out.join(' · ');
 }
-export const mainScale = (d) => Object.entries(d.sc).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${SC_NAMES[k]} ${'★'.repeat(v >= 0.9 ? 3 : v >= 0.6 ? 2 : 1)}`).join(' · ');
-// Reichweite, in der sich der Hauptskill lohnt (Client läuft bis dahin, Server prüft damit)
-export function mainReach(d, weaponRange) {
+const TYPES = { melee: () => 'Nahkampf', dash: (d) => `Sprung · ${d.range} m`, target: (d) => `Ziel · ${d.range} m`, line: (d) => `Linie · ${d.range} m`, cone: (d) => `Kegel · ${d.range} m`, aoeSelf: (d) => `Umkreis · ${de(d.radius)} m`, ground: (d) => `Gebiet · ${de(d.radius)} m`, burst: (d) => `Umkreis · ${d.range} m`, trap: (d) => `Falle · ${de(d.radius)} m`, self: () => 'Selbst' };
+export const kitType = (d) => `${TYPES[d.type](d)} · ${d.cast ? de(d.cast) + ' s Zauber' : 'sofort'} · ${de(d.cd)} s Abklingzeit`;
+export const kitScale = (d) => Object.entries(d.sc).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${SC_NAMES[k]} ${'★'.repeat(v >= 0.9 ? 3 : v >= 0.6 ? 2 : 1)}`).join(' · ');
+// Auf welche Zustände wartet die Fertigkeit? (Leiste leuchtet, wenn das Ziel ihn hat)
+export const kitWants = (d) => [...Object.keys(d.vs || {}).filter((k) => k !== 'full'), ...(d.eat ? [d.eat] : [])];
+// Reichweite, bis zu der der Client herangeht (Server prüft mit etwas Spielraum)
+export function kitReach(d, weaponRange) {
   switch (d.type) {
-    case 'target': case 'ground': return d.range;
+    case 'target': case 'ground': case 'trap': case 'dash': case 'burst': return d.range;
     case 'cone': case 'line': return d.range * 0.88;
-    case 'aoeSelf': return Math.max(weaponRange > 5 ? 0 : 1.6, d.radius * 0.62);
+    case 'aoeSelf': return d.pull || d.radius * 0.8;
     default: return weaponRange;
   }
 }

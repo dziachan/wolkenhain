@@ -1,4 +1,4 @@
-// Unterstützende Fertigkeiten. Die Angriffe der Klassen stecken im Hauptskill (paths.js).
+// Unterstützende Fertigkeiten. Die fünf Angriffs-Fertigkeiten je Weg stehen in paths.js.
 // Werte als [Basis, proStufe] → wert(lv) = Basis + proStufe*(lv-1).
 // type: melee | target | ally | self | aoeSelf | ground | party
 

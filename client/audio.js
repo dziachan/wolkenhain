@@ -31,7 +31,7 @@ export const SKILL_SOUNDS = {
   p_wiederbeleben: [['power', .32, 0, .85], ['rare', .28, .29], ['holy', .31, .64]],
 };
 
-// Hauptskills der Pfade je Aussehen. Schnelle Formen sind leiser, weil sie mehrmals je Sekunde klingen.
+// Weg-Fertigkeiten je Aussehen (Feld look)
 export const MAIN_SOUNDS = {
   standard: [['whoosh', .4]],
   k_schildschlag: [['metal', .5], ['heavy', .35, .05]],
@@ -39,20 +39,20 @@ export const MAIN_SOUNDS = {
   k_spalter: [['whoosh', .42, 0, .63], ['crit', .5, .15, .7]],
   spalt: [['whoosh', .42, 0, .6], ['gravel', .5, .13, .7], ['boom', .35, .16]],
   k_klingensturm: [['whoosh', .42], ['slash', .36, .08]],
-  wirbel: [['whoosh', .24, 0, 1.1], ['slash', .16, .05, 1.2]],
+  wirbel: [0, 1, 2, 3, 4, 5, 6].map((k) => ['whoosh', .34, k * .33, 1 + k * .04]),
   f_haken: [['whoosh', .4, 0, 1.5], ['punch', .6, .16, .78]],
   asura: [['power', .5, 0, .8], ['punch', .8, .16, .6], ['boom', .7, .19, .8]],
   f_beben: [['punch', .5], ['thunder', .35, .1, .7]],
   f_rausch: [['power', .32, 0, 1.25]],
   m_feuerball: [['flame', .5], ['whoosh', .2, .04, .8]],
-  flammen: [['flame', .26, 0, .9]],
+  flammen: [['flame', .5, 0, .8], ['flame', .4, .45, .9], ['flame', .35, .9, .8]],
   meteor: [['flame', .45, 0, .7], ['gravel', .3, .6]],
   eis: [['ice', .3, 0, 1.2]],
   speer: [['ice', .4], ['whoosh', .25]],
   blizzard: [['wind', .42], ['ice', .28, .25], ['ice', .24, .7, 1.2]],
   lanze: [['ice', .45, 0, .8], ['whoosh', .3]],
   m_kettenblitz: [['thunder', .42, 0, 1.4]],
-  gewitter: [['thunder', .4, .1, 1.1]],
+  gewitter: [['thunder', .4, .1, 1.1], ['thunder', .3, 1.1, 1.3], ['thunder', .3, 2.2, 1]],
   strahl: [['thunder', .15, 0, 1.9]],
   w_gezielt: [['string', .5, 0, .83]],
   durchschuss: [['string', .5, 0, .75], ['whoosh', .3, .03, 1.4]],
@@ -67,6 +67,33 @@ export const MAIN_SOUNDS = {
   lichtlanze: [['magic', .32, 0, 1.3]],
   leben: [['holy', .2, 0, 1.4]],
   p_segen: [['bell', .22], ['holy', .2, .1]],
+  panzer: [['metal', .4, 0, .8], ['power', .34, .06, .9]],
+  vergeltung: [['metal', .5, 0, .7], ['boom', .5, .08, 1.1], ['whoosh', .4, .05, .7]],
+  reiss: [['slash', .55], ['slash', .4, .09, .8], ['wet', .3, .12]],
+  sprung: [['whoosh', .5, 0, 1.2], ['punch', .5, .18, .8]],
+  hinrichtung: [['metal', .4, 0, 1.3], ['whoosh', .5, .05, .5], ['crit', .6, .18, .6]],
+  wurf: [['whoosh', .5, 0, 1.2], ['whoosh', .4, .24, 1.3], ['whoosh', .45, .48, 1.1], ['metal', .25, .75, 1.4]],
+  kinnhaken: [['whoosh', .4, 0, 1.3], ['punch', .8, .15, .65], ['crit', .4, .17, .8]],
+  magnet: [['gravel', .4, 0, 1.2], ['wind', .4, 0, .7], ['boom', .45, .28, .9]],
+  nachbeben: [['boom', .55, .1, .8], ['gravel', .4, .1, .7], ['boom', .5, .7, .75], ['boom', .5, 1.3, .7]],
+  kick: [['whoosh', .5, 0, 1.4], ['punch', .45, .12, 1]],
+  hundert: [0, 1, 2, 3, 4, 5, 6, 7].map((k) => ['punch', .32, .16 + k * .12, 1.1 + (k % 3) * .12]),
+  teppich: [['flame', .5, 0, .8], ['flame', .4, .35, .7]],
+  zuenden: [['magic', .3], ['boom', .65, .14, 1.1], ['flame', .5, .16, .8]],
+  nova: [['ice', .5, 0, .7], ['ice', .4, .1, 1], ['wind', .3, .05, 1.2]],
+  blitzschlag: [['thunder', .4, .08, 1.5]],
+  blink: [['magic', .3, 0, 1.6], ['thunder', .5, .1, 1.2]],
+  zeichen: [['string', .35, 0, 1.2], ['bell', .3, .2, .8]],
+  giftwolke: [['wet', .45, .15, .7], ['wind', .3, .2, .6]],
+  falle: [['metal', .35, .1, 1.5], ['gravel', .25]],
+  ausbruch: [['wet', .5, .12, .6], ['boom', .5, .15, 1.3]],
+  feder: [['wind', .4, 0, 1.3], ['bird', .2, .1, 1.2]],
+  bann: [['bell', .32, 0, .7], ['holy', .3, .15, .8]],
+  welle: [['holy', .32, 0, 1.1], ['wind', .3, .05, 1]],
+  quelle: [['drop', .4], ['drop', .35, .2, 1.3], ['holy', .3, .2, 1.2]],
+  weih: [['whoosh', .4], ['slash', .35, .1], ['bell', .22, .16, 1.3]],
+  lichtwirbel: [['whoosh', .45], ['holy', .25, .1, 1.4]],
+  hammer: [['whoosh', .45, 0, .6], ['metal', .6, .16, .6], ['boom', .55, .18, .9], ['bell', .3, .2, .6]],
   ult: [['power', .5], ['boom', .7, .42, .8], ['thunder', .4, .46, .7]],
 };
 
@@ -234,6 +261,7 @@ export class Sound {
       case 'teleport': T(300, 0.6, 'sine', 0.18, 4); T(450, 0.6, 'triangle', 0.1, 3, 0.1); break;
       case 'open': case 'click': T(880, 0.05, 'triangle', 0.1 * v); break;
       case 'equip': this.noise(0.12, 0.2, 2000, 0, 1, out); T(700, 0.1, 'square', 0.06); break;
+      case 'ready': [1175, 1568].forEach((f, i) => T(f, 0.16, 'triangle', 0.16 * v, 1, i * 0.07)); break;
       case 'quest': [784, 988, 1175].forEach((f, i) => T(f, 0.25, 'triangle', 0.14, 1, i * 0.1)); break;
       case 'whisper': T(1046, 0.12, 'sine', 0.12); T(1318, 0.16, 'sine', 0.1, 1, 0.1); break;
       case 'error': T(200, 0.12, 'square', 0.08); break;

@@ -77,7 +77,7 @@ for (const id of list) {
   // Sieg
   a.chat('/toeten');
   pa.target = boss.id; a.chat('/toeten');
-  step(1500);
+  step(4000);   // Zeitlupe, dann fällt die Truhe
   const reopened = inst.map.doors.every((_, i) => inst.map.doorOpen.has(i));
   console.log(`${D.name}: Markierungen ${[...kinds].join(',')} · Schildphase ${shield ? 'ja' : 'nein'} · Raserei-Anzeige ${enr ? Math.round(enr.left / 1000) + ' s' : 'fehlt'} · Boss-LP am Ende ${Math.round(boss.hp / boss.maxHp * 100)} % · Tore nach Sieg ${reopened ? 'offen' : 'ZU'} · Truhe ${inst.chests.size}`);
   console.log('   Rufe: ' + shouts.join(' | '));
@@ -86,6 +86,10 @@ for (const id of list) {
   assert.ok(enr, id + ': Raserei-Anzeige fehlt');
   assert.ok(boss.dead && reopened, id + ': nach dem Sieg sind die Tore nicht offen');
   assert.ok(inst.chests.size > 0, id + ': keine Truhe');
+  assert.ok(a.events.some((e) => e.t === 'boss' && e.ev === 'intro') && a.events.some((e) => e.t === 'boss' && e.ev === 'phase'), id + ': Vorstellung oder zweite Phase fehlt');
+  const rooms = a.events.filter((e) => e.t === 'room');
+  assert.ok(rooms[0]?.k && rooms.at(-1).k === null, id + ': Raum verwandelt sich nicht oder bleibt nach dem Sieg');
+  console.log(`   Raum: ${rooms[0].k}, ${rooms.length - 1} Wechsel`);
   core.close(a.sock); core.close(b.sock);
 }
 assert.equal(errors.length, 0, 'Fehler im Server: ' + errors.slice(0, 3).join(' / '));

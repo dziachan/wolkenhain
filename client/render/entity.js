@@ -1,4 +1,5 @@
 // Figuren in der Welt: Chibi-Sprites (Spieler/NPCs), Monster, Drops, Truhen, Kristall & Portale.
+import { emo } from '../ui/glyphs.js';
 import * as THREE from 'three';
 import { Companion } from './companion.js';
 import { PETS } from '../../shared/data/companions.js';
@@ -70,7 +71,7 @@ export class Label {
     layer.appendChild(this.el);
     this.visible = true;
   }
-  setHTML(h) { if (h !== this._h) { this._h = h; this.el.innerHTML = h; } }
+  setHTML(h) { if (h !== this._h) { this._h = h; this.el.innerHTML = emo(h); } }
   show(v) { if (v !== this.visible) { this.visible = v; this.el.style.display = v ? '' : 'none'; } }
   place(x, y) { this.el.style.transform = `translate(${x | 0}px, ${y | 0}px) translate(-50%, -100%)`; }
   remove() { this.el.remove(); }
@@ -671,11 +672,41 @@ export class ChestEnt extends Ent {
     this.label.setHTML('<b>Schatztruhe</b><small>Klicken zum Öffnen</small>');
     this.rx = d.x; this.rz = d.z;
     this.opened = false;
+    this.fallT = 0;
+    this.openT = -1;
+  }
+  // best = höchste Seltenheit des Inhalts: danach richtet sich die Lichtsäule
+  open(best) {
+    this.best = Math.max(this.best || 0, best);
+    if (this.openT >= 0) return;
+    this.openT = 0;
+    this.label.el.style.display = 'none';
+    this.game.sound.play('equip');
+  }
+  burst() {
+    const g = this.game, c = ['#ffe9a8', '#8fe07a', '#6ab8ff', '#c98aff', '#ffb03a'][Math.min(4, this.best)] || '#ffe9a8';
+    this.opened = true;
+    this.glow.material.color.set(c);
+    g.fx.pillar(this.rx, this.rz, c, 8 + this.best * 3, 1.6 + this.best * 0.4, 1.4);
+    g.fx.shock(this.rx, this.rz, c, 4 + this.best, 2 + (this.best > 2), 100);
+    g.fx.sparkleUp(this.rx, this.ry + 0.8, this.rz, c, 40 + this.best * 15, 1.2);
+    for (let i = 0; i < 26; i++) { const a = Math.random() * 6.28, v = 1.5 + Math.random() * 3; g.fx.particle({ x: this.rx, y: this.ry + 1, z: this.rz, c: '#ffd45a', vx: Math.cos(a) * v, vz: Math.sin(a) * v, vy: 5 + Math.random() * 5, g: 14, s: 0.22, s1: 0.14, life: 1.2 }); }
+    if (this.best >= 3) { g.fx.screenFlash(c, 0.35, 450); g.s3d.shake = 0.8; }
   }
   update(dt, now) {
     this.ry = this.game.heightAt(this.rx, this.rz);
-    this.group.position.set(this.rx, this.ry, this.rz);
-    this.glow.material.opacity = this.opened ? 0.15 : 0.45 + Math.sin(now / 250) * 0.15;
+    // fällt vom Himmel und federt auf
+    this.fallT += dt;
+    const T = 0.55, k = this.fallT / T, was = (this.fallT - dt) / T;
+    const y = k < 1 ? 16 * (1 - k * k) : k < 1.6 ? Math.sin((k - 1) / 0.6 * Math.PI) * 0.7 : 0;
+    if (k >= 1 && was < 1) { this.game.s3d.shake = 1.2; this.game.sound.play('crit'); this.game.fx.shock(this.rx, this.rz, '#ffe08a', 5, 3, 90); this.game.fx.burst(this.rx, this.ry + 0.3, this.rz, '#e8dcc0', 16, 4, 0.8, 0.6, 0.4); }
+    // Rütteln vor dem Aufspringen
+    let sh = 0;
+    if (this.openT >= 0 && !this.opened) { this.openT += dt; sh = Math.min(1, this.openT / 0.8); if (this.openT > 0.85) this.burst(); }
+    this.group.position.set(this.rx + Math.sin(now / 18) * 0.06 * sh, this.ry + y + Math.abs(Math.sin(now / 45)) * 0.18 * sh, this.rz);
+    this.group.rotation.z = Math.sin(now / 24) * 0.07 * sh;
+    this.group.scale.setScalar(1.25 + sh * 0.08);
+    this.glow.material.opacity = this.opened ? 0.5 : 0.45 + Math.sin(now / 250) * 0.15;
     const target = this.opened ? -1.9 : 0;
     this.lid.rotation.x += (target - this.lid.rotation.x) * Math.min(1, dt * 6);
   }

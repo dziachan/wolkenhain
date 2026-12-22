@@ -5,6 +5,14 @@ import { Net, LOCAL, ONLINE_URL } from './net.js';
 import { renderChibi, HAIR_STYLES, FS } from './render/chibi.js';
 import { ITEMS } from '../shared/data/items.js';
 import { loadAvatars, avatarsReady, makeAvatar, renderAvatarImage, HAIR_STYLES_3D } from './render/avatar.js';
+import { Sound } from './audio.js';
+import { emoNode } from './ui/glyphs.js';
+
+emoNode(document.body);
+
+// Ton schon ab dem ersten Klick auf dem Anmeldebildschirm (Browser erlauben ihn erst nach einer Eingabe)
+const sound = new Sound();
+for (const ev of ['pointerdown', 'touchend', 'keydown']) window.addEventListener(ev, () => sound.unlock());
 
 installCursors();
 
@@ -166,7 +174,7 @@ net.on('ready', async (m) => {
     await waitAvatars(15000);
     const { Game } = await import('./game.js');
     if (!game) {
-      game = new Game(net, m.dev);
+      game = new Game(net, m.dev, sound);
       window.__game = game;
     }
   } finally {

@@ -7,7 +7,7 @@ import { chestGear } from './loot.js';
 import * as friends from './friends.js';
 import * as board from './board.js';
 import { Mob } from './entities.js';
-import { useSkill, cancelCast, revivePlayer, giveXp, paragonNeed, healPlayer, damageMob, checkAch } from './combat.js';
+import { useSkill, cancelCast, revivePlayer, giveXp, paragonNeed, healPlayer, damageMob, addThreat, checkAch } from './combat.js';
 import { TALENT_TIERS, TALENTS, talentRespecCost } from '../shared/data/effects.js';
 import { ACH } from '../shared/data/achievements.js';
 import { completeSet, SET_OF, SETS } from '../shared/data/sets.js';
@@ -573,7 +573,7 @@ function chat(p, raw) {
     case 'wer': case 'who': return sysMsg(p, `Online (${G.players.size}): ` + [...G.players.values()].map((o) => `${o.name} (${o.c.level})`).join(', '));
     case 'hilfe': case 'help':
       sysMsg(p, 'Befehle: /g Text (Gruppe) · /r Text (Welt) · /w Name Text (Flüstern) · /einladen Name · /handeln Name · /verlassen · /wer · /sitzen');
-      if (G.dev) sysMsg(p, 'Dev: /level N · /gold N · /item id [anzahl] · /heal · /xp N · /dungeon id · /tp x z · /toeten (Ziel) · /champ · /invasion · /kobold · /jackpot · /zeit 0–23 · /wetter regen|nebel|wind|schnee|klar|aus');
+      if (G.dev) sysMsg(p, 'Dev: /level N · /gold N · /item id [anzahl] · /heal · /xp N · /dungeon id · /tp x z · /toeten (Ziel) · /boss [2|0] · /champ · /invasion · /kobold · /jackpot · /zeit 0–23 · /wetter regen|nebel|wind|schnee|klar|aus');
       return;
   }
   if (!G.dev) return sysMsg(p, 'Unbekannter Befehl. /hilfe');
@@ -604,6 +604,17 @@ function chat(p, raw) {
         const m = new Mob('puschel', p.x + (k % 3 - 1) * 1.6, p.z + 5 + Math.floor(k / 3) * 1.4, p.inst);
         m.maxHp = m.hp = 1e6; m.atk = 0; m.puppe = p.id; m.respawnAt = 0; p.inst.addMob(m);
       }
+      return;
+    }
+    case 'boss': {   // direkt zum Endboss: /boss · /boss 2 (zweite Phase) · /boss 0 (besiegen)
+      const b = [...p.inst.mobs.values()].find((m) => m.def.boss === 'final' && !m.dead);
+      if (!b) return sysMsg(p, 'Hier ist kein Endboss');
+      if (rest[0] === '0') { b.cineUntil = 0; b.shields = null; p.target = b.id; damageMob(p, b, b.hp + 1, { dev: true }); return; }
+      if (rest[0] === '2') { b.hp = Math.min(b.hp, b.maxHp * 0.34); return; }
+      for (const m of p.inst.mobs.values()) if (m !== b && !m.dead) { m.dead = true; m.removeAt = G.now; }
+      p.inst.dungeon.unlocked = true; p.inst.updateDoors();
+      const [x, z] = p.inst.map.nearestWalkable(b.x, b.z + 5);
+      p.x = x; p.z = z; p.send({ t: 'tp', x, z, fx: 1 }); addThreat(b, p, 10);
       return;
     }
     case 'xp': giveXp(p, parseInt(rest[0]) || 100); return;

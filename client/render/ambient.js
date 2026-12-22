@@ -127,7 +127,7 @@ export class Ambient {
     if (t - this.lastHud > 1) {
       this.lastHud = t;
       this.g.sound.weather = wNow;
-      this.g.sound.night = this.night > 0.6;
+      if (this.g.sound.night !== (this.night > 0.6)) { this.g.sound.night = this.night > 0.6; this.g.sound.startMusic(5); }
       const W = WEATHER[wNow];
       const icon = wNow === 'klar' ? (this.night > 0.5 ? W.nightIcon : W.icon) : W.icon;
       this.g.hud.setClock?.(`${icon} ${clockText(now)} · ${W.name}`);

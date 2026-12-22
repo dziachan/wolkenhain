@@ -161,11 +161,16 @@ export class Scene3D {
       this.target.y += (follow.y - this.target.y) * k;
     }
     this.dist += (this.distTarget - this.dist) * (1 - Math.exp(-dt * 10));
-    const d = this.dist;
-    this.pitch = Math.max(0.32, Math.min(1.38, 0.7 + 0.3 * Math.min(1, Math.max(0, (d - ZOOM_MIN) / (ZOOM_MAX - ZOOM_MIN))) + this.tilt));
-    const cx = this.target.x + Math.sin(this.yaw) * Math.cos(this.pitch) * d;
-    const cz = this.target.z + Math.cos(this.yaw) * Math.cos(this.pitch) * d;
-    const cy = this.target.y + Math.sin(this.pitch) * d;
+    let d = this.dist, yaw = this.yaw, tx = this.target.x, ty = this.target.y, tz = this.target.z;
+    let pitch = this.pitch = Math.max(0.32, Math.min(1.38, 0.7 + 0.3 * Math.min(1, Math.max(0, (d - ZOOM_MIN) / (ZOOM_MAX - ZOOM_MIN))) + this.tilt));
+    if (this.cine) {   // Kamerafahrt (client/cinema.js): weich zwischen Spielkamera und Regie überblenden
+      const c = this.cine(), w = c.w, mix = (a, b) => a + (b - a) * w;
+      tx = mix(tx, c.x); ty = mix(ty, c.y); tz = mix(tz, c.z); d = mix(d, c.dist); pitch = mix(pitch, c.pitch);
+      yaw += Math.atan2(Math.sin(c.yaw - yaw), Math.cos(c.yaw - yaw)) * w;
+    }
+    const cx = tx + Math.sin(yaw) * Math.cos(pitch) * d;
+    const cz = tz + Math.cos(yaw) * Math.cos(pitch) * d;
+    const cy = ty + Math.sin(pitch) * d;
     let sx = 0, sz = 0;
     if (!this.shakeEnabled) this.shake = 0;
     if (this.shake > 0) {
@@ -174,7 +179,7 @@ export class Scene3D {
       sz = (Math.random() - 0.5) * this.shake * 0.6;
     }
     this.camera.position.set(cx + sx, cy, cz + sz);
-    this.camera.lookAt(this.target.x + sx, this.target.y + 0.8, this.target.z + sz);
+    this.camera.lookAt(tx + sx, ty + 0.8, tz + sz);
     this.sun.position.copy(this.target).add(this.sunOffset);
     this.sun.target.position.copy(this.target);
   }

@@ -1,4 +1,6 @@
 // Spiel-Client: Welt, Figuren, Eingabe, Netzwerk-Nachrichten.
+import { Cinema } from './cinema.js';
+import { Arena } from './render/arena.js';
 import * as THREE from 'three';
 import { Scene3D } from './render/scene.js';
 import { WorldView } from './render/world.js';
@@ -24,7 +26,7 @@ const INTERP_MS = /\.github\.io$/.test(location.hostname) || /[?&]lokal\b/.test(
 const ZONE_NAMES = Object.fromEntries(Object.entries(ZONES).map(([k, v]) => [k, [v.name, v.lvl]]));
 
 export class Game {
-  constructor(net, dev) {
+  constructor(net, dev, sound = null) {
     this.net = net;
     this.dev = dev;
     const root = document.getElementById('game');
@@ -37,7 +39,7 @@ export class Game {
     root.appendChild(this.fxLayer);
     this.fx = new FX(this);
     this.marker = new TargetMarker(this.s3d.scene);
-    this.sound = new Sound();
+    this.sound = sound || new Sound();
     this.ents = new Map();
     this.me = null;
     this.myId = 0;
@@ -59,6 +61,8 @@ export class Game {
     this.lifts = new LiftMenu(this);
     this.diag = { net: [], frame: [], pings: [], visibleAt: 0 };
     document.addEventListener('visibilitychange', () => { this.diag.visibleAt = performance.now(); });
+    this.cinema = new Cinema(this);
+    this.arena = new Arena(this);
     this.bindNet();
     this.bindInput();
     this.lastT = performance.now();
@@ -81,6 +85,10 @@ export class Game {
     this.drift = null;
     this.setHover(null);
     this.fx.clear();
+    this.cinema.end();
+    this.cinema.fight = null;
+    this.sound.bossMusic(null);
+    this.arena.set(null);
     this.target = null;
     this.intent = null;
     this.path = null;
@@ -142,8 +150,10 @@ export class Game {
       if (e.k === 'm') {
         this.sound.play(e.def.boss ? 'bossdie' : 'die');
         const sz = e.def.scale || 1;
+        this.cinema.over(e);
         const s = m.s && this.ents.get(m.s), L = s && e.launch(s, m.w || 0.6);
-        if (L) {
+        if (e.def.boss === 'final') this.cinema.finish(e);
+        else if (L) {
           setTimeout(() => { this.fx.burst(L.x, this.heightAt(L.x, L.z) + 0.2, L.z, '#e8dcc0', 7, 2.6, 0.7, 0.4, 0.3); if (m.w > 1.2) this.sound.play('hit', 0.4); }, L.land);
           setTimeout(() => this.fx.pop(L.x, this.heightAt(L.x, L.z) + 0.5 * sz, L.z, e.def.c, sz), L.pop);
           this.fx.flash(e.rx, (e.ry || 0) + 0.8, e.rz, '#fff2c0', 2 + m.w, 0.16);
@@ -210,6 +220,8 @@ export class Game {
     on('tele', (m) => { this.fx.telegraph(m); this.sound.play('warn'); });
     on('clock', (m) => { this.clockOff = m.now - Date.now(); this.forceWeather = m.w || null; });
     // Endboss: Raserei-Countdown (Restzeit in ms, 0 = Kampf vorbei)
+    on('boss', (m) => this.cinema.boss(m));
+    on('room', (m) => this.arena.set(m.k ? m : null));
     on('bossinfo', (m) => { const e = this.ents.get(m.id); if (e) e.enrageAt = m.left ? performance.now() + m.left : 0; });
     // Siegeltore im Dungeon: offene Tore sind begehbar (gleiche Regel wie auf dem Server)
     on('doors', (m) => { if (this.map?.doors) { this.map.doorOpen = new Set(m.open); this.world.setDoors?.(this.map.doorOpen); } });
@@ -241,10 +253,15 @@ export class Game {
     on('quests', (m) => { this.hud.questDialog(m); this.sound.play('open'); });
     on('qp', (m) => this.hud.questProgress(m));
     on('classdone', (m) => { this.hud.classDone(m.cls); });
-    on('loot', (m) => { this.hud.loot(m); this.sound.play('chest'); });
+    on('loot', (m) => {   // erst die Truhe, dann die Karten
+      const best = Math.max(0, ...m.items.map((i) => i.r || 0));
+      const c = [...this.ents.values()].find((e) => e.k === 'c');
+      c?.open(best);
+      setTimeout(() => { this.hud.loot(m); this.sound.play('chest'); }, c ? 1300 : 0);
+    });
     on('refined', (m) => this.hud.refineResult(m));
     on('event', (m) => this.hud.event(m));
-    on('dclear', (m) => { this.hud.dclear(m); this.sound.play('victory'); });
+    on('dclear', (m) => setTimeout(() => { this.hud.dclear(m); this.sound.play('victory'); }, 3000));   // nach der Zeitlupe
     on('pong', (m) => { this.ping = performance.now() - m.ts; this.diag.pings.push([performance.now(), this.ping]); });
     setInterval(() => this.send({ t: 'ping', ts: performance.now() }), 2000);
   }
@@ -433,7 +450,7 @@ export class Game {
       case 'bshield': { const e = this.ents.get(m.id); if (e) { this.fx.bossShield(e, m.on); if (m.on) this.sound.play('warn'); } break; }
       case 'enrage': { const e = this.ents.get(m.id); if (e) { e.enrage = performance.now() + 60000; this.fx.shout(e, 'RASEREI!', 'boss'); this.fx.ring(e.rx, e.rz, '#ff3a3a', 1, 8, 0.8); } this.sound.play('roar'); break; }
       case 'chain': { const a = this.ents.get(m.a), b = this.ents.get(m.b); if (a && b) this.fx.chainBolt(a, b); break; }
-      case 'chest': { const e = this.ents.get(m.id); if (e) { e.opened = true; this.fx.sparkleUp(e.rx, e.ry || 0, e.rz, '#ffd45a', 30, 1); } break; }
+      case 'chest': { const e = this.ents.get(m.id); e?.open(0); break; }
       case 'mana': { const e = this.ents.get(m.id); if (e) this.fx.sparkleUp(e.rx, e.ry || 0, e.rz, '#8fb8ff', 12); break; }
       case 'equip': { const e = this.ents.get(m.id); if (e) this.fx.sparkleUp(e.rx, e.ry || 0, e.rz, '#ffffff', 8, 0.6); if (m.id === this.myId) this.sound.play('equip'); break; }
       case 'refine': { const e = this.ents.get(m.id); if (e) { const c = refineColor(m.u); this.fx.pillar(e.rx, e.rz, c, 5 + m.u * 0.5, 1.1, 0.9 + m.u * 0.05); this.fx.sparkleUp(e.rx, e.ry || 0, e.rz, c, 10 + m.u * 4, 1); } break; }
@@ -460,7 +477,7 @@ export class Game {
   // Weltuhr (Serverzeit) für Tag, Nacht und Wetter
   serverNow() { return Date.now() + (this.clockOff || 0); }
 
-  isAlive() { return this.me && !(this.me.st & ST_DEAD) && this.vit[0] > 0; }
+  isAlive() { return this.me && !this.cinema?.active && !(this.me.st & ST_DEAD) && this.vit[0] > 0; }
 
   rangeTo(e) {
     const d = this.data?.d;
@@ -870,6 +887,7 @@ export class Game {
       this.world.update(dt, this.t, { x: f.rx, y: f.airY ?? this.heightAt(f.rx, f.rz), z: f.rz });
       if (this.ambient) this.ambient.update(dt, this.t, { x: f.rx, y: f.airY ?? this.heightAt(f.rx, f.rz), z: f.rz });
       this.fx.update(wdt);
+      this.arena.update(dt, now);
       this.marker.update(dt, this.target, this.hover);
       this.hud.frame(dt, now);
       this.updateLabels();

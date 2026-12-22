@@ -58,7 +58,7 @@ function onAggro(mob, p) {
 }
 
 export function damageMob(p, mob, amount, o = {}) {
-  if (mob.dead) return;
+  if (mob.dead || mob.cineUntil > G.now) return;   // während der Vorstellung kämpft niemand
   const inst = mob.inst;
   const now = G.now;
   p.combatUntil = now + 6000;
@@ -107,14 +107,14 @@ function procs(p, mob, v, o, fx) {
 }
 
 export function damagePlayer(src, p, amount, o = {}) {
-  if (p.dead || !p.inst) return;
+  if (p.dead || !p.inst || src.cineUntil > G.now) return;
   const inst = p.inst;
   const now = G.now;
   if (!o.unavoidable && rnd() < Math.min(0.25, 0.03 + p.s.dex * 0.002)) {
     inst.near(p, { t: 'h', s: src.id, d: p.id, m: 1 });
     return;
   }
-  let d = mitigate(amount * (0.9 + rnd() * 0.2), p.s.def) * (1 - p.s.dmgTaken) * (1 - guardOf(p));
+  let d = o.raw ? amount : mitigate(amount * (0.9 + rnd() * 0.2), p.s.def) * (1 - p.s.dmgTaken) * (1 - guardOf(p));
   d = Math.max(1, Math.round(d));
   let ab = 0;
   if (p.shield > 0) {

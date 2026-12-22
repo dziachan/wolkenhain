@@ -1,3 +1,5 @@
+import { Music } from './music.js';
+import { MUSIK } from './musik.js';
 import { TOWN, distToPaths, pavedAt } from '../shared/maps.js';
 
 // Vier Aufnahmen pro Oberfläche in assets/audio/schritte.wav.
@@ -88,16 +90,18 @@ export class Sound {
         if (Number.isInteger(v) && v >= 0 && v <= 100) this.levels[key] = v;
       }
     } catch { /* Beschädigte Einstellungen ignorieren. */ }
-    this.theme = null;
+    this.theme = 'start';   // Anmeldebildschirm
+    this.boss = null;
     this.last = {};
   }
   gainFor(key) {
     if (key === 'master') return this.muted ? 0 : this.levels.master / 100;
     const background = key === 'music' || key === 'ambience';
     if (background && !this.musicOn) return 0;
-    return (background ? .16 : 1) * this.levels[key] / DEFAULT_LEVELS[key];
+    return (key === 'music' ? .6 : background ? .16 : 1) * this.levels[key] / DEFAULT_LEVELS[key];
   }
   applyMix() {
+    this.player?.setOff(!this.musicOn);
     if (this.ctx) {
       for (const [key, node] of Object.entries(this.channels)) {
         node.gain.setTargetAtTime(this.gainFor(key), this.ctx.currentTime, .012);
@@ -312,45 +316,23 @@ export class Sound {
     this.applyMix();
     return this.musicOn;
   }
-  startMusic() {
-    clearInterval(this.mTimer);
-    const SC = {
-      sky: { scale: [0,2,4,7,9,11,14,16],root:65,bpm:82,chords:[[0,4,7],[4,7,11],[2,5,9],[7,11,14]],wave:'sine' },
-      meadow: { scale: [0, 2, 4, 7, 9, 12], root: 62, bpm: 105, chords: [[0, 4, 7], [7, 11, 14], [9, 12, 16], [5, 9, 12]], wave: 'sine' },
-      forest: { scale: [0, 2, 3, 5, 7, 9, 12], root: 57, bpm: 80, chords: [[0, 3, 7], [5, 9, 12], [3, 7, 10], [0, 3, 7]], wave: 'sine' },
-      hills: { scale: [0, 4, 6, 7, 9, 11, 14], root: 55, bpm: 111, chords: [[0, 4, 7], [2, 6, 9], [7, 11, 14], [2, 6, 9]], wave: 'triangle' },
-      moor: { scale: [0, 2, 3, 7, 8, 10], root: 53, bpm: 65, chords: [[0, 3, 7], [-2, 2, 5], [-4, 0, 3], [-5, -2, 2]], wave: 'sine' },
-      town: { scale: [0, 2, 4, 7, 9, 12, 14, 16], root: 60, bpm: 96, chords: [[0, 4, 7], [5, 9, 12], [7, 11, 14], [0, 4, 7], [9, 12, 16], [5, 9, 12], [2, 5, 9], [7, 11, 14]], wave: 'triangle' },
-      cave: { scale: [0, 3, 5, 7, 10, 12, 15], root: 55, bpm: 72, chords: [[0, 3, 7], [8, 12, 15], [5, 8, 12], [7, 10, 14]], wave: 'sine' },
-      crypt: { scale: [0, 1, 5, 7, 8, 12, 13], root: 50, bpm: 66, chords: [[0, 3, 7], [1, 5, 8], [0, 3, 7], [-2, 1, 5]], wave: 'sine' },
-      temple: { scale: [0, 2, 4, 6, 7, 11, 12], root: 57, bpm: 70, chords: [[0, 4, 7], [2, 6, 9], [-1, 2, 6], [4, 7, 11]], wave: 'sine' },
-      ice: { scale: [0, 2, 3, 7, 9, 12, 14], root: 52, bpm: 62, chords: [[0, 3, 7], [-4, 0, 3], [-2, 2, 5], [-5, -1, 2]], wave: 'triangle' },
-    }[this.theme] || null;
-    if (!SC) return;
-    const beat = 60 / SC.bpm / 2;
-    let step = 0;
-    const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
-    let seed = SC.bpm;
-    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-    // Acht Takte für den Brunnenplatz, eine Antwort im zweiten Durchgang.
-    const melody = this.theme === 'town' ? [
-      4, null, 7, 9, 7, null, 4, null, 5, null, 9, 12, 9, null, 5, null,
-      7, null, 11, 14, 12, 11, 7, null, 4, null, 2, null, 0, null, null, null,
-      4, null, 7, 9, 12, null, 16, null, 14, 12, 9, null, 5, null, 9, null,
-      5, null, 9, 12, 14, null, 12, 9, 11, null, 7, null, 2, null, null, null,
-    ] : [];
-    for (let k = melody.length; k < 64; k++) melody.push(rnd() < 0.62 ? SC.scale[Math.floor(rnd() * SC.scale.length)] : null);
-    this.mTimer = setInterval(() => {
-      if (!this.ctx || !this.musicOn || document.hidden) { step++; return; }
-      this.ambience(step);
-      const bar = Math.floor(step / 8) % SC.chords.length;
-      const ch = SC.chords[bar];
-      if (step % 8 === 0) for (const n of ch) this.tone(mtof(SC.root - 12 + n), beat * 7.5, SC.wave, 0.18, 1, 0, this.channels.music);
-      if (step % 2 === 0) this.tone(mtof(SC.root - 24 + ch[0]), beat * 1.8, 'sine', 0.22, 1, 0, this.channels.music);
-      const m = melody[step % melody.length];
-      if (m !== null) this.tone(mtof(SC.root + 12 + m), beat * 1.6, 'triangle', 0.13, 1, 0, this.channels.music);
-      step++;
-    }, beat * 1000);
+  // Bosskampf: eigenes Stück, danach kehrt die Musik des Gebiets zurück
+  bossMusic(id) {
+    if (id === this.boss) return;
+    this.boss = id;
+    this.startMusic(id ? 0.5 : 3);
+  }
+  startMusic(fade = 2.5) {
+    if (!this.ctx) return;
+    this.player ||= new Music(this.ctx, this.channels.music);
+    this.player.setOff(!this.musicOn);
+    const own = 'boss_' + this.boss;
+    const day = ['meadow', 'forest', 'hills', 'town'].includes(this.theme);
+    this.player.play(this.boss ? (MUSIK[own] ? own : 'boss') : this.night && day ? 'night' : this.theme, fade);
+    if (!this.ambTimer) {
+      let step = 0;
+      this.ambTimer = setInterval(() => { step++; if (this.musicOn && !document.hidden) this.ambience(step); }, 320);
+    }
   }
 }
 

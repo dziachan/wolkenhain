@@ -381,7 +381,7 @@ function buildOverworld() {
 // =====================================================================
 export const DUNGEONS = {
   wurzelhoehle: {
-    name: 'Wurzelhöhle', theme: 'cave', w: 120, h: 120, minLevel: 8, rec: '10–14', boss: 'pilzkoenig',
+    name: 'Wurzelhöhle', theme: 'cave', w: 120, h: 120, minLevel: 8, rec: '10–14', boss: 'pilzkoenig', arena: [31, 17, 17, 13],
     entrance: { map: 'welt', x: S(30), z: S(66) + 8 },
     shapes: [
       { e: [50, 106, 9, 7] }, { c: [50, 100, 45, 87, 3.2] },
@@ -423,7 +423,7 @@ export const DUNGEONS = {
       [33, 17, '#ffd26b'], [20, 22, '#8fd8ff'], [44, 22, '#8fd8ff'], [20, 9, '#ffd26b'], [42, 9, '#ffd26b']],
   },
   gruft: {
-    name: 'Gruft von Nachtfels', theme: 'crypt', w: 100, h: 116, minLevel: 17, rec: '18–24', boss: 'knochenkoenig',
+    name: 'Gruft von Nachtfels', theme: 'crypt', w: 100, h: 116, minLevel: 17, rec: '18–24', boss: 'knochenkoenig', arena: [75, 27, 19, 19],
     entrance: { map: 'welt', x: S(100), z: S(17) + 9 },
     rects: [
       [43, 100, 57, 112], [48, 86, 52, 100], [36, 70, 64, 86], [22, 76, 36, 80],
@@ -458,7 +458,7 @@ export const DUNGEONS = {
   },
   // Versunkener Tempel unter dem Glitzersee: Korallen, Wasserbecken, türkises Licht
   korallentempel: {
-    name: 'Korallentempel', acc: 'den Korallentempel', theme: 'temple', w: 110, h: 120, minLevel: 13, rec: '14–18', boss: 'nerissa',
+    name: 'Korallentempel', acc: 'den Korallentempel', theme: 'temple', w: 110, h: 120, minLevel: 13, rec: '14–18', boss: 'nerissa', arena: [55, 12, 27, 9],
     entrance: { map: 'welt', x: TEMPLE[0], z: TEMPLE[1] + 8 },
     rects: [
       [47, 100, 63, 114], [53, 88, 57, 100],
@@ -494,7 +494,7 @@ export const DUNGEONS = {
   },
   // Eisfestung am Gebirgsrand: Brücke, Vorhof, große Halle, zwei Türme, Eisgalerie, Thron
   frostzitadelle: {
-    name: 'Frostzitadelle', theme: 'ice', w: 120, h: 140, minLevel: 24, rec: '25–30', boss: 'glazius',
+    name: 'Frostzitadelle', theme: 'ice', w: 120, h: 140, minLevel: 24, rec: '25–30', boss: 'glazius', arena: [60, 11.5, 32, 9.5], fires: [[48, 7], [60, 16], [72, 7], [60, 5]],
     entrance: { map: 'welt', x: FROST[0], z: FROST[1] + 9 },
     rects: [
       [50, 124, 70, 137], [57, 108, 63, 124],   // Torhof und Eisbrücke

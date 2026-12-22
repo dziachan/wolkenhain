@@ -21,6 +21,7 @@ import { REFINE_MAX, REFINE_CHANCE, REFINE_STONES, REFINE_SAFE, refineGold, refi
 import { Label } from '../render/entity.js';
 import { QuestGuide } from './quest-guide.js';
 import { PETS, PET_LEVEL, PET_RANGE, PET_CATEGORIES, PET_RARITY, PET_FILTER_DEFAULT } from '../../shared/data/companions.js';
+import { emo, gi } from './glyphs.js';
 import { gearIcon, buildSettings, syncSettings } from './settings.js';
 
 export const SETTINGS_KEY = 'F10';
@@ -51,7 +52,7 @@ function figureImg(look, w, hgt) {
 const h = (tag, cls, html) => {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
-  if (html !== undefined) e.innerHTML = html;
+  if (html !== undefined) e.innerHTML = emo(html);
   return e;
 };
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -193,7 +194,7 @@ export class HUD {
 
   // ================================================================ Hilfen: Tooltips, Drag&Drop, Fenster
   tipOn(el, fn) {
-    el.addEventListener('mouseenter', (e) => { const html = fn(); if (!html) return; this.tip.innerHTML = html; this.tip.classList.remove('hidden'); this.placeTip(e.clientX, e.clientY); });
+    el.addEventListener('mouseenter', (e) => { const html = fn(); if (!html) return; this.tip.innerHTML = emo(html); this.tip.classList.remove('hidden'); this.placeTip(e.clientX, e.clientY); });
     el.addEventListener('mouseleave', () => this.tip.classList.add('hidden'));
   }
   placeTip(x, y) {
@@ -213,7 +214,7 @@ export class HUD {
   window(id, title, x, y) {
     if (this.wins[id]) { this.front(this.wins[id]); return this.wins[id]; }
     const w = h('div', 'window panel');
-    w.innerHTML = `<div class="panel-title">${title}</div><button class="close">✕</button><div class="wbody"></div>`;
+    w.innerHTML = emo(`<div class="panel-title">${title}</div><button class="close">✕</button><div class="wbody"></div>`);
     w.style.left = x + 'px'; w.style.top = y + 'px';
     w.querySelector('.close').addEventListener('click', () => this.close(id));
     const t = w.querySelector('.panel-title');
@@ -287,7 +288,7 @@ export class HUD {
     }
     html += `</div><p class="pet-hint">Er sammelt im Umkreis von ${PET_RANGE} m alles ein, was dir gehört oder frei liegt.</p>`;
     html += `<button class="btn ${cur?.off ? 'blue' : ''} pet-off">${cur?.off ? 'Begleiter rufen' : 'Begleiter wegschicken'}</button>`;
-    body.innerHTML = html;
+    body.innerHTML = emo(html);
     body.querySelectorAll('.pet-pick').forEach((b) => b.addEventListener('click', () => this.g.send({ t: 'pet', a: 'sel', id: b.dataset.id })));
     body.querySelectorAll('input[type=checkbox]').forEach((c) => c.addEventListener('change', () => this.g.send({ t: 'pet', a: 'filter', f: { [c.dataset.k]: c.checked } })));
     body.querySelector('select')?.addEventListener('change', (e) => this.g.send({ t: 'pet', a: 'filter', f: { minR: +e.target.value } }));
@@ -296,7 +297,7 @@ export class HUD {
   // Uhrzeit und Wetter an der Karte
   setClock(txt) {
     const el = this.mini.querySelector('.clock');
-    if (el && el.textContent !== txt) el.textContent = txt;
+    if (el && el.dataset.v !== txt) { el.dataset.v = txt; el.innerHTML = emo(esc(txt)); }
   }
   syncSettings() { syncSettings(this.wins.settings, this.g); }
   closeTop() {
@@ -325,7 +326,7 @@ export class HUD {
     const pct = par ? (m.pxp / m.pxpn) * 100 : m.xpn === null || !isFinite(m.xpn) ? 100 : (m.xp / m.xpn) * 100;
     this.xpbar.classList.toggle('paragon', par);
     this.xpbar.querySelector('i').style.width = Math.min(100, pct) + '%';
-    this.xpbar.querySelector('b').textContent = par ? `✦ Paragon ${m.par || 0} · ${fmt(m.pxp)} / ${fmt(m.pxpn)} (${pct.toFixed(1)} %) · +${m.par || 0} % Schaden und Leben` : isFinite(m.xpn) && m.xpn ? `EP ${fmt(m.xp)} / ${fmt(m.xpn)} (${pct.toFixed(1)} %)` : 'Höchststufe';
+    this.xpbar.querySelector('b').textContent = par ? `Paragon ${m.par || 0} · ${fmt(m.pxp)} / ${fmt(m.pxpn)} (${pct.toFixed(1)} %) · +${m.par || 0} % Schaden und Leben` : isFinite(m.xpn) && m.xpn ? `EP ${fmt(m.xp)} / ${fmt(m.xpn)} (${pct.toFixed(1)} %)` : 'Höchststufe';
     this.renderHotbar();
     if (this.wins.inv) this.renderInv();
     if (this.wins.char) this.renderChar();
@@ -490,7 +491,7 @@ export class HUD {
     else if (e.k === 'p') name = `${esc(e.name)} <small>Lv ${e.lvl} ${CLASSES[e.cls]?.name || ''}</small>`;
     else if (e.k === 'n') name = `${esc(e.name)} <small>${esc(e.title || '')}</small>`;
     const tn = fr.querySelector('.tname');
-    if (tn.dataset.v !== name) { tn.innerHTML = name; tn.dataset.v = name; }
+    if (tn.dataset.v !== name) { tn.innerHTML = emo(name); tn.dataset.v = name; }
     const bar = fr.querySelector('.bar');
     bar.style.display = e.k === 'n' ? 'none' : '';
     if (e.hp !== undefined && e.mhp) {
@@ -504,7 +505,7 @@ export class HUD {
       en.classList.toggle('hidden', left === null);
       if (left !== null) {
         const txt = left > 0 ? `⏳ Raserei in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : '🔥 RASEREI!';
-        if (en.textContent !== txt) en.textContent = txt;
+        if (en.dataset.v !== txt) { en.dataset.v = txt; en.innerHTML = emo(txt); }
         en.classList.toggle('hot', left <= 30);
       }
       fr.classList.toggle('shielded', !!e.shield);
@@ -537,7 +538,7 @@ export class HUD {
     const d = h('div', m.ch || 'sys');
     const from = m.from ? `<b>${esc(m.from)}${m.ch === 'party' ? ' [Gruppe]' : m.ch === 'world' ? ' [Welt]' : ''}:</b> ` : '';
     const body = rawHtml || (m.ch === 'loot' && small) ? m.msg : esc(m.msg);
-    d.innerHTML = from + body;
+    d.innerHTML = emo(from + body);
     const stick = this.chatLog.scrollTop + this.chatLog.clientHeight >= this.chatLog.scrollHeight - 20;
     this.chatLog.appendChild(d);
     while (this.chatLog.children.length > 150) this.chatLog.firstChild.remove();
@@ -610,7 +611,7 @@ export class HUD {
     if (p) for (const m of p.m) {
       if (m.id === this.g.myId) continue;
       const f = h('div', 'pmember panel' + (m.dead ? ' dead' : '') + (m.map !== this.g.map?.id ? ' away' : ''));
-      f.innerHTML = `<div>${m.id === p.leader ? '<span class="crown">♛</span> ' : ''}${esc(m.name)} <small>Lv${m.lvl} ${CLASSES[m.cls]?.name || ''}</small></div>
+      f.innerHTML = `<div>${m.id === p.leader ? `<span class="crown">${gi('krone')}</span> ` : ''}${esc(m.name)} <small>Lv${m.lvl} ${CLASSES[m.cls]?.name || ''}</small></div>
         <div class="bar hp"><i class="f" style="width:${(m.hp / m.mhp) * 100}%"></i><b>${m.dead ? 'Gefallen' : fmt(m.hp) + ' / ' + fmt(m.mhp)}</b></div>
         <div class="bar mp thin"><i class="f" style="width:${(m.mp / Math.max(1, m.mmp)) * 100}%"></i></div>`;
       f.addEventListener('click', () => { const e = this.g.ents.get(m.id); if (e) this.g.setTarget(e); });
@@ -814,7 +815,7 @@ export class HUD {
       for (const m of p.m) html += `<div class="quest-row">${m.id === p.leader ? '♛ ' : ''}<b>${esc(m.name)}</b> · Lv ${m.lvl} ${CLASSES[m.cls]?.name || ''} ${m.dead ? '· <span style="color:#d03">gefallen</span>' : ''}</div>`;
     }
     html += '</div><div style="display:flex;gap:6px;margin-top:6px"><input class="pinvname" placeholder="Name" style="flex:1;font-size:13px;padding:5px"><button class="btn small blue pinv">Einladen</button>' + (p ? '<button class="btn small red pleave">Verlassen</button>' : '') + '</div>';
-    b.innerHTML = html;
+    b.innerHTML = emo(html);
     b.querySelector('.pinv').addEventListener('click', () => { const n = b.querySelector('.pinvname').value.trim(); if (n) this.g.send({ t: 'party', a: 'invite', name: n }); });
     b.querySelector('.pinvname').addEventListener('keydown', (e) => e.stopPropagation());
     b.querySelector('.pleave')?.addEventListener('click', () => this.g.send({ t: 'party', a: 'leave' }));
@@ -1118,7 +1119,7 @@ export class HUD {
       }
       t += '</div>';
     }
-    st.innerHTML = t;
+    st.innerHTML = emo(t);
     st.querySelectorAll('.plus').forEach((btn) => btn.addEventListener('click', () => { this.g.send({ t: 'stat', k: btn.dataset.k }); this.g.sound.play('click'); }));
     b.appendChild(st);
   }
@@ -1214,7 +1215,7 @@ export class HUD {
     html += `</div><div class="journal-foot"><span>Abgeschlossen <b>${done} / ${Object.keys(QUESTS).length}</b></span><span><b>!</b> Neu &nbsp; <b>?</b> Abgeben</span></div>`;
     if (html !== b.journalHtml) {
       b.journalHtml = html;
-      b.innerHTML = html;
+      b.innerHTML = emo(html);
       b.querySelector('.journal-list').scrollTop = open ? 0 : scroll;
     }
     b.onclick = e => {
@@ -1302,7 +1303,7 @@ export class HUD {
       html += `<button class="qt-arrows" data-arrows="1" role="switch" aria-checked="${show}" title="Wegpfeile ${show ? 'ausblenden' : 'einblenden'}">
         Wegpfeile <span aria-hidden="true">${show ? 'An' : 'Aus'}</span></button></div>`;
     }
-    if (html !== this.qtrackHtml) this.qtrack.innerHTML = this.qtrackHtml = html;
+    if (html !== this.qtrackHtml) { this.qtrackHtml = html; this.qtrack.innerHTML = emo(html); }
     this.guide.update(id, this.qtrack);
   }
   questProgress(m) {
@@ -1702,7 +1703,7 @@ export class HUD {
     if (!this.evBox) { this.evBox = h('div', 'event-banner hidden'); this.root.appendChild(this.evBox); }
     clearTimeout(this.evT);
     if (m.kind === 'start') {
-      this.evBox.innerHTML = `⚠ <b>${esc(m.name)}</b> in ${esc(m.zone)}! <small>Besiegt den Anführer!</small>`;
+      this.evBox.innerHTML = gi('achtung') + ` <b>${esc(m.name)}</b> in ${esc(m.zone)}! <small>Besiegt den Anführer!</small>`;
       this.evBox.classList.remove('hidden');
       this.eventTarget = { x: m.x, z: m.z };
       this.g.sound.play('warn');
@@ -1751,7 +1752,7 @@ export class HUD {
     }
     if (!m.avail.length && !Object.keys(m.active).length) html += '<p style="font-size:13px">Gerade habe ich nichts für dich. Geh lieber Monster jagen!</p>';
     html += '</div><div class="qdlg-foot"></div>';
-    b.innerHTML = html;
+    b.innerHTML = emo(html);
     const foot = b.querySelector('.qdlg-foot');
     if (m.shop) { const sb = h('button', 'btn blue', '🛒 Zum Laden'); sb.addEventListener('click', () => { this.close('qdlg'); this.g.send({ t: 'npcact', id: m.id, a: 'shop' }); }); foot.appendChild(sb); }
     if (m.more) { const mb = h('button', 'btn blue', NPCS[m.npc].stable ? 'Zum Stall' : 'Klasse & Talente'); mb.addEventListener('click', () => { this.close('qdlg'); this.g.send({ t: 'npcact', id: m.id, a: 'main' }); }); foot.appendChild(mb); }
@@ -1802,22 +1803,25 @@ export class HUD {
   alive() { this.close('death'); }
   loot(m) {
     this.close('loot');
-    const w = this.window('loot', '🎁 Schatztruhe', innerWidth / 2 - 170, innerHeight * 0.25);
-    const b = w.querySelector('.wbody');
-    b.innerHTML = '<div class="loot-list"></div>';
-    const list = b.querySelector('.loot-list');
-    for (const it of m.items) {
-      const row = h('div', 'li');
-      row.appendChild(this.slotEl(it));
-      const r = RARITY[it.r || 0];
-      const fit = this.itemFit(ITEMS[it.id]);
-      row.appendChild(h('div', '', `<span style="color:${it.r ? r.color : 'inherit'};text-shadow:${it.r ? '0 1px 0 #0006' : 'none'}">${esc(ITEMS[it.id]?.name)}</span>${it.n > 1 ? ' ×' + it.n : ''}<br><small class="fit-text ${fit?.status || ''}">${[it.r ? r.name : '', fit?.text].filter(Boolean).join(' · ')}</small>`));
-      this.tipOn(row, () => this.itemTip(it));
-      list.appendChild(row);
-    }
-    if (!m.items.length) list.appendChild(h('div', '', 'Leer… diesmal kein Glück.'));
-    b.appendChild(h('div', 'gold', `<span>💰 +<b>${fmt(m.gold || 0)}</b> Gold</span><button class="btn small">OK</button>`));
-    b.querySelector('.gold button').addEventListener('click', () => this.close('loot'));
+    // Karten decken sich nacheinander auf, das Beste zuletzt
+    const w = h('div', 'loot-show', '<div class="lt">Schatztruhe</div><div class="cards"></div><div class="foot"></div>');
+    const list = w.querySelector('.cards');
+    const items = [...m.items].sort((a, b) => (a.r || 0) - (b.r || 0));
+    items.forEach((it, i) => {
+      const r = RARITY[it.r || 0], fit = this.itemFit(ITEMS[it.id]), delay = 250 + i * 420;
+      const card = h('div', 'card r' + (it.r || 0), `<div class="back"></div><div class="front"><div class="pic"></div><b style="color:${it.r ? r.color : '#5a3a22'}">${esc(ITEMS[it.id]?.name)}${it.n > 1 ? ' ×' + it.n : ''}</b><small>${it.r ? r.name : ''}</small><small class="fit-text ${fit?.status || ''}">${fit?.text || ''}</small></div>`);
+      card.style.setProperty('--c', it.r ? r.color : '#e8d2a0');
+      card.style.setProperty('--d', delay + 'ms');
+      card.querySelector('.pic').appendChild(this.slotEl(it));
+      this.tipOn(card, () => this.itemTip(it));
+      list.appendChild(card);
+      setTimeout(() => { if (w.isConnected) this.g.sound.play(it.r >= 3 ? 'level' : it.r >= 1 ? 'quest' : 'click'); }, delay + 250);
+    });
+    const foot = w.querySelector('.foot');
+    foot.innerHTML = `<span>+<b>${fmt(m.gold || 0)}</b> Gold</span><button class="btn">Einstecken</button>`;
+    foot.querySelector('button').addEventListener('click', () => this.close('loot'));
+    this.root.appendChild(w);
+    this.wins.loot = w;
   }
   dclear(m) {
     const d = h('div', 'dclear', `<div class="big">${esc(m.boss)} besiegt!</div><div class="small">${esc(m.name)} gesäubert in ${Math.floor(m.secs / 60)}:${String(m.secs % 60).padStart(2, '0')} · Die Schatztruhe ist erschienen!</div>`);

@@ -13,7 +13,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = +process.env.PORT || 8080;
 
 // ------------------------------------------------------------ Statische Dateien
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.json': 'application/json', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.glb': 'model/gltf-binary', '.webp': 'image/webp', '.wav': 'audio/wav' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.json': 'application/json', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.glb': 'model/gltf-binary', '.webp': 'image/webp', '.wav': 'audio/wav', '.mp3': 'audio/mpeg' };
 const ROUTES = [
   ['/vendor/', path.join(ROOT, 'vendor')],   // Three.js liegt im Repo (für GitHub Pages ohne Build)
   ['/assets/', path.join(ROOT, 'assets')],   // 3D-Modelle und Klänge
@@ -30,6 +30,20 @@ const server = http.createServer((req, res) => {
     if (!url.startsWith(prefix)) continue;
     const file = path.normalize(path.join(dir, url.slice(prefix.length)));
     if (!file.startsWith(dir)) break;
+    if (file.endsWith('.mp3')) {   // Musik in Stücken: Safari spielt Audio nur mit Teilabrufen ab
+      fs.stat(file, (err, st) => {
+        if (err) { res.writeHead(404); res.end('Nicht gefunden'); return; }
+        const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
+        const a = m ? (m[1] ? +m[1] : Math.max(0, st.size - +m[2])) : 0, b = m && m[1] && m[2] ? Math.min(+m[2], st.size - 1) : st.size - 1;
+        const head = { 'Content-Type': MIME['.mp3'], 'Accept-Ranges': 'bytes', 'Cache-Control': 'public, max-age=86400' };
+        if (a > b) { res.writeHead(416, { 'Content-Range': `bytes */${st.size}` }); res.end(); return; }
+        res.writeHead(m ? 206 : 200, { ...head, 'Content-Length': b - a + 1, ...(m ? { 'Content-Range': `bytes ${a}-${b}/${st.size}` } : {}) });
+        const stream = fs.createReadStream(file, { start: a, end: b });
+        stream.on('error', () => res.destroy()); res.on('close', () => stream.destroy());
+        stream.pipe(res);
+      });
+      return;
+    }
     fs.readFile(file, (err, data) => {
       if (err) { res.writeHead(404); res.end('Nicht gefunden'); return; }
       res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });

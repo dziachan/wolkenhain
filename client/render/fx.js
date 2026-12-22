@@ -320,22 +320,22 @@ export class FX {
     if (m.sh === 'soak' || m.sh === 'mark' || m.sh === 'stack') return this.groupMark(m);
     const h = this.game.heightAt(m.x, m.z) + 0.07;
     let geo;
-    if (m.sh === 'line') {
+    if (m.sh === 'l') {
       geo = new THREE.PlaneGeometry(m.w, m.len);
       geo.translate(0, m.len / 2, 0);
     } else geo = new THREE.CircleGeometry(m.r, 48);
     const fillGeo = geo.clone();
-    const base = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: m.sh === 'line' ? null : teleTex, color: '#ff3a3a', transparent: true, opacity: 0.45, depthWrite: false }));
+    const base = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: m.sh === 'l' ? null : teleTex, color: '#ff3a3a', transparent: true, opacity: 0.45, depthWrite: false }));
     const fill = new THREE.Mesh(fillGeo, new THREE.MeshBasicMaterial({ color: '#ff6a3a', transparent: true, opacity: 0.45, depthWrite: false, blending: THREE.AdditiveBlending }));
     const g = new THREE.Group();
     base.rotation.x = fill.rotation.x = -Math.PI / 2;
     g.add(base, fill);
     g.position.set(m.x, h, m.z);
-    if (m.sh === 'line') g.rotation.y = m.ang + Math.PI; // Linie entlang ang (atan2(dx,dz))
-    if (m.sh === 'line') { base.rotation.z = 0; fill.rotation.z = 0; }
+    if (m.sh === 'l') g.rotation.y = m.ang + Math.PI; // Linie entlang ang (atan2(dx,dz))
+    if (m.sh === 'l') { base.rotation.z = 0; fill.rotation.z = 0; }
     this.scene.add(g);
     // Rand
-    if (m.sh !== 'line') {
+    if (m.sh !== 'l') {
       const edge = new THREE.Mesh(new THREE.RingGeometry(m.r * 0.94, m.r, 48), new THREE.MeshBasicMaterial({ color: '#ffdd55', transparent: true, depthWrite: false }));
       edge.rotation.x = -Math.PI / 2;
       edge.position.y = 0.01;
@@ -400,7 +400,7 @@ export class FX {
       return;
     }
     const col = '#ff7a3a';
-    if (m.sh === 'line') {
+    if (m.sh === 'l') {
       const n = Math.ceil(m.len / 1.6);
       for (let k = 0; k <= n; k++) {
         const d = (k / n) * m.len;
@@ -694,7 +694,7 @@ export class FX {
         d.label.material.opacity = k < 0.1 ? k / 0.1 : 1;
       }
       else if (d.kind === 'tele') {
-        if (d.sh === 'line') d.fill.scale.set(1, k, 1);
+        if (d.sh === 'l') d.fill.scale.set(1, k, 1);
         else d.fill.scale.setScalar(Math.max(0.01, k));
         d.fill.material.opacity = 0.35 + k * 0.3;
       }

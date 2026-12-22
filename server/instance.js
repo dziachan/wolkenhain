@@ -10,6 +10,7 @@ import { findPath, moveWithCollision } from '../shared/path.js';
 import { VIEW_RADIUS, ST_COMBAT } from '../shared/constants.js';
 import { tryMain, addThreat, damageMob, damagePlayer, mobAttack, playerAutoAttack, finishCast } from './combat.js';
 import { bossTick } from './boss.js';
+import { arenaEnd, roomFor } from './arena.js';
 import { petTick } from './pets.js';
 import * as board from './board.js';
 
@@ -143,6 +144,7 @@ export class Instance {
       dungeon: this.dungeon ? { name: this.dungeon.def.name, cleared: this.dungeon.cleared } : null,
     });
     if (this.map.doors) p.send({ t: 'doors', open: [...this.map.doorOpen] });
+    if (this.room) p.send(roomFor(this));
     p.dirtyMe = true;
     p.lastVitals = '';
     if (p.party) p.party.dirty = true;
@@ -463,6 +465,7 @@ export class Instance {
       m.dots = m.dots.filter((d) => d.until > now);
     }
     if (m.def.boss) bossTick(m, now);
+    if (m.cineUntil > now) { m.moving = false; return; }
     if (m.def.static) { m.moving = false; return; }   // Schutzkristalle und Ähnliches: stehen nur da
     // Fliehende Monster (Schatzkobold): rennen vor dem nächsten Spieler weg, greifen nie an
     if (m.def.flee) {
@@ -611,10 +614,13 @@ export class Instance {
     if (mob.def.boss !== 'final' || this.dungeon.cleared) return;
     this.dungeon.cleared = true;
     this.setSeal(false);
+    arenaEnd(this);
+    this.telegraphs = this.telegraphs.filter((t) => t.src !== mob);
     // übrig gebliebene Helfer verschwinden
     for (const o of this.mobs.values()) if (!o.dead && o.leash === 60) { o.dead = true; o.removeAt = G.now; this.near(o, { t: 'die', id: o.id }); }
-    const c = new Chest(mob.x, mob.z + 1, this.dungeon.id);
-    this.chests.set(c.id, c);
+    // Die Truhe fällt erst nach der Zeitlupe vom Himmel
+    const [cx, cz] = this.map.walkable(mob.x, mob.z + 1) ? [mob.x, mob.z + 1] : this.map.nearestWalkable(mob.x, mob.z + 1);
+    this.later(3200, () => { const c = new Chest(cx, cz, this.dungeon.id); this.chests.set(c.id, c); });
     const secs = Math.round((G.now - this.dungeon.started) / 1000);
     this.all({ t: 'dclear', name: this.dungeon.def.name, boss: mob.def.name, secs });
     const names = [...this.players.values()].map((p) => p.name).join(', ');

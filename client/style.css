@@ -263,7 +263,7 @@ input:focus { border-color: var(--sky2); box-shadow: 0 0 0 3px #6cc4ff55; }
 .loot-list .li { display: flex; align-items: center; gap: 8px; background: #fff; border-radius: 10px; padding: 4px; border: 2px solid var(--cream2); text-align: left; font-size: 14px; }
 .loot-list .li .slot { width: 40px; height: 40px; flex: none; }
 
-.dclear { position: absolute; left: 50%; top: 18%; transform: translateX(-50%); text-align: center; pointer-events: none; animation: noteIn .5s, noteOut 1s 5s forwards; }
+.dclear { position: absolute; left: 50%; top: 9%; width: min(90vw, 760px); transform: translateX(-50%); text-align: center; pointer-events: none; animation: noteIn .5s, noteOut 1s 5s forwards; }
 .dclear .big { font-size: 46px; color: #ffe066; text-shadow: 0 4px 0 #a85a14, 0 0 20px #ff9a3a; }
 .dclear .small { font-size: 18px; color: #fff; text-shadow: 0 2px 0 #000; }
 
@@ -723,7 +723,7 @@ input:focus { border-color: var(--sky2); box-shadow: 0 0 0 3px #6cc4ff55; }
 .boss-bar .enr.hot { color: #ff6a5a; animation: enrpulse 0.8s ease-in-out infinite; }
 @keyframes enrpulse { 50% { transform: scale(1.08); } }
 .boss-bar.shielded .bar .f { background: linear-gradient(#9fe8ff, #3aa0d8) !important; }
-.boss-bar.shielded .tname::after { content: '  🛡 Schutzkristalle zerstören!'; font-size: 12px; color: #9fe8ff; letter-spacing: 0; }
+.boss-bar.shielded .tname::after { content: ' · Schutzkristalle zerstören!'; font-size: 12px; color: #9fe8ff; letter-spacing: 0; }
 
 .trial-hint {position:absolute;bottom:108px;left:50%;transform:translateX(-50%);pointer-events:none}
 .lift-dock { position:absolute; left:50%; transform:translateX(-50%); bottom:102px; display:flex; gap:5px; align-items:center; pointer-events:none; }
@@ -826,3 +826,53 @@ input:focus { border-color: var(--sky2); box-shadow: 0 0 0 3px #6cc4ff55; }
 @keyframes mainUlt { 30% { transform: scale(1.3); box-shadow: 0 0 26px 8px #ffd45a; } }
 @media (prefers-reduced-motion: reduce) { .hotbar .slot.beat, .hotbar .slot.ult, .path-node.now .path-opt.pick { animation: none; } }
 @media (max-width: 620px) { .path-node { flex-wrap: wrap; } .path-node .path-opt { flex-basis: calc(100% - 50px); } .path-node .path-opt + .path-opt { margin-left: 42px; } }
+
+/* ---------- Boss-Auftritte ---------- */
+.cine-bars i { position: fixed; left: 0; right: 0; height: 0; background: #000; z-index: 40; transition: height .45s ease; pointer-events: none; }
+.cine-bars i:first-child { top: 0; } .cine-bars i:last-child { bottom: 0; }
+body.cine .cine-bars i { height: 11vh; }
+#ui, .labels { transition: opacity .3s; }
+body.cine #ui, body.cine .labels { opacity: 0; pointer-events: none !important; }
+body.cine #ui * { pointer-events: none !important; }
+.cine-card { position: fixed; z-index: 41; pointer-events: none; color: #fff; font-family: var(--font); text-align: center; left: 50%; transform: translateX(-50%); width: min(92vw, 900px); }
+.cine-card small { display: block; font-size: clamp(13px, 1.7vw, 20px); letter-spacing: .32em; text-transform: uppercase; color: #ffe3a8; text-shadow: 0 2px 6px #000; }
+.cine-card b { display: block; font-size: clamp(38px, 7vw, 92px); line-height: 1.05; letter-spacing: .01em; text-shadow: 0 4px 0 #7a1a24, 0 6px 26px #000, 0 0 50px #ff4a3a; }
+.cine-card em { display: block; font-size: clamp(14px, 1.7vw, 21px); margin-top: 8px; text-shadow: 0 2px 5px #000, 0 0 12px #000; }
+.cine-card.boss { bottom: 15vh; animation: cardSlam .34s cubic-bezier(.2,1.5,.4,1), cardOut .4s 1.9s forwards; }
+.cine-card.boss small, .cine-card.boss em { animation: cardFade .5s .25s backwards; }
+.cine-card.mini { top: 20vh; animation: cardSlam .3s cubic-bezier(.2,1.5,.4,1), cardOut .4s 1.6s forwards; }
+.cine-card.mini b { font-size: clamp(28px, 4.4vw, 56px); }
+.cine-card.phase { top: max(74px, 9vh); animation: cardSlam .3s cubic-bezier(.2,1.5,.4,1), cardOut .5s 3.1s forwards; }
+.cine-card.phase b { font-size: clamp(30px, 5vw, 64px); text-shadow: 0 4px 0 #8a4a12, 0 6px 24px #000, 0 0 40px #ff9a3a; }
+@keyframes cardSlam { from { transform: translateX(-50%) scale(2.1); opacity: 0; } }
+@keyframes cardFade { from { opacity: 0; transform: translateY(10px); } }
+@keyframes cardOut { to { opacity: 0; transform: translateX(-50%) scale(1.06); } }
+.room-warn { position: fixed; inset: 0; pointer-events: none; z-index: 1; opacity: 0; transition: opacity .25s; text-align: center; padding-top: 30vh; font-family: var(--font); font-size: clamp(20px, 2.8vw, 34px); color: #fff; text-shadow: 0 2px 0 #000, 0 0 14px #000; }
+.room-warn.on { opacity: 1; animation: roomPulse .8s infinite alternate; }
+.room-warn.dornen { box-shadow: inset 0 0 160px #c8203ae0; } .room-warn.flut { box-shadow: inset 0 0 180px #1a8ae0f0; }
+.room-warn.frost { box-shadow: inset 0 0 190px #dff4ffff; color: #14406a; text-shadow: 0 1px 0 #fff, 0 0 12px #fff; } .room-warn.nacht { box-shadow: inset 0 0 200px #4a1a9ae0; }
+@keyframes roomPulse { to { opacity: .68; } }
+/* ---------- Truhe: Karten aufdecken ---------- */
+.loot-show { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; background: radial-gradient(circle, #1a1008b8 0%, #0a0604d8 100%); animation: cardFade .3s; z-index: 30; pointer-events: auto; }
+.loot-show .lt { font-size: 40px; color: #ffe066; text-shadow: 0 3px 0 #a85a14, 0 0 22px #ff9a3a; }
+.loot-show .cards { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; perspective: 900px; max-width: 94vw; }
+.loot-show .card { position: relative; width: 132px; height: 178px; transform-style: preserve-3d; transform: rotateY(180deg); animation: cardFlip .55s var(--d) cubic-bezier(.3,1.3,.5,1) forwards; }
+.loot-show .card > div { position: absolute; inset: 0; border-radius: 14px; backface-visibility: hidden; border: 3px solid var(--c); }
+.loot-show .front { background: linear-gradient(#fffaf0, #f4e2bd); display: flex; flex-direction: column; align-items: center; padding: 14px 8px 8px; gap: 4px; text-align: center; }
+.loot-show .front .slot { width: 60px; height: 60px; }
+.loot-show .front b { font-size: 14px; line-height: 1.15; } .loot-show .front small { font-size: 11px; line-height: 1.15; }
+.loot-show .back { transform: rotateY(180deg); background: repeating-linear-gradient(45deg, #7a4a22 0 9px, #8a5628 9px 18px); border-color: #ffd45a; }
+.loot-show .card.r3, .loot-show .card.r4, .loot-show .card.r5 { animation-name: cardFlipBig; animation-duration: .9s; }
+.loot-show .card.r2 .front, .loot-show .card.r3 .front, .loot-show .card.r4 .front, .loot-show .card.r5 .front { box-shadow: 0 0 26px var(--c); }
+.loot-show .foot { display: flex; align-items: center; gap: 18px; color: #ffe9a8; font-size: 20px; }
+@keyframes cardFlip { to { transform: rotateY(0); } }
+@keyframes cardFlipBig { 60% { transform: rotateY(0) scale(1.28); } to { transform: rotateY(0) scale(1); } }
+
+/* Gezeichnete Icons (client/ui/glyphs.js) */
+.gi { width: 1.25em; height: 1.25em; vertical-align: -.26em; display: inline-block; flex: none; overflow: visible; }
+.menu-buttons button .gi { width: 30px; height: 30px; vertical-align: middle; filter: drop-shadow(0 2px 1px rgba(74,40,20,.28)); transition: transform .12s; }
+.menu-buttons button:hover .gi { transform: translateY(-2px) scale(1.12); }
+.minimap .clock .gi { width: 17px; height: 17px; vertical-align: -4px; }
+.panel-title .gi { width: 22px; height: 22px; vertical-align: -5px; }
+.window .close .gi { width: 13px; height: 13px; vertical-align: -1px; }
+.logo-top .gi { width: 1em; height: 1em; vertical-align: -.14em; }

@@ -128,7 +128,7 @@ const teles = a.teles || 0;
 log('   Boss-Rufe:', [...(a.shouts || [])].join(' | '));
 assert(teles > 0, `Boss-Telegraphs empfangen (${teles})`);
 assert(!!clear, 'Dungeon abgeschlossen (Boss besiegt)');
-await sleep(400);
+await sleep(4000);   // erst Zeitlupe, dann fällt die Truhe
 const chest = [...a.ents.values()].find((e) => e.k === 'c');
 assert(!!chest, 'Schatztruhe erschienen');
 if (chest) {

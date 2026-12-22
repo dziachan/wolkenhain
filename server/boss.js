@@ -1,6 +1,7 @@
 // Boss-Mechaniken: markierte Bodeneffekte (Telegraphs), Adds, Phasen, Raserei.
 import { G } from './game.js';
 import { Mob } from './entities.js';
+import { bossIntro, phase, arenaTick, arenaEnd } from './arena.js';
 import { MOBS } from '../shared/data/mobs.js';
 
 const rnd = Math.random;
@@ -256,6 +257,7 @@ const SCRIPTS = {
         bs.flood = true;
         m.interval = m.def.interval * 0.8;
         shout(m, 'DIE FLUT KOMMT!');
+        phase(m, 2, now);
         ring(m, 6, 10, 2.2, 2200, 1.6, t * 0.001);
         ring(m, 11, 16, 2.2, 3600, 1.6, t * 0.001 + 0.2);
       }
@@ -318,6 +320,7 @@ const SCRIPTS = {
         bs.bliz = t + 2000;
         m.interval = m.def.interval * 0.8;
         shout(m, 'BLIZZARD!');
+        phase(m, 2, now);
       }
       // Blizzard: abwechselnd innen und außen – nah am König oder weit weg ist man sicher
       if (bs.blizzard && t > bs.bliz) {
@@ -366,6 +369,7 @@ const SCRIPTS = {
         bs.wave = t + 20000;
         m.interval = m.def.interval * 0.85;
         shout(m, 'Spürt die Wurzeln der Tiefe!');
+        phase(m, 2, now);
         summon(m, 'moosschaber', 1, 5);
       }
       if (bs.phase2 && t > bs.wave) { bs.wave += 28000; shout(m, 'Sporlinge, zu mir!'); summon(m, 'sporling', 2); }
@@ -450,6 +454,7 @@ const SCRIPTS = {
         m.interval = m.def.interval * 0.8;
         m.speedMul = 1.2;
         shout(m, 'Ihr wagt es?! Spürt die Macht der ewigen Nacht!');
+        phase(m, 2, now);
         m.inst.near(m, { t: 'fx', fx: 'enrage', id: m.id }, 80);
         summon(m, 'knochenbrut', 4);
         summon(m, 'geisterritter', 1, 6);
@@ -478,6 +483,8 @@ export function bossTick(m, now) {
       m.atk = m.base.atk;
       m.hp = m.maxHp;
       m.inst.near(m, { t: 'h', s: m.id, d: m.id, v: 0, hp: m.hp, mhp: m.maxHp }, 80);
+      arenaEnd(m.inst);
+      m.inst.near(m, { t: 'boss', ev: 'end', id: m.id }, 200);
       if (m.shields) { m.shields = null; m.inst.near(m, { t: 'fx', fx: 'bshield', id: m.id, on: 0 }, 80); }
       if (m.def.boss === 'final') { m.inst.setSeal?.(false); m.inst.near(m, { t: 'bossinfo', id: m.id, left: 0 }, 120); }
       // beschworene Helfer verschwinden
@@ -486,13 +493,16 @@ export function bossTick(m, now) {
     return;
   }
   if (!m.bs) {
-    m.bs = { ...sc.init(m), t0: now };
+    const wait = m.def.boss === 'final' ? bossIntro(m, now, START_SHOUT[m.def.id]) : 0;
+    m.bs = { ...sc.init(m), t0: now + wait };
     if (m.def.boss === 'final') {
       m.inst.setSeal?.(true);
-      if (ENRAGE[m.def.id]) m.inst.near(m, { t: 'bossinfo', id: m.id, left: ENRAGE[m.def.id] }, 120);
-    }
-    if (START_SHOUT[m.def.id]) shout(m, START_SHOUT[m.def.id]);
+      if (ENRAGE[m.def.id]) m.inst.near(m, { t: 'bossinfo', id: m.id, left: ENRAGE[m.def.id] + wait }, 120);
+      if (!wait) shout(m, START_SHOUT[m.def.id]);
+    } else m.inst.near(m, { t: 'boss', ev: 'mini', id: m.id }, 60);
   }
+  if (m.cineUntil > now) return;
+  arenaTick(m, now);
   sc.tick(m, m.bs, now);
   checkShields(m);
 }

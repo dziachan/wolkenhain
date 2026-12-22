@@ -35,11 +35,11 @@ path('waechter', {
   desc: 'Du stehst vorn und baust Schutzschilde auf, um sie dem Gegner dann um die Ohren zu hauen.',
   play: 'Schildschlag gibt dir einen Schild, Vergeltung schlägt mit Schild viel härter zu.',
   kit: [
-    { name: 'Schildschlag', type: 'melee', cd: 5, dmg: 2.2, threat: 3, stun: 0.8, ward: 0.06, look: 'k_schildschlag', icon: 'shield', text: 'Betäubt kurz und legt einen Schutzschild um dich.' },
-    { name: 'Erdstoß', type: 'aoeSelf', radius: 4.6, cd: 8, dmg: 1.7, slow: 0.4, slowDur: 3, threat: 3, look: 'k_erdstoss', icon: 'quake', text: 'Rammt den Schild in den Boden: alle ringsum werden verlangsamt und greifen dich an.' },
+    { name: 'Schildschlag', type: 'melee', at: 200, cd: 5, dmg: 2.2, threat: 3, stun: 0.8, ward: 0.06, look: 'k_schildschlag', icon: 'shield', text: 'Betäubt kurz und legt einen Schutzschild um dich.' },
+    { name: 'Erdstoß', type: 'aoeSelf', at: 380, radius: 4.6, cd: 8, dmg: 1.7, slow: 0.4, slowDur: 3, threat: 3, look: 'k_erdstoss', icon: 'quake', text: 'Rammt den Schild in den Boden: alle ringsum werden verlangsamt und greifen dich an.' },
     { name: 'Dornenpanzer', type: 'self', cd: 16, buff: { dur: 6, guard: 0.3, thorns: 0.7 }, look: 'panzer', icon: 'barrier', text: 'Du nimmst weniger Schaden, und wer dich schlägt, verletzt sich selbst.' },
-    { name: 'Vergeltung', type: 'cone', range: 6.5, arc: 0.9, cd: 10, dmg: 2.5, vs: { schild: 0.9 }, threat: 2, look: 'vergeltung', icon: 'wave', text: 'Eine Druckwelle nach vorn. Hält dein Schutzschild noch, trifft sie fast doppelt so hart.' },
-    { name: 'Titanenfall', type: 'aoeSelf', radius: 6.5, cd: 50, dmg: 5, stun: 2, ward: 0.25, threat: 3, look: 'ult', icon: 'rock', text: 'Du erschütterst alles im Umkreis, betäubst und bekommst einen gewaltigen Schild.' },
+    { name: 'Vergeltung', type: 'cone', at: 340, range: 6.5, arc: 0.9, cd: 10, dmg: 2.5, vs: { schild: 0.9 }, threat: 2, look: 'vergeltung', icon: 'wave', text: 'Eine Druckwelle nach vorn. Hält dein Schutzschild noch, trifft sie fast doppelt so hart.' },
+    { name: 'Titanenfall', type: 'aoeSelf', at: 720, radius: 6.5, cd: 50, dmg: 5, stun: 2, ward: 0.25, threat: 3, look: 'ult', icon: 'rock', text: 'Du erschütterst alles im Umkreis, betäubst und bekommst einen gewaltigen Schild.' },
   ],
   forms: [
     { name: 'Bollwerk', icon: 'wall', text: 'Schildschlag gibt den doppelten Schild, Dornenpanzer hält 9 Sek.', set: { 1: { ward: 0.12 }, 3: { buff: { dur: 9 } } } },
@@ -57,11 +57,11 @@ path('henker', {
   desc: 'Du brichst die Rüstung, lässt das Ziel bluten und wartest auf den Moment für die Hinrichtung.',
   play: 'Spaltschlag und Reißhieb bereiten vor. Unter 35 % Leben schlägt die Hinrichtung zu.',
   kit: [
-    { name: 'Spaltschlag', type: 'melee', cd: 5, dmg: 2.7, mark: { k: 'riss', max: 1, dur: 7, vuln: 0.12 }, look: 'k_spalter', icon: 'axe', text: 'Bricht die Rüstung: das Ziel erleidet 7 Sek. lang 12 % mehr Schaden von dir.' },
-    { name: 'Reißhieb', type: 'melee', cd: 8, dmg: 1.5, dot: 0.42, dotDur: 6, tag: 'blut', look: 'reiss', icon: 'blood', c: '#ff3a4a', text: 'Reißt eine tiefe Wunde, die 6 Sek. lang blutet.' },
-    { name: 'Henkerssprung', type: 'dash', range: 10, cd: 11, dmg: 2, stun: 1, look: 'sprung', icon: 'dash', text: 'Du springst aus 10 m Entfernung auf dein Ziel und betäubst es.' },
-    { name: 'Hinrichtung', type: 'melee', cd: 12, dmg: 3, vs: { low: 1.4, blut: 0.4 }, reset: 1, look: 'hinrichtung', icon: 'skull', c: '#d8303a', text: 'Verheerend gegen Gegner unter 35 % Leben, stärker gegen Blutende. Stirbt das Ziel, ist sie sofort wieder bereit.' },
-    { name: 'Weltenspalter', type: 'melee', cd: 45, dmg: 9, splash: 4, splashF: 0.6, radius: 4, look: 'ult', icon: 'meteor', text: 'Eine riesige Klinge fällt vom Himmel auf dein Ziel.' },
+    { name: 'Spaltschlag', type: 'melee', at: 320, cd: 5, dmg: 2.7, mark: { k: 'riss', max: 1, dur: 7, vuln: 0.12 }, look: 'k_spalter', icon: 'axe', text: 'Bricht die Rüstung: das Ziel erleidet 7 Sek. lang 12 % mehr Schaden von dir.' },
+    { name: 'Reißhieb', type: 'melee', at: 220, cd: 8, dmg: 1.5, dot: 0.42, dotDur: 6, tag: 'blut', look: 'reiss', icon: 'blood', c: '#ff3a4a', text: 'Reißt eine tiefe Wunde, die 6 Sek. lang blutet.' },
+    { name: 'Henkerssprung', type: 'dash', at: 420, range: 10, cd: 11, dmg: 2, stun: 1, look: 'sprung', icon: 'dash', text: 'Du springst aus 10 m Entfernung auf dein Ziel und betäubst es.' },
+    { name: 'Hinrichtung', type: 'melee', at: 480, cd: 12, dmg: 3, vs: { low: 1.4, blut: 0.4 }, reset: 1, look: 'hinrichtung', icon: 'skull', c: '#d8303a', text: 'Verheerend gegen Gegner unter 35 % Leben, stärker gegen Blutende. Stirbt das Ziel, ist sie sofort wieder bereit.' },
+    { name: 'Weltenspalter', type: 'melee', at: 720, cd: 45, dmg: 9, splash: 4, splashF: 0.6, radius: 4, look: 'ult', icon: 'meteor', text: 'Eine riesige Klinge fällt vom Himmel auf dein Ziel.' },
   ],
   forms: [
     { name: 'Scharfrichter', icon: 'skull', text: 'Hinrichtung trifft Angeschlagene mit mehr als dreifacher Wucht.', set: { 4: { vs: { low: 2.3 } } } },
@@ -79,11 +79,11 @@ path('klingentanz', {
   desc: 'Heranziehen, drehen, weiterdrehen. Je mehr Gegner um dich stehen, desto besser.',
   play: 'Mit dem Sogschnitt einsammeln, dann den Klingensturm mitten hinein.',
   kit: [
-    { name: 'Klingenkreis', type: 'aoeSelf', radius: 4.2, cd: 4.5, dmg: 1.6, look: 'k_klingensturm', icon: 'slash', text: 'Ein Hieb im Kreis, der alle um dich herum trifft.' },
-    { name: 'Sogschnitt', type: 'aoeSelf', radius: 4.4, pull: 8, cd: 10, dmg: 1.5, slow: 0.3, slowDur: 3, look: 'k_klingensturm', icon: 'magnet', c: '#ffd08a', text: 'Reißt Gegner aus 8 m Entfernung zu dir heran und schneidet dann alle auf einmal.' },
-    { name: 'Klingenwurf', type: 'line', range: 9.5, width: 2.4, waves: 2, waveMs: 480, cd: 7, dmg: 0.95, look: 'wurf', icon: 'spin', c: '#ffe0a0', text: 'Deine Klinge fliegt durch alle Gegner und kommt zurück: sie trifft zweimal.' },
-    { name: 'Klingensturm', type: 'aoeSelf', radius: 4.2, waves: 8, waveMs: 330, cd: 14, dmg: 0.52, look: 'wirbel', icon: 'whirl', text: 'Du drehst dich fast 3 Sek. lang und kannst dabei laufen.' },
-    { name: 'Orkan', type: 'aoeSelf', radius: 7, pull: 8, waves: 4, waveMs: 420, cd: 45, dmg: 1.5, look: 'ult', icon: 'wave', text: 'Ein Orkan aus Klingen saugt alles ein und schlägt viermal zu.' },
+    { name: 'Klingenkreis', type: 'aoeSelf', at: 200, radius: 4.2, cd: 4.5, dmg: 1.6, look: 'k_klingensturm', icon: 'slash', text: 'Ein Hieb im Kreis, der alle um dich herum trifft.' },
+    { name: 'Sogschnitt', type: 'aoeSelf', at: 360, radius: 4.4, pull: 8, cd: 10, dmg: 1.5, slow: 0.3, slowDur: 3, look: 'k_klingensturm', icon: 'magnet', c: '#ffd08a', text: 'Reißt Gegner aus 8 m Entfernung zu dir heran und schneidet dann alle auf einmal.' },
+    { name: 'Klingenwurf', type: 'line', at: 200, range: 9.5, width: 2.4, waves: 2, waveMs: 480, cd: 7, dmg: 0.95, look: 'wurf', icon: 'spin', c: '#ffe0a0', text: 'Deine Klinge fliegt durch alle Gegner und kommt zurück: sie trifft zweimal.' },
+    { name: 'Klingensturm', type: 'aoeSelf', at: 140, radius: 4.2, waves: 8, waveMs: 330, cd: 14, dmg: 0.52, look: 'wirbel', icon: 'whirl', text: 'Du drehst dich fast 3 Sek. lang und kannst dabei laufen.' },
+    { name: 'Orkan', type: 'aoeSelf', at: 340, radius: 7, pull: 8, waves: 4, waveMs: 420, cd: 45, dmg: 1.5, look: 'ult', icon: 'wave', text: 'Ein Orkan aus Klingen saugt alles ein und schlägt viermal zu.' },
   ],
   forms: [
     { name: 'Endloser Tanz', icon: 'whirl', text: 'Klingensturm dauert über 4 Sek.', set: { 4: { waves: 13 } } },
@@ -103,11 +103,11 @@ path('himmelsfaust', {
   desc: 'Du sammelst Kraft und entlädst sie in einem einzigen, riesigen Treffer.',
   play: 'Kinnhaken, Fokus, Asuras Zorn: in dieser Reihenfolge kommt die höchste Zahl im Spiel.',
   kit: [
-    { name: 'Doppelschlag', type: 'melee', cd: 4, hits: 2, dmg: 1.05, look: 'f_haken', icon: 'fist', text: 'Zwei schnelle, harte Schläge.' },
-    { name: 'Kinnhaken', type: 'melee', cd: 9, dmg: 2.1, stun: 1.4, look: 'kinnhaken', icon: 'uppercut', text: 'Hebt das Ziel aus den Schuhen und betäubt es.' },
+    { name: 'Doppelschlag', type: 'melee', at: 150, cd: 4, hits: 2, dmg: 1.05, look: 'f_haken', icon: 'fist', text: 'Zwei schnelle, harte Schläge.' },
+    { name: 'Kinnhaken', type: 'melee', at: 330, cd: 9, dmg: 2.1, stun: 1.4, look: 'kinnhaken', icon: 'uppercut', text: 'Hebt das Ziel aus den Schuhen und betäubt es.' },
     { name: 'Fokus', type: 'self', cd: 15, charge: 0.7, buff: { dur: 7, crit: 20 }, look: 'f_rausch', icon: 'sun', c: '#ffc04a', text: 'Du sammelst dich: deine nächste Fertigkeit trifft 70 % härter, dazu +20 % Krit für 7 Sek.' },
-    { name: 'Asuras Zorn', type: 'melee', cd: 15, dmg: 4.6, dump: 0.6, dumpF: 0.012, vs: { starr: 0.5 }, look: 'asura', icon: 'light', text: 'Legt den Großteil deines Manas in einen Schlag. +50 % gegen betäubte Ziele.' },
-    { name: 'Himmelsbruch', type: 'melee', cd: 45, dmg: 8.5, splash: 5, splashF: 0.6, radius: 5, stun: 1.2, look: 'ult', icon: 'meteor', text: 'Dein Schlag bricht den Himmel auf und reißt alle ringsum mit.' },
+    { name: 'Asuras Zorn', type: 'melee', at: 620, cd: 15, dmg: 4.6, dump: 0.6, dumpF: 0.012, vs: { starr: 0.5 }, look: 'asura', icon: 'light', text: 'Legt den Großteil deines Manas in einen Schlag. +50 % gegen betäubte Ziele.' },
+    { name: 'Himmelsbruch', type: 'melee', at: 760, cd: 45, dmg: 8.5, splash: 5, splashF: 0.6, radius: 5, stun: 1.2, look: 'ult', icon: 'meteor', text: 'Dein Schlag bricht den Himmel auf und reißt alle ringsum mit.' },
   ],
   forms: [
     { name: 'Alles oder nichts', icon: 'sun', text: 'Fokus verstärkt um 130 % statt 70 %.', set: { 3: { charge: 1.3 } } },
@@ -125,11 +125,11 @@ path('beben', {
   desc: 'Zieh sie zusammen, hau sie um und lass den Boden den Rest erledigen.',
   play: 'Erdmagnet zieht heran, Bebenfaust verlangsamt, Nachbeben trifft Verlangsamte härter.',
   kit: [
-    { name: 'Bebenfaust', type: 'aoeSelf', radius: 4.4, cd: 5, dmg: 1.8, slow: 0.35, slowDur: 3, look: 'f_beben', icon: 'quake', text: 'Beide Fäuste in den Boden: trifft und verlangsamt alle ringsum.' },
-    { name: 'Felswelle', type: 'line', range: 9, width: 2.8, cd: 8, dmg: 1.9, stun: 0.9, look: 'spalt', icon: 'wave', c: '#d08a5a', text: 'Ein Riss jagt durch den Boden und wirft alle in der Linie um.' },
-    { name: 'Erdmagnet', type: 'aoeSelf', radius: 4.8, pull: 9, cd: 12, dmg: 1.2, stun: 0.6, look: 'magnet', icon: 'magnet', c: '#ffd08a', text: 'Reißt alle aus 9 m Entfernung an dich heran.' },
-    { name: 'Nachbeben', type: 'aoeSelf', radius: 5.2, waves: 3, waveMs: 600, cd: 13, dmg: 0.95, vs: { kalt: 0.5 }, look: 'nachbeben', icon: 'rock', text: 'Der Boden bebt dreimal nach. +50 % gegen Verlangsamte.' },
-    { name: 'Kontinentalschlag', type: 'aoeSelf', radius: 7.5, cd: 48, dmg: 5, stun: 2, look: 'ult', icon: 'meteor', text: 'Bricht die Erde in weitem Umkreis auf und betäubt alles.' },
+    { name: 'Bebenfaust', type: 'aoeSelf', at: 360, radius: 4.4, cd: 5, dmg: 1.8, slow: 0.35, slowDur: 3, look: 'f_beben', icon: 'quake', text: 'Beide Fäuste in den Boden: trifft und verlangsamt alle ringsum.' },
+    { name: 'Felswelle', type: 'line', at: 320, range: 9, width: 2.8, cd: 8, dmg: 1.9, stun: 0.9, look: 'spalt', icon: 'wave', c: '#d08a5a', text: 'Ein Riss jagt durch den Boden und wirft alle in der Linie um.' },
+    { name: 'Erdmagnet', type: 'aoeSelf', at: 380, radius: 4.8, pull: 9, cd: 12, dmg: 1.2, stun: 0.6, look: 'magnet', icon: 'magnet', c: '#ffd08a', text: 'Reißt alle aus 9 m Entfernung an dich heran.' },
+    { name: 'Nachbeben', type: 'aoeSelf', at: 260, radius: 5.2, waves: 3, waveMs: 600, cd: 13, dmg: 0.95, vs: { kalt: 0.5 }, look: 'nachbeben', icon: 'rock', text: 'Der Boden bebt dreimal nach. +50 % gegen Verlangsamte.' },
+    { name: 'Kontinentalschlag', type: 'aoeSelf', at: 800, radius: 7.5, cd: 48, dmg: 5, stun: 2, look: 'ult', icon: 'meteor', text: 'Bricht die Erde in weitem Umkreis auf und betäubt alles.' },
   ],
   forms: [
     { name: 'Dauerbeben', icon: 'rain', text: 'Nachbeben bebt fünfmal.', set: { 4: { waves: 5 } } },
@@ -143,14 +143,14 @@ path('beben', {
   proc: { on: 'hurt', ch: 0.16, k: 2, text: 'Wirst du getroffen, ist Felswelle manchmal sofort bereit.' },
 });
 path('sturm', {
-  cls: 'faust', name: 'Sturmfaust', role: 'Schneller als das Auge', icon: { k: 'whirl', c: '#ffe05a' }, sc: { dex: 0.45 }, pow: 1,
+  cls: 'faust', name: 'Sturmfaust', role: 'Schneller als das Auge', icon: { k: 'whirl', c: '#5ae0ff' }, sc: { dex: 0.45 }, pow: 1,
   desc: 'Deine normalen Schläge sind die Waffe. Die Fertigkeiten machen sie schneller und schneller.',
   play: 'Sturmrausch an, Hundert Fäuste hinein, mit dem Sturmtritt zum nächsten Ziel.',
   kit: [
-    { name: 'Sturmtritt', type: 'dash', range: 8.5, cd: 6, dmg: 1.7, look: 'sprung', icon: 'dash', text: 'Du schießt auf dein Ziel zu und trittst es.' },
-    { name: 'Wirbelkick', type: 'aoeSelf', radius: 3.9, cd: 7, dmg: 1.6, look: 'kick', icon: 'spin', c: '#c8f0ff', text: 'Ein Tritt im Kreis gegen alle ringsum.' },
+    { name: 'Sturmtritt', type: 'dash', at: 280, range: 8.5, cd: 6, dmg: 1.7, look: 'sprung', icon: 'dash', text: 'Du schießt auf dein Ziel zu und trittst es.' },
+    { name: 'Wirbelkick', type: 'aoeSelf', at: 240, radius: 3.9, cd: 7, dmg: 1.6, look: 'kick', icon: 'spin', c: '#c8f0ff', text: 'Ein Tritt im Kreis gegen alle ringsum.' },
     { name: 'Sturmrausch', type: 'self', cd: 15, buff: { dur: 8, aspd: 0.4, crit: 10 }, look: 'f_rausch', icon: 'shout', text: '8 Sek. lang schlägst du 40 % schneller zu, +10 % Krit.' },
-    { name: 'Hundert Fäuste', type: 'melee', cd: 12, hits: 8, hitMs: 120, dmg: 0.48, look: 'hundert', icon: 'fist', c: '#ffb03a', text: 'Ein Hagel aus acht Schlägen in einer Sekunde. Jeder kann critten.' },
+    { name: 'Hundert Fäuste', type: 'melee', at: 170, cd: 12, hits: 8, hitMs: 120, dmg: 0.48, look: 'hundert', icon: 'fist', text: 'Ein Hagel aus acht Schlägen in einer Sekunde. Jeder kann critten.' },
     { name: 'Sturmgeist', type: 'self', cd: 50, buff: { dur: 12, aspd: 0.3, twice: 1, autoSplash: 3, autoSplashF: 0.5 }, look: 'ult', icon: 'wings', text: '12 Sek. lang trifft jeder normale Schlag doppelt und verletzt alle daneben.' },
   ],
   forms: [
@@ -351,10 +351,10 @@ path('kampf', {
   desc: 'Gesegnete Schläge, die dich heilen, und ein Hammer, der alles beendet.',
   play: 'Weihschlag setzt Siegel, der Richthammer verbraucht sie und betäubt.',
   kit: [
-    { name: 'Weihschlag', type: 'melee', cd: 4, dmg: 1.8, leech: 12, mark: { k: 'siegel', max: 3, dur: 10 }, look: 'weih', icon: 'slash', text: 'Ein gesegneter Schlag, der dich heilt und ein Siegel setzt (bis zu 3).' },
-    { name: 'Lichtwirbel', type: 'aoeSelf', radius: 4.4, cd: 7, dmg: 1.4, mark: { k: 'siegel', max: 3, dur: 10 }, look: 'lichtwirbel', icon: 'spin', c: '#fff0a0', text: 'Trifft alle ringsum und setzt bei jedem ein Siegel.' },
+    { name: 'Weihschlag', type: 'melee', at: 200, cd: 4, dmg: 1.8, leech: 12, mark: { k: 'siegel', max: 3, dur: 10 }, look: 'weih', icon: 'slash', text: 'Ein gesegneter Schlag, der dich heilt und ein Siegel setzt (bis zu 3).' },
+    { name: 'Lichtwirbel', type: 'aoeSelf', at: 220, radius: 4.4, cd: 7, dmg: 1.4, mark: { k: 'siegel', max: 3, dur: 10 }, look: 'lichtwirbel', icon: 'spin', c: '#fff0a0', text: 'Trifft alle ringsum und setzt bei jedem ein Siegel.' },
     { name: 'Heiliger Zorn', type: 'self', cd: 15, buff: { dur: 8, aspd: 0.3, bonus: 0.3 }, look: 'p_segen', icon: 'bless', text: '8 Sek. lang schlägst du 30 % schneller und 30 % härter zu.' },
-    { name: 'Richthammer', type: 'melee', cd: 10, dmg: 2, eat: 'siegel', eatX: 0.4, stun: 1.4, splash: 3, splashF: 0.5, look: 'hammer', icon: 'hammer', text: 'Ein Hammer aus Licht betäubt das Ziel und verbraucht Siegel: je Siegel +40 % Schaden.' },
+    { name: 'Richthammer', type: 'melee', at: 440, cd: 10, dmg: 2, eat: 'siegel', eatX: 0.4, stun: 1.4, splash: 3, splashF: 0.5, look: 'hammer', icon: 'hammer', text: 'Ein Hammer aus Licht betäubt das Ziel und verbraucht Siegel: je Siegel +40 % Schaden.' },
     { name: 'Engelsgestalt', type: 'self', cd: 55, buff: { dur: 12, atkPct: 0.2, guard: 0.2, aspd: 0.2, autoSplash: 3.4, autoSplashF: 0.6 }, healPct: 0.35, look: 'ult', icon: 'wings', text: 'Heilt dich, 12 Sek. lang +20 % Angriff und Tempo, 20 % weniger Schaden, und jeder Schlag trifft auch alle daneben.' },
   ],
   forms: [

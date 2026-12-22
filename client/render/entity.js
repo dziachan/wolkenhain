@@ -135,7 +135,13 @@ export class Ent {
     }
   }
   // kind (optional): 'attack' Auto-Angriff, 'skill' Fertigkeit, 'cast' Zauber, 'castp' Zauber mit Geschoss
-  play(anim, dur, kind) { this.action = { anim, kind, until: performance.now() + dur }; this.animT = 0; }
+  // eine laufende Fertigkeits-Bewegung wird von normalen Angriffen nicht abgebrochen
+  play(anim, dur, kind) {
+    const now = performance.now();
+    if (!kind && anim === 'attack' && this.action?.lock > now) { this.action.until = Math.max(this.action.until, now + 60); return; }
+    this.action = { anim, kind, until: now + dur }; this.animT = 0;
+    if (kind?.kit) this.action.lock = now + (kind.kit.at || 400) + Math.max((kind.kit.hits || 1) * (kind.kit.hitMs || 0), kind.kit.at && kind.kit.type !== 'cone' ? (kind.kit.waves || 1) * (kind.kit.waveMs || 0) : 0) + 220;
+  }
   hurt() { this.hurtUntil = performance.now() + 160; }
   headY() { return 2.2; }
   update() {}
@@ -279,7 +285,8 @@ export class PlayerEnt extends SpriteEnt {
     if (this.moving) {
       // Auch bei einem späten Kampfpaket weder das alte Ziel anvisieren noch
       // beim Anhalten die unterbrochene Bewegung erneut abspielen.
-      this.action = null;
+      // Nur Weg-Fertigkeiten laufen bis zum Treffer weiter (sie werden oft im Heranlaufen ausgelöst).
+      if (!(this.action?.lock > now)) this.action = null;
       this.hurtUntil = 0;
     }
     super.update(dt, now);
@@ -575,15 +582,16 @@ export class MobEnt extends SpriteEnt {
       this.ry = this.game.heightAt(this.rx, this.rz);
       // im Treffer-Stopp zittert das Ziel statt stillzustehen
       const j = now < (this.stopUntil || 0) ? 0.07 * this.scale : 0;
-      this.group.position.set(this.rx + (Math.random() - 0.5) * j, this.ry, this.rz + (Math.random() - 0.5) * j);
-      this.shadow.position.y = 0.04;
+      const up = this.liftY(now);
+      this.group.position.set(this.rx + (Math.random() - 0.5) * j, this.ry + up, this.rz + (Math.random() - 0.5) * j);
+      this.shadow.position.y = 0.04 - up;
       if (this.dead) {
         if (this.m3.fly) this.shadow.position.set(this.m3.pivot.position.x, 0.04, this.m3.pivot.position.z);
         this.deadT = (this.deadT || 0) + dt;
         this.shadow.material.opacity = 0.55 * Math.max(0, 1 - Math.max(0, this.deadT - 1.1) * 3);
         if (this.aura) this.aura.visible = false;
         if (this.glow) this.glow.visible = false;
-      } else { this.deadT = 0; this.shadow.position.set(0, 0.04, 0); this.shadow.material.opacity = 0.55; if (this.aura) this.aura.visible = true; if (this.glow) this.glow.visible = true; }
+      } else { this.deadT = 0; this.shadow.position.set(0, 0.04 - up, 0); this.shadow.material.opacity = 0.55; if (this.aura) this.aura.visible = true; if (this.glow) this.glow.visible = true; }
       if (this.aura) this.aura.material.opacity = 0.22 + Math.sin(now / 300) * 0.08;
       for (const a of [this.champAura, this.rareAura]) if (a) { a.visible = !this.dead; a.material.opacity = 0.35 + Math.sin(now / 220) * 0.15; }
       return;
@@ -604,6 +612,8 @@ export class MobEnt extends SpriteEnt {
       this.mat.color.setRGB(b, b, b);
     }
   }
+  // kurz in die Luft geschleudert
+  liftY(now) { const L = this.lift; if (!L) return 0; const k = (now - L.t) / L.ms; if (k >= 1 || this.dead) { this.lift = null; return 0; } return L.h * 4 * k * (1 - k); }
   headY() { return this.m3 ? this.m3.height * this.scale * MOB_VIS + 0.3 : (this.def.boss ? 1.75 : 1.5) * this.scale + 0.25; }
 }
 

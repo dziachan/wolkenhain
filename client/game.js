@@ -8,6 +8,7 @@ import { Scene3D } from './render/scene.js';
 import { WorldView } from './render/world.js';
 import { makeEnt, toScreen, PlayerEnt } from './render/entity.js';
 import { FX } from './render/fx.js';
+import { moveKey } from './render/moves.js';
 import { TargetMarker, pickEntity } from './render/target.js';
 import { HUD, SETTINGS_KEY, portraitImg } from './ui/hud.js';
 import { Sound } from './audio.js';
@@ -226,7 +227,7 @@ export class Game {
       if (m.s === this.myId) this.hud.castEnd(true);
     });
     on('sk', this.onSkill);
-    on('cd', (m) => { this.cds[m.k] = performance.now() + m.ms; if (m.k !== 'potion') this.gcdUntil = performance.now() + 500; this.hud.cooldown(m.k, m.ms); });
+    on('cd', (m) => { this.cds[m.k] = performance.now() + m.ms; if (m.k !== 'potion') this.gcdUntil = performance.now() + Math.max(500, (KIT[m.k]?.at || 0) + 120); this.hud.cooldown(m.k, m.ms); });
     on('mk', (m) => this.onMark(m));
     on('dash', (m) => this.onDash(m));
     // Eigenart ausgelöst: Fertigkeit ist sofort bereit und leuchtet
@@ -404,7 +405,7 @@ export class Game {
     if (s.castRune) { s.castRune.t = s.castRune.life; s.castRune = null; }
     if (m.s === this.myId) this.hud.castEnd(false);
     const castAnim = def.proj || def.magic || def.type === 'ally' || def.type === 'party';
-    s.play(castAnim ? 'cast' : 'attack', 420, def.proj && def.magic ? 'castp' : castAnim ? 'cast' : 'skill');
+    s.play(castAnim ? 'cast' : 'attack', 420, moveKey(def.id) ? { kit: { ...def, id: def.id } } : def.proj && def.magic ? 'castp' : castAnim ? 'cast' : 'skill');
     if (s.avatar?.wtype === 'bow') {
       if (d && d !== s) s.action.aim = d;
       else if (def.type === 'ground') s.action.aim = { rx: m.x, rz: m.z };
@@ -431,11 +432,11 @@ export class Game {
     if (s.castRune) { s.castRune.t = s.castRune.life; s.castRune = null; }
     if (mine) { this.hud.castEnd(false); this.hud.kitUsed(def, m.b); }
     if (m.x !== undefined && def.type !== 'self') s.f = Math.atan2(m.x - s.rx, m.z - s.rz);
-    const n = def.hits || (def.look === 'wirbel' || def.look === 'flammen' ? def.waves : 1), step = def.hitMs || def.waveMs || 150;
-    if (def.type === 'self') s.play('cast', 420, 'buff');
-    else if (def.type === 'melee' || def.type === 'dash' || def.type === 'aoeSelf' && !def.magic || def.look === 'wurf' || def.look === 'spalt' || def.look === 'vergeltung') {
-      for (let k = 0; k < Math.min(n, 13); k++) { const go = () => { if (!s.dead) s.play('attack', n > 1 ? Math.min(380, step + 60) : def.ult ? 620 : 420, 'skill'); }; if (k) setTimeout(go, k * step); else go(); }
-    } else s.play(def.magic || def.proj ? 'cast' : 'attack', def.look === 'flammen' ? n * step : 420, def.magic ? 'castp' : 'skill');
+    const step = def.hitMs || def.waveMs || 150;
+    // Nahkampf: eigene Bewegung je Fertigkeit (client/render/moves.js), sonst Zauber, Wurf oder Schuss
+    if (moveKey(def.id)) s.play('attack', 420, { kit: def });
+    else if (def.type === 'self') s.play('cast', 420, 'buff');
+    else s.play(def.magic || def.proj ? 'cast' : 'attack', def.look === 'flammen' ? def.waves * step : 420, def.magic ? 'castp' : 'skill');
     if (s.avatar?.wtype === 'bow' && m.x !== undefined) { if (def.type === 'self') s.action.kind = 'buff'; else s.action.aim = d || { rx: m.x, rz: m.z }; }
     if (def.cd >= 9 && !def.ult) this.fx.shout(s, def.name + '!', 'skill');
     if (def.proj && d && !def.ult) for (let k = 0; k < (def.hits || 1); k++) setTimeout(() => { if (this.ents.get(d.id) === d) this.fx.projectile(s, d, def.proj, Math.max(120, Math.hypot(d.rx - s.rx, d.rz - s.rz) / 22 * 1000), () => this.fx.mainHit(def, s, d), def.size); }, k * step);
@@ -788,7 +789,7 @@ export class Game {
     if (this.dash) {   // Sprung einer Fertigkeit: der Server hat das Ziel schon festgelegt
       const D = this.dash, k = Math.min(1, (performance.now() - D.t) / D.ms), e = 1 - (1 - k) * (1 - k);
       this.px = D.x0 + (D.x - D.x0) * e; this.pz = D.z0 + (D.z - D.z0) * e;
-      this.me.rx = this.px; this.me.rz = this.pz; this.me.airY = this.heightAt(this.px, this.pz) + Math.sin(k * Math.PI) * 0.7;
+      this.me.rx = this.px; this.me.rz = this.pz; this.me.airY = this.heightAt(this.px, this.pz) + (this.me.action?.kind?.kit ? 0 : Math.sin(k * Math.PI) * 0.7);   // Nahkampf-Bewegungen springen selbst
       if (k >= 1) { this.dash = null; this.me.airY = null; this.lastSent = ''; }
       return false;
     }

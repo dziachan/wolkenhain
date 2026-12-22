@@ -278,7 +278,7 @@ export function execKit(p, d, target, x, z) {
   if (boost > 1) p.empower = null;
   p.mp = Math.max(0, p.mp - p.s.maxMp * d.mp);
   p.cd[d.id] = now + d.cd * 1000;
-  p.gcdUntil = now + GCD * 1000;
+  p.gcdUntil = now + Math.max(GCD * 1000, (d.at || 0) + 120);   // eine ausgeholte Fertigkeit erst zu Ende schlagen
   if (d.type !== 'self') p.combatUntil = target ? now + 6000 : p.combatUntil;
   p.send({ t: 'cd', k: d.id, ms: d.cd * 1000 });
   if (target) { x ??= target.x; z ??= target.z; }
@@ -300,15 +300,16 @@ export function execKit(p, d, target, x, z) {
       break;
     case 'dash': {
       const far = Math.max(0, dist(p, target) - 1.1 - target.radius);
-      if (far > 0.3) dashTo(p, ang, far, Math.min(260, 110 + far * 14));
-      inst.later(far > 0.3 ? 190 : 120, () => {
+      const at = d.at || 190;
+      if (far > 0.3) dashTo(p, ang, far, at - 20);
+      inst.later(at, () => {
         if (target.dead || target.inst !== inst || !ok()) return;
         hit(p, d, target, mult); splashHit(p, d, target, mult);
       });
       break;
     }
     case 'melee':
-      for (let k = 0; k < (d.hits || 1); k++) inst.later((d.ult ? 300 : 170) + k * (d.hitMs || 150), () => {
+      for (let k = 0; k < (d.hits || 1); k++) inst.later((d.at || 170) + k * (d.hitMs || 150), () => {
         if (target.inst !== inst || !ok()) return;
         if (!target.dead) hit(p, d, target, mult);
         splashHit(p, d, target, mult);
@@ -339,7 +340,7 @@ export function execKit(p, d, target, x, z) {
     case 'aoeSelf': {
       const px = p.x, pz = p.z;
       if (d.back) dashTo(p, ang + Math.PI, d.back, 150);
-      const first = d.pull ? 280 : 130;
+      const first = d.at || 130;
       for (let w = 0; w < (d.waves || 1); w++) inst.later(first + w * (d.waveMs || 400), () => {
         if (!ok()) return;
         const cx = d.back ? px : p.x, cz = d.back ? pz : p.z;
@@ -386,7 +387,7 @@ export function execKit(p, d, target, x, z) {
     case 'cone': case 'line': {
       const n = d.waves || 1, back = d.type === 'line' && n > 1;   // Klingenwurf fliegt von einem festen Punkt aus, der Flammenwerfer geht mit
       const sx = p.x, sz = p.z;
-      for (let w = 0; w < n; w++) inst.later(140 + w * (d.waveMs || 300), () => {
+      for (let w = 0; w < n; w++) inst.later((d.at || 140) + w * (d.waveMs || 300), () => {
         if (!ok()) return;
         const ox = back ? sx : p.x, oz = back ? sz : p.z;
         const a0 = w && !back && target && !target.dead ? Math.atan2(target.x - p.x, target.z - p.z) : w && !back ? p.f : ang;

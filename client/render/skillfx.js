@@ -247,11 +247,11 @@ function wings(fx, ent, { c = '#fff6c0', life = 1.6, size = 2.2 } = {}) {
     return { sp, s };
   });
   const holder = new THREE.Group();
-  add(fx, holder, life, (k) => {
+  add(fx, holder, life, (k, dt, d) => {
     const cam = fx.game.s3d.camera, right = V(1, 0, 0).applyQuaternion(cam.quaternion).setY(0).normalize();
     const base = pos(ent).add(V(0, headOf(ent) * 0.62, 0));
-    const flap = Math.sin(k * Math.PI * 4) * 0.12;
-    const a = k < 0.15 ? k / 0.15 : k > 0.7 ? 1 - (k - 0.7) / 0.3 : 1;
+    const flap = Math.sin(d.t * 7.5) * 0.12;
+    const a = ent.dead ? 0 : Math.min(1, d.t * 5, (1 - k) * Math.max(3.3, life));
     for (const w of ws) {
       w.sp.position.copy(base).addScaledVector(right, w.s * size * 0.48).add(V(0, size * 0.12, 0));
       w.sp.scale.set(-w.s * size * (1 + flap), size * (1 - flap * 0.5), 1);
@@ -430,7 +430,7 @@ function crack(fx, x, z, { r = 3, c = '#ffb04a', life = 2.4, dir = null, len = 8
     snd(fx, 'quake', 1, x, z);
     const line = dir !== null;
     const m = new THREE.Mesh(new THREE.PlaneGeometry(line ? len : 2 * r, line ? len * 0.25 : 2 * r), new THREE.MeshBasicMaterial({ map: line ? WTEX.fissure() : WTEX.crack(), color: c, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
-    m.rotation.x = -Math.PI / 2; if (line) m.rotation.z = -dir;
+    m.rotation.x = -Math.PI / 2; if (line) m.rotation.z = dir - Math.PI / 2;
     const px = line ? x + Math.sin(dir) * len / 2 : x, pz = line ? z + Math.cos(dir) * len / 2 : z;
     m.position.set(px, H(fx, px, pz) + 0.07, pz);
     add(fx, m, life, (k) => { const grow = Math.min(1, k / 0.06); m.scale.set(line ? grow : 0.4 + grow * 0.6, line ? 1 : 0.4 + grow * 0.6, 1); m.material.opacity = k < 0.7 ? 1 : 1 - (k - 0.7) / 0.3; });
@@ -615,4 +615,4 @@ export function chainBolt(fx, a, b) {
 }
 
 // Bausteine für die Hauptskills (buildfx.js)
-export { TEX, V, later, snd, add, glowMat, H, pos, headOf, arc, spikes, dome, bolt, beam, wings, icon, orbit, rise, feathers, bang, focusLines, crescent, crack, dust, swirl, punchHit, alliesNear };
+export { ctex, TEX, V, later, snd, add, glowMat, H, pos, headOf, arc, spikes, dome, bolt, beam, wings, icon, orbit, rise, feathers, bang, focusLines, crescent, crack, dust, swirl, punchHit, alliesNear };

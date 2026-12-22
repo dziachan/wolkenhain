@@ -31,19 +31,49 @@ export const SKILL_SOUNDS = {
   p_wiederbeleben: [['power', .32, 0, .85], ['rare', .28, .29], ['holy', .31, .64]],
 };
 
-// Weg-Fertigkeiten je Aussehen (Feld look)
+// Nahkampf-Wege: jede Fertigkeit klingt anders. Zeiten passen zur Bewegung (Treffer bei d.at in shared/data/paths.js).
+const roll = (n, step, from, f) => Array.from({ length: n }, (_, k) => f(from + k * step, k));
+export const MELEE_SOUNDS = {
+  himmelsfaust1: [['whoosh', .3, .08, 1.6], ['punch', .6, .15, .95], ['whoosh', .3, .23, 1.3], ['punch', .7, .3, .72]],
+  himmelsfaust2: [['whoosh', .35, .18, .7], ['punch', .7, .33, .7], ['flame', .6, .33, 1.2], ['whoosh', .3, .42, 1.7]],
+  himmelsfaust3: [['power', .4, 0, .6], ['flame', .3, .2, .6], ['power', .5, .68, 1.2], ['flame', .5, .7, 1]],
+  himmelsfaust4: [['power', .5, 0, .5], ['thunder', .25, .2, .5], ['whoosh', .5, .5, .5], ['punch', .9, .62, .45], ['boom', .8, .63, .7]],
+  himmelsfaust5: [['whoosh', .4, .05, .8], ['ice', .6, .43, .6], ['whoosh', .5, .6, .5], ['punch', .8, .76, .5], ['boom', .9, .77, .6]],
+  beben1: [['whoosh', .3, .2, .6], ['punch', .5, .36, .5], ['quake', .7, .36, .9], ['gravel', .5, .4, .7]],
+  beben2: [['gravel', .5, .12, .9], ['whoosh', .35, .3, .7], ...roll(6, .05, .34, (t, k) => ['gravel', .4, t, .9 - k * .06])],
+  beben3: [['wind', .4, 0, .5], ['gravel', .4, .1, 1.3], ['heavy', .6, .38, .6], ['quake', .5, .39, 1.2]],
+  beben4: roll(3, .6, .26, (t, k) => ['quake', .55 + k * .15, t, 1.15 - k * .18]).concat(roll(3, .6, .27, (t) => ['heavy', .4, t, .55])),
+  beben5: [['whoosh', .4, .08, .6], ['wind', .4, .3, .5], ['boom', 1, .8, .5], ['quake', .9, .82, .6], ['gravel', .6, .95, .5]],
+  sturm1: [['wind', .5, 0, 1.8], ['whoosh', .5, .05, 1.8], ['punch', .5, .28, 1.3], ['thunder', .3, .29, 1.9]],
+  sturm2: [['wind', .45, .1, 1.5], ['whoosh', .4, .2, 1.4], ['whoosh', .4, .36, 1.6], ['whoosh', .35, .52, 1.8]],
+  sturm3: roll(7, .075, .07, (t, k) => ['whoosh', .25, t, 1.7 + k * .08]).concat([['thunder', .45, .7, 1.6], ['power', .4, .7, 1.5]]),
+  sturm4: roll(7, .12, .17, (t, k) => ['punch', .42, t, 1.25 + (k % 3) * .12]).concat([['wind', .3, .1, 1.7], ['punch', .8, 1.01, .7], ['thunder', .4, 1.02, 1.5]]),
+  sturm5: [['wind', .6, 0, .8], ['thunder', .5, .3, 1.3], ['thunder', .4, .7, 1.7], ['power', .6, 1.3, 1.4]],
+  waechter1: [['whoosh', .3, .1, .8], ['metal', .7, .2, .8], ['heavy', .4, .21, .9]],
+  waechter2: [['metal', .4, .1, 1.3], ['metal', .6, .38, .5], ['quake', .5, .38, 1.2]],
+  waechter3: [['metal', .35, .12, .6], ['power', .3, .3, .7], ['metal', .5, .5, 1.6], ['slash', .3, .52, 1.8]],
+  waechter4: [['whoosh', .4, .05, .8], ['metal', .6, .34, .55], ['wind', .5, .36, .6], ['horn', .25, .34, .6]],
+  waechter5: [['whoosh', .4, .08, .6], ['horn', .4, .15, .5], ['metal', .7, .72, .4], ['boom', .9, .72, .6]],
+  henker1: [['whoosh', .5, .22, .55], ['slash', .5, .32, .6], ['metal', .5, .33, 1.4]],
+  henker2: [['slash', .5, .2, 1.3], ['slash', .4, .3, .9], ['wet', .5, .24, .9]],
+  henker3: [['whoosh', .4, .06, .7], ['wind', .3, .1, .6], ['slash', .5, .42, .55], ['quake', .5, .43, 1.1]],
+  henker4: [['bell', .3, 0, .4], ['whoosh', .3, .4, .5], ['slash', .8, .48, .7], ['wet', .7, .63, .6], ['heavy', .6, .63, .6]],
+  henker5: [['power', .5, 0, .5], ['metal', .4, .2, .4], ['whoosh', .7, .6, .4], ['slash', .8, .72, .4], ['boom', 1, .73, .55]],
+  klingentanz1: [['whoosh', .4, .1, 1.1], ['slash', .5, .2, 1.2]],
+  klingentanz2: [['wind', .5, 0, 1.2], ['whoosh', .4, .3, .7], ['slash', .5, .36, .95], ['slash', .35, .46, 1.3]],
+  klingentanz3: [['whoosh', .5, .18, 1.2], ...roll(7, .13, .25, (t, k) => ['whoosh', .24, t, 1.7 - Math.abs(k - 3) * .1]), ['metal', .5, 1.18, 1.5]],
+  klingentanz4: roll(9, .3, .12, (t, k) => ['whoosh', .32, t, 1 + (k % 3) * .12]).concat(roll(4, .66, .3, (t) => ['slash', .28, t, 1.3])),
+  klingentanz5: [['wind', .7, .1, .6], ['wind', .6, .9, .7], ...roll(6, .3, .3, (t, k) => ['slash', .3, t, 1 + k * .08]), ['heavy', .7, 2.05, .6]],
+  kampf1: [['whoosh', .35, .1, 1], ['slash', .4, .2, 1.1], ['bell', .35, .3, 1.4]],
+  kampf2: [['whoosh', .35, .15, 1.2], ['holy', .3, .2, 1.4], ['bell', .22, .4, 1.8]],
+  kampf3: [['holy', .3, 0, .8], ['bell', .4, .55, .9], ['holy', .45, .56, 1.3]],
+  kampf4: [['whoosh', .5, .3, .5], ['bell', .6, .44, .5], ['heavy', .6, .44, .6], ['holy', .35, .46, 1]],
+  kampf5: [['holy', .5, 0, .8], ['wind', .3, .2, 1], ['bell', .4, .45, .8], ['holy', .5, .6, 1.4]],
+};
+
+// Übrige Weg-Fertigkeiten je Aussehen (Feld look)
 export const MAIN_SOUNDS = {
   standard: [['whoosh', .4]],
-  k_schildschlag: [['metal', .5], ['heavy', .35, .05]],
-  k_erdstoss: [['gravel', .4, 0, .66], ['boom', .45, .1]],
-  k_spalter: [['whoosh', .42, 0, .63], ['crit', .5, .15, .7]],
-  spalt: [['whoosh', .42, 0, .6], ['gravel', .5, .13, .7], ['boom', .35, .16]],
-  k_klingensturm: [['whoosh', .42], ['slash', .36, .08]],
-  wirbel: [0, 1, 2, 3, 4, 5, 6].map((k) => ['whoosh', .34, k * .33, 1 + k * .04]),
-  f_haken: [['whoosh', .4, 0, 1.5], ['punch', .6, .16, .78]],
-  asura: [['power', .5, 0, .8], ['punch', .8, .16, .6], ['boom', .7, .19, .8]],
-  f_beben: [['punch', .5], ['thunder', .35, .1, .7]],
-  f_rausch: [['power', .32, 0, 1.25]],
   m_feuerball: [['flame', .5], ['whoosh', .2, .04, .8]],
   flammen: [['flame', .5, 0, .8], ['flame', .4, .45, .9], ['flame', .35, .9, .8]],
   meteor: [['flame', .45, 0, .7], ['gravel', .3, .6]],
@@ -66,18 +96,6 @@ export const MAIN_SOUNDS = {
   gericht: [['holy', .3], ['boom', .3, .3, 1.3]],
   lichtlanze: [['magic', .32, 0, 1.3]],
   leben: [['holy', .2, 0, 1.4]],
-  p_segen: [['bell', .22], ['holy', .2, .1]],
-  panzer: [['metal', .4, 0, .8], ['power', .34, .06, .9]],
-  vergeltung: [['metal', .5, 0, .7], ['boom', .5, .08, 1.1], ['whoosh', .4, .05, .7]],
-  reiss: [['slash', .55], ['slash', .4, .09, .8], ['wet', .3, .12]],
-  sprung: [['whoosh', .5, 0, 1.2], ['punch', .5, .18, .8]],
-  hinrichtung: [['metal', .4, 0, 1.3], ['whoosh', .5, .05, .5], ['crit', .6, .18, .6]],
-  wurf: [['whoosh', .5, 0, 1.2], ['whoosh', .4, .24, 1.3], ['whoosh', .45, .48, 1.1], ['metal', .25, .75, 1.4]],
-  kinnhaken: [['whoosh', .4, 0, 1.3], ['punch', .8, .15, .65], ['crit', .4, .17, .8]],
-  magnet: [['gravel', .4, 0, 1.2], ['wind', .4, 0, .7], ['boom', .45, .28, .9]],
-  nachbeben: [['boom', .55, .1, .8], ['gravel', .4, .1, .7], ['boom', .5, .7, .75], ['boom', .5, 1.3, .7]],
-  kick: [['whoosh', .5, 0, 1.4], ['punch', .45, .12, 1]],
-  hundert: [0, 1, 2, 3, 4, 5, 6, 7].map((k) => ['punch', .32, .16 + k * .12, 1.1 + (k % 3) * .12]),
   teppich: [['flame', .5, 0, .8], ['flame', .4, .35, .7]],
   zuenden: [['magic', .3], ['boom', .65, .14, 1.1], ['flame', .5, .16, .8]],
   nova: [['ice', .5, 0, .7], ['ice', .4, .1, 1], ['wind', .3, .05, 1.2]],
@@ -91,9 +109,6 @@ export const MAIN_SOUNDS = {
   bann: [['bell', .32, 0, .7], ['holy', .3, .15, .8]],
   welle: [['holy', .32, 0, 1.1], ['wind', .3, .05, 1]],
   quelle: [['drop', .4], ['drop', .35, .2, 1.3], ['holy', .3, .2, 1.2]],
-  weih: [['whoosh', .4], ['slash', .35, .1], ['bell', .22, .16, 1.3]],
-  lichtwirbel: [['whoosh', .45], ['holy', .25, .1, 1.4]],
-  hammer: [['whoosh', .45, 0, .6], ['metal', .6, .16, .6], ['boom', .55, .18, .9], ['bell', .3, .2, .6]],
   ult: [['power', .5], ['boom', .7, .42, .8], ['thunder', .4, .46, .7]],
 };
 
@@ -276,7 +291,7 @@ export class Sound {
 
   main(def, gain) {
     if (!this.ctx || gain <= 0 || document.hidden) return;
-    const set = def.ult ? MAIN_SOUNDS.ult : MAIN_SOUNDS[def.look] || MAIN_SOUNDS.standard;
+    const set = MELEE_SOUNDS[def.id] || (def.ult ? MAIN_SOUNDS.ult : MAIN_SOUNDS[def.look] || MAIN_SOUNDS.standard);
     const v = 0.94 + Math.random() * 0.12;   // leichte Schwankung, damit Wiederholungen nicht maschinell klingen
     for (const [sound, level, delay = 0, rate = 1] of set) this.buf(sound, level * gain, delay, rate * v, this.channels.skills);
   }

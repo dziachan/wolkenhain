@@ -10,6 +10,7 @@ import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { GRAD, toon, outlineMat, geo, part, shadeHex } from './toon.js';
 import { gripGlove, hasTailoredBoots, buildHair, buildHat, hatCover, buildArmor, buildWeapon, buildShield, buildBoots, HAIR_STYLES_3D, setArmorModels } from './gear.js';
 import { drawString, setWeaponModels } from './weapons.js';
+import { bakeMove, moveKey } from './moves.js';
 
 export { toon, geo, part, HAIR_STYLES_3D };
 
@@ -654,7 +655,7 @@ export class Avatar {
     this.baseKey = key;
     // Die Position ändert sich bereits im ersten Laufbild. Den Schlag ausblenden,
     // auch wenn seine Rückholbewegung oder die Trefferreaktion noch läuft.
-    if (this.shot && key !== 'run' && key !== 'dead') return;
+    if (this.shot && key !== 'dead' && (key !== 'run' || performance.now() < this.shot.hold)) return;
     this.shot = null;
     this._applyBase(key === 'run' ? 0.075 : 0.2, speed);
   }
@@ -710,7 +711,8 @@ export class Avatar {
         fist.position.copy(_axis).multiplyScalar(-0.066 / hand.scale.y);
         fist.quaternion.setFromUnitVectors(_wrist, _axis).multiply(_q.setFromEuler(GRIP_R.rot));
       }
-    } else if (this.wtype === 'bow' || this.wtype === 'scepter') {
+    } else if (this.shot?.move && this.wtype === 'scepter') this.weapon.quaternion.setFromEuler(GRIP_R.rot);
+    else if (this.wtype === 'bow' || this.wtype === 'scepter') {
       // Beidseitig lange Waffen tangential zur Hüfte tragen, auch wenn der Arm schwingt.
       const hand = this.weapon.parent;
       _axis.copy(this.weapon.position);
@@ -805,6 +807,7 @@ export class Avatar {
       if (this.shot) this.shot.release = performance.now() + releaseMs;
       return;
     }
+    if (kind?.kit) { if (this.move(kind.kit)) return; kind = kind.kit.type === 'self' || kind.kit.type === 'party' ? 'cast' : 'skill'; }
     if (kind === 'buff') kind = 'cast';
     if (kind === 'castp' && base.clips.castSkill) return this.fire('castSkill', 0.85, { from: 0.25, to: 1.55 });
     if (kind === 'cast' || kind === 'castp') return this.fire('cast', 0.75, { from: 0.4, to: 1.7 });
@@ -824,6 +827,19 @@ export class Avatar {
     if (seq[0] === 'gs1') return this.fire(key, L / 1.35, { fade: 0.1 });
     const from = L * 0.06, to = L * 0.86;
     this.fire(key, Math.max(dur, (to - from) / 1.8), { from, to, fade: 0.1 });
+  }
+  // Eigene Bewegung einer Fertigkeit; false, wenn es keine gibt. Gebackene Clips teilen sich alle Figuren.
+  move(d) {
+    const id = moveKey(d.id);
+    if (!id || this.ride) return false;
+    const armed = !!this.weapon && this.wtype !== 'knuckle' && this.wtype !== 'bow', two = this.wtype === 'greatsword';
+    const key = ['zug', id, +armed, +two, d.at, d.hits, d.hitMs, d.waves, d.waveMs].join('_');
+    base.clips[key] ||= bakeMove(id, d, { armed, two }, base.scene);
+    const c = base.clips[key], now = performance.now();
+    this.combo = -1;
+    this.fire(key, c.duration, { fade: 0.05 });
+    if (this.shot) { this.shot.hold = c.userData.run ? now + c.duration * 1000 : now + c.userData.hold; this.shot.move = true; }
+    return c.duration;
   }
   hurt() { this.fire('hurt', 0.4, { soft: true, from: 0.05, to: 0.7 }); }
 

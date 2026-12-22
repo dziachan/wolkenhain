@@ -180,20 +180,26 @@ function skillGlyph(ctx, k, c) {
 }
 
 export function skillIcon(id) {
-  const key = 's:' + id;
-  if (cache.has(key)) return cache.get(key);
   const def = SKILLS[id];
+  return glyphIcon(def?.icon?.k, def?.icon?.c || '#ffffff');
+}
+// Stein mit Zeichen; stage hebt den Hauptskill hervor (Goldrand, Strahlen, Funkeln je Ausbau)
+export function glyphIcon(kind, col, stage = 0) {
+  const key = `s:${kind}:${col}:${stage}`;
+  if (cache.has(key)) return cache.get(key);
   const c = makeCanvas(S, S);
   const ctx = c.getContext('2d');
-  const col = def?.icon?.c || '#ffffff';
   // farbiger Hintergrund-Stein
   rrect(ctx, 2, 2, 60, 60, 12);
   fill(ctx, rgrad(ctx, 32, 32, 46, shade(col, -0.25), shade(col, -0.65), 24, 18));
   ctx.save();
   rrect(ctx, 2, 2, 60, 60, 12); ctx.clip();
   ell(ctx, 32, 6, 34, 16); fill(ctx, 'rgba(255,255,255,0.18)');
+  if (stage >= 2) for (let k = 0; k < 8; k++) { ctx.beginPath(); ctx.moveTo(32, 32); ctx.arc(32, 32, 46, k * 0.785, k * 0.785 + 0.24); ctx.closePath(); fill(ctx, 'rgba(255,255,255,0.13)'); }
   ctx.restore();
-  if (def) skillGlyph(ctx, def.icon.k, col);
+  if (kind) skillGlyph(ctx, kind, col);
+  if (stage >= 2) { rrect(ctx, 3, 3, 58, 58, 11); stroke(ctx, stage >= 5 ? '#ffe27a' : '#ffffffaa', stage >= 5 ? 4 : 2.5); }
+  if (stage >= 3) for (const [x, y] of stage >= 5 ? [[10, 10], [54, 10], [10, 54], [54, 54]] : [[54, 10]]) { circ(ctx, x, y, 3.4); fill(ctx, '#ffe27a'); }
   cache.set(key, c);
   return c;
 }

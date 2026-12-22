@@ -4,6 +4,7 @@ import { glowTex } from './world.js';
 import { runeCircleTexture, telegraphTexture, starTexture } from './textures.js';
 import { toScreen } from './entity.js';
 import { makeCanvas } from './paint.js';
+import { mainVfx, mainHit, buildFx } from './buildfx.js';
 import { skillVfx, skillHit, chainBolt } from './skillfx.js';
 
 function tex(c) {
@@ -261,6 +262,9 @@ export class FX {
     this.slash(x, y, z, crit ? '#ffe066' : '#ffffff', crit ? 2.2 : 1.6);
     this.sparks(x, y, z, crit ? '#ffe9a0' : '#ffffff', crit ? 12 : 6, crit ? 6 : 4.5);
   }
+  mainVfx(def, src, dst, x, z) { mainVfx(this, def, src, dst, x, z); }
+  mainHit(def, src, dst) { mainHit(this, def, src, dst); }
+  buildFx(m) { return buildFx(this, m); }
   skillHit(def, src, dst) { skillHit(this, def, src, dst); }
   chainBolt(a, b) { chainBolt(this, a, b); }
   shakeCam(v) { this.game.s3d.shake = Math.max(this.game.s3d.shake, v); }
@@ -275,17 +279,31 @@ export class FX {
     const side = (Math.random() - 0.5) * 2;
     this.texts.push({ el, x: ent.rx, z: ent.rz, y: (ent.ry || 0) + ent.headY() + (o.dy || 0), t: 0, life: o.life || 1.1, vx: o.static ? 0 : side * 30, arc: !o.static, rise: o.rise ?? 40 });
   }
-  dmg(ent, v, crit, mine, dot) {
-    const cls = crit ? 'crit' : mine ? 'mine' : ent === this.game.me ? 'taken' : 'other';
-    this.text(ent, crit ? `<span class="pop"><small>KRITISCH</small>${v}<i>!</i></span>` : `<span class="pop">${v}</span>`, 'dmg ' + cls + (dot ? ' dot' : ''), { life: crit ? 1.3 : 1.0 });
+  // Schnelle Treffer auf dasselbe Ziel laufen in EINER Zahl zusammen, Nebenziele und Gift bleiben klein,
+  // Wuchttreffer (Asura, Meisterformen) werden riesig – so bleibt der Kampf unter den Zahlen sichtbar.
+  dmg(ent, v, crit, mine, dot, { side = false, big = false } = {}) {
+    const kind = dot ? 'dot' : crit ? 'crit' : side ? 'side' : 'n';
+    const T = (ent.dmgT ||= {})[kind];
+    if (T && T.el.isConnected && T.t < (dot ? 0.7 : 0.3)) {
+      T.sum += v;
+      T.num.textContent = T.sum;
+      T.t = Math.min(T.t, 0.12);
+      return;
+    }
+    if (this.texts.length > 22 && (side || dot || !mine) && ent !== this.game.me) return;
+    const cls = (crit ? 'crit' : mine ? 'mine' : ent === this.game.me ? 'taken' : 'other') + (dot ? ' dot' : '') + (side ? ' side' : '') + (big ? ' big' : '');
+    this.text(ent, `<span class="pop">${crit && !side ? '<small>KRITISCH</small>' : ''}<b>${v}</b>${crit ? '<i>!</i>' : ''}</span>`, 'dmg ' + cls, { life: big ? 1.7 : side || dot ? 0.8 : crit ? 1.3 : 1.0 });
+    const t = this.texts[this.texts.length - 1];
+    t.sum = v; t.num = t.el.querySelector('b');
+    ent.dmgT[kind] = t;
   }
   heal(ent, v) { this.text(ent, '+' + v, 'healn', { static: true, rise: 50 }); }
   miss(ent) { this.text(ent, 'Verfehlt', 'missn', { static: true }); }
   shout(ent, txt, cls = '') { this.text(ent, txt, 'shoutn ' + cls, { static: true, life: 1.6, rise: 18, dy: 0.5 }); }
 
   // ---------------------------------------------------------------- Geschosse
-  projectile(src, dst, kind, ms = 300, onHit = null) {
-    const P = PROJ[kind] || PROJ.magic;
+  projectile(src, dst, kind, ms = 300, onHit = null, size = 1) {
+    const base = PROJ[kind] || PROJ.magic, P = size === 1 ? base : { ...base, s: (base.s || 1) * size };
     let sp;
     if (P.arrow) sp = this.particle({ map: arrowTex, x: src.rx, y: 1, z: src.rz, s: 1.3, life: 99, normal: true });
     else if (P.rock) sp = this.particle({ map: rockTex, x: src.rx, y: 1, z: src.rz, s: 0.5, life: 99, normal: true, spin: 10 });

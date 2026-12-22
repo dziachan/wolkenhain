@@ -12,6 +12,7 @@ import { Ambient } from './render/ambient.js';
 import { LiftMenu } from './ui/lifts.js';
 import { findPath, moveWithCollision } from '../shared/path.js';
 import { SKILLS } from '../shared/data/skills.js';
+import { MAIN, mainDef, mainFor, mainReach } from '../shared/data/paths.js';
 import { refineColor } from '../shared/data/refine.js';
 import { ITEMS } from '../shared/data/items.js';
 import { MOBS, CHAMPS } from '../shared/data/mobs.js';
@@ -176,6 +177,13 @@ export class Game {
     });
     on('cast', (m) => {
       const e = this.ents.get(m.s);
+      if (e && m.k === MAIN) {   // Hauptskill: wiederholt sich ständig, daher ohne Ausruf
+        e.castRune = this.fx.rune(e.rx, e.rz, e === this.me ? this.myMain()?.icon.c || '#fff' : '#fff', 1.2, m.dur / 1000 + 0.1, e);
+        if (e === this.me) this.hud.cast(m.v, m.dur);
+        e.f = Math.atan2(m.x - e.rx, m.z - e.rz);
+        e.play('cast', m.dur + 80, 'cast');
+        return;
+      }
       const def = SKILLS[m.k];
       if (!e || !def) return;
       e.castRune = this.fx.rune(e.rx, e.rz, def.icon?.c || '#fff', 1.6, m.dur / 1000 + 0.1, e);
@@ -308,14 +316,14 @@ export class Game {
     if (m.hp !== undefined) { d.hp = m.hp; if (m.mhp) d.mhp = m.mhp; }
     if (m.v === 0) return;
     if (m.ab) { this.fx.text(d, 'Absorbiert', 'missn', { static: true }); }
-    this.fx.dmg(d, m.v, m.c, mine, m.dot);
+    this.fx.dmg(d, m.v, m.c, mine, m.dot, { side: m.sd, big: m.b && mine });
     d.hurt();
     if (d.hitFrom && !m.dot) d.hitFrom(s, m.c, mine);
     if (!m.dot) {
       if (s && s.k === 'p' && !m.k && !mine) this.fx.burst(d.rx, (d.ry || 0) + 0.9, d.rz, m.c ? '#ffe066' : '#ffffff', m.c ? 8 : 4, 2.5, 0.4, 0.25);
       // eigene Treffer: kleiner, sauberer Treffereffekt (Funken + kurzer Hieb), kein Bildschirmwackeln
-      if (mine) this.fx.impact(d.rx, (d.ry || 0) + Math.min(1.4, d.headY ? d.headY() * 0.4 : 1), d.rz, !!m.c);
-      if (m.c) this.fx.stars(d.rx, (d.ry || 0) + 1, d.rz, 5);
+      if (mine && !m.sd) this.fx.impact(d.rx, (d.ry || 0) + Math.min(1.4, d.headY ? d.headY() * 0.4 : 1), d.rz, !!m.c);
+      if (m.c && !m.sd) this.fx.stars(d.rx, (d.ry || 0) + 1, d.rz, 5);
       // Treffergeräusch passend zur eigenen Waffe (Fäuste dumpf, Klingen scharf), Fertigkeiten haben eigene Klänge
       if (mine && !m.k) { const w = this.me?.avatar?.wtype; this.sound.play(m.c ? 'crit' : w === 'knuckle' || w === 'fist' ? 'punch' : w === 'greatsword' ? 'heavy' : ['sword', 'club'].includes(w) ? 'slash' : 'hit', 0.85); }
       else if (d === this.me) this.sound.play('hurt', 0.6);
@@ -342,6 +350,7 @@ export class Game {
 
   onSkill(m) {
     const s = this.ents.get(m.s);
+    if (m.k === MAIN) return this.onMain(m, s);
     const def = SKILLS[m.k];
     if (!s || !def) return;
     const d = m.d ? this.ents.get(m.d) : null;
@@ -358,10 +367,8 @@ export class Game {
     if (!def.cast) this.fx.shout(s, def.name + '!!', 'skill');
     // Geschosse je Fertigkeit: Kettenblitz als echter Blitz, Heiliges Licht als Strahl vom Himmel, Pfeile mit Leuchtspur
     if (def.proj && d) {
-      if (def.id === 'm_kettenblitz') this.fx.chainBolt(s, d);
-      else if (def.id !== 'p_licht') {
-        const kind = def.id === 'w_gezielt' ? 'arrow2' : def.id === 'w_gift' ? 'arrowp' : def.proj;
-        this.fx.projectile(s, d, kind, Math.max(180, Math.hypot(d.rx - s.rx, d.rz - s.rz) / 20 * 1000), () => this.fx.skillHit(def, s, d));
+      {
+        this.fx.projectile(s, d, def.proj, Math.max(180, Math.hypot(d.rx - s.rx, d.rz - s.rz) / 20 * 1000), () => this.fx.skillHit(def, s, d));
       }
     }
     this.fx.skillFx(def, s, d, m.x, m.z);
@@ -369,7 +376,27 @@ export class Game {
     this.sound.skill(def.id, m.s === this.myId ? .9 : .42 * Math.max(0, 1 - distance / 21));
   }
 
+  // Hauptskill des Pfads: m.v beschreibt Pfad, Ausbau und Entscheidungen („!“ = Meisterform)
+  onMain(m, s) {
+    const ult = m.v?.endsWith('!'), def = mainDef(ult ? m.v.slice(0, -1) : m.v, ult);
+    if (!s || !def) return;
+    const d = m.d ? this.ents.get(m.d) : null, mine = s === this.me;
+    if (s.castRune) { s.castRune.t = s.castRune.life; s.castRune = null; }
+    if (mine) { this.hud.castEnd(false); this.hud.mainUsed(ult); }
+    if (m.x !== undefined && def.type !== 'stance') s.f = Math.atan2(m.x - s.rx, m.z - s.rz);
+    if (def.type === 'stance' && !ult) s.play('cast', 420, 'buff');
+    else if (def.look === 'wirbel') s.play('attack', 420, 'skill');
+    else s.play(def.magic || def.proj ? 'cast' : 'attack', Math.min(420, Math.max(260, def.cd * 700)), def.magic ? 'castp' : 'skill');
+    if (s.avatar?.wtype === 'bow' && m.x !== undefined) s.action.aim = d || { rx: m.x, rz: m.z };
+    if (def.proj && d && !ult) this.fx.projectile(s, d, def.proj, Math.max(120, Math.hypot(d.rx - s.rx, d.rz - s.rz) / 22 * 1000), () => this.fx.mainHit(def, s, d), def.size);
+    this.fx.mainVfx(def, s, d, m.x, m.z);
+    const distance = Math.hypot(s.rx - this.px, s.rz - this.pz);
+    this.sound.main(def, mine ? 0.9 : 0.42 * Math.max(0, 1 - distance / 21));
+  }
+  myMain() { const m = this.data; return m?.build && m.skills[MAIN] ? mainFor({ cls: m.cls, level: m.lvl, build: m.build }) : null; }
+
   onFx(m) {
+    if (this.fx.buildFx(m)) { if (m.fx === 'path') this.sound.play('levelup', m.id === this.myId ? 1 : 0.4); return; }
     switch (m.fx) {
       case 'boom': this.fx.boom(m); this.sound.play('boom'); break;
       case 'goblin': { const e = this.ents.get(m.id); if (e) { this.fx.shout(e, 'Schatzkobold!', 'multi'); this.fx.pillar(e.rx, e.rz, '#ffd23a', 6, 1.2, 1); } this.sound.play('rare'); break; }
@@ -418,7 +445,8 @@ export class Game {
 
   rangeTo(e) {
     const d = this.data?.d;
-    const r = d ? d.range : 1.6;
+    const main = this.data?.autoMain ? this.myMain() : null;
+    const r = main ? mainReach(main, d?.range || 1.6) - (main.range > 5 ? 0.6 : 0) : d ? d.range : 1.6;
     return r + 0.6 + (e.def?.scale ? 0.45 * e.def.scale : 0.45);
   }
 
@@ -443,7 +471,17 @@ export class Game {
     if (this.attacking) { this.send({ t: 'atk', id: 0 }); this.attacking = false; }
   }
 
+  useMain() {
+    const def = this.myMain();
+    if (!def) return this.hud.err('Wähle zuerst deinen Pfad (K)');
+    const t = this.target, e = t?.k === 'm' && !t.dead ? t : this.nearestMob(14);
+    if (!e) return def.noTarget ? this.send({ t: 'skill', k: MAIN }) : this.hud.err('Kein Ziel ausgewählt');
+    this.attack(e);   // wiederholt sich von selbst; ohne Automatik kommt der Skill einmal dazu
+    if (!this.data.autoMain || def.cd > 3) this.intent = { kind: 'skill', k: MAIN, e, range: Math.max(1.6, mainReach(def, this.data.d.range)) + 0.45 };
+  }
+
   useSkill(id) {
+    if (id === MAIN) { if (this.isAlive() && this.data) this.useMain(); return; }
     const def = SKILLS[id];
     if (!def || !this.isAlive() || !this.data) return;
     if ((this.data.skills[id] | 0) < 1) return this.hud.err('Fertigkeit noch nicht gelernt');
@@ -724,7 +762,8 @@ export class Game {
           else if (I.kind === 'pick') { this.send({ t: 'pick', id: I.e.id }); this.intent = null; }
           else if (I.kind === 'skill') {
             if (!casting && performance.now() > this.gcdUntil) {
-              const def = SKILLS[I.k];
+              const def = I.k === MAIN ? this.myMain() : SKILLS[I.k];
+              if (!def) { this.intent = null; return false; }
               const msg = { t: 'skill', k: I.k };
               if (I.e) msg.id = I.e.id;
               if (def.type === 'ground') { msg.x = I.x; msg.z = I.z; }

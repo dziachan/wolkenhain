@@ -10,6 +10,8 @@ import { RARITY, STAT_NAMES, SLOT_NAMES, EQUIP_SLOTS, HOTBAR_SIZE, INVENTORY_SIZ
 import { itemStats, computeStats, estimateDps } from '../../shared/formulas.js';
 import { zoneAt, TOWN } from '../../shared/maps.js';
 import { itemIcon, skillIcon } from '../render/icons.js';
+import { renderPath, mainIcon, mainTip, myMain, pathOpen } from './buildtab.js';
+import { MAIN, pathsFor, pathCode } from '../../shared/data/paths.js';
 import { renderChibi, renderPortrait } from '../render/chibi.js';
 import { avatarsReady, renderAvatarImage, renderWeaponIcon, renderMountIcon } from '../render/avatar.js';
 import { SETS, SET_OF, SET_COLOR, setCounts, bonusText } from '../../shared/data/sets.js';
@@ -338,14 +340,14 @@ export class HUD {
     if (this.wins.pet) this.renderPet();
     // Hinweis-Abzeichen
     this.badge('char', m.fsp);
-    this.badge('skills', m.fkp);
+    this.badge('skills', m.fkp || (m.lvl >= CLASS_LEVEL && pathOpen(m) ? '!' : 0));
     if (old && m.lvl === CLASS_LEVEL && old.lvl < CLASS_LEVEL && m.cls === 'vagabund') this.note('Stufe 15! Besuche Meisterin Elara in der Stadt, um deine Klasse zu wählen.', 'class');
     this.buffSync(m.buffs);
   }
   badge(id, n) {
     const b = this.menuBtn[id];
     let s = b.querySelector('.badge');
-    if (n > 0) { if (!s) { s = h('span', 'badge'); b.appendChild(s); } s.textContent = n; }
+    if (n) { if (!s) { s = h('span', 'badge'); b.appendChild(s); } s.textContent = n; }
     else if (s) s.remove();
   }
   myLook(look) {
@@ -387,13 +389,14 @@ export class HUD {
       const v = hb[i];
       const key = v ? (v.s ? 's:' + v.s : 'i:' + v.i) : '';
       const cnt = v && v.i ? this.countItem(v.i) : null;
-      const sig = key + '|' + cnt;
+      const sig = key + '|' + cnt + (v?.s === MAIN ? pathCode({ cls: this.me.cls, level: this.me.lvl, build: this.me.build }) : '');
       if (s.dataset.sig === sig) return;
       s.dataset.sig = sig;
       s.querySelectorAll('canvas,.cnt').forEach((n) => n.remove());
       s.classList.toggle('empty', !v);
-      if (!v) return;
-      const cv = v.s ? canvasCopy(skillIcon(v.s)) : canvasCopy(itemIcon(v.i));
+      if (!v) { s.classList.remove('main'); return; }
+      s.classList.toggle('main', v.s === MAIN);
+      const cv = v.s ? canvasCopy(v.s === MAIN ? mainIcon(this.me) : skillIcon(v.s)) : canvasCopy(itemIcon(v.i));
       s.insertBefore(cv, s.firstChild);
       if (v.i) { const c = h('span', 'cnt', cnt); s.appendChild(c); s.classList.toggle('none', !cnt); }
     });
@@ -455,10 +458,11 @@ export class HUD {
     this.buffBox.innerHTML = '';
     for (const [k, until] of this.buffs) {
       const d = h('div', 'buff');
-      if (SKILLS[k]) d.appendChild(canvasCopy(skillIcon(k), 30, 30));
+      if (k === MAIN) d.appendChild(canvasCopy(mainIcon(this.me), 30, 30));
+      else if (SKILLS[k]) d.appendChild(canvasCopy(skillIcon(k), 30, 30));
       d.appendChild(h('b', '', ''));
       d.dataset.k = k;
-      this.tipOn(d, () => SKILLS[k] ? `<div class="tt-name">${SKILLS[k].name}</div><div class="tt-desc">${skillDesc(SKILLS[k], this.me?.skills[k] || 1)}</div>` : k);
+      this.tipOn(d, () => k === MAIN ? mainTip(this.me) : k === 'ward' ? '<div class="tt-name">Schutzschild</div><div class="tt-desc">Fängt Schaden ab, solange er hält.</div>' : SKILLS[k] ? `<div class="tt-name">${SKILLS[k].name}</div><div class="tt-desc">${skillDesc(SKILLS[k], this.me?.skills[k] || 1)}</div>` : k);
       this.buffBox.appendChild(d);
     }
   }
@@ -513,6 +517,13 @@ export class HUD {
     this.castbar.querySelector('.cn').textContent = name;
     this.castStart = performance.now();
     this.castDur = dur;
+  }
+  // kurzer Puls auf dem Hauptskill in der Leiste; Meisterform leuchtet golden
+  mainUsed(ult) {
+    const i = (this.me?.hotbar || []).findIndex((v) => v?.s === MAIN), s = this.hslots[i];
+    if (!s) return;
+    s.classList.remove('beat', 'ult'); void s.offsetWidth;
+    s.classList.add('beat'); if (ult) s.classList.add('ult');
   }
   castEnd(fail) {
     if (!this.castDur) return;
@@ -893,6 +904,7 @@ export class HUD {
     return s + '</div>';
   }
   skillTip(id) {
+    if (id === MAIN) return mainTip(this.me);
     const def = SKILLS[id];
     if (!def) return '';
     const lv = this.me?.skills?.[id] | 0;
@@ -1113,13 +1125,14 @@ export class HUD {
 
   // ================================================================ Fertigkeiten
   renderSkills(open) {
-    const w = this.window('skills', '✨ Fertigkeiten', 400, 90);
+    const w = this.window('skills', '✨ Fertigkeiten', Math.max(8, Math.min(330, innerWidth - 620)), 60);
     const b = w.querySelector('.wbody');
     const me = this.me;
     if (!me) return;
     const scroll = b.querySelector('.skill-list')?.scrollTop || 0;
     b.innerHTML = `<div style="display:flex;justify-content:space-between;font-size:14px;margin-bottom:6px"><span>${CLASSES[me.cls].name}</span><b style="color:${me.fkp ? '#e07a10' : 'inherit'}">${me.fkp} Punkte frei</b></div>`;
     const list = h('div', 'skill-list');
+    renderPath(this, list, me);
     // Talente: je Stufe eine Wahl aus drei
     list.appendChild(h('div', 'skill-head', 'Talente <small>(umlernen bei Meisterin Elara)</small>'));
     TALENT_TIERS.forEach((T, tier) => {
@@ -1134,9 +1147,9 @@ export class HUD {
       }
       list.appendChild(row);
     });
-    const groups = me.cls === 'vagabund' ? ['vagabund'] : ['vagabund', me.cls];
+    const groups = me.cls === 'vagabund' ? ['vagabund'] : [me.cls, 'vagabund'];
     for (const cls of groups) {
-      list.appendChild(h('div', 'skill-head', cls === 'vagabund' ? 'Vagabund' : CLASSES[cls].name));
+      list.appendChild(h('div', 'skill-head', cls === 'vagabund' ? 'Vagabund' : `${CLASSES[cls].name} · Unterstützung`));
       for (const def of Object.values(SKILLS).filter((s) => s.cls === cls)) {
         const lv = me.skills[def.id] | 0;
         const locked = def.req > me.lvl;
@@ -1159,7 +1172,7 @@ export class HUD {
         list.appendChild(row);
       }
     }
-    if (me.cls === 'vagabund') list.appendChild(h('div', 'skill-head', `Ab Stufe ${CLASS_LEVEL} wählst du bei Meisterin Elara eine Klasse mit eigenen Fertigkeiten.`));
+    if (me.cls === 'vagabund') list.appendChild(h('div', 'skill-head', `Ab Stufe ${CLASS_LEVEL} wählst du bei Meisterin Elara eine Klasse und deinen Pfad.`));
     b.appendChild(list);
     list.scrollTop = scroll;
   }
@@ -1756,7 +1769,7 @@ export class HUD {
       const look = { ...(this.look || {}), cls: id };
       for (const it of C.starter || []) { const d = ITEMS[it]; if (d && d.look) look[d.slot] = d.look; }
       card.appendChild(figureImg(look, 150, 170));
-      const sk = Object.values(SKILLS).filter((s) => s.cls === id).map((s) => s.name).join(' · ');
+      const sk = pathsFor(id).map((p) => `<b>${p.name}</b> ${p.role}`).join('<br>');
       card.appendChild(h('div', '', `<b>${C.name}</b><br><span class="role" style="background:${C.color}">${C.role}</span><p>${esc(C.desc)}</p><div class="sk">${sk}</div>`));
       const btn = h('button', 'btn green', 'Diese Klasse!');
       btn.addEventListener('click', () => {
@@ -1772,7 +1785,8 @@ export class HUD {
   classDone(cls) {
     const C = CLASSES[cls];
     this.note(`Du bist jetzt ${C.name}!`, 'class');
-    this.note('Neue Fertigkeiten freigeschaltet (K) · Statuspunkte neu verteilen (C)', 'quest');
+    this.note('Wähle jetzt deinen Pfad · Statuspunkte neu verteilen (C)', 'quest');
+    setTimeout(() => { if (!this.wins.skills || this.wins.skills.classList.contains('hidden')) this.toggle('skills'); }, 1400);
     this.g.sound.play('levelup');
   }
 

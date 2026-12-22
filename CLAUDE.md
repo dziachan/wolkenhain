@@ -33,7 +33,9 @@ Browser-MMORPG im Chibi-Anime-Look (Mischung aus **NosTale** und **Ragnarok Onli
 - **Vier Dungeons**, jeder mit eigener Kulisse (`theme`) und eigenem Set: Wurzelhöhle (`cave`, Stufe 10–14, Set Sporenkönig), Korallentempel (`temple`, versunkener Tempel am Glitzersee, 14–18, Set Gezeitenwacht), Gruft von Nachtfels (`crypt`, 18–24, Set Schatten von Nachtfels), Frostzitadelle (`ice`, Eisfestung im Nordosten, 25–30, Set Ewiger Frost). Kulisse pro Thema: Boden in `paintDungeonFloor`, Wände in `wallTexture`, Licht in `scene.setMood`, Partikel und Deko in `world.js`, Musik in `audio.js`. Gezeitenwacht und Ewiger Frost haben eigene Blender-Modelle inklusive Krone, Schild und Stiefeln (`regalia` in `tools/blender/armor.py`).
 - **Dungeon-Beute:** Jeder Dungeon hat sein eigenes Set. Die Truhe hat nur eine **erhöhte Chance** auf ein Set-Teil, nie eine Garantie, und welches Teil kommt, ist **reiner Zufall** (Doppelte möglich, nicht abhängig davon, was fehlt). Das volle Set soll sich schwer erfarmen lassen (ausdrücklicher User-Wunsch).
 - **Sets** (`shared/data/sets.js`): Boni ab 2 Teilen (Krit, Angriffstempo, Angriff/Magie …). Set-Teile gibt es **nur als Beute**, nie in einem Laden.
-- **Builds** (`shared/data/effects.js`): Effekte auf Ausrüstung (Lebensraub, Krit-Explosion, Tempo-Rausch, Dornen, Manaraub, Henker, Kettenblitz), Talente ab Stufe 8/16/24 (Umlernen bei Elara), legendäre Unikate (`uniq`, Seltenheit 4) nur von seltenen Monstern, Champions und Bossen.
+- **Pfade / Hauptskill** (`shared/data/paths.js`, `server/builds.js`, `client/ui/buildtab.js`, `client/render/buildfx.js`): je Klasse 3 Pfade (15 insgesamt). Jeder Pfad hat EINEN Hauptskill (Kennung `haupt`), der sich beim Angreifen von selbst wiederholt und wächst: 15 Grundform → 18 groß → 21 Form A/B → 25 Vertiefung A/B → 29 Meisterschaft (jeder n-te Einsatz ist riesig). Stand steht in `c.build {path, form, mod}`; `mainDef(code)` baut daraus die fertige Definition, `code` wie `feuer.3.1.-` geht mit `sk` an alle Clients. Formen wechselt man außerhalb des Kampfes frei, den Pfad gegen Gold. Haltungen (`type: 'stance'`: Sturmfaust, Kampfpriester) verstärken normale Angriffe (`stanceHit`). In `shared/data/skills.js` stehen nur noch unterstützende Skills. Neue Form = Daten in `paths.js` + `look` in `buildfx.js` + Klang in `MAIN_SOUNDS`.
+- **Schadenszahlen**: schnelle Treffer auf dasselbe Ziel laufen in einer Zahl zusammen, Nebenziele (`sd`) klein, Wuchttreffer (`b`) riesig.
+- **Ausrüstungs-Effekte und Talente** (`shared/data/effects.js`): Effekte auf Ausrüstung (Lebensraub, Krit-Explosion, Tempo-Rausch, Dornen, Manaraub, Henker, Kettenblitz), Talente ab Stufe 8/16/24 (Umlernen bei Elara), legendäre Unikate (`uniq`, Seltenheit 4) nur von seltenen Monstern, Champions und Bossen.
 - **Beute:** Läden verkaufen nur Grundausrüstung bis Stufe 10. Normale Monster haben zusätzlich zu ihren festen Tabellen 2,5 % Chance auf gemeinsame Ausrüstung. Bei 60 % der allgemeinen Ausrüstungsfunde wird eine der anwesenden, EP-berechtigten Klassen gleichgewichtet gewählt. Die übrigen 40 % sind offen. Keine Sets oder Unikate in dieser Auswahl. Persönliche Truhen haben 40 % Chance auf Klassenausrüstung, getrennt von den Setwürfen. Details in `server/loot.js`.
 - **Abwechslung:** Champions (5 % der Oberwelt-Monster, `CHAMPS`), seltene Monster je Zone (`rare`), Invasionen alle 10–18 Minuten (`invasionTick`), Sprung- und Fernangriffe.
 - **Erfolge und Titel** (`shared/data/achievements.js`), Sammlungsfenster (Taste O). Dev: `/champ [typ]`, `/invasion`.
@@ -75,7 +77,11 @@ node tools/world-test.mjs                            # ohne Server: Tag/Nacht, N
 - SwiftShader (headless) läuft mit 10–20 FPS. Das ist normal.
 - Den Testserver danach wieder beenden.
 
+- `node tools/build-test.mjs [klasse]`: alle Pfade, Formen, Vertiefungen; zeigt Schaden einzeln/Gruppe (Balance).
+- `node tools/build-shots.mjs 8091 <ordner> 185,300 feuer.1.0!`: Bilder der Hauptskills im Spiel.
+
 ## Dev-Befehle
+`/pfad feuer 1 0` setzt Klasse, Pfad, Form und Vertiefung, `/puppen 5` stellt Übungsziele auf.
 Aktiv mit `npm run dev` oder im Browser mit `?dev` in der Adresse (z. B. `…/wolkenhain/client/?dev`):
 `/level N` · `/xp N` · `/gold N` · `/item id [anzahl] [seltenheit]` · `/heal` · `/dungeon wurzelhoehle|gruft|korallentempel|frostzitadelle` · `/tp x z` · `/toeten`
 

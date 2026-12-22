@@ -92,12 +92,14 @@ export function computeStats(c, buffs = []) {
   const W = WEAPON_TYPES[wtype];
 
   tHp += c.paragon || 0;   // Paragon: +1 % Leben und +1 % Schaden je Stufe
+  let aspdB = 0;
   let atkPct = ((setB.dmgPct || 0) + tDmg + (c.paragon || 0)) / 100, defPct = tDef / 100, dmgTaken = 0, critB = 0;
   for (const b of buffs) {
     atkPct += b.atkPct || 0;
     defPct += b.defPct || 0;
     dmgTaken += b.dmgTaken || 0;
     critB += b.crit || 0;
+    aspdB += b.aspd || 0;
   }
 
   const physMain = W.ranged && !W.magic ? DEX * 2 + STR * 0.5 : STR * 2 + DEX * 0.3;
@@ -113,7 +115,7 @@ export function computeStats(c, buffs = []) {
     heal: g.heal,
     critDmg: 1.8 + (g.critdmg || 0) / 100,
     fx,
-    interval: W.interval * (1 - Math.min(0.45, DEX * 0.008 + g.aspd / 100)),
+    interval: W.interval * (1 - Math.min(0.45, DEX * 0.008 + g.aspd / 100)) * (1 - Math.min(0.4, aspdB)),
     range: W.range,
     wtype,
     ranged: W.ranged,

@@ -8,7 +8,7 @@ import { MOBS, CHAMPS, CHAMP_CHANCE, NIGHT_MOBS } from '../shared/data/mobs.js';
 import { isNight } from '../shared/worldtime.js';
 import { findPath, moveWithCollision } from '../shared/path.js';
 import { VIEW_RADIUS, ST_COMBAT } from '../shared/constants.js';
-import { addThreat, damageMob, damagePlayer, mobAttack, playerAutoAttack, finishCast } from './combat.js';
+import { tryMain, addThreat, damageMob, damagePlayer, mobAttack, playerAutoAttack, finishCast } from './combat.js';
 import { bossTick } from './boss.js';
 import { petTick } from './pets.js';
 import * as board from './board.js';
@@ -404,6 +404,7 @@ export class Instance {
     if (p.target && !p.casting) {
       const m = this.mobs.get(p.target);
       if (!m || m.dead) p.target = null;
+      else if (tryMain(p, m, now)) { p.sit = false; p.nextAttack = Math.max(p.nextAttack, now + 200); }
       else if (now >= p.nextAttack && dist(p, m) <= p.s.range + 1.0 + m.radius) {
         const rush = p.rush.until > now ? p.rush.n * (p.s.fx.rush || 0) / 100 : 0;   // Tempo-Rausch
         p.nextAttack = now + p.s.interval * (1 - Math.min(0.5, rush)) * 1000;

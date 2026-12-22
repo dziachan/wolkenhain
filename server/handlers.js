@@ -6,6 +6,7 @@ import { Drop } from './entities.js';
 import { chestGear } from './loot.js';
 import * as friends from './friends.js';
 import * as board from './board.js';
+import { Mob } from './entities.js';
 import { useSkill, cancelCast, revivePlayer, giveXp, paragonNeed, healPlayer, damageMob, checkAch } from './combat.js';
 import { TALENT_TIERS, TALENTS, talentRespecCost } from '../shared/data/effects.js';
 import { ACH } from '../shared/data/achievements.js';
@@ -17,6 +18,8 @@ import { ITEMS, canUseItem, fitsClass } from '../shared/data/items.js';
 import { MOUNTS, MOUNT_LEVEL, MOUNT_PRICE } from '../shared/data/mounts.js';
 import { PETS, PET_LEVEL, PET_PRICE } from '../shared/data/companions.js';
 import { dayTime, DAY_MS, WEATHER } from '../shared/worldtime.js';
+import { buildAction } from './builds.js';
+import { MAIN, MAIN_MAX, PATHS } from '../shared/data/paths.js';
 import { takeDrop, petAction, petBuy } from './pets.js';
 import { REFINE_MAX, REFINE_CHANCE, REFINE_STONES, REFINE_SAFE, refineGold } from '../shared/data/refine.js';
 import { SKILLS } from '../shared/data/skills.js';
@@ -40,6 +43,7 @@ export function meData(p) {
     talents: c.talents, kills: c.kills, ach: c.ach, found: c.found, title: c.title || '', rush: p.rush.until > now ? p.rush.n : 0,
     buffs: p.buffs.map((b) => ({ k: b.id, ms: Math.max(0, b.until - now) })),
     party: p.party ? p.party.id : 0,
+    build: c.build || null, autoMain: c.autoMain !== false,
     pets: c.pets || [], pet: c.pet || null,
   };
 }
@@ -351,6 +355,7 @@ function npcAction(p, msg) {
       const needed = cls.starter.length - [...slots].filter(slot => !p.c.equip[slot]).length;
       if (freeSlots(p.c) < needed) return p.send({ t: 'err', msg: `Für den Klassenwechsel brauchst du ${needed} freie Plätze im Inventar.` });
       p.c.cls = msg.cls;
+      p.c.build = null;
       p.c.stats = { ...BASE_STATS };
       // Starter-Ausrüstung anlegen, alte Teile ins Inventar
       for (const id of cls.starter) {
@@ -578,6 +583,27 @@ function chat(p, raw) {
       p.c.level = L; p.c.xp = 0; p.recalc(); p.hp = p.s.maxHp; p.mp = p.s.maxMp; p.version++;
       p.inst.near(p, { t: 'lvl', id: p.id, lvl: L }, 60);
       p.dirtyMe = true;
+      return;
+    }
+    // /pfad feuer 1 0 = Klasse, Pfad, Form und Vertiefung direkt setzen (mit passender Waffe)
+    case 'pfad': {
+      const P = PATHS[rest[0]];
+      if (!P) return sysMsg(p, 'Pfade: ' + Object.keys(PATHS).join(', '));
+      p.c.cls = P.cls; p.c.build = { path: P.id };
+      if (rest[1]) p.c.build.form = +rest[1] ? 1 : 0;
+      if (rest[2]) p.c.build.mod = +rest[2] ? 1 : 0;
+      p.c.skills[MAIN] ||= 1;
+      if (!p.c.hotbar.some((h) => h?.s === MAIN)) p.c.hotbar[0] = { s: MAIN };
+      if (!fitsClass(ITEMS[p.c.equip.weapon?.id], P.cls)) p.c.equip.weapon = { id: CLASSES[P.cls].starter[0], r: 1, b: {} };
+      p.combatUntil = 0; p.recalc(); p.hp = p.s.maxHp; p.mp = p.s.maxMp; p.version++; p.dirtyMe = true;
+      return;
+    }
+    case 'puppen': {   // Übungsziele, die viel aushalten und nicht zurückschlagen
+      for (const m of p.inst.mobs.values()) if (m.puppe === p.id) { m.dead = true; m.removeAt = G.now; }
+      for (let k = 0; k < Math.min(12, parseInt(rest[0]) || 5); k++) {
+        const m = new Mob('puschel', p.x + (k % 3 - 1) * 1.6, p.z + 5 + Math.floor(k / 3) * 1.4, p.inst);
+        m.maxHp = m.hp = 1e6; m.atk = 0; m.puppe = p.id; m.respawnAt = 0; p.inst.addMob(m);
+      }
       return;
     }
     case 'xp': giveXp(p, parseInt(rest[0]) || 100); return;
@@ -828,7 +854,13 @@ export function handle(p, m) {
       p.recalc();
       return;
     }
+    case 'build': return buildAction(p, m);
     case 'skup': {
+      if (m.k === MAIN) {
+        if (!p.c.build || (p.c.skills[MAIN] | 0) >= MAIN_MAX || freeSkillPoints(p.c) < 1) return;
+        p.c.skills[MAIN]++; p.dirtyMe = true;
+        return;
+      }
       const def = SKILLS[m.k];
       if (!def || (def.cls !== 'vagabund' && def.cls !== p.c.cls)) return;
       if (def.req > p.c.level) return p.send({ t: 'err', msg: `Benötigt Stufe ${def.req}` });
@@ -846,7 +878,7 @@ export function handle(p, m) {
       if (i < 0 || i >= HOTBAR_SIZE) return;
       const v = m.v;
       if (!v) p.c.hotbar[i] = null;
-      else if (v.s && SKILLS[v.s]) p.c.hotbar[i] = { s: v.s };
+      else if (v.s && (SKILLS[v.s] || v.s === MAIN)) p.c.hotbar[i] = { s: v.s };
       else if (v.i && ITEMS[v.i]) p.c.hotbar[i] = { i: v.i };
       p.dirtyMe = true;
       return;

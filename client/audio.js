@@ -12,32 +12,60 @@ export const SKILL_SOUNDS = {
   v_wirbel: [['whoosh', .44, 0, .8], ['whoosh', .34, .2, 1.1]],
   v_mut: [['power', .42], ['bell', .22, .25, .75]],
   k_spott: [['horn', .48, 0, .92], ['metal', .31, .12]],
-  k_schildschlag: [['metal', .65], ['heavy', .45, .05]],
-  k_erdstoss: [['gravel', .44, 0, .66], ['boom', .64, .1]],
   k_bollwerk: [['metal', .42, 0, .65], ['power', .32, .12, .8]],
   k_schrei: [['horn', .6], ['horn', .3, .18, 1.5]],
-  k_klingensturm: [['whoosh', .45], ['slash', .37, .1], ['slash', .4, .26, .8], ['metal', .3, .4]],
-  k_spalter: [['whoosh', .42, 0, .63], ['crit', .61, .22, .7]],
-  f_serie: [['punch', .46], ['punch', .48, .105, 1.3], ['heavy', .5, .22]],
-  f_haken: [['whoosh', .49, 0, 1.5], ['punch', .72, .12, .78]],
-  f_beben: [['punch', .65], ['thunder', .47, .12, .7]],
   f_rausch: [['power', .42, 0, 1.25], ['horn', .2, .14, 1.5]],
-  f_tornado: [['wind', .52, 0, 1.3], ['whoosh', .5, .13], ['punch', .37, .34]],
-  m_feuerball: [['flame', .63], ['whoosh', .25, .04, .8]],
-  m_frostnova: [['ice', .54], ['ice', .3, .1, 1.32], ['wind', .34, .1, 2]],
-  m_kettenblitz: [['thunder', .6], ['thunder', .31, .105, 1.5], ['thunder', .25, .21, 1.7]],
+  f_atem: [['wind', .34, 0, 1.3], ['holy', .2, .14, .8]],
+  f_konter: [['metal', .36, 0, .8], ['power', .34, .08, .8]],
+  m_klarheit: [['magic', .34], ['bell', .24, .14, 1.3]],
+  m_siphon: [['magic', .34, 0, .8], ['holy', .22, .14, 1.2]],
+  w_kraeuter: [['leaves', .4], ['holy', .2, .14, 1.2]],
   m_manaschild: [['magic', .38, 0, .79], ['bell', .22, .23, 1.5]],
-  m_meteor: [['flame', .53, 0, .7], ['boom', .65, .42], ['gravel', .34, .51]],
-  w_gezielt: [['whoosh', .25], ['string', .56, .17, .83]],
-  w_gift: [['string', .5, .14], ['wet', .33, .24, 1.52]],
-  w_hagel: [['string', .39, .14], ['string', .34, .22, 1.18], ['string', .31, .29, 1.45], ['wind', .3]],
   w_salto: [['whoosh', .4, 0, .95], ['leaves', .45, .32]],
   w_adlerauge: [['bird', .27, 0, .57], ['bell', .2, .21, 1.6]],
   p_heilung: [['holy', .37], ['bell', .2, .18, 1.5]],
-  p_licht: [['magic', .4], ['ice', .29, .15, .66]],
   p_segen: [['bell', .26], ['bell', .23, .14, 1.25], ['holy', .29, .28, .75]],
   p_heilkreis: [['wind', .26], ['holy', .28, .1], ['holy', .21, .37, 1.5]],
   p_wiederbeleben: [['power', .32, 0, .85], ['rare', .28, .29], ['holy', .31, .64]],
+};
+
+// Hauptskills der Pfade je Aussehen. Schnelle Formen sind leiser, weil sie mehrmals je Sekunde klingen.
+export const MAIN_SOUNDS = {
+  standard: [['whoosh', .4]],
+  k_schildschlag: [['metal', .5], ['heavy', .35, .05]],
+  k_erdstoss: [['gravel', .4, 0, .66], ['boom', .45, .1]],
+  k_spalter: [['whoosh', .42, 0, .63], ['crit', .5, .15, .7]],
+  spalt: [['whoosh', .42, 0, .6], ['gravel', .5, .13, .7], ['boom', .35, .16]],
+  k_klingensturm: [['whoosh', .42], ['slash', .36, .08]],
+  wirbel: [['whoosh', .24, 0, 1.1], ['slash', .16, .05, 1.2]],
+  f_haken: [['whoosh', .4, 0, 1.5], ['punch', .6, .16, .78]],
+  asura: [['power', .5, 0, .8], ['punch', .8, .16, .6], ['boom', .7, .19, .8]],
+  f_beben: [['punch', .5], ['thunder', .35, .1, .7]],
+  f_rausch: [['power', .32, 0, 1.25]],
+  m_feuerball: [['flame', .5], ['whoosh', .2, .04, .8]],
+  flammen: [['flame', .26, 0, .9]],
+  meteor: [['flame', .45, 0, .7], ['gravel', .3, .6]],
+  eis: [['ice', .3, 0, 1.2]],
+  speer: [['ice', .4], ['whoosh', .25]],
+  blizzard: [['wind', .42], ['ice', .28, .25], ['ice', .24, .7, 1.2]],
+  lanze: [['ice', .45, 0, .8], ['whoosh', .3]],
+  m_kettenblitz: [['thunder', .42, 0, 1.4]],
+  gewitter: [['thunder', .4, .1, 1.1]],
+  strahl: [['thunder', .15, 0, 1.9]],
+  w_gezielt: [['string', .5, 0, .83]],
+  durchschuss: [['string', .5, 0, .75], ['whoosh', .3, .03, 1.4]],
+  kopfschuss: [['string', .6, 0, .65], ['whoosh', .4, .03, 1.5]],
+  schnell: [['string', .28, 0, 1.25]],
+  w_gift: [['string', .36], ['wet', .24, .16, 1.5]],
+  faecher: [['string', .36], ['string', .28, .04, 1.2]],
+  rain: [['string', .36], ['wind', .28, .12], ['string', .22, .1, 1.3]],
+  rundum: [['string', .32], ['whoosh', .3, .02, 1.3]],
+  p_licht: [['magic', .3], ['holy', .16, .08, 1.3]],
+  gericht: [['holy', .3], ['boom', .3, .3, 1.3]],
+  lichtlanze: [['magic', .32, 0, 1.3]],
+  leben: [['holy', .2, 0, 1.4]],
+  p_segen: [['bell', .22], ['holy', .2, .1]],
+  ult: [['power', .5], ['boom', .7, .42, .8], ['thunder', .4, .46, .7]],
 };
 
 // Die Standardwerte erhalten die bisherige Abmischung. Auch die leisen
@@ -214,6 +242,12 @@ export class Sound {
     }
   }
 
+  main(def, gain) {
+    if (!this.ctx || gain <= 0 || document.hidden) return;
+    const set = def.ult ? MAIN_SOUNDS.ult : MAIN_SOUNDS[def.look] || MAIN_SOUNDS.standard;
+    const v = 0.94 + Math.random() * 0.12;   // leichte Schwankung, damit Wiederholungen nicht maschinell klingen
+    for (const [sound, level, delay = 0, rate = 1] of set) this.buf(sound, level * gain, delay, rate * v, this.channels.skills);
+  }
   skill(id, gain) {
     if (!this.ctx || gain <= 0 || document.hidden) return;
     if (!SKILL_SOUNDS[id]) return this.buf('whoosh', .7 * gain, 0, .8, this.channels.skills);

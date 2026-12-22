@@ -10,19 +10,19 @@ export const CLASSES = {
     name: 'Krieger', role: 'Verteidiger oder Großschwert-Kämpfer', icon: '🛡️',
     hpMul: 1.38, mpMul: 0.85, threatMul: 1.9, color: '#e0605a',
     starter: ['ritterschwert', 'kettenhemd', 'zweihaender'],
-    desc: 'Mit Schwert und Schild der Tank der Gruppe – oder mit dem Großschwert ein wuchtiger Schadensverteiler mit Wirbelangriffen.',
+    desc: 'Steht vorn und hält aus – oder teilt mit Schwert und Großschwert gewaltige Hiebe aus.',
   },
   magier: {
     name: 'Magier', role: 'Zauber-Schaden', icon: '🔥',
     hpMul: 0.9, mpMul: 1.55, threatMul: 1.0, color: '#6c7cff',
     starter: ['lehrlingsstab', 'lehrlingsrobe'],
-    desc: 'Schleudert Feuer, Frost und Meteore aus der Ferne. Riesiger Flächenschaden, aber zerbrechlich.',
+    desc: 'Beherrscht ein Element ganz: Feuer, Frost oder Blitz. Viel Schaden aus der Ferne, aber zerbrechlich.',
   },
   waldlaeufer: {
     name: 'Waldläufer', role: 'Fernkampf-Schaden', icon: '🏹',
     hpMul: 1.02, mpMul: 1.0, threatMul: 1.0, color: '#5fbf5a',
     starter: ['jagdbogen', 'jaegerweste'],
-    desc: 'Flinker Bogenschütze mit Giftpfeilen und Pfeilhagel. Hoher Einzelschaden auf Distanz.',
+    desc: 'Flinker Bogenschütze: ein perfekter Schuss, schleichendes Gift oder ein Himmel voller Pfeile.',
   },
   priester: {
     name: 'Priester', role: 'Heiler', icon: '✨',

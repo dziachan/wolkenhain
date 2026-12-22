@@ -513,25 +513,6 @@ export function skillVfx(fx, def, src, dst) {
       }
       fx.ring(s.x, s.z, '#ff3a2a', 0.5, 3, 0.5);
       return true;
-    case 'k_schildschlag':   // blaues Schild blitzt auf, Betäubungssterne kreisen
-      if (!dst) return true;
-      fx.particle({ map: TEX.shield(), x: t.x, y: th + 0.3, z: t.z, s: 2, s1: 3.6, life: 0.6, normal: true });
-      bang(fx, t.x, th, t.z, { c: '#8fc0ff', size: 2.6 });
-      focusLines(fx, t.x, th, t.z, { size: 5 });
-      fx.ring(t.x, t.z, '#9ec5ff', 0.3, 2.4, 0.4);
-      fx.shakeCam(0.45);
-      fx.sparks(t.x, th, t.z, '#bfe0ff', 16, 7);
-      orbit(fx, dst, TEX.star4(), { n: 4, r: 0.55, c: '#ffe066', life: 1.1, size: 0.45 });
-      return true;
-    case 'k_erdstoss':   // Felsdornen brechen im Kreis aus dem Boden
-      spikes(fx, s.x, s.z, { n: Math.round(14 * fx.q) + 4, r0: 1.2, r1: def.radius || 4, c: '#a87a4a', h: 2.2, delayStep: 18 });
-      crack(fx, s.x, s.z, { r: (def.radius || 4) * 0.8, c: '#ffb04a' });
-      bang(fx, s.x, y + 0.4, s.z, { c: '#d69a5a', size: 3.2 });
-      dust(fx, s.x, s.z, { r: 2, n: 16, sp: 6 });
-      fx.debris(s.x, y + 0.3, s.z, 16, 7);
-      fx.shock(s.x, s.z, '#d6a05a', def.radius || 4, 2, 100);
-      fx.shakeCam(0.9);
-      return true;
     case 'k_bollwerk':   // blaue Wabenkuppel
       dome(fx, src, { r: 1.7, c: '#7fb0ff', life: 1.6 });
       fx.rune(s.x, s.z, '#7fb0ff', 2.2, 1.6);
@@ -547,63 +528,7 @@ export function skillVfx(fx, def, src, dst) {
       fx.shakeCam(0.4);
       return true;
     // ---------------- Krieger mit Großschwert
-    case 'k_spalter': {   // riesiger senkrechter Hieb von oben, der Boden reißt in Schlagrichtung auf
-      if (!dst) return true;
-      crescent(fx, t.x, th + 1.2, t.z, { vertical: true, r: 3.6, c: '#cfe4ff', roll: 1.2, spin: -2.4, life: 0.4 });
-      later(140, () => {
-        crack(fx, s.x, s.z, { dir: yawTo, len: 9, c: '#8fc8ff' });
-        bang(fx, t.x, t.y + 0.5, t.z, { c: '#bfe0ff', size: 3.6 });
-        focusLines(fx, t.x, th, t.z, { size: 7 });
-        spikes(fx, t.x + Math.sin(yawTo) * 2, t.z + Math.cos(yawTo) * 2, { n: Math.round(6 * fx.q) + 3, r0: 0.3, r1: 1.8, c: '#9a8a7a', h: 1.4, life: 0.9 });
-        dust(fx, t.x, t.z, { r: 1.6, n: 12, sp: 5 });
-        fx.debris(t.x, t.y + 0.3, t.z, 14, 6);
-        fx.flash(t.x, th, t.z, '#bfe0ff', 5, 0.25);
-        fx.shakeCam(1.1);
-      });
-      return true;
-    }
-    case 'k_klingensturm': {   // drei feste Klingenringe drehen sich um den Krieger, Wind und Staub
-      const R = def.radius || 4.4;
-      for (let k = 0; k < 3; k++) crescent(fx, s.x, y + 0.7 + k * 0.35, s.z, { yaw: k * 2.1, tilt: k % 2 ? 0.18 : -0.12, r: R * (0.85 + k * 0.1), c: k === 1 ? '#ffffff' : '#bcd8ff', spin: 5.5, life: 0.5, delay: k * 90 });
-      later(60, () => swirl(fx, s.x, y + 0.3, s.z, { r: R * 0.7, n: 14, speed: 9, c: '#e8f2ff' }));
-      later(200, () => swirl(fx, s.x, y + 0.6, s.z, { r: R * 0.9, n: 10, speed: 10, c: '#ffffff' }));
-      dust(fx, s.x, s.z, { r: R * 0.6, n: 18, sp: 7, size: 1.2 });
-      fx.sparks(s.x, y + 1, s.z, '#e8f2ff', 30, 12);
-      fx.shakeCam(0.6);
-      return true;
-    }
     // ---------------- Faustkämpfer (Ki: orange-gold)
-    case 'f_serie': {   // fünf schnelle Treffer, der letzte kracht
-      if (!dst) return true;
-      focusLines(fx, t.x, th, t.z, { size: 6.5, life: 0.5, c: '#fff2d8' });
-      for (let k = 0; k < 4; k++) punchHit(fx, t.x, th, t.z, { c: k % 2 ? '#ffd23a' : '#ff8a2a', size: 1.7, delay: k * 75 });
-      punchHit(fx, t.x, th, t.z, { c: '#ff6a1a', size: 2.4, delay: 330, big: true });
-      later(330, () => fx.shock(t.x, t.z, '#ff9a3a', 2.6, 2, 70));
-      return true;
-    }
-    case 'f_haken': {   // Aufwärtshaken: Sichel nach oben, Windsäule, Stern über dem Kopf, Betäubung
-      if (!dst) return true;
-      crescent(fx, t.x, th + 0.3, t.z, { vertical: true, r: 2.4, c: '#ffd23a', roll: -0.4, spin: 2.6, life: 0.35 });
-      punchHit(fx, t.x, th + 0.4, t.z, { c: '#ffb020', size: 2.2, big: true, delay: 70 });
-      for (let k = 0; k < Math.round(10 * fx.q) + 3; k++) { const a = Math.random() * 6.28; fx.particle({ map: TEX.wind(), x: t.x + Math.cos(a) * 0.6, y: t.y + 0.2, z: t.z + Math.sin(a) * 0.6, vy: 9 + Math.random() * 4, s: 1.4, s1: 0.5, life: 0.4, rot: Math.PI / 2, tint: '#fff2c0' }); }
-      bang(fx, t.x, t.y + headOf(dst) + 0.9, t.z, { c: '#ffe066', size: 1.8, delay: 180 });
-      orbit(fx, dst, TEX.star4(), { n: 4, r: 0.55, c: '#ffe066', life: 1.3, size: 0.45 });
-      return true;
-    }
-    case 'f_beben': {   // Faust in den Boden: Krater, Risse, Felsen, Staubwalze
-      const R = def.radius || 3.8;
-      later(80, () => {
-        crack(fx, s.x, s.z, { r: R * 0.85, c: '#ff8a2a' });
-        bang(fx, s.x, y + 0.3, s.z, { c: '#ff8a2a', size: 3.6 });
-        spikes(fx, s.x, s.z, { n: Math.round(10 * fx.q) + 4, r0: 1.4, r1: R, c: '#9a7a5a', h: 1.3, delayStep: 14, life: 0.9 });
-        dust(fx, s.x, s.z, { r: R * 0.5, n: 20, sp: 7, size: 1.5 });
-        fx.debris(s.x, y + 0.3, s.z, 18, 8);
-        fx.shock(s.x, s.z, '#ff9a3a', R, 3, 90);
-        fx.flash(s.x, y + 0.5, s.z, '#ff8a2a', 5, 0.25);
-        fx.shakeCam(1.2);
-      });
-      return true;
-    }
     case 'f_rausch': {   // Kampfrausch: lodernde Ki-Aura, Fokuslinien, Bodenstoß
       fx.pillar(s.x, s.z, '#ff6a1a', 4.5, 1.1, 1.1);
       for (let k = 0; k < 4; k++) later(k * 160, () => rise(fx, s.x, y, s.z, TEX.flame(), { n: 12, r: 0.8, size: 1.5, vy: 4.5, life: 0.7, normal: false, c: k % 2 ? '#ffb020' : '#ff4a1a', delay: 15 }));
@@ -614,34 +539,13 @@ export function skillVfx(fx, def, src, dst) {
       fx.shakeCam(0.5);
       return true;
     }
-    case 'f_tornado': {   // Wirbelfaust: Ki-Ringe, Schläge ringsum, Windhose
-      const R = def.radius || 4.6;
-      for (let k = 0; k < 2; k++) crescent(fx, s.x, y + 0.8 + k * 0.5, s.z, { yaw: k * 3, tilt: k ? 0.2 : -0.15, r: R * 0.8, c: k ? '#ffd23a' : '#ff8a2a', spin: 6.5, life: 0.55, delay: k * 120 });
-      for (let k = 0; k < 8; k++) { const a = (k / 8) * 6.28 + 0.3; punchHit(fx, s.x + Math.cos(a) * R * 0.6, y + 1, s.z + Math.sin(a) * R * 0.6, { c: k % 2 ? '#ffd23a' : '#ff8a2a', size: 1.6, delay: 40 + k * 45 }); }
-      later(40, () => swirl(fx, s.x, y + 0.3, s.z, { r: R * 0.55, n: 16, speed: 10, up: 3.5, c: '#fff0d0' }));
-      dust(fx, s.x, s.z, { r: R * 0.5, n: 16, sp: 6 });
-      later(400, () => { bang(fx, s.x, y + 1.4, s.z, { c: '#ff6a1a', size: 3.2 }); fx.shakeCam(0.8); });
-      return true;
-    }
     // ---------------- Magier
-    case 'm_frostnova':   // Eiskristalle schießen ringförmig nach außen
-      for (let ring = 0; ring < 3; ring++) later(ring * 90, () => spikes(fx, s.x, s.z, { n: Math.round((8 + ring * 4) * fx.q) + 3, r0: 1 + ring * 1.2, r1: 1.6 + ring * 1.2, c: '#bff0ff', h: 1.8 - ring * 0.3, ice: true, life: 1.3 }));
-      fx.rune(s.x, s.z, '#bfefff', (def.radius || 4) * 1.1, 1.3);
-      rise(fx, s.x, y + 0.3, s.z, TEX.snow(), { n: 16, r: def.radius || 4, size: 0.55, vy: 1.2, life: 1.4, normal: false, c: '#e0f8ff', spin: 3 });
-      fx.burst(s.x, y + 0.4, s.z, '#e8fbff', 30, 7, 0.7, 0.8, 0.4);
-      fx.flash(s.x, y + 1, s.z, '#8fe8ff', 5);
-      return true;
     case 'm_manaschild':   // violette Kugel mit kreisenden Runen
       dome(fx, src, { r: 1.5, c: '#9a8cff', life: 1.6, hex: false });
       orbit(fx, src, TEX.star4(), { n: 5, r: 1.2, y: 1.1, c: '#c8b8ff', life: 1.6, size: 0.55, speed: 3 });
       fx.rune(s.x, s.z, '#9a8cff', 2.2, 1.6);
       return true;
-    case 'm_meteor': return false;   // eigener Bodeneffekt (Feuerball vom Himmel)
     // ---------------- Waldläufer
-    case 'w_gezielt':   // Fadenkreuz auf dem Ziel
-      if (dst) icon(fx, dst, TEX.crosshair(), { c: '#ffb020', size: 1.6, life: 0.9 });
-      return true;
-    case 'w_gift': return true;   // Wirkung beim Einschlag
     case 'w_salto':   // Windbögen und Federn
       for (let k = 0; k < 3; k++) arc(fx, s.x, y + 0.8 + k * 0.3, s.z, { yaw: k * 2, tilt: 1.2, r: 1.6, c: '#9fe0ff', th: 3.2, life: 0.4, delay: k * 50 });
       feathers(fx, s.x, y, s.z, { n: 8, r: 1, c: '#e8f8ff' });
@@ -657,15 +561,6 @@ export function skillVfx(fx, def, src, dst) {
       beam(fx, t.x, t.z, { c: '#7dff9a', w: 0.9, life: 0.9 });
       rise(fx, t.x, t.y + 0.3, t.z, TEX.plus(), { n: 7, r: 0.8, size: 0.45, vy: 2.2 });
       rise(fx, t.x, t.y + 0.3, t.z, TEX.leaf(), { n: 8, r: 1, size: 0.4, vy: 1.6, spin: 4, spread: 0.8 });
-      return true;
-    case 'p_licht':   // heiliger Strahl vom Himmel auf das Ziel
-      if (!dst) return true;
-      later(120, () => {
-        beam(fx, t.x, t.z, { c: '#ffd860', w: 1.4, life: 0.9 });
-        fx.particle({ map: TEX.cross(), x: t.x, y: th + 0.3, z: t.z, s: 1.5, s1: 4, life: 0.35 });
-        fx.sparks(t.x, th, t.z, '#fff6c0', 20, 8);
-        feathers(fx, t.x, t.y, t.z, { n: 6, r: 1 });
-      });
       return true;
     case 'p_segen':   // goldene Flügel an allen Verbündeten
       for (const a of alliesNear(fx, src)) {
@@ -696,7 +591,6 @@ export function skillVfx(fx, def, src, dst) {
   }
   return false;
 }
-
 // Einschlag von Geschossen je Fertigkeit
 export function skillHit(fx, def, src, dst) {
   if (!dst) return;
@@ -707,24 +601,6 @@ export function skillHit(fx, def, src, dst) {
       fx.burst(t.x, th, t.z, '#b9b2a6', 12, 3, 0.6, 0.4);
       fx.particle({ map: TEX.star4(), x: t.x, y: th, z: t.z, s: 0.8, s1: 2, life: 0.18, tint: '#ffffff' });
       break;
-    case 'm_feuerball':   // Feuerexplosion: Flammen, Rauch, Funken
-      rise(fx, t.x, t.y, t.z, TEX.flame(), { n: 22, r: 1.2, size: 2, vy: 3.5, life: 0.8, normal: false, c: '#ffb060', delay: 12 });
-      fx.ring(t.x, t.z, '#ff8a2a', 0.3, 3, 0.45);
-      rise(fx, t.x, t.y + 0.8, t.z, TEX.smoke(), { n: 8, r: 0.8, size: 1.6, vy: 1.4, life: 1.3, delay: 40 });
-      fx.burst(t.x, th, t.z, '#ff8a2a', 26, 6, 0.9, 0.6);
-      fx.flash(t.x, th, t.z, '#ff8a2a', 5, 0.3);
-      fx.scorch(t.x, t.z, 1.6, '#2a1008', 2.5);
-      break;
-    case 'w_gezielt':   // goldener Durchschuss
-      fx.particle({ map: TEX.star4(), x: t.x, y: th, z: t.z, s: 1, s1: 3.2, life: 0.25, tint: '#ffe066' });
-      fx.sparks(t.x, th, t.z, '#ffe066', 18, 8);
-      { const d = V(t.x - src.rx, 0, t.z - src.rz).normalize(); bolt(fx, V(t.x, th, t.z), V(t.x + d.x * 4, th, t.z + d.z * 4), { c: '#ffd45a', w: 0.05, flicks: 1, life: 0.3 }); }
-      break;
-    case 'w_gift':   // Giftblasen und grüne Wolke
-      rise(fx, t.x, t.y + 0.4, t.z, TEX.bubble(), { n: 12, r: 0.8, size: 0.45, vy: 1.2, life: 1.4, delay: 50 });
-      fx.burst(t.x, th, t.z, '#8fe35a', 18, 3, 0.9, 0.7, 0.4);
-      break;
-    case 'p_licht': break;   // schon beim Wirken (Strahl vom Himmel)
     default:
       fx.burst(t.x, th, t.z, def.icon?.c || '#ffffff', 14, 4, 0.6, 0.4);
   }
@@ -737,3 +613,6 @@ export function chainBolt(fx, a, b) {
   fx.particle({ map: TEX.star4(), x: b.rx, y: (b.ry || 0) + 1.1, z: b.rz, s: 1, s1: 3, life: 0.3, tint: '#fff6a0' });
   fx.sparks(b.rx, (b.ry || 0) + 1.1, b.rz, '#fff6a0', 14, 7);
 }
+
+// Bausteine für die Hauptskills (buildfx.js)
+export { TEX, V, later, snd, add, glowMat, H, pos, headOf, arc, spikes, dome, bolt, beam, wings, icon, orbit, rise, feathers, bang, focusLines, crescent, crack, dust, swirl, punchHit, alliesNear };

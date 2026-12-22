@@ -1,4 +1,6 @@
 // Server-Entitäten: Spieler, Monster, Bodenbeute, NPCs.
+import { SKILLS } from '../shared/data/skills.js';
+import { PATHS, MAIN } from '../shared/data/paths.js';
 import { COSTUMES, wardrobe } from '../shared/data/costumes.js';
 import { computeStats, mobStats } from '../shared/formulas.js';
 import { ITEMS, fitsClass } from '../shared/data/items.js';
@@ -51,6 +53,10 @@ export class Player {
     }
     this.returnWeapons();
     this.c.talents ||= {};
+    // Frühere Klassenangriffe stecken jetzt im Hauptskill: Punkte zurückgeben, Leiste aufräumen
+    for (const id of Object.keys(this.c.skills)) if (!SKILLS[id] && id !== MAIN) delete this.c.skills[id];
+    this.c.hotbar = (this.c.hotbar || []).map((h) => (h?.s && !SKILLS[h.s] && h.s !== MAIN ? null : h));
+    if (this.c.build && PATHS[this.c.build.path]?.cls !== this.c.cls) { this.c.build = null; delete this.c.skills[MAIN]; }
     this.c.kills ||= {};
     this.c.ach ||= {};
     this.c.found ||= {};

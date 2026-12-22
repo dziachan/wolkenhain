@@ -1,6 +1,8 @@
 // Kampf: Schaden, Heilung, Tod, Erfahrung, Beute, Fertigkeiten.
 import { G, notice, sysMsg, sendAll } from './game.js';
 import { Drop } from './entities.js';
+import { autoMain, defOf, execMain, stanceHit, spreadDots, guardOf, nodeNews } from './builds.js';
+import { MAIN } from '../shared/data/paths.js';
 import { mitigate, missChance, levelDiffXp, xpToNext, XP_RATE } from '../shared/formulas.js';
 import { SKILLS, skillValues } from '../shared/data/skills.js';
 import { QUESTS, NPCS } from '../shared/data/npcs.js';
@@ -72,7 +74,7 @@ export function damageMob(p, mob, amount, o = {}) {
   mob.hp -= v;
   if (!mob.tag) mob.tag = p.tagKey();
   addThreat(mob, p, v * p.s.threatMul * (o.threat || 1));
-  inst.near(mob, { t: 'h', s: p.id, d: mob.id, v, c: o.crit ? 1 : 0, k: o.skill, dot: o.dot ? 1 : 0, hp: Math.max(0, mob.hp), mhp: mob.maxHp });
+  inst.near(mob, { t: 'h', s: p.id, d: mob.id, v, c: o.crit ? 1 : 0, k: o.skill, b: o.big ? 1 : undefined, sd: o.side ? 1 : undefined, dot: o.dot ? 1 : 0, hp: Math.max(0, mob.hp), mhp: mob.maxHp });
   if (!o.proc && !o.dot) procs(p, mob, v, o, fx);
   if (mob.hp <= 0) killMob(mob, p);
 }
@@ -105,7 +107,7 @@ export function damagePlayer(src, p, amount, o = {}) {
     inst.near(p, { t: 'h', s: src.id, d: p.id, m: 1 });
     return;
   }
-  let d = mitigate(amount * (0.9 + rnd() * 0.2), p.s.def) * (1 - p.s.dmgTaken);
+  let d = mitigate(amount * (0.9 + rnd() * 0.2), p.s.def) * (1 - p.s.dmgTaken) * (1 - guardOf(p));
   d = Math.max(1, Math.round(d));
   let ab = 0;
   if (p.shield > 0) {
@@ -202,6 +204,7 @@ export function killMob(mob, killer) {
   mob.dead = true;
   mob.hp = 0;
   mob.diedAt = now;
+  spreadDots(mob);
   inst.near(mob, { t: 'die', id: mob.id }, 60);
   const { list, key } = creditGroup(mob, killer);
   const n = list.length;
@@ -357,6 +360,7 @@ export function applyLevelUps(p) {
       sysMsg(p, '★ Stufe 15! Meisterin Elara in Wolkenhain wartet auf dich, um deine Klasse zu wählen.');
     }
     if (p.c.level % 5 === 0) sendAll({ t: 'chat', ch: 'world', from: '★', msg: `${p.name} hat Stufe ${p.c.level} erreicht!` });
+    nodeNews(p, before);
     if ([8, 16, 24].some(lvl => before < lvl && lvl <= c.level)) notice(p, 'Neues Talent wählbar! Öffne die Fertigkeiten (K).', 'class');
     checkAch(p);
     if (p.party) p.party.dirty = true;
@@ -388,6 +392,9 @@ function questProgress(p, mobId) {
   }
 }
 
+// Automatische Wiederholung des Hauptskills (Instanz ruft das statt des normalen Angriffs)
+export const tryMain = (p, m, now) => autoMain(p, m, now, (q, t) => useSkill(q, MAIN, t.id));
+
 // ---------------------------------------------------------------- Angriffe
 export function playerAutoAttack(p, mob) {
   const inst = p.inst;
@@ -400,14 +407,14 @@ export function playerAutoAttack(p, mob) {
     const mult = s.wtype === 'bow' ? 1 + Math.min(0.2, Math.max(0, dist(p, mob) - 3) * 0.025) : s.wtype === 'scepter' ? 0.85 : 1;
     inst.later(tt + 120, () => {
       if (mob.dead || mob.inst !== inst || p.inst !== inst) return;
-      const r = s.magic ? magicDamage(p, mob, mult) : physDamage(p, mob, mult);
+      const r = stanceHit(p, mob, s.magic ? magicDamage(p, mob, mult) : physDamage(p, mob, mult));
       damageMob(p, mob, r.d, r);
     });
   } else {
     inst.near(p, { t: 'atk', s: p.id, d: mob.id });
     inst.later(180, () => {
       if (mob.dead || mob.inst !== inst || p.inst !== inst) return;
-      const r = physDamage(p, mob, 1);
+      const r = stanceHit(p, mob, physDamage(p, mob, 1));
       damageMob(p, mob, r.d, r);
     });
   }
@@ -444,8 +451,8 @@ export function partyNear(p, radius) {
 }
 
 export function useSkill(p, id, tid, x, z) {
-  const def = SKILLS[id];
-  if (!def) return fail(p, 'Unbekannte Fertigkeit');
+  const def = defOf(p, id);
+  if (!def) return fail(p, id === MAIN ? 'Wähle zuerst deinen Pfad (K)' : 'Unbekannte Fertigkeit');
   const lv = p.c.skills[id] | 0;
   if (lv < 1) return fail(p, 'Fertigkeit noch nicht gelernt');
   if (def.cls !== 'vagabund' && def.cls !== p.c.cls) return fail(p, 'Falsche Klasse');
@@ -457,7 +464,13 @@ export function useSkill(p, id, tid, x, z) {
   if (p.mp < vals.mp) return fail(p, 'Nicht genug Mana');
   const inst = p.inst;
   let target = null;
-  if (def.type === 'melee' || def.type === 'target') {
+  if (id === MAIN) {
+    target = inst.mobs.get(tid);
+    if (target?.dead) target = null;
+    if (!target && !def.noTarget && !['stance', 'aoeSelf'].includes(def.type)) return fail(p, 'Kein gültiges Ziel');
+    if (target && !['stance', 'aoeSelf'].includes(def.type) && dist(p, target) > Math.max(def.range, p.s.range) + 1.4 + target.radius) return fail(p, 'Zu weit entfernt');
+    if (target) { x = target.x; z = target.z; }
+  } else if (def.type === 'melee' || def.type === 'target') {
     target = inst.mobs.get(tid);
     if (!target || target.dead) return fail(p, 'Kein gültiges Ziel');
     const range = def.type === 'melee' ? p.s.range + 1.0 + target.radius : def.range + 1 + target.radius;
@@ -478,7 +491,7 @@ export function useSkill(p, id, tid, x, z) {
   if (p.sit) p.sit = false;
   if (def.cast > 0) {
     p.casting = { id, lv, tid: target?.id, x, z, until: now + def.cast * 1000, sx: p.x, sz: p.z };
-    inst.near(p, { t: 'cast', s: p.id, k: id, dur: def.cast * 1000, d: target?.id, x, z });
+    inst.near(p, { t: 'cast', s: p.id, k: id, dur: def.cast * 1000, d: target?.id, x, z, v: id === MAIN ? def.name : undefined });
     return true;
   }
   execSkill(p, def, lv, target, x, z);
@@ -494,9 +507,17 @@ export function cancelCast(p) {
 export function finishCast(p) {
   const c = p.casting;
   p.casting = null;
-  const def = SKILLS[c.id];
+  const def = defOf(p, c.id);
   const inst = p.inst;
   let target = null;
+  if (!def) { inst.near(p, { t: 'castx', s: p.id }); return; }
+  if (c.id === MAIN) {
+    target = inst.mobs.get(c.tid);
+    if (!target || target.inst !== inst || dist(p, target) > def.range + 4 + target.radius) { inst.near(p, { t: 'castx', s: p.id }); return; }
+    if (target.dead) { inst.near(p, { t: 'castx', s: p.id }); return; }
+    execMain(p, def, target, target.x, target.z);
+    return;
+  }
   if (def.type === 'target' || def.type === 'melee') {
     target = inst.mobs.get(c.tid);
     if (!target || target.dead || dist(p, target) > def.range + 3 + target.radius) {
@@ -512,7 +533,7 @@ export function finishCast(p) {
   execSkill(p, def, c.lv, target, c.x, c.z);
 }
 
-function addBuff(p, id, mods, dur, shield = false) {
+export function addBuff(p, id, mods, dur, shield = false) {
   p.buffs = p.buffs.filter((b) => b.id !== id);
   p.buffs.push({ id, until: G.now + dur * 1000, mods, shield });
   p.recalc();
@@ -520,6 +541,7 @@ function addBuff(p, id, mods, dur, shield = false) {
 }
 
 export function execSkill(p, def, lv, target, x, z) {
+  if (def.id === MAIN) { execMain(p, def, target, x, z); return; }
   const inst = p.inst;
   const now = G.now;
   const vals = skillValues(def, lv);

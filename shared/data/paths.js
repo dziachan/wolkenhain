@@ -303,22 +303,22 @@ path('pfeilsturm', {
 
 // ------------------------------------------------------------------ Priester
 path('richter', {
-  cls: 'priester', name: 'Lichtrichter', role: 'Licht als Waffe', icon: { k: 'light', c: '#fff0a0' }, sc: { int: 1.0 }, magic: true, pow: 1,
-  desc: 'Der Himmel schlägt für dich zu. Du sammelst Siegel und sprichst dann das Urteil.',
-  play: 'Heiliges Licht und Lichtlanze setzen Siegel, das Urteil verbraucht sie.',
+  cls: 'priester', name: 'Lichtrichter', role: 'Heilt durch Angreifen', icon: { k: 'light', c: '#fff0a0' }, sc: { int: 1.0 }, magic: true, pow: 1,
+  desc: 'Du kämpfst mitten in deiner Gruppe: Jeder deiner Lichttreffer heilt alle, die nah am Gegner stehen.',
+  play: 'Bannkreis um dich legen, im Kreis kämpfen, drei Siegel sammeln und mit dem Urteil die ganze Gruppe schützen.',
   kit: [
-    { name: 'Heiliges Licht', type: 'target', at: 120, range: 11, cast: 0.5, cd: 3, dmg: 1.6, mark: { k: 'siegel', max: 3, dur: 10 }, look: 'p_licht', icon: 'light', text: 'Ein Strahl von oben. Setzt ein Siegel (bis zu 3).' },
-    { name: 'Lichtlanze', type: 'line', at: 300, range: 12, width: 2.1, cd: 7, dmg: 1.5, mark: { k: 'siegel', max: 3, dur: 10 }, look: 'lichtlanze', icon: 'spear', text: 'Durchdringt alle in der Linie und setzt bei jedem ein Siegel.' },
-    { name: 'Bannkreis', type: 'ground', range: 11, radius: 4, delay: 0.45, cd: 13, dmg: 0.5, slow: 0.4, slowDur: 1.5, zone: { dur: 6, r: 4, f: 0.24, slow: 0.4, heal: 0.22 }, look: 'bann', icon: 'circle', text: '6 Sek. heiliger Boden: verletzt und bremst Gegner, heilt dich und deine Gruppe.' },
-    { name: 'Urteil', type: 'target', at: 420, range: 12, cd: 9, dmg: 1.4, eat: 'siegel', eatX: 0.6, splash: 3.4, splashF: 0.65, look: 'gericht', icon: 'hammer', c: '#ffd45a', text: 'Verbraucht alle Siegel für Säulen aus Licht: je Siegel +60 % Schaden.' },
-    { name: 'Jüngster Tag', type: 'ground', range: 12, radius: 6, delay: 0.7, cd: 45, dmg: 7, look: 'ult', icon: 'sun', text: 'Der Himmel öffnet sich über deinen Gegnern.' },
+    { name: 'Heiliges Licht', type: 'target', at: 120, range: 6, cast: 0.5, cd: 3, dmg: 1.6, bless: 0.25, blessR: 6.5, mark: { k: 'siegel', max: 3, dur: 10 }, look: 'p_licht', icon: 'light', text: 'Ein Strahl von oben, der ein Siegel setzt (bis zu 3). Heilt dich und alle Verbündeten bis 6,5 m um das Ziel.' },
+    { name: 'Lichtlanze', type: 'line', at: 300, range: 8, width: 2.4, cd: 7, dmg: 1.5, bless: 0.25, blessR: 6.5, mark: { k: 'siegel', max: 3, dur: 10 }, look: 'lichtlanze', icon: 'spear', text: 'Durchdringt alle in der Linie und setzt bei jedem ein Siegel. Heilt Verbündete, die nah an den Getroffenen stehen.' },
+    { name: 'Bannkreis', type: 'aoeSelf', at: 450, radius: 4.8, noTarget: true, cd: 13, dmg: 0.5, slow: 0.4, slowDur: 1.5, zone: { dur: 7, r: 4.8, f: 0.24, slow: 0.4, heal: 0.1, power: 0.2 }, look: 'bann', icon: 'circle', text: 'Du steckst 7 Sek. lang deine Kampfzone ab. Du und deine Gruppe richtet darin 20 % mehr Schaden an und werdet leicht geheilt, Gegner werden verletzt und gebremst.' },
+    { name: 'Urteil', type: 'target', at: 420, range: 6, cd: 9, dmg: 1.4, eat: 'siegel', eatX: 0.6, sealN: 3, sealWard: 0.1, splash: 3.4, splashF: 0.65, look: 'gericht', icon: 'hammer', c: '#ffd45a', text: 'Verbraucht alle Siegel: je Siegel +60 % Schaden. Bei drei Siegeln bekommt deine ganze Gruppe einen Schutzschild.' },
+    { name: 'Jüngster Tag', type: 'ground', range: 6, radius: 6.5, delay: 0.7, cd: 45, dmg: 7, blessAll: 0.3, look: 'ult', icon: 'sun', text: 'Der Himmel öffnet sich: vernichtet Gegner und heilt alle Verbündeten in der Fläche um 30 % ihres Lebens.' },
   ],
   forms: [
-    { name: 'Himmelsgericht', icon: 'hammer', text: 'Urteil trifft ein viel größeres Gebiet mit voller Wucht.', set: { 4: { splash: 5, splashF: 1 } } },
+    { name: 'Himmelsgericht', icon: 'hammer', text: 'Urteil trifft ein viel größeres Gebiet mit voller Wucht, und sein Schild ist stärker.', set: { 4: { splash: 5, splashF: 1, sealWard: 0.15 } } },
     { name: 'Lichtflut', icon: 'light', text: 'Heiliges Licht ohne Zauberzeit, Lichtlanze lädt ein Drittel schneller.', set: { 1: { cast: 0 }, 2: { cdX: 0.67 } } },
   ],
   mods: [
-    { name: 'Gnade', icon: 'heal', text: '35 % des Schadens deiner Lichtstrahlen heilen den am stärksten Verletzten.', set: { 1: { mend: 0.35, mendN: 1 }, 2: { mend: 0.35, mendN: 1 }, 4: { mend: 0.35, mendN: 1 } } },
+    { name: 'Gnade', icon: 'heal', text: 'Heiliges Licht und Lichtlanze heilen viel stärker und bis 9 m weit. Auch das Urteil heilt.', set: { 1: { bless: 0.42, blessR: 9 }, 2: { bless: 0.42, blessR: 9 }, 4: { bless: 0.3, blessR: 9 } } },
     { name: 'Blendung', icon: 'eye', text: '+14 % Krit auf alles.', set: { '*': { critAdd: 14 } } },
   ],
   master: { name: 'Letzte Instanz', text: 'Jüngster Tag ist nach 32, Urteil nach 7 Sek. wieder bereit.', set: { 5: { cd: 32 }, 4: { cd: 7 } } },
@@ -421,6 +421,10 @@ export function kitNumbers(d, lv) {
   if (d.dot) out.push(`${pc(d.dot * m)} pro Sek.${d.stacks > 1 ? ' je Stapel' : ''} für ${d.dotDur} s`);
   if (d.zone) out.push(`${pc(d.zone.f * m)} pro Sek. am Boden`);
   if (d.care) out.push(`heilt ${pc(d.care * m)}`);
+  if (d.bless) out.push(`heilt ${pc(d.bless)} des Schadens bis ${de(d.blessR)} m`);
+  if (d.zone?.power) out.push(`+${pc(d.zone.power)} Schaden im Kreis`);
+  if (d.sealWard) out.push(`Schild ${pc(d.sealWard * m)} bei ${d.sealN} Siegeln`);
+  if (d.blessAll) out.push(`heilt ${pc(d.blessAll)} des Lebens`);
   if (d.ward) out.push(`Schild ${pc(d.ward)} deines Lebens`);
   if (d.wardAll) out.push(`Schild ${pc(d.wardAll * m)} des Lebens`);
   if (d.critAdd) out.push(`+${d.critAdd} % Krit`);

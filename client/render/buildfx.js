@@ -2,7 +2,7 @@
 // d = fertige Definition aus shared/data/paths.js (id, look, icon, radius, range, waves, ult …), einmal je Einsatz aufgerufen.
 import { TEX, later, pos, headOf, icon, orbit, bang, dust } from './skillfx.js';
 import { meleeVfx, spirit } from './meleefx.js';
-import { chargeVfx, magicVfx, magicBurst, magicZone, magicChain, frozen, autoShot } from './magicfx.js';
+import { chargeVfx, magicVfx, magicBurst, magicZone, magicChain, frozen, autoShot, blessing, sealShield } from './magicfx.js';
 
 const far = (fx, x, z) => { const m = fx.game.me; return m ? Math.hypot(x - m.rx, z - m.rz) > 26 : false; };
 
@@ -36,6 +36,8 @@ export function buildFx(fx, m) {
   switch (m.fx) {
     case 'zone': magicZone(fx, m, far); return true;
     case 'blitz': case 'gift': case 'schnapp': case 'zuenden': case 'ausbruch': return far(fx, m.x, m.z) || magicBurst(fx, m);
+    case 'segen': if (e && !far(fx, e.rx, e.rz)) blessing(fx, m.x, m.z, e); return true;
+    case 'siegelschild': if (e && !far(fx, e.rx, e.rz)) sealShield(fx, e); return true;
     case 'frozen': if (e) frozen(fx, e, m.ms / 1000); return true;
     case 'nerv': if (e) { bang(fx, m.x, (e.ry || 0) + headOf(e) * 0.7, m.z, { c: '#ffe05a', size: 2.8 }); orbit(fx, e, TEX.star4(), { n: 4, r: 0.55, life: 1, size: 0.45 }); fx.shakeCam(0.3); } return true;
     case 'path': if (e) { fx.pillar(e.rx, e.rz, m.c, 10, 1.6, 1.4); fx.rune(e.rx, e.rz, m.c, 3.4, 1.8); fx.spiral(e.rx, e.ry || 0, e.rz, m.c, 46, 1.6, 6); fx.shock(e.rx, e.rz, m.c, 6, 4, 110); } return true;

@@ -31,8 +31,11 @@ const step = (dt) => {
 };
 // was der Server zusätzlich meldet: Bodenzonen, platzende Zustände, einzelne Blitze
 const server = (def) => {
-  const H = hitAt(def), x = dst.rx, z = 0, send = (ms, m) => window.setTimeout(() => fx.buildFx(m), ms);
+  const H = hitAt(def), x = def.type === 'aoeSelf' && def.look === 'bann' ? src.rx : dst.rx, z = 0, send = (ms, m) => window.setTimeout(() => fx.buildFx(m), ms);
   if (def.zone) send(H, { fx: 'zone', k: def.look, x, z, r: def.zone.r, ms: def.zone.dur * 1000 });
+  game.ents.set('src', src);
+  if (def.bless || def.blessAll) send(H, { fx: 'segen', id: 'src', x: dst.rx, z });
+  if (def.sealWard) send(H, { fx: 'siegelschild', id: 'src' });
   if (def.type === 'trap') { send(0, { fx: 'zone', k: def.look, x, z, r: def.radius * 0.5, ms: 10000, id: 'f' }); send(H + 700, { fx: 'schnapp', x, z, r: def.radius, id: 'f' }); }
   if (def.type === 'burst') send(H, { fx: def.look, x, z, r: 2.4 });
   if (def.look === 'gewitter') for (let w = 0; w < def.waves; w++) send(H + w * def.waveMs, { fx: 'blitz', x: x + (w % 3) - 1, z: (w % 2) * 2 - 1 });

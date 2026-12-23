@@ -94,6 +94,22 @@ send({ t: 'build', a: 'path', id: 'kampf' }); assert.equal(p.c.build.path, 'kamp
 assert.ok(!p.c.hotbar.some((h) => h?.s?.startsWith('quell')) && p.c.hotbar.some((h) => h?.s === 'kampf1'), 'Leiste getauscht');
 const old = { cls: 'magier', level: 24, build: { path: 'frost', form: 1 }, skills: { haupt: 8, m_siphon: 2, v_hieb: 3 }, hotbar: [{ s: 'haupt' }, { s: 'v_hieb' }, { s: 'm_siphon' }, null, null, null, null, null, { i: 'mana' }, null] };
 syncKit(old); assert.equal(old.skills.haupt, undefined); assert.equal(Object.keys(old.skills).filter((k) => KIT[k]).length, 5); assert.deepEqual(old.hotbar.slice(0, 2).map((h) => h.s), ['frost1', 'frost2']); assert.ok(['frost3', 'frost4', 'frost5', 'm_siphon', 'v_hieb'].every((k) => old.hotbar.some((h) => h?.s === k)), JSON.stringify(old.hotbar));
+// Lichtrichter in der Gruppe: heilt durch Treffer, aber nur nah am Gegner; Kampfzone, Siegelschild, Jüngster Tag
+{
+  const ev2 = [], sock2 = { readyState: 1, send: (d) => ev2.push(JSON.parse(d)) };
+  core.message(sock2, JSON.stringify({ t: 'auth', name: 'Mitstreiter', pass: 'test123' })); core.message(sock2, JSON.stringify({ t: 'create', look: {} }));
+  const q = sock2.player, c = p.c; if (q.inst !== inst) { q.inst.players.delete(q.id); q.inst = inst; inst.players.set(q.id, q); }
+  p.party = q.party = { members: [p, q], leader: p, id: 'probe' };
+  c.level = 29; c.gold = 1e6; p.combatUntil = 0; c.stats = { str: 5, vit: 5, dex: 5, int: 60 }; send({ t: 'build', a: 'path', id: 'richter' }); send({ t: 'build', a: 'form', i: 0 }); send({ t: 'build', a: 'mod', i: 1 }); p.recalc();
+  const m = new Mob('puppe', 160, 294, inst); m.maxHp = m.hp = 1e9; inst.addMob(m);
+  const at = (o, x, z) => { o.x = x; o.z = z; o.dashUntil = 0; }, cast = (n) => { p.cd = {}; p.gcdUntil = 0; p.mp = p.s.maxMp; send({ t: 'skill', k: 'richter' + n, id: m.id }); step(1500); }, low = () => { p.hp = p.s.maxHp * 0.3; q.hp = q.s.maxHp * 0.3; };
+  at(p, 160, 289); at(q, 162, 294); low(); let h = q.hp; cast(1); cast(1); assert.ok(q.hp > h * 1.1 && p.hp > p.s.maxHp * 0.33, 'Heiliges Licht heilt beide am Gegner');
+  at(q, 160, 306); low(); h = q.hp; ev = []; cast(1); assert.ok(!ev.some((e) => e.t === 'heal' && e.d === q.id), 'weit weg vom Gegner keine Heilung');
+  at(q, 160, 287); const a0 = q.s.atk, m0 = p.s.matk; cast(3); assert.ok(q.s.atk > a0 && p.s.matk > m0 * 1.15, 'Kampfzone verstärkt die Gruppe'); step(8000); assert.ok(q.s.atk <= a0 && p.s.matk <= m0, 'Kampfzone endet');
+  p.shield = q.shield = 0; m.marks = []; cast(1); cast(4); assert.ok(!q.shield, 'ein Siegel gibt keinen Schild'); for (let k = 0; k < 4; k++) cast(1); cast(4); assert.ok(q.shield > 0 && p.shield > 0, 'drei Siegel schützen die Gruppe');
+  at(q, 160, 306); low(); cast(5); assert.ok(p.hp > p.s.maxHp * 0.55 && q.hp < q.s.maxHp * 0.5, 'Jüngster Tag heilt nur in der Fläche');
+  p.party = q.party = null;
+}
 assert.equal(errors.length, 0, errors.slice(0, 2).join('\n'));
 console.log('Alle Wege geprüft.');
 process.exit(0);

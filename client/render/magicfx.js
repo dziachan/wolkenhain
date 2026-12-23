@@ -393,7 +393,8 @@ export function magicVfx(fx, d, src, dst, x, z, { me, yaw }) {
       trail(fx, src, 'w', { from: T - 90, to: T + 60, c: '#ffc93a', core: '#fffbe2', w: 0.4 });
       on(T - 200, () => { const l = lightLance(); add(fx, l, 0.2, (k) => { l.position.copy(tip('rh')).add(V(0, 0.18, 0)); l.rotation.set(0, src.avYaw ?? yaw, k * 6); l.scale.setScalar(0.2 + 0.8 * k); }); });
       on(T - 20, () => { const a = tip('rh'), b = dir(yaw, d.range, 1).add(V(src.rx, 0, src.rz)); b.y += H(fx, b.x, b.z); const l = lightLance(); flight(fx, a, b, l, 150, { spin: 12, onHit: (p) => { bang(fx, p.x, p.y, p.z, { c: '#ffd45a', size: 2.6 }); mark(fx, 'licht', p.x, p.z, 1.5, { c: '#ffcf4a', life: 0.7 }); motes(fx, p.x, p.y - 0.6, p.z, 8, 0.8); } }); ribbon(fx, () => (l.visible && l.parent ? [l.position.clone().add(V(0, 0.34, 0)), l.position.clone().add(V(0, -0.34, 0))] : null), { life: 0.17, keep: 0.4, c: '#ffc93a', core: '#fffef0' }); for (let k = 1; k < 6; k++) later(k * 24, () => { const p = a.clone().lerp(b, k / 6); const h = new THREE.Mesh(new THREE.TorusGeometry(0.6, 0.05, 8, 30), gold()); h.position.copy(p); h.rotation.y = yaw; add(fx, h, 0.42, (q) => { h.scale.setScalar(0.4 + out3(q * 1.4) * 1.1); h.material.transparent = true; h.material.opacity = 1 - q; }); }); fx.shakeCam(0.3); }); break;
-    case 'richter3':   // sechs Schwerter aus Licht stecken den Kreis ab
+    case 'richter3':   // sechs Schwerter aus Licht stecken die Kampfzone um den Richter ab
+      x = src.rx; z = src.rz; on(T, () => { ring(fx, x, z, '#ffd45a', 0.3, R * 0.6, 0.4); crack(fx, x, z, { r: R * 0.55, c: '#ffe07a', life: 1.2 }); });
       ribbon(fx, (t) => { const p = tip(); return t < T / 1000 ? [p, p.clone().add(V(0, -0.16, 0))] : null; }, { life: T / 1000, keep: 0.4, c: '#ffc93a', core: '#fffbe2' });
       for (let k = 0; k < 6; k++) { const a = k / 6 * TAU, px = x + Math.cos(a) * R * 0.93, pz = z + Math.sin(a) * R * 0.93; dropSword(fx, px, pz, 0.8, { delay: T - 260 + k * 45, stay: (d.zone?.dur || 6) - 0.1, yaw: -a, onHit: (y) => { ring(fx, px, pz, '#ffd45a', 0.1, 1, 0.3); fx.sparks(px, y + 0.3, pz, '#ffe28a', 6, 4); } }); }
       later(T, () => { shock(fx, x, z, '#ffd45a', R, 2, 90); fx.flash(x, ty + 1, z, '#ffe9a0', 5, 0.35); motes(fx, x, ty + 0.2, z, 14, R * 0.8); fx.shakeCam(0.3); }); break;
@@ -479,6 +480,22 @@ export function magicHit(fx, d, src, dst, n = 0) {
 }
 
 // ================================================================== Meldungen vom Server
+// Licht löst sich aus dem getroffenen Gegner und zieht in einem Bogen zum Verbündeten
+export function blessing(fx, x, z, e) {
+  const a = V(x, H(fx, x, z) + 1.1, z), side = Math.random() < 0.5 ? 1 : -1;
+  for (let k = 0; k < count(fx, 3); k++) later(k * 70, () => {
+    const o = group(mesh(new THREE.OctahedronGeometry(0.15), white()), glow('#ffd860', 1.1)), s = side * (k % 2 ? -1 : 1) * (0.8 + k * 0.25);
+    flight(fx, a.clone(), e, o, 330, { spin: 10, path: (u, g) => { const p = a.clone().lerp(g, u), d = g.clone().sub(a).setY(0).normalize(), w = Math.sin(u * Math.PI); p.x += d.z * s * w; p.z -= d.x * s * w; p.y += w * 0.9; return p; }, onHit: () => { if (k) return; ring(fx, e.rx, e.rz, '#ffe07a', 0.2, 1.3, 0.35); rise(fx, e.rx, (e.ry || 0) + 0.3, e.rz, TEX.plus(), { n: 4, r: 0.6, size: 0.36, vy: 2, c: '#ffe9a0' }); } });
+    tracer(fx, o, '#ffcf4a', 0.16, 0.36, 0.14);
+  });
+}
+// Drei Siegel gesprochen: sechs Lichtschilde drehen sich um jeden aus der Gruppe
+export function sealShield(fx, e) {
+  const g = new THREE.Group(), sh = new THREE.Shape(); sh.moveTo(-0.3, 0.36); sh.lineTo(0, 0.46); sh.lineTo(0.3, 0.36); sh.lineTo(0.28, -0.08); sh.lineTo(0, -0.48); sh.lineTo(-0.28, -0.08);
+  for (let k = 0; k < 6; k++) { const a = k / 6 * TAU, b = mesh(new THREE.ExtrudeGeometry(sh, { depth: 0.05, bevelEnabled: false }), k % 2 ? gold() : white()), c = mesh(new THREE.OctahedronGeometry(0.1), k % 2 ? white() : gold(), 0, 0, 0.06), h = group(b, c); h.position.set(Math.sin(a) * 1.15, 0, Math.cos(a) * 1.15); h.rotation.y = a; g.add(h); }
+  add(fx, g, 1.7, (k, dt, d) => { g.visible = !e.dead; g.position.copy(chest(e, 0.5)); g.rotation.y = d.t * 2.6; g.scale.setScalar(Math.max(0.01, out3(d.t / 0.22) * Math.min(1, (1 - k) * 6)) * (1.35 - 0.35 * Math.min(1, d.t * 5))); });
+  mark(fx, 'licht', e.rx, e.rz, 1.5, { c: '#ffcf4a', life: 1.3, spin: 1.2, follow: e }); snd(fx, 'bell', 0.35, e.rx, e.rz);
+}
 export function magicBurst(fx, m) {
   const y = H(fx, m.x, m.z), r = m.r || 2;
   switch (m.fx) {
@@ -536,7 +553,9 @@ export function magicZone(fx, m, far) {
     case 'falle': { const t = trapModel(); t.position.copy(at); zone(t, (o, s) => { t.scale.setScalar(1.15 * Math.max(0.01, o)); t.position.y = at.y + Math.sin(s * 3) * 0.015; }); mark(fx, 'gift', m.x, m.z, r * 0.9, { c: '#8a48dc', life: 1.2, a: 0.6 }); break; }
     case 'bann': {
       const a = disc(r, HOLY, { rep: [12, 4], vel: [0.06, -0.2], cut: 0.6 }), w = wall(r * 0.98, 1.7, HOLY, { rep: [30, 1.6], vel: [0.1, -0.7], cut: 0.5, op: 0.6 }), g = group(a, w); g.position.copy(at); zone(g, (o) => { melt(a, 0.6 + (1 - o) * 0.5); melt(w, 0.5 + (1 - o) * 0.6); }); mark(fx, 'licht', m.x, m.z, r, { c: '#ffc93a', life, spin: 0.35, grow: 0.3 });
-      each(0.2, (x, h, z) => fx.particle({ map: TEX.star4(), tint: '#ffe07a', x, y: h + 0.2, z, vy: 1.8, s: 0.5, s1: 0.1, life: 1 })); break;
+      each(0.2, (x, h, z) => fx.particle({ map: TEX.star4(), tint: '#ffe07a', x, y: h + 0.2, z, vy: 1.8, s: 0.5, s1: 0.1, life: 1 }));
+      // wer in der Kampfzone steht, trägt eine Lichtkrone aus kleinen Klingen
+      each(0.45, () => { for (const e of fx.game.ents.values()) if (e.k === 'p' && !e.dead && Math.hypot(e.rx - m.x, e.rz - m.z) < r) for (let k = 0; k < 3; k++) { const w = k * 2.1 + performance.now() / 300; fx.particle({ map: TEX.star4(), tint: '#ffcf4a', x: e.rx + Math.cos(w) * 0.6, y: (e.ry || 0) + 0.4, z: e.rz + Math.sin(w) * 0.6, vy: 2.4, s: 0.42, s1: 0.1, life: 0.6 }); } }); break;
     }
     case 'quelle': {
       const a = disc(r, WATER, { rep: [12, 5], vel: [0.05, 0.4], cut: 0.1, op: 0.82 }), b = disc(r * 0.98, ['#8af0ea', '#d8fffb', '#ffffff'], { rep: [16, 5], vel: [-0.08, 0.7], cut: 0.68 }), j = flow(new THREE.CylinderGeometry(0.62, 0.3, 1.9, 18, 1, true).translate(0, 0.95, 0), toon(WATER, { rep: [6, 3], vel: [0.2, -2.6], cut: 0.18, fade: [-0.35, 0.25, 0] })); b.position.y = 0.03; const g = group(a, b, j); g.position.copy(at); zone(g, (o, t) => { const s = 0.3 + 0.7 * o; a.scale.set(s, 1, s); b.scale.set(s, 1, s); melt(a, 0.1 + (1 - o) * 0.5); j.scale.set(1, o * (1 + Math.sin(t * 5) * 0.12) + 0.01, 1); });

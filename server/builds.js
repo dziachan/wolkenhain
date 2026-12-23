@@ -218,10 +218,31 @@ function hit(p, d, m, mult, o = {}) {
   return r.d;
 }
 
+// Lebende Gruppenmitglieder (und der Spieler selbst) im Umkreis eines Punktes
+const standing = (p, x, z, r) => partyNear(p, 40).filter((q) => !q.dead && Math.hypot(q.x - x, q.z - z) <= r);
+function empower(q, id, x, ms) {
+  const b = q.buffs.find((o) => o.id === id && o.until > G.now);
+  if (!b || b.mods.atkPct !== x) return addBuff(q, id, { atkPct: x }, ms / 1000);
+  b.until = G.now + ms; q.send({ t: 'buff', k: id, ms });
+}
+// Licht fließt vom getroffenen Gegner zu allen, die nah bei ihm stehen; höchstens 12 % des Lebens je Einsatz
+function bless(p, d, sum, spots) {
+  if (!d.bless || sum <= 0) return;
+  for (const q of partyNear(p, 40)) {
+    if (q.dead || q.hp >= q.s.maxHp) continue;
+    const s = spots.find((m) => dist(m, q) <= d.blessR);
+    if (!s) continue;
+    p.inst.near(q, { t: 'fx', fx: 'segen', id: q.id, x: s.x, z: s.z });
+    healPlayer(p, q, Math.min(sum * d.bless, q.s.maxHp * 0.12), d.id);
+  }
+}
+
 // Boden, auf dem etwas weiterwirkt: Feuer, Giftwolke, Bannkreis, Quelle
 function groundZone(p, d, x, z) {
   const inst = p.inst, Z = d.zone;
   inst.near({ x, z }, { t: 'fx', fx: 'zone', k: d.look, x, z, r: Z.r, ms: Z.dur * 1000 });
+  // Kampfzone: solange jemand aus der Gruppe darin steht, schlägt er härter zu (jede halbe Sekunde aufgefrischt)
+  if (Z.power) for (let k = 0; k < Z.dur * 2; k++) inst.later(k * 500, () => { if (p.inst === inst) for (const q of standing(p, x, z, Z.r + 0.3)) empower(q, d.id, Z.power, 900); });
   for (let k = 1; k <= Z.dur; k++) inst.later(k * 1000, () => {
     if (p.inst !== inst) return;
     const base = d.magic ? p.s.matk : p.s.atk, f = scale(p, d, base);
@@ -231,7 +252,7 @@ function groundZone(p, d, x, z) {
       if (Z.slow) chill(p, m, Z.slow, 1.5); else if (d.slow) chill(p, m, d.slow, 1.5);
       if (Z.dots || d.look === 'teppich') addDot(p, Z.dots ? d : { ...d, dot: 0.1, dotDur: 6, stacks: d.stacks || 3, tag: 'brand' }, m);
     }
-    if (Z.heal) for (const q of partyNear(p, 40)) if (!q.dead && q.inst === inst && Math.hypot(q.x - x, q.z - z) <= Z.r + 0.5 && q.hp < q.s.maxHp) healPlayer(p, q, base * Z.heal * f + p.s.heal * 0.5, d.id);
+    if (Z.heal) for (const q of standing(p, x, z, Z.r + 0.5)) if (q.hp < q.s.maxHp) healPlayer(p, q, base * Z.heal * f + p.s.heal * 0.5, d.id);
   });
 }
 const nearest = (inst, from, r, skip) => {
@@ -291,7 +312,6 @@ export function execKit(p, d, target, x, z) {
   care(p, d);
   p.dirtyMe = true;
   const ok = () => p.inst === inst && !p.dead;
-  const mend = (sum) => { if (d.mend && sum > 0) for (const q of wounded(p, d.mendN)) if (q.hp < q.s.maxHp) healPlayer(p, q, sum * d.mend, d.id); };
 
   switch (d.type) {
     case 'self':
@@ -319,6 +339,7 @@ export function execKit(p, d, target, x, z) {
       if (!target) break;   // Lebensstrahl ohne Gegner: nur Heilung
       for (let h = 0; h < (d.hits || 1); h++) inst.later(hitAt(d) + (d.proj ? Math.round(dist(p, target) / 22 * 1000) : 0) + h * (d.hitMs || 130), () => {
         if (target.inst !== inst || !ok()) return;
+        const sealed = d.sealWard && stacksOf(p, target, d.eat) >= d.sealN;
         let sum = target.dead ? 0 : hit(p, d, target, mult);
         sum += splashHit(p, d, target, mult);
         if (d.chain) {
@@ -334,7 +355,8 @@ export function execKit(p, d, target, x, z) {
             from = m; f *= 0.9;
           }
         }
-        mend(sum);
+        bless(p, d, sum, [target]);
+        if (sealed) for (const q of standing(p, p.x, p.z, 18)) { ward(q, d.sealWard * kitMul(p.c.skills[d.id])); inst.near(q, { t: 'fx', fx: 'siegelschild', id: q.id }); }
       });
       break;
     case 'aoeSelf': {
@@ -348,7 +370,8 @@ export function execKit(p, d, target, x, z) {
         let list = inst.mobsNear(cx, cz, d.radius);
         if (d.pick) list = list.sort(() => rnd() - 0.5).slice(0, d.pick);
         if (d.look === 'gewitter') for (const m of list) inst.near(m, { t: 'fx', fx: 'blitz', x: m.x, z: m.z });
-        mend(groupHit(p, d, list, mult, cx, cz));
+        groupHit(p, d, list, mult, cx, cz);
+        if (w === 0 && d.zone) groundZone(p, d, px, pz);
       });
       if (d.pull) for (const m of inst.mobsNear(p.x, p.z, d.pull)) push(m, p.x, p.z, -d.pull);
       break;
@@ -358,6 +381,7 @@ export function execKit(p, d, target, x, z) {
         if (!ok()) return;
         groupHit(p, d, inst.mobsNear(x, z, d.radius), mult, x, z);
         if (w === 0 && d.zone) groundZone(p, d, x, z);
+        if (d.blessAll) for (const q of standing(p, x, z, d.radius + 0.5)) { inst.near(q, { t: 'fx', fx: 'segen', id: q.id, x, z }); if (q.hp < q.s.maxHp) healPlayer(p, q, q.s.maxHp * d.blessAll, d.id); }
       });
       break;
     case 'trap': {
@@ -405,7 +429,7 @@ export function execKit(p, d, target, x, z) {
           }
         }
         list = list.sort((a, b) => a[0] - b[0]).slice(0, d.pick || 40).map((e) => e[1]);
-        mend(groupHit(p, d, list, mult, ox, oz));
+        bless(p, d, groupHit(p, d, list, mult, ox, oz), list);
       });
       break;
     }

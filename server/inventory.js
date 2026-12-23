@@ -1,5 +1,5 @@
 // Inventar-Hilfen und Gegenstands-Erzeugung (Seltenheit, Zusatzwerte).
-import { ITEMS, BONUS_POOL } from '../shared/data/items.js';
+import { ITEMS, bonusPool, even } from '../shared/data/items.js';
 import { EFFECTS, EFFECT_KEYS } from '../shared/data/effects.js';
 import { INVENTORY_SIZE } from '../shared/constants.js';
 
@@ -69,7 +69,7 @@ export function rollRarity(luck = 0) {
 export function rollBonus(def, r) {
   const n = [0, 1, 2, 3][r] || 0;
   const b = {};
-  const pool = [...BONUS_POOL];
+  const pool = bonusPool(def);
   for (let k = 0; k < n && pool.length; k++) {
     const stat = pool.splice(Math.floor(Math.random() * pool.length), 1)[0];
     const L = def.lvl;
@@ -82,9 +82,15 @@ export function rollBonus(def, r) {
     else if (stat === 'aspd') v = 2 + Math.floor(Math.random() * 3) + Math.floor(L / 8);
     else if (stat === 'atk' || stat === 'matk') v = 2 + Math.round(L * 0.6 * (0.7 + Math.random() * 0.6));
     else v = 1 + Math.floor(L / 7 + Math.random() * 2);
-    b[stat] = v;
+    b[stat] = Math.max(2, even(v));
   }
   return b;
+}
+
+// Alte Stücke behalten ihre Zusatzwerte, ungerade Zahlen werden zugunsten des Spielers aufgerundet.
+export function evenItem(it) {
+  for (const o of [it?.b, it?.e]) for (const k in o || {}) if (o[k] % 2) o[k] = 2 * Math.ceil(o[k] / 2);
+  return it;
 }
 
 export function makeItem(id, luck = 0, minRarity = 0) {
@@ -98,7 +104,7 @@ export function makeItem(id, luck = 0, minRarity = 0) {
     if (r === 3 || (r === 2 && Math.random() < 0.4)) {
       const k = EFFECT_KEYS[Math.floor(Math.random() * EFFECT_KEYS.length)];
       const [a, b] = EFFECTS[k].roll;
-      it.e = { [k]: Math.round(a + Math.random() * (b - a)) };
+      it.e = { [k]: even(a + Math.random() * (b - a)) };
     }
     return it;
   }

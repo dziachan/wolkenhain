@@ -72,7 +72,7 @@ export function wegTick(inst, now, dt) {
     }
   }
   if (w.k === 'aufstieg') {
-    const gust = !done && gustAt(now - w.t0);
+    const gust = !done && live.some((p) => !inArena(D, p)) && gustAt(now - w.t0);   // oben beim Boss weht kein Sturm
     if (gust !== !!w.gust) { w.gust = gust; if (gust) note(inst, 'Ein Schneesturm zieht auf! Schnell ans Feuer!', 'warn'); }
     for (const p of live) {
       D.camps.forEach(([x, z], i) => {

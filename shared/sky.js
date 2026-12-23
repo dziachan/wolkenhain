@@ -9,8 +9,9 @@ export function nearLift(map, x, z) {
 export const ISLES = [
   [60, 99, 16, 'Windhafen'], [60, 59, 14, 'Sonnenterrasse'],
   [20, 59, 15, 'Perlengarten'], [100, 59, 15, 'Donnerfels'], [60, 18, 16, 'Sternwarte'],
+  [102, 20, 12, 'Himmelsaltar'],
 ];
-export const BRIDGES = [[60,83,60,73], [35,59,46,59], [74,59,85,59], [60,45,60,34]];
+export const BRIDGES = [[60,83,60,73], [35,59,46,59], [74,59,85,59], [60,45,60,34], [102,46,102,31]];
 export const WHALE_PERIOD = 3 * 3600000, WHALE_DURATION = 18 * 60000;
 export function whaleAt(t) {
   const a = t / WHALE_DURATION * Math.PI * 2;
@@ -44,8 +45,8 @@ export function buildSky(GameMap, id) {
   m.npcs.push({ npc:'avia', x:56, z:98, f:.7 });
   for (const [x,z] of [[56,88],[66,93],[72,100],[64,69],[44,59],[29,54],[18,66],[74,59],[89,62],[54,25]])
     m.npcs.push({npc:'g_windkelch',x,z,f:0});
-  m.landmarks = ISLES.map(([x,z,,name],i)=>({x:x+[8,7,-6,6,0][i],z:z-(i===4?7:4),t:'insel'+i,name}));
+  m.landmarks = ISLES.map(([x,z,,name],i)=>({x:x+[8,7,-6,6,0,0][i],z:z-(i>=4?7:4),t:'insel'+i,name}));
   m.spawns = [['wolkenkind',60,60,12,9],['windwolf',19,59,12,9],['donnerhueter',101,59,12,9],
-    ['sterngeist',60,19,13,11]].map(([mob,x,z,r,n])=>({mob,x,z,r,n}));
+    ['sterngeist',60,19,13,11], ['seraphel',102,21,1,1]].map(([mob,x,z,r,n])=>({mob,x,z,r,n}));
   return m;
 }

@@ -1,4 +1,5 @@
 // Server-Entitäten: Spieler, Monster, Bodenbeute, NPCs.
+import { evenItem } from './inventory.js';
 import { SKILLS } from '../shared/data/skills.js';
 import { PATHS } from '../shared/data/paths.js';
 import { syncKit } from './builds.js';
@@ -57,6 +58,7 @@ export class Player {
     // Weg-Fertigkeiten abgleichen: Unbekanntes (auch der frühere Hauptskill) gibt seine Punkte zurück, Fehlendes kommt dazu
     if (this.c.build && PATHS[this.c.build.path]?.cls !== this.c.cls) this.c.build = null;
     delete this.c.autoMain;
+    for (const it of [...this.c.inv, ...Object.values(this.c.equip), ...(this.c.returnWeapons || [])]) evenItem(it);
     syncKit(this.c);
     this.c.kills ||= {};
     this.c.ach ||= {};
@@ -132,15 +134,24 @@ export const DUNGEON_SCALE = [
 ];
 // Bosse schrumpfen für kleine Gruppen viel weniger: der Endboss ist eine Gruppenaufgabe
 export const BOSS_SCALE = {
-  final: [{ hp: 0.55, atk: 0.88 }, { hp: 0.7, atk: 0.92 }, { hp: 0.84, atk: 0.96 }, { hp: 0.93, atk: 0.98 }, { hp: 1, atk: 1 }],
+  // hit = Wucht der normalen Schläge: allein auszuhalten, in der Gruppe braucht es jemanden, der sie einsteckt
+  final: [{ hp: 0.25, atk: 0.88, hit: 0.8 }, { hp: 0.4, atk: 0.92, hit: 1.1 }, { hp: 0.6, atk: 0.96, hit: 1.3 }, { hp: 0.8, atk: 0.98, hit: 1.45 }, { hp: 1, atk: 1, hit: 1.6 }],
   mini: [{ hp: 0.5, atk: 0.8 }, { hp: 0.64, atk: 0.86 }, { hp: 0.78, atk: 0.91 }, { hp: 0.9, atk: 0.96 }, { hp: 1, atk: 1 }],
 };
+
+// Schwere Dungeons: jedes Monster als Stufe-30-Fassung. Set-Beute wird zum Ur-Set, die Endbosse sind alle gleich stark.
+const HARD = new Map();
+function hardDef(d) {
+  if (!HARD.has(d)) HARD.set(d, { ...d, lvl: d.boss === 'final' ? 32 : d.boss ? 31 : 30, ...(d.boss === 'final' ? { hpMul: 300, atkMul: 2.2, defMul: 1.25, xpMul: 22, gold: [900, 1400] } : {}),
+    drops: d.drops.map(([id, ch]) => [ITEMS['ur_' + id] ? 'ur_' + id : id === 'trank' ? 'trank_gross' : id, ch]) });
+  return HARD.get(d);
+}
 
 export class Mob {
   constructor(defId, x, z, inst) {
     this.id = nextId();
     this.kind = 'm';
-    this.def = MOBS[defId];
+    this.def = inst?.dungeon?.hard ? hardDef(MOBS[defId]) : MOBS[defId];
     this.inst = inst;
     this.x = x;
     this.z = z;
@@ -153,6 +164,7 @@ export class Mob {
     // Dungeon-Stufe: mehr Leben und Schaden, dafür mehr Erfahrung
     const T = inst?.dungeon?.tier || 1, th = 1 + 0.4 * (T - 1), ta = 1 + 0.15 * (T - 1), tx = 1 + 0.3 * (T - 1);
     this.base = { hp: Math.round(st.maxHp * sc.hp * th), atk: Math.round(st.atk * sc.atk * ta), xp: Math.round(st.xp * tx) };
+    this.hit = this.def.lvl < 15 ? Math.min(1, sc.hit || 1) : sc.hit || 1;   // vor der Klassenwahl gibt es noch keinen Tank
     this.defv = st.def;
     this.level = this.def.lvl;
     this.version = 1;

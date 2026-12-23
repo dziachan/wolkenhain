@@ -2,7 +2,8 @@
 import { ITEMS } from './items.js';
 import { MOBS } from './mobs.js';
 
-const rareIds = Object.keys(MOBS).filter((k) => MOBS[k].rare);
+const rareIds = Object.keys(MOBS).filter((k) => MOBS[k].rare && !MOBS[k].skull);
+const eliteIds = Object.keys(MOBS).filter((k) => MOBS[k].skull);
 const k = (c, id) => c.kills?.[id] || 0;
 const uniqFound = (c) => Object.keys(c.found || {}).filter((id) => ITEMS[id]?.uniq).length;
 
@@ -14,6 +15,8 @@ export const ACHIEVEMENTS = [
   { id: 'champ100', name: 'Schrecken der Champions', desc: '100 Champions besiegt', title: 'Championschreck', goal: 100, stat: (c) => k(c, '_champ') },
   { id: 'rare3', name: 'Trophäenjäger', desc: '3 verschiedene seltene Monster besiegt', title: 'Trophäenjäger', goal: 3, stat: (c) => rareIds.filter((id) => k(c, id)).length },
   { id: 'rare6', name: 'Legende der Wildnis', desc: `Alle ${rareIds.length} seltenen Monster besiegt`, title: 'Legende der Wildnis', goal: rareIds.length, stat: (c) => rareIds.filter((id) => k(c, id)).length },
+  { id: 'elite1', name: 'Totenkopfjäger', desc: 'Einen Elite-Gegner besiegt', title: 'Totenkopfjäger', goal: 1, stat: (c) => eliteIds.filter((id) => k(c, id)).length },
+  { id: 'elite6', name: 'Schrecken der Elite', desc: `Alle ${eliteIds.length} Elite-Gegner besiegt`, title: 'Schrecken der Elite', goal: eliteIds.length, stat: (c) => eliteIds.filter((id) => k(c, id)).length },
   { id: 'uniq1', name: 'Legendärer Fund', desc: 'Ein legendäres Unikat gefunden', title: 'Glückspilz', goal: 1, stat: uniqFound },
   { id: 'uniq5', name: 'Schatzjäger', desc: '5 verschiedene Unikate gefunden', title: 'Schatzjäger', goal: 5, stat: uniqFound },
   { id: 'set1', name: 'Wie aus einem Guss', desc: 'Ein Set vollständig angelegt', title: 'Modebewusst', goal: 1, stat: (c) => k(c, '_set') },

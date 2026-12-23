@@ -1,5 +1,5 @@
 // Balance-Formeln — einzige Quelle für Spielzahlen (Server rechnet, Client zeigt an).
-import { ITEMS, WEAPON_TYPES } from './data/items.js';
+import { ITEMS, WEAPON_TYPES, even } from './data/items.js';
 import { CLASSES } from './data/classes.js';
 import { RARITY, EQUIP_SLOTS, MAX_LEVEL } from './constants.js';
 import { KIT } from './data/paths.js';
@@ -48,7 +48,7 @@ export function itemStats(inst) {
   const out = {};
   if (!d || !d.stats) return out;
   const m = RARITY[inst.r || 0].mul * (1 + (REFINE_BONUS[inst.u | 0] || 0));
-  for (const [k, v] of Object.entries(d.stats)) out[k] = Math.round(v * m);
+  for (const [k, v] of Object.entries(d.stats)) out[k] = even(v * m);
   for (const [k, v] of Object.entries(inst.b || {})) out[k] = (out[k] || 0) + v;
   return out;
 }
@@ -72,7 +72,7 @@ export function computeStats(c, buffs = []) {
   const addFx = (o) => { for (const k in o || {}) fx[k] = (fx[k] || 0) + o[k]; };
   for (const slot of EQUIP_SLOTS) { const inst = c.equip?.[slot]; if (inst) { addFx(ITEMS[inst.id]?.fx); addFx(inst.e); } }
   // Set-Boni (dmgPct wirkt wie ein Angriffs-/Magie-Buff)
-  const setB = setBonusTotal(c.equip);
+  const setB = setBonusTotal(c.equip, c.cls);
   for (const k in setB) {
     if (EFFECTS[k]) fx[k] = (fx[k] || 0) + setB[k];
     else if (k !== 'dmgPct') g[k] = (g[k] || 0) + setB[k];
@@ -107,12 +107,12 @@ export function computeStats(c, buffs = []) {
   const physMain = W.ranged && !W.magic ? DEX * 2 + STR * 0.5 : STR * 2 + DEX * 0.3;
   const out = {
     str: STR, vit: VIT, dex: DEX, int: INT,
-    maxHp: Math.round(((60 + L * 18 + VIT * 10) * cls.hpMul + g.hp) * (1 + tHp / 100)),
-    maxMp: Math.round((30 + L * 6 + INT * 6) * cls.mpMul + g.mp),
-    atk: Math.round((g.atk + L + physMain) * (1 + atkPct)),
-    matk: Math.round((g.matk + L + INT * 2.5) * (1 + atkPct)),
+    maxHp: even(((60 + L * 18 + VIT * 10) * cls.hpMul + g.hp) * (1 + tHp / 100)),
+    maxMp: even((30 + L * 6 + INT * 6) * cls.mpMul + g.mp),
+    atk: even((g.atk + L + physMain) * (1 + atkPct)),
+    matk: even((g.matk + L + INT * 2.5) * (1 + atkPct)),
     // Großschwert: zweihändig, kein Schild – weniger Verteidigung, dafür kein Tank-Bedrohungsbonus
-    def: Math.round((g.def + VIT + Math.floor(L / 2)) * (1 + defPct) * (wtype === 'greatsword' ? 0.8 : 1)),
+    def: even((g.def + VIT + Math.floor(L / 2)) * (1 + defPct) * (wtype === 'greatsword' ? 0.8 : 1)),
     crit: Math.min(60, 3 + DEX * 0.3 + g.crit + critB),
     heal: g.heal,
     critDmg: 1.8 + ((g.critdmg || 0) + INT * (cls.intCrit || 0)) / 100,

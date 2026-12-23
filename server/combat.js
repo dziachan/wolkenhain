@@ -104,12 +104,18 @@ export function damageMob(p, mob, amount, o = {}) {
 
 // Effekte bei eigenen Treffern
 function procs(p, mob, v, o, fx) {
-  const inst = mob.inst;
+  const inst = mob.inst, now = G.now;
   if (fx.ls) p.hp = Math.min(p.s.maxHp, p.hp + v * fx.ls / 100);
   if (fx.mana) p.mp = Math.min(p.s.maxMp, p.mp + fx.mana);
   if (fx.boom && o.crit) {
     inst.near(mob, { t: 'fx', fx: 'proc', k: 'boom', x: mob.x, z: mob.z });
     for (const m of inst.mobs.values()) if (m !== mob && !m.dead && dist(m, mob) < 3.4) damageMob(p, m, v * fx.boom / 100, { proc: 1, skill: 'boom' });
+  }
+  if (fx.gift && !mob.dead) {   // Set-Gift: frischt sich auf, stapelt nicht
+    const dmg = Math.max(1, Math.round(p.s.dex * fx.gift / 100));
+    let D = mob.dots.find((x) => x.src === p && x.tag === 'setgift');
+    if (!D) mob.dots.push(D = { src: p, k: 'setgift', tag: 'setgift', n: 1, next: now + 1000 });
+    D.dmg = dmg; D.until = now + 4000;
   }
   if (fx.chain && rnd() * 100 < fx.chain) {
     const near = [...inst.mobs.values()].filter((m) => m !== mob && !m.dead && dist(m, mob) < 7).sort((a, b) => dist(a, mob) - dist(b, mob)).slice(0, 2);
@@ -246,7 +252,7 @@ export function killMob(mob, killer, force = 0.6) {
       const xp = Math.max(1, Math.round(base * (100 + bonus) / 100));
       const extra = worldBoss ? 0 : xp - Math.max(1, Math.round(base));
       giveXp(p, xp, extra);
-      questProgress(p, mob.def.id);
+      questProgress(p, mob.def.id, !!inst.dungeon?.hard);
       const K = p.c.kills;
       K[mob.def.id] = (K[mob.def.id] || 0) + 1;
       K._total = (K._total || 0) + 1;
@@ -355,7 +361,8 @@ export function killMob(mob, killer, force = 0.6) {
   if (inst.onMobKilled) inst.onMobKilled(mob, killer);
 }
 
-const UNIQS = Object.values(ITEMS).filter((d) => d.uniq);
+// Elite-Waffen gibt es nur bei ihrem Träger
+const UNIQS = Object.values(ITEMS).filter((d) => d.uniq && !d.elite);
 function uniqueFor(lvl) {
   const pool = UNIQS.filter((d) => d.lvl <= lvl + 4);
   return pool.length ? pool[Math.floor(rnd() * pool.length)].id : null;
@@ -410,11 +417,11 @@ export function applyLevelUps(p) {
   }
 }
 
-function questProgress(p, mobId) {
+function questProgress(p, mobId, hard) {
   const act = p.c.quests.active;
   for (const qid of Object.keys(act)) {
     const q = QUESTS[qid];
-    if (!q || q.type || q.kill !== mobId || act[qid] >= q.n) continue;
+    if (!q || q.type || q.kill !== mobId || (q.hard && !hard) || act[qid] >= q.n) continue;
     act[qid]++;
     if (act[qid] >= q.n) notice(p, `Auftrag erfüllt: ${q.name} — zurück zu ${NPCS[q.giver || 'tobi'].name}!`, 'quest');
     else p.send({ t: 'qp', q: qid, n: act[qid], of: q.n });
@@ -454,14 +461,14 @@ export function mobAttack(mob, p) {
     inst.near(mob, { t: 'atk', s: mob.id, d: p.id, p: mob.def.ranged, tt });
     inst.later(tt + 100, () => {
       if (p.dead || p.inst !== inst || mob.dead) return;
-      damagePlayer(mob, p, mob.atk);
+      damagePlayer(mob, p, mob.atk * mob.hit);
     });
   } else {
     inst.near(mob, { t: 'atk', s: mob.id, d: p.id });
     inst.later(220, () => {
       if (p.dead || p.inst !== inst || mob.dead) return;
       if (dist(mob, p) > mob.def.range + mob.radius + 2.2) return; // ausgewichen
-      damagePlayer(mob, p, mob.atk);
+      damagePlayer(mob, p, mob.atk * mob.hit);
     });
   }
 }
@@ -478,6 +485,7 @@ export function partyNear(p, radius) {
 }
 
 export function useSkill(p, id, tid, x, z) {
+  if (p.ice) return fail(p, 'Du bist eingefroren!');
   const def = defOf(p, id);
   if (!def) return fail(p, 'Unbekannte Fertigkeit');
   if (KIT[id]) return useKit(p, def, tid, x, z);

@@ -82,7 +82,7 @@ for (const [id, q] of quests) {
     } else if (q.item) {
       const drop = { k: 'd', item: q.item, rx: g.px, rz: g.pz };
       g.ents.set(1, drop);
-      assert.equal(questGoal(id, g).entity, drop);
+      if (!NPCS[t.npc]?.dungeon) assert.equal(questGoal(id, g).entity, drop);   // sonst fällt sie nur im Dungeon
       data.inv[0] = { id: q.item, n: q.n };
     } else {
       const dungeon = NPCS[t.npc]?.dungeon;

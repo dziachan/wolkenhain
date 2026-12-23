@@ -1,31 +1,37 @@
-// Zweite Boss-Phase: der Raum selbst wird zum Gegner. Server und Client rechnen mit derselben Geometrie.
-// room = { k, x, z, rx, rz, at, ms, … }, at = Beginn der laufenden Bewegung in der jeweils eigenen Uhr.
-export const ROOMS = {
-  gewitterkeiler: { k: null, name: 'Das Auge des Sturms', hint: 'Blitze schlagen ein – bleib in Bewegung!' },   // ohne eigenen Raum, nur Ansage
-  pilzkoenig: { k: 'dornen', pct: 0.05, name: 'Die Wurzeln erwachen', hint: 'Dornen wuchern von den Wänden – bleib in der Mitte!', bad: 'Raus aus den Dornen!' },
-  nerissa: { k: 'flut', pct: 0.06, name: 'Die Flut kommt', hint: 'Das Wasser wechselt die Seite – lauf mit der Ebbe!', bad: 'Raus aus dem Wasser!' },
-  glazius: { k: 'frost', pct: 0.06, name: 'Ewiger Winter', hint: 'Nur am brennenden Feuer erfrierst du nicht!', bad: 'Zurück ans Feuer!' },
-  knochenkoenig: { k: 'nacht', pct: 0.06, name: 'Die ewige Nacht', hint: 'Bleib im wandernden Seelenlicht!', bad: 'Zurück ins Licht!' },
+// Boss-Mechaniken, deren Geometrie Server und Client gemeinsam rechnen: steigendes Wasser und das drehende Grabeskreuz.
+// Ansage bei halbem Leben: dieselben zwei Mechaniken, nur kräftiger.
+export const PHASES = {
+  gewitterkeiler: { name: 'Das Auge des Sturms', hint: 'Blitze schlagen ein – bleib in Bewegung!' },
+  pilzkoenig: { name: 'Die Wurzeln erwachen', hint: 'Mehr Giftwolken, mehr Wurzelpilze!' },
+  nerissa: { name: 'Sturmflut', hint: 'Nur noch eine Lücke in der Welle – und das Wasser bleibt länger!' },
+  glazius: { name: 'Ewiger Winter', hint: 'Der Eissturm kommt in drei Wellen: nah, weit, nah!' },
+  knochenkoenig: { name: 'Die ewige Nacht', hint: 'Das Grabeskreuz wechselt die Richtung!' },
+  orkan: { name: 'Der Himmel bricht', hint: 'Mehr Druck, gleiche Regeln: Strudel besetzen, Fontänen ausweichen!' },
 };
-const lerp = (a, b, f) => a + (b - a) * f;
-export const roomF = (room, now) => (room.ms ? Math.max(0, Math.min(1, (now - room.at) / room.ms)) : 1);
 
-// Wasser: läuft erst auf der alten Seite ab, dann steigt es von der anderen Wand her
-export function waterSpan(room, now) {
-  const f = roomF(room, now), s = room.side, old = 0.3;
-  if (f < old && !room.first) return s > 0 ? [room.x - room.rx, lerp(room.x, room.x - room.rx, f / old)] : [lerp(room.x, room.x + room.rx, f / old), room.x + room.rx];
-  const g = room.first ? f : (f - old) / (1 - old);
-  return s > 0 ? [lerp(room.x + room.rx, room.x, g), room.x + room.rx] : [room.x - room.rx, lerp(room.x - room.rx, room.x, g)];
+// room = { k: 'flut', x, z, rx, rz, side, at, rise, stay }, at = Beginn in der jeweils eigenen Uhr.
+export const DRAIN = 2500;
+export const floodMs = (R) => R.rise + R.stay + DRAIN;
+// Bereich unter Wasser: [von x, bis x], wächst von der Wand bis zur Raummitte
+export function waterSpan(R, now) {
+  const t = now - R.at, f = Math.max(0, Math.min(1, t < R.rise ? t / R.rise : 1 - (t - R.rise - R.stay) / DRAIN));
+  return R.side > 0 ? [R.x + R.rx * (1 - f), R.x + R.rx] : [R.x - R.rx, R.x - R.rx * (1 - f)];
 }
-export const safeRadius = (room, now) => lerp(room.r0, room.r, roomF(room, now));
-export function lightAt(room, now) { const f = roomF(room, now); return [lerp(room.fx, room.tx, f), lerp(room.fz, room.tz, f)]; }
+export function roomHurts(R, x, z, now) {
+  if (Math.abs(x - R.x) > R.rx + 2 || Math.abs(z - R.z) > R.rz + 2) return false;   // außerhalb des Bossraums
+  const [a, b] = waterSpan(R, now);
+  return b - a > 0.6 && (R.side > 0 ? x > a + 0.3 : x < b - 0.3);
+}
 
-// Steht (x, z) gerade in der Gefahr?
-export function roomHurts(room, x, z, now) {
-  if (Math.abs(x - room.x) > room.rx + 2 || Math.abs(z - room.z) > room.rz + 2) return false;   // außerhalb des Bossraums
-  if (room.k === 'dornen') return Math.hypot(x - room.x, z - room.z) > safeRadius(room, now);
-  if (room.k === 'flut') { const [a, b] = waterSpan(room, now); return x > a + 0.3 && x < b - 0.3; }
-  if (room.k === 'frost') return !room.fires.some(([fx, fz], i) => room.lit.includes(i) && Math.hypot(x - fx, z - fz) < room.r);
-  if (room.k === 'nacht') { const [lx, lz] = lightAt(room, now); return Math.hypot(x - lx, z - lz) > room.r; }
-  return false;
+// Grabeskreuz: vier Klingen drehen sich um (x, z). t = ms seit Beginn; wait = Vorwarnung im Stand, flip = Richtungswechsel nach der Hälfte
+export function crossAng(c, t) {
+  const s = Math.max(0, Math.min(t - c.wait, c.ms)) / 1000, H = c.ms / 2000;
+  return c.a0 + c.sp * (c.flip && s > H ? 2 * H - s : s);
+}
+export function crossHits(c, x, z, t) {
+  if (t < c.wait) return false;
+  const dx = x - c.x, dz = z - c.z, d = Math.hypot(dx, dz);
+  if (d > c.len) return false;
+  const a = Math.atan2(dx, dz) - crossAng(c, t), q = Math.PI / 2, off = a - Math.round(a / q) * q;   // Winkel zur nächsten Klinge
+  return Math.abs(Math.sin(off)) * d < c.w / 2 + 0.2;
 }

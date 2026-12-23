@@ -6,7 +6,7 @@ import { MOBS } from '../shared/data/mobs.js';
 
 const $ = s => document.querySelector(s);
 const stage = $('#stage'), menu = $('select');
-const all = Object.values(MOBS);
+const all = Object.values(MOBS).filter((d) => d.kind !== 'ice');   // der Eisblock von Glazius ist kein Monster
 const renderer = new T.WebGLRenderer({ alpha:true, antialias:true });
 renderer.setPixelRatio(Math.min(2, devicePixelRatio));
 stage.append(renderer.domElement);

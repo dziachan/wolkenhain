@@ -30,7 +30,7 @@ try {
       return [(a[0]+b[0])/2, (a[1]+b[1])/2];
     }
     let checks = 0;
-    for (const def of Object.values(MOBS)) {
+    for (const def of Object.values(MOBS).filter((d) => d.kind !== 'ice')) {
       const e = { id: 1, k: 'm', rx: 0, rz: 0, scale: def.scale, def, headY: MobEnt.prototype.headY };
       game.ents.set(e.id, e);
       for (const model of [null, new Mob3D(def)]) {
@@ -87,7 +87,7 @@ try {
       check(img.naturalWidth === 40 && img.naturalHeight === 40, key + ' Größe');
       art.add(img.src);
     }
-    return { monsters: Object.keys(MOBS).length, checks, cursors: art.size };
+    return { monsters: Object.values(MOBS).filter((d) => d.kind !== 'ice').length, checks, cursors: art.size };
   });
   assert.equal(result.cursors, 5);
   console.log('Trefferflächen, Prioritäten und Mauszeiger geprüft', result);

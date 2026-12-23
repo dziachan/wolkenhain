@@ -6,7 +6,6 @@ import { G } from '../server/game.js';
 import { SCHRITTE, AHNEN, PROLOG, stepNo } from '../shared/prolog.js';
 import { findPath } from '../shared/path.js';
 import { readFileSync } from 'node:fs';
-import { ROOMS } from '../shared/arena.js';
 import { pressSkills } from './rotation.mjs';
 import { getMap } from '../shared/maps.js';
 
@@ -111,9 +110,6 @@ for (const cls of list) {
   assert.equal(T.inst.mapId, 'welt'); assert.equal(T.p.c.equip.weapon.id, 'karawanenklinge'); assert.equal(T.p.c.quests.active.q_ahnen, 0); T.close();
   T = login('Direkt', false); assert.equal(T.inst.mapId, 'welt'); assert.equal(T.p.c.equip.weapon.id, 'holzknueppel'); T.send({ t: 'prolog', a: 'skip' }); run(100); assert.equal(T.p.c.equip.weapon.id, 'holzknueppel'); T.close();
 }
-// Jeder Verwandlungsraum, den der Server ansagen kann, braucht Aufbau und Takt im Client (sonst friert das Bild ein)
-const raum = readFileSync(new URL('../client/render/arena.js', import.meta.url), 'utf8');
-for (const [id, R] of Object.entries(ROOMS)) if (R.k) for (const f of ['build_', 'tick_']) assert(raum.includes(f + R.k + '('), `Raum „${R.k}“ von ${id} fehlt im Client: ${f}${R.k}`);
 assert.equal(fehler.length, 0, 'Serverfehler: ' + fehler[0]);
 console.log('Prolog: alles in Ordnung.');
 process.exit(0);

@@ -12,14 +12,14 @@ try {
   page.on('console',e=>{if(e.type()==='error') errors.push(e.text());});
   await page.goto('http://localhost:'+(process.argv[2]||8091)+'/client/bestiarium.html#fenrik');
   await page.waitForSelector('select:enabled');
-  assert.equal(await page.locator('option').count(),Object.keys(MOBS).length);
+  assert.equal(await page.locator('option').count(),Object.values(MOBS).filter((d) => d.kind !== 'ice').length);
   assert.equal(await page.locator('h2').textContent(),MOBS.fenrik.name);
   const stats=await page.evaluate(async()=>{
     const {Mob3D}=await import('./render/mob3d.js');
     const {MOBS}=await import('../shared/data/mobs.js');
     const {Box3,Vector3}=await import('three');
     let triangles=0,joints=0;
-    for(const def of Object.values(MOBS)){
+    for(const def of Object.values(MOBS).filter((d) => d.kind !== 'ice')){
       const model=new Mob3D(def),copy=new Mob3D(def);
       if(!model.sculpted || !model.meshes.length) throw Error(def.name+' fehlt');
       if(!model.body.getObjectByName('body')) throw Error(def.name+' Körper fehlt');
@@ -32,7 +32,7 @@ try {
       model.root.scale.setScalar(1);
       model.t=0;
       const bounds=new Box3().setFromObject(model.root,true);
-      if(Math.abs(bounds.max.y+(model.gait==='float'?.37:0)-model.height)>.01 || bounds.min.y<-.05)
+      if(Math.abs(bounds.max.y+(model.gait==='float'?.37:0)-model.height)>.01 || bounds.min.y+(model.gait==='float'?.37:0)<-.05)
         throw Error(def.name+' Höhenprüfung');
       const dims=bounds.getSize(new Vector3());
       if(dims.x<.4 || dims.z<.3 || dims.y<.56) throw Error(def.name+' zu klein');
@@ -66,5 +66,5 @@ try {
   await shot('orkan');
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),844);
   assert.deepEqual(errors,[]);
-  console.log(Object.keys(MOBS).length,'Modelle geprüft.',stats.joints,'Teile,',stats.triangles,'Dreiecke.');
+  console.log(Object.values(MOBS).filter((d) => d.kind !== 'ice').length,'Modelle geprüft.',stats.joints,'Teile,',stats.triangles,'Dreiecke.');
 } finally { await browser.close(); }

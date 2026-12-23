@@ -41,7 +41,7 @@ Port ändern: `PORT=9000 npm start`
 
 ## Inhalte
 
-- **44 Aufträge** bis Stufe 25. Ein gelbes **!** markiert neue Aufträge, ein grünes **?** die Abgabe.
+- **76 Aufträge** bis Stufe 30, angeboten wird nur, was zur eigenen Stufe passt. Ein gelbes **!** markiert neue Aufträge, ein grünes **?** die Abgabe.
   Mit **L** das Auftragsbuch öffnen und einen aktiven Auftrag markieren. Nur angenommene Aufträge haben eine Route.
   **Wegpfeile** unter der Minikarte oder in **F10** blendet die Pfeile und die Kartenroute ein und aus.
   Der Browser merkt sich die Auswahl. Ein Klick auf das Ziel startet den Lauf, WASD unterbricht ihn.
@@ -50,7 +50,9 @@ Port ändern: `PORT=9000 npm start`
 - **Dungeons** (eigene Instanz pro Gruppe):
   - Wurzelhöhle (ab Stufe 8, empfohlen 10–14), Endboss: Pilzkönig Morchel
   - Gruft von Nachtfels (ab Stufe 17, empfohlen 18–24), Endboss: Knochenkönig Varkh
-- Bosse mit Mechaniken: rote Bodenmarkierungen (raus da!), Beschwörungen, Phasen, Raserei
+- Jeder Endboss hat zwei eigene Mechaniken, nie beide gleichzeitig. Rote Bodenmarkierungen heißen: raus da! In der Gruppe braucht es einen Tank
+- Ab Stufe 30 gibt es jeden Dungeon in einer schweren Version mit dem Ur-Set
+- **Elite-Gegner** (Totenkopf auf der Karte) tragen die beste Waffe je Klasse. Wo es ein Teil gibt, steht als „Fundort“ dabei
 - Schatztruhe nach dem Endboss mit persönlicher Beute
 - Ausrüstung ist am Charakter sichtbar, Seltenheiten: Gewöhnlich, Magisch, Selten, Episch
 

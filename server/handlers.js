@@ -12,6 +12,7 @@ import { Mob } from './entities.js';
 import { useSkill, cancelCast, revivePlayer, giveXp, paragonNeed, healPlayer, damageMob, addThreat, checkAch } from './combat.js';
 import { TALENT_TIERS, TALENTS, talentRespecCost } from '../shared/data/effects.js';
 import { ACH } from '../shared/data/achievements.js';
+import { CHEST_LOOT, HARD_LOOT, HARD_LEVEL } from '../shared/data/chests.js';
 import { completeSet, SET_OF, SETS } from '../shared/data/sets.js';
 import { addItem, removeItem, freeSlots, makeItem, sellPrice, isEquip, countItem } from './inventory.js';
 import * as party from './party.js';
@@ -61,20 +62,22 @@ export function moveToInstance(p, inst, x, z) {
 // Dungeon-Stufen: jede geschaffte Stufe schaltet die nächste frei (stärkere Monster, bessere Beute)
 export const DTIER_MAX = 25;
 export const tierInfo = (t) => ({ hp: Math.round(40 * (t - 1)), atk: Math.round(15 * (t - 1)), loot: Math.round(12 * (t - 1)) });
-const unlockedTier = (p, dId) => Math.min(DTIER_MAX, (p.c.dtier?.[dId] || 0) + 1);
-function enterDungeon(p, dId, tier = 1) {
+// Schwere Version ab Stufe 30: alle Monster Stufe 30+, dafür Ur-Set in der Truhe. Eigene Stufenleiter (c.dhard).
+const unlockedTier = (p, dId, hard) => Math.min(DTIER_MAX, (p.c[hard ? 'dhard' : 'dtier']?.[dId] || 0) + 1);
+function enterDungeon(p, dId, tier = 1, hard = false) {
   const D = DUNGEONS[dId];
   if (p.dead) return;
   if (p.c.level < D.minLevel) return notice(p, `${D.name}: Mindeststufe ${D.minLevel}.`, 'warn');
-  tier = Math.max(1, Math.min(unlockedTier(p, dId), tier | 0 || 1));
+  if (hard && p.c.level < HARD_LEVEL) return notice(p, `Die schwere Version ist erst ab Stufe ${HARD_LEVEL} offen.`, 'warn');
+  tier = Math.max(1, Math.min(unlockedTier(p, dId, hard), tier | 0 || 1));
   let inst = null;
   const owner = p.party ? p.party : p;
   owner.dungeons = owner.dungeons || {};
   const old = owner.dungeons[dId] && G.instances.get(owner.dungeons[dId]);
-  if (old && !(old.dungeon.cleared && old.players.size === 0) && (old.dungeon.tier || 1) === tier) inst = old;
-  else if (old && (old.dungeon.tier || 1) !== tier && old.players.size > 0) { inst = old; tier = old.dungeon.tier || 1; sysMsg(p, `Deine Gruppe ist schon in Stufe ${tier} – du kommst nach.`); }
+  if (old && !(old.dungeon.cleared && old.players.size === 0) && (old.dungeon.tier || 1) === tier && old.dungeon.hard === hard) inst = old;
+  else if (old && ((old.dungeon.tier || 1) !== tier || old.dungeon.hard !== hard) && old.players.size > 0) { inst = old; tier = old.dungeon.tier || 1; hard = old.dungeon.hard; sysMsg(p, `Deine Gruppe ist schon ${hard ? 'in der schweren Version, ' : 'in '}Stufe ${tier} – du kommst nach.`); }
   if (!inst) {
-    inst = new Instance(dId, { partyId: p.party?.id, owner: p.id, size: p.party ? p.party.members.length : 1, tier });
+    inst = new Instance(dId, { partyId: p.party?.id, owner: p.id, size: p.party ? p.party.members.length : 1, tier, hard });
     owner.dungeons[dId] = inst.id;
     if (p.party) for (const m of p.party.members) if (m !== p) sysMsg(m, `${p.name} hat ${D.acc || "die " + D.name} betreten. Folge über das Portal!`);
   }
@@ -82,7 +85,7 @@ function enterDungeon(p, dId, tier = 1) {
   moveToInstance(p, inst, D.start[0] + (Math.random() - 0.5) * 2, D.start[1] + (Math.random() - 0.5) * 2);
   const n = inst.dungeon.size;
   const T = inst.dungeon.tier || 1, ti = tierInfo(T);
-  sysMsg(p, `Du betrittst ${D.acc || "die " + D.name}${T > 1 ? ` – Stufe ${T} (Monster +${ti.hp} % Leben, +${ti.atk} % Schaden, Beute +${ti.loot} %)` : ''}. Empfohlene Stufe ${D.rec}. Monster angepasst für ${n} Spieler${n > 1 ? '' : ' (solo)'}. Der Endboss ist für Gruppen gedacht — nehmt euch in Acht!`);
+  sysMsg(p, `Du betrittst ${D.acc || "die " + D.name}${T > 1 ? ` – Stufe ${T} (Monster +${ti.hp} % Leben, +${ti.atk} % Schaden, Beute +${ti.loot} %)` : ''}. ${hard ? 'SCHWER: alle Gegner ab Stufe 30' : `Empfohlene Stufe ${D.rec}`}. Monster angepasst für ${n} Spieler${n > 1 ? '' : ' (solo)'}. Der Endboss ist für Gruppen gedacht — nehmt euch in Acht!`);
 }
 
 export function leaveDungeon(p, toTown = false) {
@@ -94,43 +97,10 @@ export function leaveDungeon(p, toTown = false) {
 }
 
 // ---------------------------------------------------------------- Schatztruhe
-const CHEST_LOOT = {
-  wurzelhoehle: {
-    set: 'sporen', cls: {}, pool: [], rare: ['pilzkrone'],
-    extra: [['koenigsspore', 1], ['trank', 3]], gold: [140, 240], minR: 1, luck: 0.7,
-  },
-  gruft: {
-    cls: {
-      krieger: ['drachenzahn', 'ritterruestung', 'drachenschlaechter'], faust: ['drachenfaeuste', 'meistergi'], magier: ['sternenstab', 'sternenrobe'],
-      waldlaeufer: ['sturmbogen', 'waldmantel'], priester: ['sonnenzepter', 'lichtornat'], vagabund: ['schattenmantel'],
-    },
-    set: 'nachtfels', pool: ['goldring'], rare: [],
-    extra: [['seelenkristall', 1], ['trank_gross', 3]], gold: [450, 750], minR: 2, luck: 1,
-  },
-  korallentempel: {
-    set: 'koralle',
-    cls: {
-      krieger: ['runenklinge', 'flammenklinge', 'ritterruestung'], faust: ['tigerfaeuste', 'meistergi'], magier: ['mondstab', 'sternenrobe'],
-      waldlaeufer: ['elfenbogen', 'waldmantel'], priester: ['lichtzepter', 'lichtornat'],
-    },
-    pool: ['eisenstiefel', 'goldring'], rare: [],
-    extra: [['gezeitenperle', 1], ['trank', 4]], gold: [240, 380], minR: 1, luck: 0.85,
-  },
-  frostzitadelle: {
-    set: 'frost',
-    cls: {
-      krieger: ['drachenzahn', 'drachenschlaechter'], faust: ['drachenfaeuste'], magier: ['sternenstab'],
-      waldlaeufer: ['sturmbogen'], priester: ['sonnenzepter'],
-    },
-    pool: ['seelenring'], rare: [],
-    extra: [['frostherz', 1], ['trank_gross', 4]], gold: [750, 1150], minR: 2, luck: 1.25,
-  },
-};
-
 function openChest(p, chest) {
   if (p.inst.prolog) return prologChest(p, chest);
   if (p.chestsOpened.has(chest.id)) return notice(p, 'Diese Truhe hast du schon geöffnet.', 'warn');
-  const L = CHEST_LOOT[chest.dungeon];
+  const L = (chest.hard ? HARD_LOOT : CHEST_LOOT)[chest.dungeon];
   p.chestsOpened.add(chest.id);
   const got = [];
   const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
@@ -296,6 +266,11 @@ function npcMain(p, n, def, D) {
     const ptxt = p.party ? `Deine Gruppe (${p.party.members.length}) betritt eine gemeinsame Instanz.` : 'Du bist allein — mit einer Gruppe ist es viel leichter!';
     const U = unlockedTier(p, def.dungeon), best = p.c.dtier?.[def.dungeon] || 0;
     D.text = `${Dg.name}\nEmpfohlene Stufe ${Dg.rec} · Mindeststufe ${Dg.minLevel}\n${ptxt}\nAm Ende wartet ein mächtiger Boss.\nDungeon-Stufe: ${best ? `Rekord Stufe ${best}, freigeschaltet bis Stufe ${U}` : 'schaffe Stufe 1, um Stufe 2 freizuschalten'}.`;
+    if (p.c.level >= HARD_LEVEL) {
+      const H = unlockedTier(p, def.dungeon, true), S = SETS[HARD_LOOT[def.dungeon].set];
+      D.text += `\n☠ Schwer (Stufe 30): In der Truhe liegt mit Glück ein Teil von „${S.name}“ für ${CLASSES[S.cls].name}.`;
+      for (const t of [...new Set([H, H - 1, 1].filter((t) => t >= 1))]) D.opts.push({ a: 'enter', tier: t, hard: true, label: `☠ Schwer${t > 1 ? ` · Stufe ${t} · Monster +${tierInfo(t).hp} % · Beute +${tierInfo(t).loot} %` : ' betreten (Stufe 30)'}` });
+    } else D.text += `\n☠ Eine schwere Version öffnet sich ab Stufe ${HARD_LEVEL}.`;
     for (const t of [...new Set([1, U - 2, U - 1, U].filter((t) => t >= 1))]) {
       const ti = tierInfo(t);
       D.opts.push({ a: 'enter', tier: t, label: t === 1 ? '⚔ Stufe 1 betreten' : `⚔ Stufe ${t} · Monster +${ti.hp} % · Beute +${ti.loot} %` });
@@ -337,7 +312,7 @@ function npcAction(p, msg) {
       if (def.boutique) wearCostume(p, msg, 'buy');
       break;
     case 'enter':
-      if (def.dungeon) enterDungeon(p, def.dungeon, msg.tier);
+      if (def.dungeon) enterDungeon(p, def.dungeon, msg.tier, msg.hard === true);
       break;
     case 'leave':
       if (def.exit) leaveDungeon(p);
@@ -634,7 +609,7 @@ function chat(p, raw) {
     case 'gold': p.c.gold += parseInt(rest[0]) || 1000; p.dirtyMe = true; return;
     case 'heal': p.hp = p.s.maxHp; p.mp = p.s.maxMp; return;
     case 'toeten': case 'kill': { const m = p.inst.mobs.get(p.target); if (m && !m.dead) damageMob(p, m, m.hp + 1, { dev: true }); else sysMsg(p, 'Erst ein Monster angreifen'); return; }
-    case 'dungeon': if (DUNGEONS[rest[0]]) enterDungeon(p, rest[0]); else sysMsg(p, 'Dungeons: ' + Object.keys(DUNGEONS).join(', ')); return;
+    case 'dungeon': if (DUNGEONS[rest[0]]) enterDungeon(p, rest[0], +rest[1] || 1, rest.includes('schwer')); else sysMsg(p, 'Dungeons: ' + Object.keys(DUNGEONS).join(', ')); return;
     case 'tp': {
       const x = parseFloat(rest[0]), z = parseFloat(rest[1]);
       if (!num(x) || !num(z) || !p.inst.map.walkable(x, z)) return sysMsg(p, 'Ungültige Position');
@@ -725,6 +700,7 @@ export function handle(p, m) {
     case 'lift': case 'fall': return travel(p,m,Instance);
     case 'mv': {
       if (p.dead || !num(m.x) || !num(m.z)) return;
+      if (p.ice) { if (Math.hypot(m.x - p.x, m.z - p.z) > 0.3) p.send({ t: 'tp', x: p.x, z: p.z }); return; }   // im Eisgrab
       if (p.dashUntil > now) return;   // Sprung läuft: ältere Meldungen zählen nicht mehr
       const dt = Math.min(1, (now - (p.lastMoveAt || now)) / 1000);
       p.lastMoveAt = now;
@@ -745,6 +721,7 @@ export function handle(p, m) {
       return;
     }
     case 'atk': {
+      if (p.ice) return;
       const mob = inst.mobs.get(m.id);
       p.target = mob && !mob.dead ? mob.id : null;
       if (p.target) { p.sit = false; setRiding(p, false); }

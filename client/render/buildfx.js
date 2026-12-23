@@ -1,7 +1,8 @@
 // Verteiler der Weg-Fertigkeiten: Nahkampf in meleefx.js, Zauber, Pfeile und Heilung in magicfx.js.
 // d = fertige Definition aus shared/data/paths.js (id, look, icon, radius, range, waves, ult …), einmal je Einsatz aufgerufen.
-import { TEX, later, pos, headOf, icon, orbit, bang, dust } from './skillfx.js';
+import { TEX, snd, later, pos, headOf, icon, orbit, bang, dust } from './skillfx.js';
 import { meleeVfx, spirit } from './meleefx.js';
+import { graveCross, iceFree } from './bossfx.js';
 import { chargeVfx, magicVfx, magicBurst, magicZone, magicChain, frozen, autoShot, blessing, sealShield } from './magicfx.js';
 
 const far = (fx, x, z) => { const m = fx.game.me; return m ? Math.hypot(x - m.rx, z - m.rz) > 26 : false; };
@@ -34,7 +35,11 @@ export function dashTrail(fx, e, x, z, ms) {
 export function buildFx(fx, m) {
   const e = m.id && fx.game.ents.get(m.id);
   switch (m.fx) {
-    case 'zone': magicZone(fx, m, far); return true;
+    case 'zone': magicZone(fx, m, m.boss ? () => false : far); return true;
+    case 'zoneoff': fx.zones?.get(m.id)?.(); return true;
+    case 'kreuz': graveCross(fx, m); return true;
+    case 'eisfrei': if (e) iceFree(fx, e); if (e === fx.game.me) fx.game.iced = false; return true;
+    case 'eisgrab': if (e) { snd(fx, 'spell'); fx.shout(e, 'Eingefroren!', 'skill'); } if (e === fx.game.me) fx.game.freeze(m.ms); return true;
     case 'blitz': case 'gift': case 'schnapp': case 'zuenden': case 'ausbruch': return far(fx, m.x, m.z) || magicBurst(fx, m);
     case 'segen': if (e && !far(fx, e.rx, e.rz)) blessing(fx, m.x, m.z, e); return true;
     case 'siegelschild': if (e && !far(fx, e.rx, e.rz)) sealShield(fx, e); return true;

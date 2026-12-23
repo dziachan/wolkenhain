@@ -898,7 +898,7 @@ function skull(p, r, eye, out) {
   for (const e of [1, -1]) { g.add(sphere('#1a1020', V(e * r * 0.38, r * 0.05, r * 0.82), r * 0.26, 1, 1, 0.5, { outline: false })); g.add(sphere(eye, V(e * r * 0.38, r * 0.05, r * 0.95), r * 0.1, 1, 1, 1, { emissive: eye, outline: false })); }
   return g;
 }
-const PROC_SETS = new Set(['koralle', 'frost']);
+const PROC_SETS = new Set(['koralle', 'frost', 'himmel']);
 function setSignature(d, B, out, t, keep = false) {
   const S1 = out.Spine1, S2 = out.Spine2 || (out.Spine2 = []), H = out.Hips, LA = out.LeftArm, RA = out.RightArm;
   const c = B.c, c2 = B.c2 || shadeHex(c, -0.3);
@@ -981,6 +981,16 @@ function setSignature(d, B, out, t, keep = false) {
       for (const s of [1, -1]) for (let k = 0; k < 4; k++) S2.push(spike(k % 2 ? '#ffffff' : ice, V(s * 0.08, 1.32 - k * 0.07, -0.22), V(s * (1.2 - k * 0.15), 0.9 - k * 0.35, -0.5), 0.42 - k * 0.07, 0.04, { emissive: glow ? em : undefined }));
       S1.push(spike(ice, V(0, 1.24, 0.18), V(0, 1, 0.2), 0.1, 0.04, { emissive: em }), spike(ice, V(0, 1.24, 0.18), V(0, -1, 0.2), 0.07, 0.035, { emissive: em }));
       for (let k = 0; k < 7; k++) { const a = (k / 7) * Math.PI * 2; H.push(spike(ice, V(Math.sin(a) * 0.2, 0.98, Math.cos(a) * 0.17), V(Math.sin(a) * 0.3, -1, Math.cos(a) * 0.3), 0.09, 0.025)); }
+      break;
+    }
+    case 'himmel': {    // Federschultern, ausgebreitete Lichtflügel, Sternbrosche
+      const feather = (p, dir, len, w, col, em) => lock(col, p, dir, V(0, 1, 0), len, w, 0.016, 0.25, 0, em ? { emissive: em } : {});
+      sides((s) => { const g = new THREE.Group(), b = shoulderBase(s).add(V(s * 0.03, 0.05, 0)); g.add(sphere(GOLD, b, 0.06, 1.2, 0.6, 1.1)); for (let k = 0; k < 5; k++) g.add(feather(b.clone().add(V(s * 0.01, 0.01, -0.08 + k * 0.04)), V(s, 0.34 - k * 0.12, -0.1 + k * 0.05), 0.2 - k * 0.012, 0.05, k % 2 ? '#dff0ff' : '#fffaf0')); g.add(sphere(c2, b.clone().add(V(s * 0.02, 0.03, 0.05)), 0.028, 1, 1.2, 0.8, { emissive: c2 })); return g; });
+      for (const s of [1, -1]) { const w = new THREE.Group(); w.userData.rigid = true;
+        for (let k = 0; k < 7; k++) { const a = 1.0 - k * 0.36; w.add(lock(k % 2 ? '#fff0c0' : '#ffffff', V(s * (0.07 + k * 0.006), 1.33 - k * 0.03, -0.2 - k * 0.006), V(s * Math.cos(a), Math.sin(a), -0.32), V(0, 0, -1), 0.66 - Math.abs(k - 2) * 0.07, 0.15, 0.022, 0.12, 0, { emissive: k % 2 ? '#8a6a20' : '#5a7a9a' })); }
+        w.add(sphere(GOLD, V(s * 0.08, 1.31, -0.2), 0.05, 1, 1.3, 0.8), sphere(c2, V(s * 0.08, 1.31, -0.235), 0.026, 1, 1.3, 0.8, { emissive: c2 })); S2.push(w); }
+      S1.push(spike('#fff6d0', V(0, 1.29, 0.18), V(0, 1, 0.15), 0.09, 0.03, { emissive: '#ffe08a' }), spike('#fff6d0', V(0, 1.29, 0.18), V(0, -1, 0.15), 0.12, 0.03, { emissive: '#ffe08a' }));
+      for (const s of [1, -1]) S1.push(spike('#fff6d0', V(0, 1.29, 0.18), V(s, 0, 0.15), 0.06, 0.024, { emissive: '#ffe08a' }));
       break;
     }
     case 'nachtfels': { // Totenkopf-Schultern, Rippenpanzer, Seelenflammen, Knochendornen am Rücken

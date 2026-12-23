@@ -959,6 +959,7 @@ def siren(a):
 
 def wisp(a):
     c,b,t,m=a.c,a.b,a.id,a.body
+    if t in ('azura','seraphel'):return spirit(a)
     if t in ('eiskristall','grabkristall'):return crystal(a)
     if t=='seelensiegel':return seal(a)
     if t in ('nerissa','schattenpriesterin'):return siren(a)
@@ -1018,6 +1019,201 @@ def wisp(a):
             for j in range(3):m.spike('ff9790',s*.258,.655+j*.16,0,s*.39,.061+j*.112,-.051,.109,.62,MILK)
         m.ball(SNOW,.141,1.352,-.034,.106)
 
+# ---- Elite-Gegner (Stufe 30) ----
+def spirit(a):
+    # Azura: Sternenmagierin mit Himmelsringen. Seraphel: gefallene Wächterin mit einem zerbrochenen Flügel.
+    m,t=a.body,a.id
+    angel=t=='seraphel'
+    robe,dark,edge,light,hair=('f7ecd0','b9a27a',GOLD,'ffe9a0','fff6d8') if angel else ('4a6adf','202a66','cfe2ff',ICE,'dcefff')
+    a.gait='float'
+    m.form(robe,[(.05,.05,.05),(.16,.4,.34),(.23,.45,.37,0,0,edge),(.28,.43,.35),(.6,.25,.2),
+                 (.78,.2,.17,0,0,dark),(.98,.28,.21),(1.05,.13,.12,0,0,edge)],20,True,5)
+    for i in range(10):
+        u=i*tau/10
+        m.spike(dark if i%2 else robe,.2*sin(u),.66,.18*cos(u),.34*sin(u),-.74,.32*cos(u),.12,.7,edge)
+    m.band(edge,0,.78,0,.22,.195,.04)
+    m.crest(light,0,.93,.25,.12)
+    for s in S:m.plume(edge,[(s*.05,.74,.2,.02),(s*.12,.45,.3,.03),(s*.1,.14,.37,.004)],6)
+    h=a.joint('head',0,1.04,0)
+    h.ball('ffe6d0' if angel else 'cfe0ff',0,1.33,.06,.32,.33,.29,n=14)
+    face(h,.125,1.33,.3,.078,'e0a030' if angel else '3f8aff',True)
+    smile(h,1.19,.33,.04)
+    h.ball(hair,0,1.44,-.07,.4,.36,.34,n=16)
+    for i in range(-2,3):h.spike(hair,i*.12,1.64,.16,i*.06,-.2+.02*abs(i),.16,.1,.7,SNOW)
+    for s in S:
+        h.plume(hair,[(s*.3,1.5,.06,.12),(s*.38,1.2,.1,.1),(s*.34,.92,.14,.05),(s*.36,.72,.1,0)],8)
+        h.plume(hair,[(s*.16,1.44,-.2,.2),(s*.3,1.0,-.33,.17),(s*.36,.6,-.42,.1),(s*.46,.34,-.5,0)],8,1,light)
+        arm=a.joint('arm'+str(s),s*.23,.96,0)
+        arm.plume(robe,[(s*.21,.93,0,.09),(s*.38,.8,.08,.12),(s*.5,.62,.14,.19)],9,.8,edge)
+        arm.band(edge,s*.5,.61,.14,.16,.15,.022,.5)
+        arm.ball('ffe6d0' if angel else 'cfe0ff',s*.54,.56,.21,.085)
+    if angel:
+        # Heiligenschein mit Sprung, ein ganzer und ein zerbrochener Flügel, Lichtlanze
+        h.band(GOLD,0,1.93,-.03,.3,.3,.032,.24)
+        for i in range(5):h.spike(MILK,.3*sin(i*tau/5+.3),1.93,-.03+.3*cos(i*tau/5+.3),.12*sin(i*tau/5+.3),.12,.12*cos(i*tau/5+.3),.045,1,GOLD)
+        for s in S:
+            n=7 if s<0 else 4
+            for i in range(n):
+                k=1-i*.09
+                e=.86 if s<0 else .5
+                m.plume(SNOW if i%2 else 'ffe9b0',[(s*.14,1.0-.05*i,-.2,.07),(s*(.42*k+.14),1.32-.13*i,-.32,.1),(s*(e*k+.2),1.62-.27*i,-.36,.0)],6,.4,light)
+            m.crest(GOLD,s*.17,1.0,-.24,.1)
+        for i in range(3):m.spike('7fc0ff',.5+.13*i,1.45-.32*i,-.36,.07,-.16,.02,.05,.5,SNOW)
+        arm=a.parts['arm1']
+        arm.rod((.56,.05,.24),(.72,1.75,.26),.036,.03,GOLD)
+        for s in S:arm.spike(MILK,.72,1.72,.26,s*.2,.1,0,.08,.6,GOLD)
+        arm.spike(ICE,.72,1.72,.26,.06,.56,.01,.12,.6,SNOW)
+    else:
+        # Sternenhut, zwei Himmelsringe und schwebende Kristalle
+        h.form(dark,[(1.6,.56,.54,0,-.03),(1.65,.57,.55,0,-.03,edge),(1.68,.36,.34,0,-.03),(1.95,.25,.24,.03,-.08),
+                     (2.2,.13,.13,.12,-.17),(2.34,.012,.012,.28,-.26)],16)
+        h.band(edge,0,1.71,-.03,.35,.33,.034)
+        h.crest(light,0,1.76,.34,.11)
+        h.ball(light,.29,2.32,-.27,.07,n=8)
+        m.band(edge,0,.86,0,.68,.68,.022,.42)
+        m.band(light,0,.86,0,.8,.8,.014,-.36)
+        for i in range(6):
+            u=i*tau/6
+            m.crest([light,'8fb0ff',MILK][i%3],.8*sin(u),.86+.8*cos(u)*sin(.36),.8*cos(u)*cos(.36),.085,1.7)
+        for s in S:
+            m.spike('8fb0ff',s*.2,1.0,-.2,s*.42,.5,-.2,.13,.8,ICE)
+            m.spike(dark,s*.22,.9,-.2,s*.56,.16,-.16,.12,.8,ICE)
+        a.parts['arm-1'].crest(ICE,-.58,.74,.26,.15)
+    a.size=.93
+
+def aldric(a):
+    # Der Hüter des Drachengrabs: Knochenritter in Drachenrüstung, Helm aus einem Drachenschädel.
+    m,b=a.body,a.b
+    bone,old,teal,gold='efe2c0','a48d64','6fffd2',GOLD
+    boots(a,'3a4652',bone)
+    m.form('2c3640',[(.32,.3,.22),(.4,.33,.25,0,0,gold),(.58,.24,.19),(.84,.4,.26),(.98,.24,.21,0,0,bone)],10)
+    for i in range(4):
+        y=.55+i*.09
+        m.plume(bone,[(-.28-i*.02,y+.08,.1,.05),(0,y,.25,.045),(.28+i*.02,y+.08,.1,.05)],6)
+    m.crest(teal,0,.84,.32,.12)
+    m.band(b,0,.92,0,.33,.27,.09)
+    # zerrissener Umhang
+    for i in range(-3,4):m.plume(b if i%2 else '1c5f54',[(i*.09,.95,-.2,.1),(i*.13,.55,-.36,.12),(i*.16,.12+.07*(i%2),-.44,.0)],6,.4,teal)
+    h=a.joint('head',0,.96,0)
+    h.ball(INK,0,1.24,.03,.31,.32,.3,n=12)
+    for s in S:
+        h.ball(teal,s*.12,1.22,.33,.06,.045,.03,s*.35)
+        h.ball(SNOW,s*.12,1.23,.355,.026,.02,.014)
+    # Drachenschädel über dem Kopf: Oberkiefer, Zähne, Hörner
+    h.form(bone,[(1.33,.4,.38,0,.02),(1.45,.42,.4,0,.0),(1.62,.3,.3,0,-.04),(1.7,.1,.12,0,-.08)],10)
+    h.plume(bone,[(0,1.5,.2,.23),(0,1.44,.5,.17),(0,1.38,.72,.1)],8,.72)
+    for s in S:
+        h.ball(INK,s*.17,1.53,.32,.075,.06,.06)
+        h.ball(teal,s*.17,1.53,.37,.032,.028,.02)
+        for i in range(4):h.spike(SNOW,s*(.17-.018*i),1.4,.34+.1*i,0,-.15+.015*i,.02,.035,1)
+        h.plume(bone,[(s*.26,1.56,-.06,.13),(s*.52,1.72,-.2,.1),(s*.62,2.0,-.34,.06),(s*.54,2.26,-.4,0)],8,1,gold)
+        h.plume(old,[(s*.3,1.42,-.1,.09),(s*.5,1.42,-.26,.06),(s*.6,1.56,-.42,0)],7,1,bone)
+        arm=a.joint('arm'+str(s),s*.3,.88,0)
+        x=s*.54
+        arm.rod((s*.3,.86,0),(x,.55,.13),.085,.07,bone)
+        arm.ball('3a4652',x,.57,.13,.12,.13,.12)
+        arm.ball(bone,x,.48,.21,.095)
+        arm.form('3a4652',[(.76,.2,.2,s*.45,0),(.85,.25,.22,s*.47,0,gold),(1.02,.15,.18,s*.44,0),(1.08,.05,.1,s*.42,0,bone)],8)
+        for i in range(3):arm.spike(bone,s*(.44+.06*i),.95,.12-i*.12,s*.26,.34-.06*i,-.05,.085,1,teal)
+    sword(a.parts['arm1'],.55,.48,.3,teal,True)
+    guard(a.parts['arm-1'],-.55,.58,.27,b,gold,.36)
+    a.size=1.0
+
+def grollmar(a):
+    # Der wandernde Berg: Bernsteinfels mit einem Gipfel auf dem Rücken, Kiefern und glühenden Spalten.
+    m=a.body
+    rock,dark,moss,lava='c9803a','6e4426','7fae4a','ffb648'
+    m.form(dark,[(.3,.34,.27),(.5,.42,.34),(.56,.4,.32,0,0,GOLD),(.76,.32,.26)],8)
+    m.form(rock,[(.56,.34,.28),(.92,.62,.45),(1.16,.6,.42),(1.28,.34,.32,0,0,dark)],8)
+    for i in range(3):m.crest([GOLD,INK,lava][i],0,.9,.42+.055*i,.25-.05*i)
+    for s in S:
+        for j in range(3):m.plume(lava,[(s*.12,.74+j*.16,.43,.012),(s*.3,.8+j*.15,.39,.026),(s*.5,.92+j*.12,.24,.005)],5)
+    # der Gipfel
+    for x,z,hh,r in ((0,-.34,1.25,.34),(-.32,-.3,.8,.25),(.34,-.28,.95,.26),(.12,-.55,.7,.22)):
+        m.spike(dark if x else rock,x,.95,z,x*.3,hh,-.12,r,1,SNOW)
+    for x,y,z in ((-.42,1.42,-.18),(.44,1.44,-.12),(.2,1.5,-.12),(-.18,1.46,-.1)):
+        m.rod((x,y-.12,z),(x,y+.05,z),.026,.022,BROWN)
+        for k in range(3):m.form(PINE if k%2==0 else '3a8a5a',[(y+.02+k*.1,.11-k*.026,.11-k*.026,x,z),(y+.17+k*.1,.008,.008,x,z)],7)
+    m.ball(moss,-.3,1.24,.12,.26,.1,.2)
+    m.ball(moss,.3,1.24,.1,.24,.1,.2)
+    h=a.joint('head',0,1.16,.12)
+    h.form(rock,[(1.08,.22,.2,0,.2),(1.2,.31,.28,0,.2),(1.42,.31,.27,0,.18),(1.53,.19,.18,0,.14,moss)],8)
+    h.form(INK,[(1.2,.24,.2,0,.29),(1.34,.27,.2,0,.29)],8)
+    for s in S:
+        h.spike(lava,s*.06,1.27,.51,s*.16,.05,-.05,.048,.65)
+        h.plume(dark,[(s*.05,1.39,.47,.045),(s*.24,1.45,.4,.06),(s*.34,1.5,.26,0)],6)
+        h.spike(BONE,s*.12,1.12,.42,s*.05,.17,.08,.05)
+        h.form(shade(rock,.8),[(1.0,.05,.05,s*.1,.4),(1.12,.12,.1,s*.09,.36)],6)
+        x=s*.26
+        leg=a.joint('leg'+str(s),x,.56,0)
+        leg.form(rock,[(.012,.23,.27,x,.05),(.09,.27,.33,x,.08,dark),(.24,.22,.26,x,.02),(.34,.15,.15,x,0,lava),(.5,.17,.17,x,0,dark)],8)
+        arm=a.joint('arm'+str(s),s*.54,1.06,0)
+        arm.form(rock,[(.78,.22,.23,s*.7,0),(.92,.36,.34,s*.73,0,dark),(1.1,.39,.36,s*.7,0),(1.32,.3,.27,s*.66,0),(1.42,.15,.14,s*.6,0,moss)],7)
+        arm.ball(lava,s*.78,.76,0,.14)
+        arm.form(dark,[(.13,.24,.23,s*.86,.2),(.33,.34,.32,s*.87,.14),(.55,.3,.29,s*.83,.06,rock),(.6,.3,.3,s*.82,.05,GOLD),(.75,.22,.22,s*.78,.02,rock)],7)
+        for j in range(3):
+            arm.rod((s*(.71+j*.16),.42,.33),(s*(.71+j*.16),.17,.36),.115,.095,rock,6)
+            arm.spike(lava,s*(.62+j*.12),1.2,-.1+j*.08,s*(.1+.1*j),.42-.05*j,-.1,.1,1,SNOW)
+        arm.plume(lava,[(s*.62,.3,.42,.01),(s*.84,.44,.46,.026),(s*1.04,.36,.38,.006)],5)
+    a.size=.9
+
+def silkara(a):
+    # Die Mondweberin: Spinnenkönigin mit Mondsichel, Krone und Netzschleier.
+    m,c,b=a.body,a.c,a.b
+    jointed_legs(a,4,.27,.56,0,.86,'2a1f48',b)
+    m.ball(c,0,.76,-.5,.56,.56,.66,n=16)
+    m.ball('7a5cc0',0,.95,-.52,.42,.4,.52,n=14)
+    # Mondsichel auf dem Hinterleib
+    m.plume(MILK,[(-.22,1.18,-.3,.01),(-.3,1.32,-.52,.07),(-.2,1.36,-.74,.09),(0,1.32,-.86,.09),(.2,1.36,-.74,.09),(.3,1.32,-.52,.07),(.22,1.18,-.3,.01)],8)
+    m.crest(b,0,.8,-1.17,.26)
+    for s in S:
+        for i in range(3):m.spike(b,s*(.2+.09*i),1.14-.13*i,-.42-.16*i,s*.24,.28-.05*i,-.1,.08,1,SNOW)
+        for i in range(4):m.plume('d8c8ff',[(s*.1*i,1.05-.03*i,-.05,.01),(s*(.2+.12*i),.7,-.1,.012),(s*(.3+.12*i),.3+.06*i,-.2,.004)],4)
+    h=a.joint('head',0,.58,.2)
+    h.ball('3a2a5c',0,.66,.38,.42,.38,.36,n=14)
+    h.ball(MILK,0,.86,.26,.4,.24,.32,n=12)
+    for s in S:
+        for i in range(3):h.ball(b,s*(.12+i*.1),.94-i*.05,.6-.04*i,.045,n=8)
+        h.spike(BONE,s*.12,.56,.68,-s*.06,-.28,.12,.075)
+        h.plume(MILK,[(s*.32,.86,.3,.12),(s*.44,.6,.3,.1),(s*.42,.34,.36,0)],8,.8,b)
+    face(h,.15,.69,.69,.1,'b06aff',True)
+    crown(h,1.04,.24,.27,'b6a6e8','ff7fd0',7)
+    a.size=.92
+
+def morwurz(a):
+    # Der Schreinwächter: uralter Baumriese mit Steinlaternen, Moosbart und Runen.
+    m,c=a.body,a.c
+    glow,moss,stone='7dff9a','6fae4a','9aa0a8'
+    m.form(c,[(.16,.46,.4),(.36,.56,.47),(.74,.46,.4),(1.2,.56,.48),(1.38,.44,.38),(1.44,.2,.18,0,0,'c68a53')],12)
+    for i in range(12):
+        u=i*tau/12
+        x,z=sin(u),cos(u)
+        m.plume(shade(c,1.5 if i%2 else .7),[(x*.74,.12,z*.64,.04),(x*.5,.34,z*.43,.12),(x*.46,.7,z*.39,.05),(x*.52,1.24,z*.44,.03)])
+    face(m,.2,.93,.42,.1,glow,True)
+    for i in range(-3,4):m.plume(moss if i%2 else '4a8a3c',[(i*.09,.76,.42-.02*abs(i),.07),(i*.1,.5,.5-.02*abs(i),.075),(i*.08,.2+.05*abs(i),.5,0)],6,.7)
+    m.ball(moss,0,1.42,0,.5,.14,.44)
+    # kleiner Schrein auf dem Kopf
+    m.form(stone,[(1.46,.26,.22),(1.52,.26,.22),(1.53,.16,.14),(1.74,.16,.14),(1.75,.34,.3,0,0,'c0504a'),(1.8,.36,.32,0,0,'c0504a'),(1.96,.06,.06,0,0,'8a3030')],4)
+    m.crest(glow,0,1.64,.16,.075)
+    for s in S:
+        m.plume(c,[(s*.36,1.2,0,.15),(s*.62,1.5,-.05,.1),(s*.66,1.86,-.16,.05),(s*.8,2.1,-.2,0)])
+        for x,y,r in ((.62,1.62,.26),(.78,1.94,.24),(.48,1.86,.2)):m.ball([moss,'86c85a'][int(r*50)%2],s*x,y,-.14,r,r*.66,r,n=10)
+        bloom(m,s*.62,1.7,.12,.11,MILK)
+        l=a.joint('leg'+str(s),s*.25,.3,0)
+        l.ball(c,s*.28,.15,.02,.22,.18,.32)
+        for j in range(3):l.spike(c,s*(.2+.09*j),.1,.26,s*(.02+.04*j),-.06,.2,.06)
+        arm=a.joint('arm'+str(s),s*.5,.98,0)
+        arm.plume(c,[(s*.44,.98,0,.16),(s*.74,.78,.02,.17),(s*.8,.46,.14,.21)])
+        arm.ball(moss,s*.62,1.02,0,.24,.13,.24)
+        for j in range(4):arm.spike(c,s*(.68+j*.1),.36,.16,s*(.02*j),-.27,.14,.08)
+        arm.plume(glow,[(s*.66,.8,.16,.012),(s*.74,.68,.19,.022),(s*.76,.52,.32,.006)],5)
+    # Steinlaterne in der linken Hand
+    arm=a.parts['arm-1']
+    arm.rod((-.84,.44,.3),(-.84,.3,.34),.02,.02,BROWN)
+    arm.form(stone,[(.0,.1,.1,-.84,.34),(.05,.12,.12,-.84,.34),(.06,.09,.09,-.84,.34,glow),(.2,.09,.09,-.84,.34,glow),(.21,.17,.17,-.84,.34),(.32,.03,.03,-.84,.34)],6)
+    a.size=.86
+
+elites={'aldric':aldric,'grollmar':grollmar,'silkara':silkara,'morwurz':morwurz}
 builders={'puff':puff,'shroom':shroom,'shroomking':shroom,'sprout':sprout,'bunny':bunny,'stump':stump,'wolf':wolf,'boar':boar,'crab':crab,'beetle':beetle,'spider':spider,
           'skeleton':knight,'boneking':knight,'golem':golem,'goblin':goblin,'wisp':wisp}
 
@@ -1029,7 +1225,9 @@ def build():
     all_models=[]
     for m in data:
         a=Creature(m)
-        builders[a.kind](a)
+        build_one=elites.get(a.id) or builders.get(a.kind)
+        if not build_one:continue   # z. B. Eisgrab: wird im Spiel gebaut
+        build_one(a)
         parts=list(a.emit())
         all_models.append((m,parts))
     bpy.ops.export_scene.gltf(filepath=str(dest),export_format='GLB',export_normals=True,export_extras=True,

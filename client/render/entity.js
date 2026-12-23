@@ -515,7 +515,7 @@ export class MobEnt extends SpriteEnt {
     if (this.def.kind === 'wisp') { this.glow = glowSprite('#9fe8ff', 2.2, 0.45); this.glow.position.y = 1.1; this.group.add(this.glow); }
     if (hasSculpt(this.mob) || avatarsReady()) this.mountModel();
     if (this.def.rare) {
-      this.rareAura = glowSprite('#ffd23a', 3.2 * this.scale, 0.35);
+      this.rareAura = glowSprite(this.def.glow || '#ffd23a', 3.2 * this.scale, 0.35);
       this.rareAura.position.y = 1.0 * this.scale;
       this.group.add(this.rareAura);
     }
@@ -604,8 +604,7 @@ export class MobEnt extends SpriteEnt {
       if (this.aura) this.aura.visible = false;
     } else { this.deadT = 0; this.alpha = 1; this.shadow.material.opacity = 0.55; if (this.aura) this.aura.visible = true; }
     if (this.aura) this.aura.material.opacity = 0.22 + Math.sin(now / 300) * 0.08;
-    if (this.enrage && this.enrage > now) this.mat.color.setRGB(1, 0.6 + Math.sin(now / 80) * 0.2, 0.6);
-    else {
+    {
       // Aufleuchten beim Anklicken, leicht heller beim Drüberfahren
       const g = this.game;
       const b = this.flashUntil > now ? 2.6 : g.hover === this ? 1.3 : 1;

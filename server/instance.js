@@ -11,8 +11,9 @@ import { isNight } from '../shared/worldtime.js';
 import { findPath, moveWithCollision } from '../shared/path.js';
 import { VIEW_RADIUS, ST_COMBAT } from '../shared/constants.js';
 import { addThreat, damageMob, tickDamage, damagePlayer, mobAttack, playerAutoAttack, finishCast } from './combat.js';
-import { bossTick } from './boss.js';
-import { arenaEnd, roomFor } from './arena.js';
+import { bossTick, walkerTick, fieldTick, bossEnd } from './boss.js';
+import { iceTick, thawPlayer } from './freeze.js';
+import { roomFor } from './arena.js';
 import { petTick } from './pets.js';
 import * as board from './board.js';
 
@@ -41,8 +42,9 @@ export class Instance {
     this.chests = new Map();
     this.timers = [];
     this.telegraphs = [];
+    this.fields = [];   // bleibende Gefahren am Boden (server/boss.js)
     this.dungeon = this.map.isDungeon
-      ? { id: mapId, def: instDef(mapId), cleared: false, partyId: opts.partyId || 0, owner: opts.owner || 0, emptySince: Date.now(), started: Date.now(), size: Math.max(1, Math.min(5, opts.size || 1)), tier: Math.max(1, opts.tier || 1) }
+      ? { id: mapId, def: instDef(mapId), cleared: false, partyId: opts.partyId || 0, owner: opts.owner || 0, emptySince: Date.now(), started: Date.now(), size: Math.max(1, Math.min(5, opts.size || 1)), tier: Math.max(1, opts.tier || 1), hard: !!opts.hard }
       : null;
     for (const n of this.map.npcs) {
       const e = new Npc(n.npc, n.x, n.z, n.f);
@@ -145,7 +147,7 @@ export class Instance {
     if (this.dungeon) this.dungeon.emptySince = 0;
     p.send({
       t: 'welcome', you: p.id, map: this.mapId, x: p.x, z: p.z, now: Date.now() + (G.clockShift || 0), w: G.weatherForce || null,
-      dungeon: this.dungeon ? { name: this.dungeon.def.name, cleared: this.dungeon.cleared } : null,
+      dungeon: this.dungeon ? { name: this.dungeon.def.name, cleared: this.dungeon.cleared, hard: this.dungeon.hard } : null,
     });
     if (this.map.doors) p.send({ t: 'doors', open: [...this.map.doorOpen] });
     if (this.weg) { this.weg.vals.delete(p.id); p.send(wegInfo(this)); }
@@ -158,6 +160,7 @@ export class Instance {
   }
 
   removePlayer(p) {
+    thawPlayer(p);
     this.players.delete(p.id);
     for (const m of this.mobs.values()) {
       m.threat.delete(p.id);
@@ -171,7 +174,7 @@ export class Instance {
     t.id = nextId();
     t.at = G.now + t.delay;
     this.telegraphs.push(t);
-    this.near(t, { t: 'tele', id: t.id, sh: t.sh, x: r1(t.x), z: r1(t.z), r: t.r, ang: t.ang, len: t.len, w: t.w, dur: t.delay, fol: t.fol, need: t.need }, 80);
+    this.near(t, { t: 'tele', id: t.id, sh: t.sh, x: r1(t.x), z: r1(t.z), r: t.r, r0: t.r0, ang: t.ang, len: t.len, w: t.w, dur: t.delay, fol: t.fol, need: t.need }, 80);
   }
 
   // ------------------------------------------------------------ Siegeltore (Dungeon-Abschnitte)
@@ -222,8 +225,8 @@ export class Instance {
   resolveTelegraph(t) {
     // folgende Markierungen hängen am Spieler: Einschlag dort, wo er jetzt steht
     if (t.fol) { const f = this.players.get(t.fol); if (f) { t.x = f.x; t.z = f.z; } }
-    this.near(t, { t: 'fx', fx: 'boom', sh: t.sh === 'l' ? 'l' : 'c', x: t.x, z: t.z, r: t.r, ang: t.ang, len: t.len, w: t.w, kind: t.sh }, 80);
-    if (t.src.dead) return;
+    this.near(t, { t: 'fx', fx: 'boom', sh: t.sh === 'l' ? 'l' : 'c', x: t.x, z: t.z, r: t.r, r0: t.r0, ang: t.ang, len: t.len, w: t.w, kind: t.sh, ice: t.ice }, 80);
+    if (t.src.dead || t.sh === 'eis') return;
     const alive = [...this.players.values()].filter((p) => !p.dead);
     const inside = alive.filter((p) => Math.hypot(p.x - t.x, p.z - t.z) <= t.r + 0.3);
     if (t.sh === 'soak') {
@@ -232,20 +235,11 @@ export class Instance {
       else { this.near(t, { t: 'note', msg: 'Ein Kreis blieb leer – die Gruppe wird getroffen!', kind: 'warn' }, 80); for (const p of alive) damagePlayer(t.src, p, t.dmg * 0.9, { unavoidable: true }); }
       return;
     }
-    if (t.sh === 'stack') {
-      // gemeinsamer Treffer: je mehr Spieler zusammenstehen, desto weniger für jeden
-      for (const p of inside) damagePlayer(t.src, p, t.dmg / inside.length, { unavoidable: true });
-      return;
-    }
-    if (t.sh === 'mark') {
-      // Markierung: der Markierte hält es aus, alle anderen in der Nähe nicht – also weg von der Gruppe
-      for (const p of inside) damagePlayer(t.src, p, p.id === t.fol ? t.dmg * 0.4 : t.dmg * 1.6, { unavoidable: true, interrupt: true });
-      return;
-    }
     for (const p of this.players.values()) {
       if (p.dead) continue;
       let hit = false;
       if (t.sh === 'c') hit = Math.hypot(p.x - t.x, p.z - t.z) <= t.r + 0.3;
+      else if (t.sh === 'o') { const d = Math.hypot(p.x - t.x, p.z - t.z); hit = d > t.r0 + 0.3 && d <= t.r; }   // Ring: innen sicher
       else if (t.sh === 'l') {
         const dx = p.x - t.x, dz = p.z - t.z;
         const along = dx * Math.sin(t.ang) + dz * Math.cos(t.ang);
@@ -275,6 +269,7 @@ export class Instance {
       }
     }
     if (this.map.trial) tickTrial(this, now);
+    fieldTick(this, now);
     wegTick(this, now, dt);
     if (this.prolog) prologTick(this, now, dt);
     for (const p of this.players.values()) this.updatePlayer(p, now, dt);
@@ -390,6 +385,7 @@ export class Instance {
   }
 
   updatePlayer(p, now, dt) {
+    if (p.ice) iceTick(p, now);
     if (p.dead) return;
     if (p.buffs.length && p.buffs.some((b) => b.until <= now)) {
       for (const b of p.buffs) if (b.until <= now && b.shield) p.shield = 0;
@@ -408,7 +404,7 @@ export class Instance {
       }
     }
     if (p.casting && now >= p.casting.until) finishCast(p);
-    if (p.target && !p.casting) {
+    if (p.target && !p.casting && !p.ice) {
       const m = this.mobs.get(p.target);
       if (!m || m.dead) p.target = null;
       else if (now >= p.nextAttack && dist(p, m) <= p.s.range + 1.0 + m.radius) {
@@ -488,6 +484,7 @@ export class Instance {
       return;
     }
     if (now < m.stunUntil || now < m.channelUntil) { m.moving = false; return; }
+    if (m.goal && walkerTick(this, m, now, dt)) return;
 
     for (const pid of m.threat.keys()) {
       const p = this.players.get(pid);
@@ -500,7 +497,9 @@ export class Instance {
     }
     if (!t && m.threat.size) {
       let best = -1;
-      for (const [pid, v] of m.threat) if (v > best) { best = v; t = this.players.get(pid); }
+      // Bosse wechseln ihr Ziel erst bei deutlich mehr Bedrohung, sonst springen sie zwischen zwei Spielern hin und her
+      for (const [pid, v0] of m.threat) { const v = m.def.boss && pid === m.focus ? v0 * 1.2 : v0; if (v > best) { best = v; t = this.players.get(pid); } }
+      m.focus = t?.id;
     }
     if (!t && m.def.aggro && m.state !== 'return') {
       const range = m.def.boss ? 9 : 4.5;   // kleiner Sichtkreis: man zieht nur, wen man ziehen will
@@ -529,12 +528,12 @@ export class Instance {
         if (d > reach + 2.5) {
           m.farSince ||= now;
           if (now - m.farSince > 1400 && now > (m.kiteAt || 0)) {
-            m.kiteAt = now + 5500; m.farSince = 0;
+            m.kiteAt = now + 9000; m.farSince = 0;
             const tx = t.x, tz = t.z;
-            this.addTelegraph({ sh: 'c', x: tx, z: tz, r: 3.2, delay: 950, dmg: m.atk * 1.4, src: m });
+            this.addTelegraph({ sh: 'c', x: tx, z: tz, r: 3.2, delay: 1300, dmg: m.atk * 1.4, src: m });
             this.near(m, { t: 'shout', id: m.id, msg: 'Du entkommst mir nicht!' }, 60);
-            m.channelUntil = now + 1000;
-            this.later(900, () => {
+            m.channelUntil = now + 1350;
+            this.later(1250, () => {
               if (m.dead) return;
               const [x, z] = this.map.walkable(tx, tz) ? [tx, tz] : this.map.nearestWalkable(tx, tz);
               this.near(m, { t: 'fx', fx: 'leap', id: m.id, x, z });
@@ -624,28 +623,27 @@ export class Instance {
     if (mob.def.boss !== 'final' || this.dungeon.cleared) return;
     this.dungeon.cleared = true;
     this.setSeal(false);
-    arenaEnd(this);
-    this.telegraphs = this.telegraphs.filter((t) => t.src !== mob);
+    bossEnd(this, mob);
     // übrig gebliebene Helfer verschwinden
     for (const o of this.mobs.values()) if (!o.dead && o.leash === 60) { o.dead = true; o.removeAt = G.now; this.near(o, { t: 'die', id: o.id }); }
     // Die Truhe fällt erst nach der Zeitlupe vom Himmel
     const [cx, cz] = this.map.walkable(mob.x, mob.z + 1) ? [mob.x, mob.z + 1] : this.map.nearestWalkable(mob.x, mob.z + 1);
-    this.later(3200, () => { const c = new Chest(cx, cz, this.dungeon.id); this.chests.set(c.id, c); });
+    this.later(3200, () => { const c = new Chest(cx, cz, this.dungeon.id); c.hard = this.dungeon.hard; this.chests.set(c.id, c); });
     const secs = Math.round((G.now - this.dungeon.started) / 1000);
     this.all({ t: 'dclear', name: this.dungeon.def.name, boss: mob.def.name, secs });
     const names = [...this.players.values()].map((p) => p.name).join(', ');
-    const T = this.dungeon.tier || 1;
+    const T = this.dungeon.tier || 1, hard = this.dungeon.hard, rec = hard ? 'dhard' : 'dtier';
     // Stufe geschafft: nächste Stufe freischalten (für alle, die dabei sind)
     for (const p of this.players.values()) {
-      p.c.dtier ||= {};
-      if ((p.c.dtier[this.dungeon.id] || 0) < T) {
-        p.c.dtier[this.dungeon.id] = T;
-        p.send({ t: 'note', msg: `Dungeon-Stufe ${T} geschafft! Stufe ${T + 1} ist freigeschaltet.`, kind: 'level' });
+      p.c[rec] ||= {};
+      if ((p.c[rec][this.dungeon.id] || 0) < T) {
+        p.c[rec][this.dungeon.id] = T;
+        p.send({ t: 'note', msg: `${hard ? 'Schwer: ' : ''}Dungeon-Stufe ${T} geschafft! Stufe ${T + 1} ist freigeschaltet.`, kind: 'level' });
       }
       p.dirtyMe = true;
       board.update(p);
     }
-    sendAll({ t: 'chat', ch: 'world', from: '⚔', msg: `${names} ${this.players.size > 1 ? 'haben' : 'hat'} ${mob.def.name} in der ${this.dungeon.def.name}${T > 1 ? ` (Stufe ${T})` : ''} besiegt!` });
+    sendAll({ t: 'chat', ch: 'world', from: '⚔', msg: `${names} ${this.players.size > 1 ? 'haben' : 'hat'} ${mob.def.name} in der ${this.dungeon.def.name}${hard ? ' (Schwer)' : ''}${T > 1 ? ` (Stufe ${T})` : ''} besiegt!` });
   }
 
   // ------------------------------------------------------------ Netzwerk-Snapshot

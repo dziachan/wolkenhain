@@ -123,7 +123,7 @@ for(const p of [a,b]) {
   place(p,boss.x,boss.z+2);
   damageMob(p,boss,1);
 }
-for(let i=0;i<360;i++) {
+for(let i=0;i<520;i++) {
   for(const p of [a,b]) p.hp=1e8;
   wal.update(G.now+=50,.05);
 }

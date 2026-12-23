@@ -454,21 +454,13 @@ input:focus { border-color: var(--sky2); box-shadow: 0 0 0 3px #6cc4ff55; }
 .qdlg-foot { display: flex; gap: 8px; justify-content: flex-end; margin-top: 6px; }
 .qdlg-foot:empty { display: none; }
 .wl.name.npc.has-quest { pointer-events:auto; cursor:var(--cursor-talk, pointer); padding-bottom:7px; z-index:1; }
-.wl.name.npc.has-quest b {
-  display:inline-block; padding:3px 9px; margin-top:2px; border:1px solid #f3c758;
-  font-size:13px; color:#fff7d9; background:#3b241ee8; border-radius:10px; text-shadow:0 1px 1px #331e15;
-}
-.wl.name.npc.has-quest:hover b { color:white; background:#195d9a; }
-.wl .qmark {
-  position:relative; margin:0 auto 5px; width:29px; height:31px; border-radius:50% 50% 47% 47%;
-  font:900 26px/27px var(--font); display:block; color:#75370c; background:linear-gradient(#fff092,#ffaa12);
-  border:2px solid #fff9d9; text-shadow:0 1px #fff4a8; box-shadow:0 0 0 2px #8d521b,0 4px 8px #6938076e;
-  animation:quest-bob 1s ease-in-out infinite alternate;
-}
-.wl .qmark.turnin { background:linear-gradient(#c0ffba,#38d47e); color:#105333; box-shadow:0 0 0 2px #23734a,0 4px 8px #26341f66; }
-@keyframes quest-bob { to { transform:translateY(-5px); } }
+.wl.name.npc.has-quest:hover b { color:#fff6c0; }
+.wl .qmark { display:block; width:40px; height:48px; margin:0 auto 2px; transform:scale(var(--q,1)); transform-origin:50% 100%; filter:drop-shadow(0 2px 2px #2a160a99); }
+.wl .qmark .o { fill:#5a2f0c; stroke:#5a2f0c; stroke-width:5; }
+.wl .qmark .f { fill:#ffcf3d; stroke:#fff0a8; stroke-width:1.4; }
+.wl .qmark.turnin .o { fill:#12502f; stroke:#12502f; }
+.wl .qmark.turnin .f { fill:#5fe08c; stroke:#d6ffdf; }
 .wl.name.mob.objective b::before, .wl.drop.objective::before { content:"◆ "; color:#ffed54; font-size:15px; }
-@media(prefers-reduced-motion:reduce) { .wl .qmark { animation:none; } }
 .wl.name.npc.gather b { color: #e6ffd8; font-size: 12px; }
 .wl.name.npc.gather.want b { color: #9dff7a; }
 
@@ -490,6 +482,8 @@ input:focus { border-color: var(--sky2); box-shadow: 0 0 0 3px #6cc4ff55; }
 .slot.rar4 { border-color: #ffb81a; box-shadow: inset 0 0 10px #ffd23a, 0 0 8px #ffb81a99; }
 .wl.drop.r4 { background: rgba(160, 110, 0, .9); color: #fff6c0; box-shadow: 0 0 8px #ffd23a; }
 .tt-fx { color: #ffb86a; }
+.tt-from { color:#ffd9a0; font-size:12px; margin-top:4px; padding-top:4px; border-top:1px solid #ffffff1c; }
+.set-for { display:block; opacity:.85; margin:3px 0; }
 .tt-lore { color: #c9b89a; font-style: italic; margin-top: 3px; font-size: 12px; }
 .char-fx { font-size: 12px; }
 .char-fx .tt-fx { color: #c0601a; }
@@ -726,9 +720,6 @@ input:focus { border-color: var(--sky2); box-shadow: 0 0 0 3px #6cc4ff55; }
 .fit-text { font-weight:700; color:#845820; }
 .fit-text.fits { color:#17764c; }
 .fit-text.wrong { color:#b83439; }
-.boss-bar .enr { margin-top: 5px; font-size: 13px; color: #ffcf9a; letter-spacing: 0.5px; text-shadow: 0 1px 0 #000; }
-.boss-bar .enr.hot { color: #ff6a5a; animation: enrpulse 0.8s ease-in-out infinite; }
-@keyframes enrpulse { 50% { transform: scale(1.08); } }
 .boss-bar.shielded .bar .f { background: linear-gradient(#9fe8ff, #3aa0d8) !important; }
 .boss-bar.shielded .tname::after { content: ' · Schutzkristalle zerstören!'; font-size: 12px; color: #9fe8ff; letter-spacing: 0; }
 
@@ -864,8 +855,8 @@ body.cine #ui * { pointer-events: none !important; }
 @keyframes cardOut { to { opacity: 0; transform: translateX(-50%) scale(1.06); } }
 .room-warn { position: fixed; inset: 0; pointer-events: none; z-index: 1; opacity: 0; transition: opacity .25s; text-align: center; padding-top: 30vh; font-family: var(--font); font-size: clamp(20px, 2.8vw, 34px); color: #fff; text-shadow: 0 2px 0 #000, 0 0 14px #000; }
 .room-warn.on { opacity: 1; animation: roomPulse .8s infinite alternate; }
-.room-warn.dornen { box-shadow: inset 0 0 160px #c8203ae0; } .room-warn.flut { box-shadow: inset 0 0 180px #1a8ae0f0; }
-.room-warn.frost { box-shadow: inset 0 0 190px #dff4ffff; color: #14406a; text-shadow: 0 1px 0 #fff, 0 0 12px #fff; } .room-warn.nacht { box-shadow: inset 0 0 200px #4a1a9ae0; }
+.room-warn.flut { box-shadow: inset 0 0 180px #1a8ae0f0; }
+
 @keyframes roomPulse { to { opacity: .68; } }
 /* ---------- Truhe: Karten aufdecken ---------- */
 .loot-show { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; background: radial-gradient(circle, #1a1008b8 0%, #0a0604d8 100%); animation: cardFade .3s; z-index: 30; pointer-events: auto; }

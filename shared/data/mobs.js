@@ -21,7 +21,7 @@ mob('schatzkobold', 'Schatzkobold', 1, 'goblin', '#ffd23a', '#8b5a2b', {
 mob('sturmfrischling', 'Sturmfrischling', 1, 'boar', '#6a5f8c', '#c9b8e8', { scale: 0.8, speed: 3.4, hpMul: 0.75, atkMul: 0.55, gold: [2, 5], respawn: 0, leash: 60 });
 mob('blitzfrischling', 'Blitzfrischling', 20, 'boar', '#574b94', '#b8e8ff', { scale: 0.9, speed: 4.6, hpMul: 1.1, atkMul: 0.3, xpMul: 0, gold: [0, 0], respawn: 0, aggro: true, glow: '#7fd8ff' });
 mob('sturmkeiler', 'Sturmkeiler', 21, 'boar', '#4a3f78', '#ffd98a', { scale: 1.5, speed: 4, hpMul: 3, atkMul: 0.5, xpMul: 0, gold: [0, 0], respawn: 0, aggro: true, leap: true, glow: '#ffe06a' });
-mob('gewitterkeiler', 'Donnerhauer', 22, 'boar', '#3a3266', '#ffe06a', { boss: 'final', scale: 2.4, speed: 4.4, range: 2, interval: 2.2, hpMul: 40, atkMul: 0.6, xpMul: 0, gold: [0, 0], respawn: 0, aggro: true, glow: '#8fe0ff' });
+mob('gewitterkeiler', 'Donnerhauer', 22, 'boar', '#3a3266', '#ffe06a', { boss: 'final', scale: 2.4, speed: 4.4, range: 2, interval: 2.2, hpMul: 64, atkMul: 0.6, xpMul: 0, gold: [0, 0], respawn: 0, aggro: true, glow: '#8fe0ff' });
 
 // ---------- Oberwelt ----------
 mob('puschel', 'Puschel', 1, 'puff', '#ffe38a', '#f7b84b', {
@@ -96,7 +96,7 @@ mob('dornenmutter', 'Dornenmutter', 13, 'sprout', '#a04a7a', '#ffd0e8', {
   drops: [['sporenmantel', 0.08], ['pilzring', 0.06], ['koenigsspore', 0.5], ['trank', 0.6], ['myzelhut', 0.01], ['sporenmantel', 0.006]],
 });
 mob('pilzkoenig', 'Pilzkönig Morchel', 14, 'shroomking', '#d94848', '#fff3dc', {
-  aggro: true, boss: 'final', hpMul: 34, atkMul: 1.85, defMul: 1.1, scale: 3.1, speed: 3.2, range: 2.6, interval: 2.0, respawn: 0,
+  aggro: true, boss: 'final', hpMul: 140, atkMul: 1.3, defMul: 1.1, scale: 3.1, speed: 3.2, range: 2.6, interval: 2.0, respawn: 0,
   xpMul: 18, gold: [250, 400], glow: '#ffd26b',
   drops: [], // Persönliche Beute über die Schatztruhe
 });
@@ -106,8 +106,8 @@ mob('kristallkoloss', 'Kristallkoloss', 13, 'golem', '#7fb8d8', '#c8f0ff', {
   gold: [80, 140], glow: '#8fe8ff',
   drops: [['myzelhut', 0.06], ['wurzelstiefel', 0.06], ['koenigsspore', 0.4], ['trank', 0.6]],
 });
-// Schutzkristall des Pilzkönigs: steht still, muss zerstört werden
-mob('sporenknolle', 'Wurzelknolle', 14, 'shroom', '#7a3fb0', '#e8c8ff', {
+// Wurzelpilz des Sporenkönigs: hält seinen Schild, steht still, muss zerstört werden
+mob('sporenknolle', 'Wurzelpilz', 14, 'shroom', '#7a3fb0', '#e8c8ff', {
   static: true, aggro: false, hpMul: 2.4, atkMul: 0, scale: 1.4, respawn: 0, xpMul: 0, gold: [0, 0], glow: '#c08cff', drops: [],
 });
 
@@ -141,12 +141,8 @@ mob('korallenkoloss', 'Korallenkoloss', 16, 'golem', '#ff7a6a', '#9fffe8', {
   gold: [100, 170], glow: '#7fffe0',
   drops: [['korallenkrone', 0.06], ['gezeitenpanzer', 0.05], ['gezeitenperle', 0.4], ['trank', 0.6]],
 });
-// Schutzperle der Gezeitenkönigin: steht still, muss zerstört werden
-mob('perlenauge', 'Perlenauge', 17, 'wisp', '#ffe8f0', '#7fffe0', {
-  static: true, aggro: false, hpMul: 2.4, atkMul: 0, scale: 1.4, respawn: 0, xpMul: 0, gold: [0, 0], glow: '#ffe8f0', drops: [],
-});
 mob('nerissa', 'Gezeitenkönigin Nerissa', 17, 'wisp', '#2fb8d0', '#ffe8f0', {
-  aggro: true, boss: 'final', hpMul: 36, atkMul: 1.9, defMul: 1.15, scale: 3.3, speed: 3.3, range: 3.0, interval: 2.0, respawn: 0,
+  aggro: true, boss: 'final', hpMul: 260, atkMul: 1.25, defMul: 1.15, scale: 3.3, speed: 3.3, range: 3.0, interval: 2.0, respawn: 0,
   xpMul: 19, gold: [380, 560], glow: '#7fffe0',
   drops: [],
 });
@@ -181,12 +177,12 @@ mob('frostwaechter', 'Frostwächter', 27, 'golem', '#d8efff', '#3f7fd0', {
   gold: [200, 320], glow: '#8fd8ff',
   drops: [['eiskrone', 0.05], ['frostpanzer', 0.05], ['frostherz', 0.4], ['trank_gross', 0.6]],
 });
-// Eiskristall des Frostkönigs: steht still, muss zerstört werden
-mob('eiskristall', 'Ewiger Eiskristall', 28, 'wisp', '#8fd8ff', '#ffffff', {
-  static: true, aggro: false, hpMul: 2.8, atkMul: 0, scale: 1.5, respawn: 0, xpMul: 0, gold: [0, 0], glow: '#bfe8ff', drops: [],
+// Eisgrab des Frostkönigs: hier steckt ein Spieler drin, die Gruppe schlägt ihn frei
+mob('eisgrab', 'Eisgrab', 28, 'ice', '#8fd8ff', '#ffffff', {
+  static: true, aggro: false, hpMul: 1.6, atkMul: 0, scale: 1.3, respawn: 0, xpMul: 0, gold: [0, 0], glow: '#bfe8ff', drops: [],
 });
 mob('glazius', 'Frostkönig Glazius', 28, 'boneking', '#e4f4ff', '#3f7fd0', {
-  aggro: true, boss: 'final', hpMul: 44, atkMul: 2.1, defMul: 1.3, scale: 3.4, speed: 3.4, range: 2.9, interval: 2.1, respawn: 0,
+  aggro: true, boss: 'final', hpMul: 250, atkMul: 2.6, defMul: 1.3, scale: 3.4, speed: 3.4, range: 2.9, interval: 2.1, respawn: 0,
   xpMul: 22, gold: [800, 1200], glow: '#bfe8ff',
   drops: [],
 });
@@ -207,6 +203,10 @@ mob('geisterritter', 'Geisterritter', 21, 'skeleton', '#bfe4ff', '#2e5fa8', {
 mob('knochenbrut', 'Knochenbrut', 20, 'skeleton', '#d9d2bf', '#6a3a8a', {
   aggro: true, hpMul: 0.6, atkMul: 0.8, scale: 0.78, speed: 4.4, respawn: 0, xpMul: 0.3, gold: [0, 0],
 });
+// Seelenträger: schlurft auf Varkh zu und heilt ihn, wenn ihn niemand aufhält
+mob('seelentraeger', 'Seelenträger', 23, 'skeleton', '#d9d2bf', '#9b4dd6', {
+  aggro: false, hpMul: 1.1, atkMul: 0.7, speed: 2.1, respawn: 0, xpMul: 0, gold: [0, 0], glow: '#c08cff', drops: [],
+});
 mob('ossar', 'Gruftwächter Ossar', 21, 'skeleton', '#ded5bd', '#7a1f3a', {
   aggro: true, boss: 'mini', armored: true, hpMul: 13, atkMul: 1.6, defMul: 1.3, scale: 2.0, speed: 3.2, respawn: 0,
   xpMul: 6, gold: [150, 260], glow: '#ff6a8a',
@@ -217,15 +217,12 @@ mob('schattenpriesterin', 'Schattenpriesterin Nyx', 21, 'wisp', '#5a3a8a', '#e0c
   gold: [150, 260], glow: '#b06aff',
   drops: [['seelenring', 0.06], ['schattenstiefel', 0.06], ['seelenkristall', 0.6], ['trank_gross', 0.6]],
 });
-mob('grabkristall', 'Grabeskristall', 23, 'wisp', '#7d3fc0', '#ffffff', {
-  static: true, aggro: false, hpMul: 2.6, atkMul: 0, scale: 1.5, respawn: 0, xpMul: 0, gold: [0, 0], glow: '#c08cff', drops: [],
-});
 // Seelensiegel in den vier Flügeln der Gruft: brechen alle vier, wird Varkh sterblich
 mob('seelensiegel', 'Seelensiegel', 20, 'wisp', '#c08cff', '#ffffff', {
   static: true, aggro: false, hpMul: 3.2, atkMul: 0, scale: 1.7, respawn: 0, xpMul: 0, gold: [0, 0], glow: '#c08cff', drops: [],
 });
 mob('knochenkoenig', 'Knochenkönig Varkh', 23, 'boneking', '#ece6d4', '#7d3fc0', {
-  aggro: true, boss: 'final', hpMul: 40, atkMul: 2.0, defMul: 1.25, scale: 3.3, speed: 3.4, range: 2.8, interval: 2.1, respawn: 0,
+  aggro: true, boss: 'final', hpMul: 230, atkMul: 3, defMul: 1.25, scale: 3.3, speed: 3.4, range: 2.8, interval: 2.1, respawn: 0,
   xpMul: 20, gold: [600, 900], glow: '#c08cff',
   drops: [],
 });
@@ -244,6 +241,21 @@ mob('irrlichtmutter', 'Irrlichtmutter', 19, 'wisp', '#9fffe8', '#ffffff', { ...R
   drops: [['irrlichtstab', 0.25], ['wolkenreisser', 0.12], ['nebelgewand', 0.1], ['irrlichthaube', 0.1]] });
 mob('golemherz', 'Uralter Golem', 25, 'golem', '#6a675e', '#ff7a3a', { ...RARE, scale: 2.2, hpMul: 12, speed: 2.6, gold: [400, 700], glow: '#ff7a3a',
   drops: [['golemfaust', 0.3], ['morgenroete', 0.15], ['sturmharnisch', 0.1], ['sturmhelm', 0.1]] });
+// ---------- Elite-Gegner (Stufe 30): je Klasse einer, trägt ihre beste Waffe. Totenkopf auf der Karte (M). Greifen nicht von selbst an.
+// place = Ortsangabe für „Fundort“ im Tooltip und auf der Karte
+const ELITE = { rare: true, skull: true, aggro: false, respawn: 300, xpMul: 26, atkMul: 2.3, hpMul: 95, defMul: 1.3, gold: [500, 800] };
+mob('aldric', 'Aldric, Hüter des Drachengrabs', 30, 'boneking', '#d8c9a0', '#2a8f7a', { ...ELITE, scale: 2.4, speed: 4, range: 2.6, interval: 2.0, glow: '#6fffd2', place: 'am Drachengrab in den Kieselhügeln', wants: 'krieger',
+  drops: [['grabesschwur', 0.07], ['titanenspalter', 0.07]] });
+mob('grollmar', 'Grollmar, der wandernde Berg', 30, 'golem', '#c9803a', '#ffb648', { ...ELITE, scale: 2.5, speed: 3.2, range: 2.8, interval: 2.3, atkMul: 2.6, glow: '#ffa53a', place: 'bei den Kristallnadeln in den Kieselhügeln', wants: 'faust',
+  drops: [['grollfaeuste', 0.12]] });
+mob('azura', 'Azura, Seele des Magierturms', 30, 'wisp', '#4a6adf', '#bfe8ff', { ...ELITE, scale: 2.4, range: 8, ranged: 'frost', interval: 1.8, atkMul: 1.2, glow: '#8fe0ff', place: 'am eingestürzten Magierturm im Nebelmoor', wants: 'magier',
+  drops: [['azurstab', 0.12]] });
+mob('silkara', 'Silkara, die Mondweberin', 30, 'spider', '#4a3570', '#d8c8ff', { ...ELITE, scale: 2.6, speed: 4.8, range: 2.4, interval: 1.7, atkMul: 1.15, glow: '#c9a0ff', place: 'im Osten des Flüsterwalds', wants: 'waldlaeufer',
+  drops: [['mondsehne', 0.12]] });
+mob('morwurz', 'Morwurz, der Schreinwächter', 30, 'stump', '#5a3f2a', '#7dff9a', { ...ELITE, scale: 2.7, speed: 2.8, range: 2.8, interval: 2.2, hpMul: 105, glow: '#9dff8a', place: 'beim vergessenen Waldschrein im Flüsterwald', wants: 'priester',
+  drops: [['weltenlicht', 0.12]] });
+mob('seraphel', 'Seraphel, gefallene Himmelswacht', 30, 'wisp', '#f4e6b8', '#7fc0ff', { ...ELITE, scale: 2.5, range: 7, ranged: 'spirit', interval: 1.9, glow: '#ffe9a0', place: 'am Himmelsaltar in den Himmelsgärten', wants: 'priester',
+  drops: [['himmelskranz', 0.06], ['himmelsornat', 0.06], ['himmelssohlen', 0.06], ['himmelssiegel', 0.06]] });
 // Boss-Unikate
 M.pilzkoenig.drops.push(['morchelhut', 0.15]);
 M.knochenkoenig.drops.push(['varkhklinge', 0.12], ['blutmondsense', 0.1], ['kettenschaedel', 0.1]);
@@ -273,7 +285,7 @@ export const NIGHT_MOBS = { meadow: 'mondpuschel', forest: 'irrwisch', hills: 's
 export const CHAMP_CHANCE = 0.025;   // seltener, seit man pro Stufe mehr Monster besiegt
 
 mob('wolkenkind','Wolkenkind',20,'puff','#fff8ec','#6dbbfa',{scale:1.35,drops:[['trank_gross',.16],['goldring',.014]]});
-mob('windwolf','Windwolf',23,'wolf','#84e4cf','#fff1dc',{speed:4.7,aggro:true,drops:[['sturmring',.025],['mana',.2]]});
+mob('windwolf','Windwolf',23,'wolf','#84e4cf','#fff1dc',{speed:4.7,aggro:true,drops:[['sturmring',.025],['sturmstiefel',.025],['mana',.2]]});
 mob('donnerhueter','Donnerhüter',26,'golem','#65478f','#ffc563',{scale:1.2,hpMul:1.3,drops:[['golemkern',.38],['funkelstein',.12]]});
 mob('sterngeist','Sterngeist',29,'wisp','#75ccff','#fff3ae',{ranged:'spirit',range:7,scale:1.28,drops:[['schutzrolle',.016],['funkelstein',.14]]});
 mob('brandgeist','Gischtgeist',27,'wisp','#2681ab','#befbff',{scale:1.35,drops:[['trank_gross',.32]]});

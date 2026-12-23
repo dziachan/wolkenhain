@@ -804,4 +804,202 @@ for key in ('club','golem','waraxe','axe','scythe'):
         crest(.782,.088,GOLD,RED,.061)
     finish(key)
 
+# ---- Waffen der Elite-Gegner (Stufe 30): je Klasse eine eigene Silhouette ----
+def oath():
+    # Grabesschwur – Klinge aus Drachenbein, Rippenparier und eine offene Seele im Kern.
+    begin()
+    bone=('b9a27a','efe2c0','fffbe6')
+    teal=('124a45','2a8f7a','9dffe2')
+    shaft(-.15,.12,.023,INK,'d8c9a0',True)
+    for i in range(5):
+        a=math.tau*i/5
+        m.jewel((.03*math.cos(a),.03*math.sin(a),-.172),.019,'efe2c0',5,1.6)
+    glow.jewel((0,0,-.19),.018,AQUA,4,1.5)
+    # Zwei Klingenschalen lassen in der Mitte einen Spalt frei.
+    for s in SIDES:
+        wing([(s*.034,.13,.026),(s*.05,.32,.036),(s*.043,.56,.031),(s*.062,.78,.036),(s*.03,.97,.02),(s*-.002,1.13,.001)],*bone,.024)
+        for i in range(5):
+            z=.27+i*.145
+            wing([(s*.062,z-.05,.022),(s*(.108-.006*i),z+.012,.018),(s*(.142-.012*i),z+.082,.001)],*bone,.019)
+        for i in range(3):
+            wing([(s*.012,.142-.02*i,.022),(s*(.092+.02*i),.148-.05*i,.026),(s*(.16-.012*i),.21-.078*i,.018),(s*(.148-.02*i),.30-.09*i,.001)],*(bone if i%2==0 else teal),.034)
+    m.plate(mirror([(0,.15),(.02,.24),(.013,.62),(.02,.8),(0,.98)]),.026,'124a45',bevel=.1,edge='2a8f7a')
+    glow.plate(mirror([(0,.24),(.009,.36),(.006,.64),(.009,.8),(0,.95)]),.056,AQUA)
+    # Drachenschädel als Herz der Parierstange
+    m.plate(mirror([(0,.065),(.03,.085),(.055,.14),(.06,.19),(.035,.215),(0,.2)]),.074,'efe2c0',bevel=.16,edge='fffbe6')
+    for d in SIDES:
+        for s in SIDES:
+            m.plate([(s*.014,.13),(s*.036,.148),(s*.032,.172),(s*.014,.16)],.008,INK,d*.047)
+            glow.jewel((s*.025,d*.052,.151),.006,AQUA,4)
+    finish('oath')
+
+
+def titan():
+    # Titanenspalter – wuchtige Nachtstahlplatte mit versetzten Goldzähnen und glühenden Nieten.
+    begin()
+    night=('1d2036','3b4160','8f9ac8')
+    gold=('8a531c','e8b04a','fff0b0')
+    shaft(-.36,.12,.028,INK,'e8b04a',True)
+    crest(-.392,.044,GOLD,'ffb648',.03)
+    for s in SIDES:
+        wing([(0,-.40,.012),(s*.05,-.45,.02),(s*.012,-.51,.001)],*gold,.03)
+    path=[(0,.13,.1),(0,.3,.17),(0,.62,.15),(0,.98,.165),(0,1.32,.2),(.02,1.52,.13),(.09,1.7,.002)]
+    wing(path,*night,.04)
+    m.plate([(-.09,.32),(.09,.32),(.075,.66),(.095,1.02),(.11,1.3),(.0,1.46),(-.11,1.3),(-.095,1.02),(-.075,.66)],.09,'2c2f45',bevel=.1,edge='e8b04a')
+    # Versetzte Schneidzähne: links drei, rechts vier
+    for s,zs in ((-1,(.44,.82,1.18)),(1,(.3,.62,.98,1.3))):
+        for z in zs:
+            wing([(s*.12,z-.06,.05),(s*.2,z+.05,.052),(s*.262,z+.2,.001)],*gold,.05)
+            wing([(s*.1,z-.03,.03),(s*.165,z+.055,.026),(s*.205,z+.15,.001)],*night,.062)
+    for i in range(4):
+        z=.42+i*.27
+        for d in SIDES:
+            m.jewel((0,d*.05,z),.046,GOLD,6)
+            glow.jewel((0,d*.072,z),.026,'ffb648',6)
+    glow.plate(mirror([(0,.36),(.012,.46),(.008,.9),(.012,1.28),(0,1.4)]),.122,'ffb648')
+    for s in SIDES:
+        for i in range(3):
+            wing([(0,.15,.04),(s*(.12+.02*i),.16-.03*i,.05),(s*(.25-.03*i),.2-.09*i,.034),(s*(.33-.05*i),.33-.17*i,.002)],*(gold if i%2==0 else night),.066)
+    crest(.14,.078,GOLD,'ffb648',.07)
+    finish('titan')
+
+
+def azure():
+    # Azuras Sternenherz – offene Himmelskugel, in der ein Stern zwischen zwei Mondsicheln schwebt.
+    begin()
+    y=1.04
+    deep=('141a48','2f3f9a','9fc4ff')
+    silver=('8ea6cf','e6f1ff',ICE)
+    shaft(-.66,y-.24,.023,'26306e','cfe2ff')
+    shaft(-.1,.1,.027,INK,'7fc8ff',True)
+    for z in (-.5,-.34,.3,.5,.66): crest(z,.026,'cfe2ff','7fc8ff',.016)
+    for s in SIDES:
+        wing([(0,-.62,.02),(s*.05,-.7,.022),(s*.02,-.82,.001)],*silver,.028)
+        # Kelch aus vier Federn
+        wing([(0,y-.33,.024),(s*.09,y-.26,.034),(s*.17,y-.13,.022),(s*.16,y-.02,.001)],*deep,.036)
+        wing([(0,y-.3,.014),(s*.055,y-.2,.022),(s*.075,y-.12,.001)],*silver,.03)
+        # äußere Sicheln
+        wing([(s*.10,y-.19,.004),(s*.235,y-.1,.034),(s*.285,y+.06,.044),(s*.235,y+.22,.034),(s*.1,y+.33,.001)],*deep,.034)
+        wing([(s*.13,y-.12,.002),(s*.222,y-.03,.016),(s*.238,y+.08,.02),(s*.2,y+.2,.014),(s*.12,y+.27,.001)],*silver,.044)
+        m.jewel((s*.285,0,y+.06),.04,'cfe2ff',6)
+        m.jewel((s*.285,0,y+.06),.027,'3fa0ff',6,1.5)
+        wing([(s*.3,y+.08,.016),(s*.37,y+.17,.02),(s*.39,y+.3,.001)],*silver,.02)
+    # Ringe der Himmelskugel (quer zur Sichel)
+    for tilt,r in ((.5,.19),(-.62,.215)):
+        pts=[(r*math.cos(t),r*math.sin(t)*math.cos(tilt),y+.07+r*math.sin(t)*math.sin(tilt)) for t in [math.tau*i/22 for i in range(23)]]
+        for a,b in zip(pts,pts[1:]): m.rod(a,b,.008,.008,'cfe2ff',5)
+        m.jewel(pts[5],.022,'ffd98a',5)
+    # Der Stern
+    for i in range(8):
+        a=i*math.pi/4
+        r=.15 if i%2==0 else .085
+        glow.plate([(.03*math.cos(a+.5),y+.07+.03*math.sin(a+.5)),(r*math.cos(a),y+.07+r*math.sin(a)),(.03*math.cos(a-.5),y+.07+.03*math.sin(a-.5))],.03,ICE)
+    glow.jewel((0,0,y+.07),.052,ICE,8,1.2)
+    m.jewel((0,0,y-.2),.05,'3fa0ff',6,1.3)
+    wing([(0,y+.3,.004),(0,y+.36,.02),(0,y+.47,.001)],*silver,.03)
+    finish('azure')
+
+
+def moonweb():
+    # Silkaras Mondsehne – acht gelenkige Spinnenbeine tragen ein leuchtendes Netz.
+    begin()
+    shaft(-.135,.135,.025,INK,'d8c8ff',True)
+    chitin=('1e1634','4a3570','b79cf0')
+    silk=('8f86c0','e6dcff','ffffff')
+    for s in SIDES:
+        # Haupt-Wurfarm: ein großes Bein mit sichtbaren Gelenken
+        limb(s,[(0,.1,.03),(-.07,.2,.048),(-.15,.34,.052),(-.13,.47,.036)],chitin,.042)
+        limb(s,[(-.14,.44,.034),(-.05,.56,.046),(.07,.67,.036),(.165,.772,.02)],chitin,.036)
+        limb(s,[(.13,.74,.018),(.12,.84,.026),(.05,.93,.018),(-.03,.97,.001)],chitin,.03)
+        for x,z in ((-.14,.45),(0,.106)):
+            m.jewel((x,0,s*z),.05,'d8c8ff',6)
+        # drei kürzere Beine, nach vorn abgespreizt
+        for i in range(3):
+            z=.17+i*.12
+            limb(s,[(-.08-.03*i,z,.026),(-.2-.025*i,z+.07-.05*i,.032),(-.26-.02*i,z+.0+.02*i,.022)],chitin,.028)
+            limb(s,[(-.25-.02*i,z+.01+.02*i,.022),(-.33-.012*i,z+.05+.05*i,.02),(-.36+.01*i,z+.15+.08*i,.001)],silk,.02)
+            m.jewel((-.255-.02*i,0,s*(z+.01+.02*i)),.026,'d8c8ff',5)
+        # Netz zwischen Arm und Beinen
+        hub=(-.15,.33)
+        rays=[(-.02,.2),(-.27,.16),(-.31,.33),(-.27,.52),(-.12,.53),(.0,.44)]
+        for q in rays: glow.rod((hub[0],0,s*hub[1]),(q[0],0,s*q[1]),.004,.003,ICE,4)
+        for k in (.45,.8):
+            ring=[(hub[0]+(x-hub[0])*k,hub[1]+(z-hub[1])*k) for x,z in rays]
+            for a,b in zip(ring,ring[1:]+ring[:1]): glow.rod((a[0],0,s*a[1]),(b[0],0,s*b[1]),.003,.003,ICE,4)
+        # Mondsichel auf dem Rücken
+        limb(s,[(-.06,.56,.002),(-.15,.6,.028),(-.2,.7,.034),(-.17,.81,.024),(-.08,.87,.001)],silk,.03)
+        for d in SIDES:
+            m.jewel((-.15,d*.042,s*.33),.044,'4a3570',6,1.3)
+            glow.jewel((-.15,d*.07,s*.33),.024,ICE,6,1.4)
+        nock(s,.772,SILVER,'d8c8ff')
+    finish('moonweb')
+
+
+def worldtree():
+    # Licht des Weltenbaums – verflochtene Äste, frische Blätter und eine Knospe aus Licht.
+    begin()
+    bark=('4a2c18','8a5a32','d9a366')
+    leaf=('2f7a3c','6fd06a','e2ffb0')
+    shaft(-.36,.36,.024,'6b4226','d9a366')
+    shaft(-.105,.105,.031,'4a2c18','9be08a',True)
+    for s in SIDES:
+        # zwei Äste winden sich um den Schaft
+        for k in (0,math.pi):
+            pts=[(.042*math.cos(t+k),.042*math.sin(t+k),s*(.13+.034*i)) for i,t in enumerate([i*.95 for i in range(9)])]
+            for a,b in zip(pts,pts[1:]): m.rod(a,b,.014,.013,'8a5a32',5)
+        ferrule(s,.4,.052,.05,'8a5a32','e8c060')
+        for x in SIDES:
+            limb(s,[(0,.4,.03),(x*.09,.47,.034),(x*.165,.57,.03),(x*.17,.68,.022),(x*.1,.77,.014),(x*.06,.8,.001)],bark,.036)
+            limb(s,[(x*.12,.5,.022),(x*.22,.52,.024),(x*.29,.6,.014),(x*.3,.69,.001)],bark,.026)
+            limb(s,[(x*.16,.64,.014),(x*.23,.72,.016),(x*.21,.83,.001)],bark,.02)
+            # Blätter an den Astspitzen
+            for px,pz,dx,dz,w in ((.3,.68,.06,.1,.03),(.27,.58,.1,.02,.028),(.21,.8,.05,.1,.03),(.1,.76,-.02,.11,.026),(.2,.52,.05,-.08,.024)):
+                limb(s,[(x*px,pz,.003),(x*(px+dx*.5),pz+dz*.5,w),(x*(px+dx),pz+dz,.001)],leaf,.012)
+            m.jewel((x*.165,.0,s*.585),.026,'ffd27a',5)
+        # Knospe
+        for j in (-1,0,1):
+            limb(s,[(j*.03,.5,.012),(j*.07,.57,.03),(j*.055,.67,.02),(j*.02,.74,.001)],leaf,.03,.022*(1-abs(j)))
+        glow.jewel((0,0,s*.6),.062,'b6ff9a',8,1.45)
+        for d in SIDES: glow.jewel((0,d*.04,s*.6),.03,ICE,6,1.6)
+        for i in range(3): glow.jewel(((i-1)*.12,0,s*(.86+.03*(1-abs(i-1)))),.012,ICE,4,1.4)
+    finish('worldtree')
+
+
+def quake_fists():
+    # Grollfäuste – Bernsteinfels in Bronzebändern, mit glühenden Spalten und Kristallzacken.
+    begin()
+    glove('2f2430','8a4a22')
+    rock='8d5a30'
+    amber='ffa53a'
+    m.lathe([(0,0,.0,.106,.092,'3a2a3a'),(0,0,.07,.136,.118,rock),(0,0,.2,.168,.146,'c9803a'),
+             (0,0,.3,.158,.136,rock),(0,0,.36,.14,.12,'3a2a3a')],7,.3,True)
+    for z,r in ((.045,.13),(.352,.158)): cuff(z,r,.022,'a5672c','ffd98a')
+    # Felsplatten auf dem Handrücken, dazwischen Glut
+    for i,(x,z,w,h) in enumerate(((-.064,.11,.056,.07),(.058,.13,.06,.082),(-.052,.24,.062,.066),(.07,.262,.05,.056),(0,.03,.07,.044))):
+        k=.012*(i%2)
+        m.plate([(x-w,z-h*.6),(x-w*.3,z-h),(x+w*.8,z-h*.75),(x+w,z+h*.4),(x+w*.2,z+h),(x-w*.8,z+h*.7)],.07,shade('c9803a',1-.12*(i%3)),-.142-k,.2,'ffd9a0')
+    for a,b in (((-.005,.06),(.0,.33)),((-.12,.175),(.0,.18)),((.0,.2),(.13,.2)),((-.08,.06),(-.005,.08))):
+        glow.rod((a[0],-.158,a[1]),(b[0],-.158,b[1]),.011,.008,LIGHT,5)
+    # Knöchel aus Stein, Kristalle am Unterarm
+    for i in range(4):
+        x=(i-1.5)*.058
+        m.jewel((x,-.075,-.115+abs(i-1.5)*.012),.044,rock,6,1.1)
+        m.rod((x,-.09,-.13),(x*1.15,-.13,-.2),.026,.002,'ffd9a0',5)
+        glow.jewel((x,-.118,-.112),.012,LIGHT,4)
+    for s in SIDES:
+        for j in range(3):
+            m.rod((s*.13,-.03+.035*j,.13+.08*j),(s*(.235-.02*j),-.07+.04*j,.24+.1*j),.036,.002,amber if j%2 else 'ffcf7a',5)
+        m.plate([(s*u,z) for u,z in [(.1,.06),(.166,.1),(.19,.25),(.16,.35),(.11,.33)]],.13,'a5672c',0,.12,'ffd98a')
+    m.jewel((0,-.182,.185),.056,GOLD,6,1.1)
+    glow.jewel((0,-.21,.185),.036,LIGHT,6,1.15)
+    fist_end('kquake')
+
+
+oath()
+titan()
+azure()
+moonweb()
+worldtree()
+quake_fists()
+
 save('waffen')

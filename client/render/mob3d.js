@@ -245,6 +245,14 @@ const BUILD = {
     for (const s of [-1, 1]) { const a = new THREE.Group(); a.position.set(s * 0.42, 0.85, 0); a.add(S(def.c, 0.1, s * 0.08, -0.05, 0.05, 1, 1.4, 1, { emissive: def.c })); arms.push(a); b.add(a); }
     return { body: b, gait: 'float', arms, tail, h: 1.6, glow: def.c2 };
   },
+  // Eisblock, in dem ein Spieler steckt: durchsichtig, damit man ihn darin sieht
+  ice(def) {
+    const b = new THREE.Group(), mat = new THREE.MeshLambertMaterial({ color: def.c, emissive: '#1c74dc', emissiveIntensity: 0.55, flatShading: true, transparent: true, opacity: 0.6 });
+    const cry = (w, h, x, z, tx, tz) => { const m = new THREE.Mesh(geo(`mice${w}|${h}`, () => new THREE.LatheGeometry([[0.001, 0], [w * 0.75, 0], [w, h * 0.62], [0.001, h]].map(([p, q]) => new THREE.Vector2(p, q)), 6)), mat); m.position.set(x, 0, z); m.rotation.set(tx, 0, tz); b.add(m); };
+    cry(0.72, 2.1, 0, 0, 0, 0);
+    for (let k = 0; k < 6; k++) { const a = k / 6 * Math.PI * 2; cry(0.26, 0.9 + (k % 2) * 0.5, Math.cos(a) * 0.62, Math.sin(a) * 0.62, Math.sin(a) * 0.4, -Math.cos(a) * 0.4); }
+    return { body: b, gait: 'none', arms: [], h: 2, glow: def.c };
+  },
   skeleton(def) {
     const b = new THREE.Group();
     const knight = def.id === 'geisterritter' || def.id === 'ossar';

@@ -186,6 +186,64 @@ export const QUESTS = {
     text: 'Fischer am Glitzersee sehen nachts ein türkises Leuchten unter dem Wasser. Dort liegt ein versunkener Tempel – und seine Königin duldet keine Gäste. Geh nicht allein!' },
   q_frost: { name: 'Der Frostkönig', lvl: 25, kill: 'glazius', n: 1, after: 'q_gruft', xp: 12000, gold: 1600, items: [['trank_gross', 6], ['funkelstein', 5]],
     text: 'Im Nordosten, wo die Kieselhügel ins Gebirge gehen, steht eine Festung aus ewigem Eis. Frostkönig Glazius lässt die Hügel erfrieren. Stellt eine starke Gruppe zusammen!' },
+  // ---- Ab Stufe 24: Pass, Frost und Himmel ----
+  q_pass: { name: 'Steine auf dem Pass', lvl: 24, giver: 'wache', kill: 'steingolem', n: 12, xp: 7600, gold: 980, items: [['trank_gross', 5]],
+    text: 'Am Nordpass wandern die Felsen. Zwölf Steingolems weniger, und die Karawanen kommen wieder durch.' },
+  q_decken: { name: 'Decken für den Winter', lvl: 24, giver: 'hanni', type: 'bring', item: 'schattenfell', n: 10, xp: 7000, gold: 940, items: [['funkelstein', 3]],
+    text: 'Die Tiere frieren, seit der Nordwind dreht. Zehn Schattenfelle, und jedes Pferd bekommt eine Decke.',
+    done: 'Riecht ein bisschen nach Moor. Aber warm! Danke dir von uns allen.' },
+  q_atem: { name: 'Atem aus Eis', lvl: 25, giver: 'elara', type: 'explore', at: { x: 298, z: 108, r: 9 }, where: 'das Tor der Frostzitadelle im Nordosten der Kieselhügel', xp: 7800, gold: 900, items: [['mana', 6]],
+    text: 'In den Kieselhügeln schneit es im Sommer. Folge der Kälte nach Nordosten und sag mir, woher sie kommt.',
+    done: 'Eine ganze Festung aus Eis … Dann ist Glazius wirklich zurück.' },
+  q_rudel: { name: 'Weiße Wölfe', lvl: 25, giver: 'wache', after: 'q_atem', kill: 'frostwolf', n: 8, xp: 9000, gold: 1100, items: [['trank_gross', 6]],
+    text: 'Aus der Zitadelle kommen nachts Wölfe mit Augen wie Laternen. Jagt acht Frostwölfe, bevor sie die Höfe erreichen.' },
+  q_eis: { name: 'Eis, das nicht schmilzt', lvl: 26, giver: 'lotte', type: 'bring', item: 'eissplitter', n: 8, xp: 9200, gold: 1150, items: [['mana', 8]],
+    text: 'Mit Splittern aus der Frostzitadelle bleiben meine Tränke den ganzen Sommer kühl. Bring mir acht davon.',
+    done: 'Kalt! Kalt! Kalt! Genau richtig.' },
+  q_fenrik: { name: 'Der Leitwolf', lvl: 26, giver: 'hanni', after: 'q_rudel', kill: 'fenrik', n: 1, xp: 10400, gold: 1300, items: [['funkelstein', 4]],
+    text: 'Solange Fenrik heult, traut sich keines meiner Tiere aus dem Stall. Er führt das Rudel in der Frostzitadelle.' },
+  q_leuchtfeuer: { name: 'Kerne für das Leuchtfeuer', map: 'himmel', giver: 'avia', lvl: 26, type: 'bring', item: 'golemkern', n: 8, xp: 9400, gold: 1200, items: [['funkelstein', 4]],
+    text: 'Das Leuchtfeuer flackert. Acht Golemkerne von den Donnerhütern im Osten, und es brennt wieder ein Jahr.',
+    done: 'Sieh nur, man sieht es bis ins Tal!' },
+  q_waechter: { name: 'Vier Siegel, ein Wächter', lvl: 27, giver: 'wache', kill: 'frostwaechter', n: 1, xp: 11000, gold: 1350, items: [['trank_gross', 8]],
+    text: 'In der Zitadelle hält ein Frostwächter die Treppe zum Thron. Bringt ihn zu Fall.' },
+  q_kreis: { name: 'Lichter für den Kreis', lvl: 27, giver: 'elara', type: 'gather', gather: 'moorlicht', n: 8, xp: 9600, gold: 1200, items: [['mana', 8]],
+    text: 'Der alte Bannkreis am Magierturm wird schwächer. Pflück mir acht Moorlichter, ich muss ihn erneuern.',
+    done: 'Noch hält er. Aber im Turm ist etwas erwacht, das ich nicht benennen kann.' },
+  q_altar: { name: 'Der leere Altar', map: 'himmel', giver: 'avia', lvl: 27, type: 'explore', at: { x: 102, z: 24, r: 9 }, where: 'den Himmelsaltar nördlich vom Donnerfels', xp: 9200, gold: 1150, items: [['funkelstein', 3]],
+    text: 'Nördlich vom Donnerfels stand einst eine Wächterin am Altar. Seit dem Sturm antwortet sie nicht mehr. Sieh nach ihr, aber halte Abstand.',
+    done: 'Seraphel hat ihre Flügel verloren? Dann beschützt sie dort nichts mehr. Dann wartet sie nur noch.' },
+  q_nest: { name: 'Das Nest im Westwind', map: 'himmel', giver: 'avia', lvl: 28, kill: 'windwolf', n: 14, xp: 10800, gold: 1400, items: [['trank_gross', 8]],
+    text: 'Die Windwölfe haben im Perlengarten geworfen. Vierzehn sind zu viele für eine so kleine Insel.' },
+  q_grab: { name: 'Wer wacht am Drachengrab?', lvl: 28, giver: 'elara', type: 'explore', at: { x: 212, z: 130, r: 11 }, where: 'die Ostseite des Drachengrabs', xp: 10200, gold: 1300, items: [['schutzrolle', 1]],
+    text: 'Am Drachengrab geht nachts jemand auf und ab, der seit dreihundert Jahren tot ist. Schau aus der Ferne, wer es ist.',
+    done: 'Aldric … Er hat geschworen, das Grab zu hüten. Niemand hat ihm gesagt, dass er aufhören darf.' },
+  q_grollen: { name: 'Der Berg grollt', lvl: 29, giver: 'bruno', type: 'explore', at: { x: 300, z: 186, r: 11 }, where: 'die Kristallnadeln im Osten der Kieselhügel', xp: 10800, gold: 1400, items: [['funkelstein', 5]],
+    text: 'Meine Ambosse zittern, wenn im Osten der Boden bebt. Irgendwas Großes läuft bei den Kristallnadeln herum. Sieh nach!',
+    done: 'Ein Berg, der läuft?! Mit dem würde ich gern mal ein Wort reden. Oder du.' },
+  q_sterne: { name: 'Sternenschauer', map: 'himmel', giver: 'avia', lvl: 29, after: 'q_nachtlicht', kill: 'sterngeist', n: 14, xp: 13500, gold: 1600, items: [['schutzrolle', 1], ['funkelstein', 3]],
+    text: 'Heute Nacht fallen sie zu Dutzenden. Vierzehn Sterngeister musst du heimschicken, dann ist der Himmel wieder ruhig.' },
+  // ---- Stufe 30: Elite-Gegner und schwere Dungeons ----
+  q_aldric: { name: 'Ein Schwur geht zu Ende', lvl: 30, giver: 'elara', after: 'q_grab', kill: 'aldric', n: 1, xp: 17000, gold: 2400, items: [['schutzrolle', 2]],
+    text: 'Erlöse Aldric am Drachengrab. Sein Schwert und sein Spalter gehören in die Hände eines Kriegers, der noch lebt.' },
+  q_grollmar: { name: 'Berge versetzen', lvl: 30, giver: 'bruno', after: 'q_grollen', kill: 'grollmar', n: 1, xp: 17000, gold: 2400, items: [['schutzrolle', 2]],
+    text: 'Grollmar trampelt mir noch die ganze Straße kaputt. Und seine Fäuste … aus denen ließe sich etwas machen!' },
+  q_azura: { name: 'Die Seele im Turm', lvl: 30, giver: 'elara', after: 'q_kreis', kill: 'azura', n: 1, xp: 17000, gold: 2400, items: [['schutzrolle', 2]],
+    text: 'Sie war meine Lehrerin. Azura hat den Turm gehalten, bis nur noch ihre Seele übrig war. Bring sie zur Ruhe.' },
+  q_silkara: { name: 'Fäden aus Mondlicht', lvl: 30, giver: 'mira', kill: 'silkara', n: 1, xp: 17000, gold: 2400, items: [['schutzrolle', 2]],
+    text: 'Im Osten des Flüsterwalds spannt etwas Netze zwischen die Bäume, die im Mondlicht singen. Schönere Seide habe ich nie gesehen. Leider wohnt jemand darin.' },
+  q_morwurz: { name: 'Der Schrein vergisst nicht', lvl: 30, giver: 'lotte', kill: 'morwurz', n: 1, xp: 17000, gold: 2400, items: [['schutzrolle', 2]],
+    text: 'Der alte Wächter am Waldschrein lässt keinen Kräutersammler mehr durch. In ihm steckt ein Zweig vom Weltenbaum, und der tut ihm weh.' },
+  q_seraphel: { name: 'Flügel aus Licht', map: 'himmel', giver: 'avia', lvl: 30, after: 'q_altar', kill: 'seraphel', n: 1, xp: 17000, gold: 2400, items: [['schutzrolle', 2]],
+    text: 'Seraphel war die beste von uns. Ihr Gewand ist noch heil. Befrei sie, und trag es weiter.' },
+  q_ur1: { name: 'Tiefer als die Wurzeln', lvl: 30, kill: 'pilzkoenig', hard: true, n: 1, xp: 19000, gold: 2600, items: [['schutzrolle', 1], ['funkelstein', 5]],
+    text: 'Morchel ist wieder da, und er ist gewachsen! Betretet die Wurzelhöhle in der schweren Version und stutzt ihn zurecht.' },
+  q_ur2: { name: 'Die zweite Flut', lvl: 30, after: 'q_ur1', kill: 'nerissa', hard: true, n: 1, xp: 19500, gold: 2700, items: [['schutzrolle', 1], ['funkelstein', 5]],
+    text: 'Der Glitzersee steigt. Nerissa hat sich an ihre alte Kraft erinnert. Besiegt sie im schweren Korallentempel.' },
+  q_ur3: { name: 'Varkhs letztes Wort', lvl: 30, after: 'q_ur2', kill: 'knochenkoenig', hard: true, n: 1, xp: 20000, gold: 2800, items: [['schutzrolle', 1], ['funkelstein', 6]],
+    text: 'Knochenkönige sterben nicht gern. Varkh wartet in der schweren Gruft von Nachtfels auf euch.' },
+  q_ur4: { name: 'Das Herz des Winters', lvl: 30, after: 'q_ur3', kill: 'glazius', hard: true, n: 1, xp: 21000, gold: 3000, items: [['schutzrolle', 2], ['funkelstein', 8]],
+    text: 'Glazius hat alles Eis in sein Herz gezogen. Wenn ihr ihn in der schweren Frostzitadelle schlagt, bleibt der Frühling.' },
   // Briefe aus Wolkenhain und die verlorene Luftpost
   q_sattel: { name: 'Eine Naht für Hanni', lvl: 1, giver: 'mira', type: 'deliver', to: 'hanni', xp: 25, gold: 15, items: [['trank_klein', 1]],
     text: 'Der Sattelgurt ist wieder heil. Bring ihn Hanni beim Stall am Ostrand des Platzes.',
@@ -264,6 +322,11 @@ export function questCount(q, val, inv) {
   return Math.min(val | 0, q.n || 1);
 }
 export const questNeed = (q) => q.n || 1;
+// Angeboten wird nur, was zur Stufe passt: höchstens drei Stufen unter dem Spieler. Angenommene Aufträge laufen immer weiter.
+export const QUEST_BELOW = 3;
+const tooOld = (q, c) => q.lvl < c.level - QUEST_BELOW;
+// Ein Vorgänger, der längst zu leicht ist, versperrt den Nachfolger nicht
+const freed = (id, c) => !id || c.quests.done[id] || (c.quests.active[id] === undefined && tooOld(QUESTS[id], c) && freed(QUESTS[id].after, c));
 export function questAvailable(q, id, c) {
-  return !c.quests.done[id] && c.quests.active[id] === undefined && q.lvl <= c.level && (!q.after || c.quests.done[q.after]);
+  return !c.quests.done[id] && c.quests.active[id] === undefined && q.lvl <= c.level && !tooOld(q, c) && !!freed(q.after, c);
 }

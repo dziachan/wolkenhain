@@ -115,7 +115,6 @@ for (const dungeon of ['wurzelhoehle','gruft','korallentempel','frostzitadelle']
     assert.ok(Math.abs(gear / n - .4) < .04, dungeon + ' ' + cls);
     let additional = 0;
     if (dungeon === 'gruft' && cls === 'vagabund') additional = .15;
-    if (dungeon === 'frostzitadelle') additional = cls === 'vagabund' ? .3 : cls === 'krieger' ? .1 : .15;
     assert.ok(Math.abs(sets / n - (.46 + additional)) < .045, dungeon + ' Set ' + cls);
   }
   console.log(dungeon, '· Klassenausrüstung und Setchancen für alle Klassen geprüft.');

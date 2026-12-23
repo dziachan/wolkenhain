@@ -75,7 +75,7 @@ function island(w,x,z,r,rz,idx,wal) {
     rocks.push(part(cyl(.11,.34,3.8*s), '#785553',{x:u,y:h+1.6*s,z:v}));
     for(let j=0;j<5;j++) {
       const k=j===0?0:1.04*s;
-      rocks.push(oval(['#ffaaa6','#ffc469','#6ad9ca','#bb94e1','#bbf7ec'][idx],u+Math.sin(j*1.57)*k,h+(j?3.2+rand():4.5)*s,v+Math.cos(j*1.57)*k,1.67*s,1.37*s,1.54*s));
+      rocks.push(oval(['#ffaaa6','#ffc469','#6ad9ca','#bb94e1','#bbf7ec','#ffe9b0'][idx],u+Math.sin(j*1.57)*k,h+(j?3.2+rand():4.5)*s,v+Math.cos(j*1.57)*k,1.67*s,1.37*s,1.54*s));
     }
   }
   batch(w,rocks).castShadow=true;
@@ -87,7 +87,7 @@ function island(w,x,z,r,rz,idx,wal) {
 
 function landmark(w,{x,z},i) {
   const y=w.map.heightAt(x,z), p=[];
-  const h=[4,5,3.6,6,9][i];
+  const h=[4,5,3.6,6,9,5.2][i];
   for(let j=0;j<6;j++) {
     const a=j*tau/6,X=3.15*Math.sin(a),Z=3.15*Math.cos(a);
     for(const [v,r,H,c] of [[.06,.62,.75,indigo],[.49,.55,.16,gold],[h*.5,.34,h,ivory],[h-.3,.4,.32,teal],[h,.57,.26,gold]])

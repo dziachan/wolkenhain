@@ -2,7 +2,8 @@
 import { ST_SIT } from '../../shared/constants.js';
 import { NPCS, QUESTS, GATHER, questGiver, questCount, questNeed, questType } from '../../shared/data/npcs.js';
 import { MOBS } from '../../shared/data/mobs.js';
-import { DUNGEONS, ZONES, zoneAt } from '../../shared/maps.js';
+import { ITEMS } from '../../shared/data/items.js';
+import { DUNGEONS, ZONES, zoneAt, getMap } from '../../shared/maps.js';
 import { findPath } from '../../shared/path.js';
 
 // Weg, als stünden alle Siegeltore offen: der Pfeil zeigt dann zum Tor, das als Nächstes aufgeht
@@ -26,6 +27,18 @@ for (const m of Object.values(MOBS)) {
   }
 }
 
+// Beute, die es nur in einem Dungeon gibt: dann führt der Weg dorthin
+const onlyInDungeon = new Map();
+function dungeonOf(q) {
+  if (q.kill) return packs[q.kill];
+  if (!q.item) return null;
+  if (!onlyInDungeon.has(q.item)) {
+    const from = [...(sources.get(q.item) || [])], outside = ['welt', 'himmel'].some((m) => getMap(m).spawns.some((s) => from.includes(s.mob)));
+    onlyInDungeon.set(q.item, outside ? null : packs[from.find((m) => packs[m])]);
+  }
+  return onlyInDungeon.get(q.item);
+}
+
 export function questGoal(id, g, picked = new Map()) {
   const q = QUESTS[id], { map, data, px, pz } = g;
   if (!q || !map || !data) return null;
@@ -38,7 +51,7 @@ export function questGoal(id, g, picked = new Map()) {
     return spot && { ...spot, name: NPCS[key].name, action };
   };
   const giver = questGiver(q);
-  const dungeon = packs[q.kill];
+  const dungeon = dungeonOf(q);
   if (map.isDungeon && (ready || dungeon?.map !== map.id)) return npc('ausgang', 'Dungeon verlassen');
   if ((q.map || 'welt') !== map.id && !map.isDungeon) {
     const lift = map.lifts?.reduce((a,b) => Math.hypot(a.x-px,a.z-pz)<Math.hypot(b.x-px,b.z-pz)?a:b);
@@ -48,7 +61,7 @@ export function questGoal(id, g, picked = new Map()) {
   if (kind === 'deliver') return npc(q.to, 'Ansprechen');
   if (dungeon && !map.isDungeon) {
     const entrance = map.npcs.find(s => NPCS[s.npc].dungeon === dungeon.map);
-    return npc(entrance.npc, 'Zum Eingang');
+    return npc(entrance.npc, q.hard ? 'Zum Eingang, Version „Schwer“' : 'Zum Eingang');
   }
   if (kind === 'explore') {
     // Das Zentrum des Sees ist nicht begehbar. Der Steg liegt im Suchradius.
@@ -82,7 +95,7 @@ export function questGoal(id, g, picked = new Map()) {
     if (e.k === 'm' && !e.dead && matches(e.mob)) consider(e.rx, e.rz, e.name, { entity: e });
   }
   if (best) return best;
-  if (dungeon) return { ...dungeon, action: map.name, name: MOBS[q.kill].name };
+  if (dungeon) return { ...dungeon, action: map.name, name: q.kill ? MOBS[q.kill].name : ITEMS[q.item].name };
   for (const s of map.spawns) if (matches(s.mob)) consider(s.x, s.z, MOBS[s.mob].name);
   return best;
 }

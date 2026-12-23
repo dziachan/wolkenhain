@@ -129,7 +129,7 @@ export class Game {
       this.zoneKey = this.map.id;
       this.sound.music('moor');
     } else if (this.map.isDungeon) {
-      this.hud.zone(this.map.name, m.dungeon?.cleared ? 'Bereits gesäubert' : `Dungeon · empfohlen Stufe ${this.map.def.rec}`);
+      this.hud.zone(this.map.name, m.dungeon?.cleared ? 'Bereits gesäubert' : m.dungeon?.hard ? 'Schwer · Stufe 30' : `Dungeon · empfohlen Stufe ${this.map.def.rec}`);
       this.zoneKey = this.map.id;
       this.sound.music(this.map.theme);
     } else {
@@ -247,7 +247,6 @@ export class Game {
     on('weg', (m) => this.world.wege?.set(m));
     on('imm', (m) => { const e = this.ents.get(m.id); if (e) this.fx.text(e, m.msg, 'missn', { static: true, life: 1.4 }); this.sound.play('error'); });
     on('room', (m) => this.arena.set(m.k ? m : null));
-    on('bossinfo', (m) => { const e = this.ents.get(m.id); if (e) e.enrageAt = m.left ? performance.now() + m.left : 0; });
     // Siegeltore im Dungeon: offene Tore sind begehbar (gleiche Regel wie auf dem Server)
     on('doors', (m) => { if (this.map?.doors) { this.map.doorOpen = new Set(m.open); this.world.setDoors?.(this.map.doorOpen); } });
     on('shout', (m) => {
@@ -489,7 +488,6 @@ export class Game {
       }
       case 'petnew': { const e = this.ents.get(m.id); if (e) { this.fx.sparkleUp(e.rx, e.ry || 0, e.rz, '#fff3a0', 24, 1); this.fx.ring(e.rx, e.rz, '#fff3a0', 0.4, 2.4, 0.5); } if (m.id === this.myId) this.sound.play('quest'); break; }
       case 'bshield': { const e = this.ents.get(m.id); if (e) { this.fx.bossShield(e, m.on); if (m.on) this.sound.play('warn'); } break; }
-      case 'enrage': { const e = this.ents.get(m.id); if (e) { e.enrage = performance.now() + 60000; this.fx.shout(e, 'RASEREI!', 'boss'); this.fx.ring(e.rx, e.rz, '#ff3a3a', 1, 8, 0.8); } this.sound.play('roar'); break; }
       case 'chain': { const a = this.ents.get(m.a), b = this.ents.get(m.b); if (a && b) this.fx.chainBolt(a, b, m.k); break; }
       case 'chest': { const e = this.ents.get(m.id); e?.open(0); break; }
       case 'mana': { const e = this.ents.get(m.id); if (e) this.fx.sparkleUp(e.rx, e.ry || 0, e.rz, '#8fb8ff', 12); break; }
@@ -504,6 +502,16 @@ export class Game {
       case 'potion': case 'heal': { const e = this.ents.get(m.id); if (e) this.fx.sparkleUp(e.rx, e.ry || 0, e.rz, '#ff8fa0', 12); break; }
       default: if (m.x !== undefined) this.fx.groundFx(m.fx, m.x, m.z, m.r, m.w);
     }
+  }
+
+  // Eisgrab: ich kann nichts tun, bis die Gruppe mich befreit oder das Eis taut
+  freeze(ms) {
+    this.iced = true;
+    this.icedUntil = performance.now() + ms;
+    this.stopAttack();
+    this.dash = null; if (this.me) this.me.airY = null;
+    this.fx.screenFlash('#c8ecff', 0.4, 600);
+    this.hud.note(ms > 5000 ? 'Du steckst im Eis – deine Gruppe muss dich freischlagen!' : 'Du steckst im Eis – gleich taust du auf!', 'warn');
   }
 
   // ------------------------------------------------------------------ Ziel & Aktionen
@@ -787,6 +795,7 @@ export class Game {
       if(!d.t) { this.drift=null; this.me.airY=null; }
     }
     this.runQueue();
+    if (this.iced && performance.now() < this.icedUntil && this.isAlive()) { this.path = null; this.intent = null; this.me.moving = false; return false; }   // im Eisgrab
     if (this.dash) {   // Sprung einer Fertigkeit: der Server hat das Ziel schon festgelegt
       const D = this.dash, k = Math.min(1, (performance.now() - D.t) / D.ms), e = 1 - (1 - k) * (1 - k);
       this.px = D.x0 + (D.x - D.x0) * e; this.pz = D.z0 + (D.z - D.z0) * e;
@@ -1037,8 +1046,8 @@ export class Game {
         const special = e.champ || e.def.rare;
         const show = objective || sel || hov || e.hp < e.mhp || e.def.boss || e.def.elite || special;
         const hpPct = Math.max(0, Math.min(100, (e.hp / e.mhp) * 100));
-        const ncol = e.def.rare ? '#ffd23a' : e.champ ? CHAMPS[e.champ].color : col;
-        html = `<b style="color:${ncol}">${e.def.boss ? '★ ' : e.def.rare ? '👑 ' : e.champ ? '⚡ ' : e.def.elite ? '◆ ' : ''}${e.name}</b> <small>Lv${e.lvl}</small>` + (show ? `<i class="hp"><i style="width:${hpPct.toFixed(1)}%"></i></i>` : '');
+        const ncol = e.def.skull ? '#ff8a7a' : e.def.rare ? '#ffd23a' : e.champ ? CHAMPS[e.champ].color : col;
+        html = `<b style="color:${ncol}">${e.def.boss ? '★ ' : e.def.skull ? '💀 ' : e.def.rare ? '👑 ' : e.champ ? '⚡ ' : e.def.elite ? '◆ ' : ''}${e.name}</b> <small>Lv${e.lvl}</small>` + (show ? `<i class="hp"><i style="width:${hpPct.toFixed(1)}%"></i></i>` : '');
         // eigene Zustände auf dem Monster als kleine farbige Punkte mit Stapelzahl
         if (e.marks && !e.dead) {
           const t = performance.now(), on = Object.entries(e.marks).filter(([k, x]) => x.until > t && STATES[k]);
@@ -1062,12 +1071,14 @@ export class Game {
           continue;
         }
         const mark = this.hud.npcMarks?.[e.npc];
-        html = (mark ? `<i class="qmark${mark === '?' ? ' turnin' : ''}">${mark}</i>` : '') + `<small class="ttl">&lt;${e.title}&gt;</small><b>${e.name}</b>`;
+        html = (mark ? QMARK[mark] : '') + `<small class="ttl">&lt;${e.title}&gt;</small><b>${e.name}</b>`;
         if (mark && !e.label.el.onclick) e.label.el.onclick = () => {
           this.stopAttack();
           this.setTarget(e);
           this.intent = { kind: 'npc', e };
         };
+        // Aus der Nähe groß, in der Ferne kleiner und blasser
+        if (mark) { const near = Math.max(0, Math.min(1, (34 - Math.hypot(e.rx - this.px, e.rz - this.pz)) / 24)); e.label.el.style.setProperty('--q', (0.5 + near * 0.5).toFixed(2)); }
         e.label.el.className = 'wl name npc' + (mark ? ' has-quest' : '') + (sel || hov ? ' sel' : '');
       } else if (e.k === 'd') {
         const item = ITEMS[e.item];
@@ -1091,6 +1102,9 @@ export class Game {
 }
 
 const now = () => performance.now();
+// Auftragszeichen: goldenes Ausrufezeichen, grünes Fragezeichen zum Abgeben. Ruhig, ohne Hüpfen und Blinken.
+const glyph = (cls, d, dot) => `<svg class="qmark ${cls}" viewBox="0 0 40 48"><g stroke-linejoin="round" stroke-linecap="round"><path class="o" d="${d}"/><circle class="o" cx="20" cy="${dot}" r="4.6"/><path class="f" d="${d}"/><circle class="f" cx="20" cy="${dot}" r="4.6"/></g></svg>`;
+const QMARK = { '!': glyph('new', 'M13.5 7Q20 2.500 26.500 7L23.200 28Q20 30.500 16.800 28Z', 39.5), '?': glyph('turnin', 'M10 14.500Q10.500 4.500 20.500 4.500Q31 5 31 14Q31 19.500 26 22.800Q23.300 24.800 23.200 29H16.800Q16.500 22.500 20.500 19Q24 16.500 24 14Q23.700 11.200 20.500 11.200Q17.200 11.400 17 14.500Z', 39.5) };
 const CLS_ICON = { krieger: '🛡 ', faust: '✊ ', magier: '✦ ', waldlaeufer: '➶ ', priester: '✚ ' };
 
 function mobColor(pl, ml) {

@@ -1243,7 +1243,7 @@ export class WorldView {
     for (const fn of this.animated) fn(dt, t, focus);
     this.updateVillagers(dt);
     for (const m of this.windMats) if (m.userData.shader) m.userData.shader.uniforms.uTime.value = t;
-    for (const l of this.lights) l.L.intensity = (this.dim ?? 1) * l.base * (0.85 + Math.sin(t * 7 + l.ph) * 0.08 + Math.sin(t * 13 + l.ph) * 0.05);
+    for (const l of this.lights) l.L.intensity = l.base * (0.85 + Math.sin(t * 7 + l.ph) * 0.08 + Math.sin(t * 13 + l.ph) * 0.05);
     for (const f of this.flames) { const s = f.userData.base || (f.userData.base = f.scale.x); f.scale.setScalar(s * (0.9 + Math.sin(t * 11 + f.id) * 0.08 + Math.random() * 0.06)); }
     if (this.points && focus) {
       const arr = this.points.geometry.attributes.position.array;

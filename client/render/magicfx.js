@@ -547,7 +547,7 @@ export function magicZone(fx, m, far) {
     }
     case 'giftwolke': {
       const a = disc(r, TOXIC, { rep: [12, 4], vel: [0.1, 0.22], cut: 0.44 }); a.position.copy(at); zone(a, (o) => melt(a, 0.44 + (1 - o) * 0.6));
-      cloud(fx, V(m.x, y + 0.35, m.z), { n: 17, r: r * 0.92, h: 1.1, pal: ['#4f9a24', '#8fe03e', '#dcff9a'], tint: '#a868e0', op: 0.42, life, size: 1, dome: true, drift: 0.22 });
+      cloud(fx, V(m.x, y + (m.boss ? 0.15 : 0.35), m.z), { n: m.boss ? 11 : 17, r: r * 0.92, h: m.boss ? 0.45 : 1.1, pal: ['#4f9a24', '#8fe03e', '#dcff9a'], tint: '#a868e0', op: m.boss ? 0.2 : 0.42,   /* beim Boss flacher, damit man sich und den Rand sieht */ life, size: 1, dome: true, drift: 0.22 });
       each(0.16, (x, h, z) => { fx.particle({ map: TEX.bubble(), x, y: h + 0.2, z, vy: 1.3, s: 0.42, s1: 0.2, life: 1, normal: true }); if (Math.random() < 0.1) skull(fx, V(x, h + 1.2, z), 0.32, 1); }); break;
     }
     case 'falle': { const t = trapModel(); t.position.copy(at); zone(t, (o, s) => { t.scale.setScalar(1.15 * Math.max(0.01, o)); t.position.y = at.y + Math.sin(s * 3) * 0.015; }); mark(fx, 'gift', m.x, m.z, r * 0.9, { c: '#8a48dc', life: 1.2, a: 0.6 }); break; }

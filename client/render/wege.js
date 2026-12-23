@@ -127,6 +127,8 @@ export class Wege {
   update(dt, t, f) {
     if (!this.s) return;
     this['tick_' + this.k](dt, t, f);
+    // Beim Endboss gilt die Regel des Dungeons nicht mehr: Anzeige weg
+    const [ax, az, rx, rz] = this.D.arena; this.hud.style.display = !this.g.dungeon?.cleared && Math.abs(f.x - ax) < rx + 1 && Math.abs(f.z - az) < rz + 1 ? 'none' : '';
     if (this.g.dungeon?.cleared) this.show(`<b>${gi('pokal')} Geschafft!</b><span>Die Schatztruhe wartet</span>`);
   }
   fx(m) {

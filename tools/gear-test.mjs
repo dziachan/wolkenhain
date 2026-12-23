@@ -297,7 +297,7 @@ try {
       av.setBase('idle'); step(.3);
     }
     check(legs.size === outfits.length, 'Verschiedene Schnitte');
-    check(shields.size === 4, 'Vier eigene Schildformen');
+    check(shields.size === 7, 'Vier eigene Schildformen, drei davon auch als Ur-Set, sind ' + shields.size);
     av.dispose();
     return { Waffen: models.size, Oberteile: bodies.length, Schuhe: boots.length, Kostümteile: parts.size,
       Frisuren: HAIR_STYLES_3D.length, Kopfbedeckungen: hats.length };

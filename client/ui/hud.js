@@ -14,13 +14,14 @@ import { renderPath, kitIcon, kitTip, pathOpen } from './buildtab.js';
 import { KIT, kitWants, pathCode, pathsFor } from '../../shared/data/paths.js';
 import { renderChibi, renderPortrait } from '../render/chibi.js';
 import { avatarsReady, renderAvatarImage, renderWeaponIcon, renderMountIcon } from '../render/avatar.js';
-import { SETS, SET_OF, SET_COLOR, setCounts, bonusText } from '../../shared/data/sets.js';
+import { SETS, SET_OF, SET_COLOR, setCounts, bonusText, bonusFits } from '../../shared/data/sets.js';
 import { effectText, TALENT_TIERS } from '../../shared/data/effects.js';
 import { ACHIEVEMENTS } from '../../shared/data/achievements.js';
 import { REFINE_MAX, REFINE_CHANCE, REFINE_STONES, REFINE_SAFE, refineGold, refineColor } from '../../shared/data/refine.js';
 import { Label } from '../render/entity.js';
 import { QuestGuide } from './quest-guide.js';
-import { WorldMap } from './worldmap.js';
+import { WorldMap, skull } from './worldmap.js';
+import { sourcesOf } from '../../shared/data/sources.js';
 import { PETS, PET_LEVEL, PET_RANGE, PET_CATEGORIES, PET_RARITY, PET_FILTER_DEFAULT } from '../../shared/data/companions.js';
 import { emo, gi } from './glyphs.js';
 import { gearIcon, buildSettings, syncSettings } from './settings.js';
@@ -98,7 +99,7 @@ export class HUD {
     // Ziel
     this.tframe = h('div', 'target-frame panel hidden', `<div class="tname"></div><div class="bar hp"><i class="f"></i><b></b></div>`);
     R.appendChild(this.tframe);
-    this.bossbar = h('div', 'boss-bar panel hidden', `<div class="tname"></div><div class="bar hp"><i class="f"></i><b></b></div><div class="enr hidden"></div>`);
+    this.bossbar = h('div', 'boss-bar panel hidden', `<div class="tname"></div><div class="bar hp"><i class="f"></i><b></b></div>`);
     R.appendChild(this.bossbar);
     // Hotbar
     this.hotbar = h('div', 'hotbar panel');
@@ -513,15 +514,6 @@ export class HUD {
       bar.querySelector('b').textContent = `${fmt(Math.max(0, e.hp))} / ${fmt(e.mhp)}` + (boss ? `  ·  ${Math.max(0, Math.round((e.hp / e.mhp) * 100))} %` : '');
     }
     if (boss) {
-      // Raserei-Countdown des Endbosses (Serverzeit → lokale Uhr über den Versatz beim Empfang)
-      const en = fr.querySelector('.enr');
-      const left = e.enrageAt ? Math.ceil((e.enrageAt - performance.now()) / 1000) : null;
-      en.classList.toggle('hidden', left === null);
-      if (left !== null) {
-        const txt = left > 0 ? `⏳ Raserei in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : '🔥 RASEREI!';
-        if (en.dataset.v !== txt) { en.dataset.v = txt; en.innerHTML = emo(txt); }
-        en.classList.toggle('hot', left <= 30);
-      }
       fr.classList.toggle('shielded', !!e.shield);
     }
   }
@@ -898,6 +890,7 @@ export class HUD {
       const d = this.dpsWith(def.slot, it);
       if (d) s += `<div class="tt-desc">Schaden/Sek: ${Math.round(d[0])} → <b class="${d[1] >= d[0] ? 'tt-good' : 'tt-bad'}">${Math.round(d[1])}</b></div>`;
     }
+    if (def.stats) { const from = sourcesOf(it.id); if (from.length) s += `<div class="tt-from"><b>Fundort:</b> ${from.map(esc).join('<br>')}</div>`; }
     if (setId) s += this.setTip(setId);
     if (def.desc) s += `<div class="tt-desc">${esc(def.desc)}</div>`;
     if (opts.price) s += `<div class="tt-price">Preis: ${fmt(opts.price)} Gold</div>`;
@@ -917,6 +910,8 @@ export class HUD {
     const b = estimateDps(computeStats(this.charOf({ ...me.equip, [slot]: it })));
     return [a, b];
   }
+  // Der volle Bonus eines Klassen-Sets wirkt nur bei dieser Klasse
+  setOnly(S, tier) { return S.cls && +tier === 4 ? `<b>Nur ${CLASSES[S.cls].name}:</b> ` : ''; }
   // Set-Teile und Boni im Tooltip (angelegte Teile und aktive Boni hervorgehoben)
   setTip(setId) {
     const S = SETS[setId];
@@ -924,8 +919,9 @@ export class HUD {
     const have = new Set(Object.values(eq).filter(Boolean).map((x) => x.id));
     const n = setCounts(eq)[setId] || 0;
     let s = `<div class="tt-set"><div class="tt-set-name">✦ ${esc(S.name)} (${n}/${S.items.length})</div>`;
+    if (S.cls) s += `<div class="tt-sub">Gemacht für ${CLASSES[S.cls].name}: ${esc(S.idea)}</div>`;
     for (const id of S.items) s += `<div class="${have.has(id) ? 'on' : 'off'}">${have.has(id) ? '✔' : '·'} ${esc(ITEMS[id].name)}</div>`;
-    for (const [tier, b] of Object.entries(S.bonus)) s += `<div class="bon ${n >= +tier ? 'on' : 'off'}">(${tier}) ${bonusText(b)}</div>`;
+    for (const [tier, b] of Object.entries(S.bonus)) s += `<div class="bon ${n >= +tier && bonusFits(S, tier, this.me?.cls) ? 'on' : 'off'}">(${tier}) ${this.setOnly(S, tier)}${bonusText(b)}</div>`;
     return s + '</div>';
   }
   skillTip(id) {
@@ -1138,7 +1134,7 @@ export class HUD {
       t += '<div class="sep"></div><div class="set-active">';
       for (const [sid, k] of sets) {
         const S = SETS[sid];
-        const act = Object.entries(S.bonus).filter(([tier]) => k >= +tier).map(([, b]) => bonusText(b)).join(', ');
+        const act = Object.entries(S.bonus).filter(([tier]) => k >= +tier && bonusFits(S, tier, me.cls)).map(([, b]) => bonusText(b)).join(', ');
         t += `<div><b style="color:#2f9a22">✦ ${esc(S.name)} ${k}/${S.items.length}</b><br><small>${act}</small></div>`;
       }
       t += '</div>';
@@ -1396,7 +1392,7 @@ export class HUD {
       btn.addEventListener('click', () => {
         if (o.a === 'close') return this.close('dlg');
         if (o.a === 'classui') { this.close('dlg'); return this.classPick(m.id); }
-        this.g.send({ t: 'npcact', id: m.id, a: o.a, dest: o.dest, m: o.m, tier: o.tier });
+        this.g.send({ t: 'npcact', id: m.id, a: o.a, dest: o.dest, m: o.m, tier: o.tier, hard: o.hard });
         this.close('dlg');
       });
       opts.appendChild(btn);
@@ -1681,7 +1677,7 @@ export class HUD {
       if (!this.board || performance.now() - (this.boardAt || 0) > 15000) { this.boardAt = performance.now(); this.g.send({ t: 'board' }); }
       const B = this.board;
       if (!B) box.appendChild(h('div', 'fr-empty', 'Lade Bestenliste …'));
-      else for (const [key, title, val] of [['level', '⭐ Höchste Stufe', (e) => `Lv ${e.lvl}${e.par ? ` · ✦ Paragon ${e.par}` : ''}`], ['dungeon', '⚔ Höchste Dungeon-Stufe', (e) => `Stufe ${e.dt} · ${esc(e.dn)}`], ['kills', '💀 Meiste Monster', (e) => fmt(e.kills)]]) {
+      else for (const [key, title, val] of [['level', '⭐ Höchste Stufe', (e) => `Lv ${e.lvl}${e.par ? ` · ✦ Paragon ${e.par}` : ''}`], ['dungeon', '⚔ Höchste Dungeon-Stufe', (e) => `${e.dh ? '☠ Schwer' : 'Stufe ' + e.dt}${e.dh && e.dt > 1 ? ' ' + e.dt : ''} · ${esc(e.dn)}`], ['kills', '💀 Meiste Monster', (e) => fmt(e.kills)]]) {
         const sec = h('div', 'rank-sec', `<h4>${title}</h4>`);
         const rows = B[key] || [];
         if (!rows.length) sec.appendChild(h('div', 'fr-empty', 'Noch niemand.'));
@@ -1706,8 +1702,8 @@ export class HUD {
         const got = S.items.filter((id) => c.found[id]).length;
         let html = `<div class="set-card"><b style="color:${SET_COLOR}">✦ ${esc(S.name)}</b> <small>ab Stufe ${S.lvl} · ${got}/${S.items.length} gefunden</small><div class="set-items">`;
         for (const id of S.items) html += `<span class="${c.found[id] ? 'on' : 'off'}">${c.found[id] ? '✔ ' + esc(ITEMS[id].name) : '? ???'}</span>`;
-        html += '</div>';
-        for (const [tier, bb] of Object.entries(S.bonus)) html += `<div class="bon">(${tier}) ${bonusText(bb)}</div>`;
+        html += `</div><small class="set-for">${S.cls ? `Gemacht für <b style="color:${CLASSES[S.cls].color}">${CLASSES[S.cls].name}</b>: ` : ''}${esc(S.idea)}<br>Fundort: ${[...new Set(S.items.flatMap((id) => sourcesOf(id, 1)))].map(esc).join(' · ')}</small>`;
+        for (const [tier, bb] of Object.entries(S.bonus)) html += `<div class="bon">(${tier}) ${this.setOnly(S, tier)}${bonusText(bb)}</div>`;
         box.appendChild(h('div', '', html + '</div>'));
       }
     } else {
@@ -1715,7 +1711,7 @@ export class HUD {
         const f = c.found[d.id];
         const row = h('div', 'uniq-row' + (f ? '' : ' off'));
         row.appendChild(this.slotEl(f ? { id: d.id, r: 4 } : null));
-        row.appendChild(h('div', '', `<b style="color:${f ? '#ffd23a' : 'inherit'}">${f ? esc(d.name) : '???'}</b><small>Stufe ${d.lvl} · ${SLOT_NAMES[d.slot]}</small>`));
+        row.appendChild(h('div', '', `<b style="color:${f ? '#ffd23a' : 'inherit'}">${esc(d.name)}</b><small>Stufe ${d.lvl} · ${SLOT_NAMES[d.slot]}${d.wtype ? ' · ' + WEAPON_TYPES[d.wtype].name : ''}</small><small class="set-for">Fundort: ${sourcesOf(d.id, 1).map(esc).join('')}</small>`));
         if (f) this.tipOn(row, () => this.itemTip({ id: d.id, r: 4 }));
         box.appendChild(row);
       }
@@ -1727,6 +1723,7 @@ export class HUD {
     if (!this.evBox) { this.evBox = h('div', 'event-banner hidden'); this.root.appendChild(this.evBox); }
     clearTimeout(this.evT);
     if (m.kind === 'start') {
+      if (this.g.map?.isDungeon) return;   // im Dungeon nur Ablenkung
       this.evBox.innerHTML = gi('achtung') + ` <b>${esc(m.name)}</b> in ${esc(m.zone)}! <small>Besiegt den Anführer!</small>`;
       this.evBox.classList.remove('hidden');
       this.eventTarget = { x: m.x, z: m.z };
@@ -1884,7 +1881,7 @@ export class HUD {
     this.miniBg = c;
     this.guide.update(this.trackId, this.qtrack);
     if (map.sky) this.setZoneName(map.name, map.id==='wal'?'Weltereignis':'Stufe 18–30');
-    else if (map.isDungeon) this.setZoneName(map.name, map.def.prolog ? 'Auf der Straße nach Wolkenhain' : `Empfohlen: Stufe ${map.def.rec}`);
+    else if (map.isDungeon) this.setZoneName(map.name, map.def.prolog ? 'Auf der Straße nach Wolkenhain' : this.g.dungeon?.hard ? 'Schwer · Stufe 30' : `Empfohlen: Stufe ${map.def.rec}`);
     this.worldMap.mapChanged();
   }
   drawMinimap() {
@@ -1908,7 +1905,7 @@ export class HUD {
     for (const e of g.ents.values()) {
       if (Math.abs(e.rx - g.px) > R * 1.5 || Math.abs(e.rz - g.pz) > R * 1.5) continue;
       if (e.k === 'm' && wege?.fog && Math.hypot(e.rx - g.px, e.rz - g.pz) > 10) continue;   // in der Finsternis nur, was im Licht steht
-      if (e.k === 'm' && !e.dead) dot(e.rx, e.rz, e.def.boss ? '#ff3a6a' : e.def.aggro ? '#ff8a3a' : '#ffd84a', e.def.boss ? 4.5 : 2.4);
+      if (e.k === 'm' && !e.dead) if (e.def.skull) skull(ctx, (e.rx - g.px) * sc, (e.rz - g.pz) * sc, 6); else dot(e.rx, e.rz, e.def.boss ? '#ff3a6a' : e.def.aggro ? '#ff8a3a' : '#ffd84a', e.def.boss ? 4.5 : 2.4);
       else if (e.k === 'n') {
         const nd = NPCS[e.npc];
         if (nd?.kind === 'gather') { if (this.gatherActive?.has(nd.gather)) dot(e.rx, e.rz, '#7dff6a', 3); }
@@ -1946,9 +1943,8 @@ export class HUD {
       const x = (spot.x-g.px)*sc, y = (spot.z-g.pz)*sc;
       if (Math.hypot(x,y) > S/2-5) continue;
       ctx.fillStyle = mark === '?' ? '#78ffad' : '#ffdb46';
-      ctx.beginPath(); ctx.arc(x,y,7,0,Math.PI*2); ctx.fill();
+      ctx.beginPath(); ctx.arc(x,y,4,0,Math.PI*2); ctx.fill();
       ctx.strokeStyle = '#533319'; ctx.lineWidth = 1.5; ctx.stroke();
-      ctx.fillStyle = '#3a2216'; ctx.textAlign = 'center'; ctx.font = 'bold 13px sans-serif'; ctx.fillText(mark,x,y+4.5);
     }
     // Ereignisse am Kartenrand
     if (this.eventTarget) {

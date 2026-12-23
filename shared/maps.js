@@ -277,6 +277,10 @@ function buildOverworld() {
       if (m.spawns.some((sp) => Math.hypot(sp.x - x, sp.z - z) < sp.r + (sp.mob === mob ? 16 : 22))) continue;
       m.spawns.push({ mob, x, z, r: 13, n: 8 }); SP.push([x, z, 13]);
     }
+  // ---- Elite-Gegner: jeder allein, abseits der Lager und der Tore ----
+  for (const [mob, x, z] of [['aldric', 212, 130], ['grollmar', 302, 186], ['azura', 140, 19], ['silkara', 104, 95], ['morwurz', 53, 200]]) {
+    m.spawns.push({ mob, x, z, r: 2, n: 1 }); SP.push([x, z, 5]);
+  }
   // ---- Sehenswürdigkeiten: jede Gegend hat etwas zu entdecken ----
   m.landmarks = [];
   for (const [t, x, z, rot, blk, name] of [

@@ -1,10 +1,16 @@
-// Boss-Mechaniken: markierte Bodeneffekte (Telegraphs), Adds, Phasen, Raserei.
+// Boss-Mechaniken. Regeln (vom User so gewünscht):
+//   Endboss = genau zwei Mechaniken, Zwischenboss = genau eine, jeder Boss etwas anderes.
+//   Nie zwei gleichzeitig: takt() startet die nächste erst nach einer Ruhepause, in der der Boss nur den Tank verprügelt.
+//   Unter 50 % Leben kommen dieselben zwei Mechaniken etwas kräftiger, nichts Neues.
 import { G } from './game.js';
 import { Mob } from './entities.js';
-import { bossIntro, phase, arenaTick, arenaEnd } from './arena.js';
+import { bossIntro, phase, arenaTick, arenaEnd, flood } from './arena.js';
+import { crossHits } from '../shared/arena.js';
+import { freezePlayer, thawPlayer } from './freeze.js';
 import { MOBS } from '../shared/data/mobs.js';
 import { moveWithCollision } from '../shared/path.js';
 import { summonBrood } from './prolog.js';
+import { damagePlayer } from './combat.js';
 
 const rnd = Math.random;
 
@@ -48,58 +54,56 @@ function lineTo(mob, p, len, w, delay, mult) {
   mob.inst.addTelegraph({ sh: 'l', x: mob.x, z: mob.z, ang, len, w, delay, dmg: mob.atk * mult, src: mob });
 }
 
-function lineAng(mob, ang, len, w, delay, mult) {
-  mob.inst.addTelegraph({ sh: 'l', x: mob.x, z: mob.z, ang, len, w, delay, dmg: mob.atk * mult, src: mob });
-}
-// Ring aus Kreisen um den Boss: nur direkt am Boss oder weit draußen ist man sicher
-function ring(mob, R, n, r, delay, mult, rot = 0) {
-  for (let k = 0; k < n; k++) {
-    const a = rot + (k / n) * Math.PI * 2;
-    const x = mob.x + Math.cos(a) * R, z = mob.z + Math.sin(a) * R;
-    if (mob.inst.map.walkable(x, z)) circleAt(mob, x, z, r, delay, mult);
+// ---------------------------------------------------------------- Taktgeber
+// Jede Mechanik gibt eine Funktion zurück: läuft sie noch? Erst wenn sie vorbei ist, beginnt die Ruhepause (gap, ms).
+// Rollt die Pause ab, folgt die andere Mechanik.
+const until = (t) => (now) => now < t;
+function takt(m, bs, now, gap, ...mechs) {
+  if (bs.act) {
+    if (bs.act(now)) return;
+    bs.act = null;
+    bs.next = now + gap;
+    return;
   }
+  bs.next ??= bs.t0 + Math.min(gap, 7000);
+  if (now < bs.next || now < m.stunUntil || !engaged(m).length) return;
+  const mech = mechs[(bs.turn = (bs.turn ?? -1) + 1) % mechs.length];
+  bs.act = mech(m, bs, now) || until(now);
+  m.kiteAt = Math.max(m.kiteAt || 0, now + 9000);   // während einer Mechanik kein Sprung hinterher
 }
-// ---------------------------------------------------------------- Gruppen-Mechaniken (ohne Unterbrechen)
-const pickPlayer = (m, notTank = false) => {
-  const list = engaged(m);
-  if (notTank && list.length > 1) {
-    let tank = null, best = -1;
-    for (const p of list) { const v = m.threat.get(p.id) || 0; if (v > best) { best = v; tank = p; } }
-    const rest = list.filter((p) => p !== tank);
-    return rest[Math.floor(rnd() * rest.length)];
-  }
-  return list[Math.floor(rnd() * list.length)];
+// Unter der Hälfte: Ansage mit Zeitlupe, danach dieselben Mechaniken etwas kräftiger. Wartet, bis die laufende Mechanik vorbei ist.
+function half(m, bs, now, text) {
+  if (bs.phase2 || bs.act || m.hp > m.maxHp * 0.5) return;
+  bs.phase2 = true;
+  bs.next = Math.max(bs.next || 0, now + 5000);
+  shout(m, text);
+  phase(m, 2, now);
+}
+const groupSize = (m) => Math.max(1, engaged(m).length);
+const tankOf = (m) => {
+  let tank = null, best = -1;
+  for (const p of engaged(m)) { const v = m.tauntUntil > G.now && m.tauntBy === p.id ? Infinity : m.threat.get(p.id) || 0; if (v > best) { best = v; tank = p; } }
+  return tank;
 };
-// Kreise besetzen: je ein Spieler muss hinein, sonst trifft es alle
-function soak(m, n, R, r, delay, mult) {
-  const rot = rnd() * Math.PI * 2;
-  for (let k = 0; k < n; k++) {
-    const a = rot + (k / n) * Math.PI * 2;
-    let x = m.x + Math.cos(a) * R, z = m.z + Math.sin(a) * R;
-    if (!m.inst.map.walkable(x, z)) [x, z] = m.inst.map.nearestWalkable(x, z);
-    m.inst.addTelegraph({ sh: 'soak', x, z, r, delay, dmg: m.atk * mult, src: m, need: 1 });
-  }
-}
-// Markierung: folgt einem Spieler und explodiert; wer daneben steht, wird hart getroffen
-function mark(m, r, delay, mult) {
-  const p = pickPlayer(m, true);
-  if (p) { m.inst.addTelegraph({ sh: 'mark', fol: p.id, x: p.x, z: p.z, r, delay, dmg: m.atk * mult, src: m }); m.inst.near(m, { t: 'shout', id: m.id, msg: `${p.name}, du bist gezeichnet!` }, 80); }
-}
-// Gemeinsamer Treffer: alle stellen sich zusammen, dann teilt sich der Schaden auf
-function stack(m, r, delay, mult) {
-  const p = pickPlayer(m);
-  if (p) m.inst.addTelegraph({ sh: 'stack', fol: p.id, x: p.x, z: p.z, r, delay, dmg: m.atk * mult, src: m });
-}
-// Schutzkristalle: der Boss nimmt kaum Schaden, bis die Kristalle zerstört sind
+// Zufälliger Spieler, wenn möglich nicht der Tank
+const pickPlayer = (m) => {
+  const list = engaged(m), rest = list.length > 1 ? list.filter((p) => p !== tankOf(m)) : list;
+  return rest[Math.floor(rnd() * rest.length)];
+};
+// Fehler kosten einen festen Anteil des Lebens: für jede Klasse und Ausrüstung gleich verständlich
+const tele = (m, t, pct) => m.inst.addTelegraph({ ...t, pct: Math.min(0.9, pct * mechMul(m)), dmg: 1, src: m });
+// In der Gruppe heilt jemand mit, darum wiegt ein Fehler dort schwerer als allein.
+const mechMul = (m) => Math.min(1.7, 1 + 0.05 * ((m.inst.dungeon?.tier || 1) - 1)) * (m.inst.dungeon?.hard ? 1.15 : 1) * (0.85 + 0.15 * Math.min(5, m.inst.dungeon?.size || 1));
+const field = (m, f) => m.inst.fields.push({ src: m, every: 500, next: 0, ...f, pct: f.pct * mechMul(m) });
+const walk = (m, x, z) => (m.inst.map.walkable(x, z) ? [x, z] : m.inst.map.nearestWalkable(x, z));
+
+// Schutzschild: kaum Schaden am Boss, bis alle Helfer zerstört sind
 function shieldPhase(m, baseId, n, R) {
-  const inst = m.inst;
-  const id = baseId + '_' + m.level;
+  const inst = m.inst, id = baseId + '_' + m.level, rot = rnd() * 6.28;
   MOBS[id] ||= { ...MOBS[baseId], lvl: m.level };
   m.shields = [];
   for (let k = 0; k < n; k++) {
-    const a = (k / n) * Math.PI * 2 + 0.6;
-    let x = m.x + Math.cos(a) * R, z = m.z + Math.sin(a) * R;
-    if (!inst.map.walkable(x, z)) [x, z] = inst.map.nearestWalkable(x, z);
+    const a = rot + (k / n) * Math.PI * 2, [x, z] = walk(m, m.x + Math.cos(a) * R, m.z + Math.sin(a) * R);
     const c = new Mob(id, x, z, inst);
     c.leash = 60;
     inst.addMob(c);
@@ -108,26 +112,121 @@ function shieldPhase(m, baseId, n, R) {
   }
   inst.near(m, { t: 'fx', fx: 'bshield', id: m.id, on: 1 }, 80);
 }
-function checkShields(m) {
-  if (m.shields && m.shields.every((c) => c.dead)) {
-    m.shields = null;
-    m.inst.near(m, { t: 'fx', fx: 'bshield', id: m.id, on: 0 }, 80);
-    shout(m, { pilzkoenig: 'Meine Knollen! Das werdet ihr büßen!', nerissa: 'Meine Perlen … Die Flut wird euch holen!', glazius: 'Mein ewiges Eis … zerbrochen?!' }[m.def.id] || 'Meine Kristalle! Das werdet ihr büßen!');
+function dropShield(m) {
+  m.shields = null;
+  m.inst.near(m, { t: 'fx', fx: 'bshield', id: m.id, on: 0 }, 80);
+}
+
+// ---------------------------------------------------------------- Mechaniken der Endbosse
+// Sporenkönig 1: Schild aus Wurzelpilzen
+function pilzschild(m, bs) {
+  shout(m, 'Wurzelpilze, schützt euren König!');
+  m.inst.all({ t: 'note', msg: 'Zerschlagt die Wurzelpilze, sie halten seinen Schild!', kind: 'warn' });
+  shieldPhase(m, 'sporenknolle', Math.min(4, (groupSize(m) > 1 ? 3 : 2) + (bs.phase2 ? 1 : 0)), 7.5);
+  return () => {
+    if (m.shields?.some((c) => !c.dead)) return true;
+    dropShield(m);
+    shout(m, 'Meine Pilze! Das werdet ihr büßen!');
+    return false;
+  };
+}
+// Sporenkönig 2: Giftwolken im ganzen Raum. Sie bleiben liegen, dazwischen ist immer Platz.
+const CLOUD = { r: 3, warn: 2400, stay: 11000 };
+function giftwolken(m, bs, now) {
+  shout(m, 'Atmet meine Sporen!');
+  const n = bs.phase2 ? 10 : 7, spots = [], [ax, az, rx, rz] = m.inst.map.def.arena;
+  const put = (x, z, gap) => { if (m.inst.map.walkable(x, z) && spots.every(([a, b]) => Math.hypot(a - x, b - z) > gap)) spots.push([x, z]); };
+  for (const p of engaged(m)) put(p.x, p.z, CLOUD.r * 1.7);   // die ersten landen dort, wo jemand steht
+  for (let k = 0; k < 200 && spots.length < n; k++) put(ax + (rnd() * 2 - 1) * rx, az + (rnd() * 2 - 1) * rz, CLOUD.r * 2 + 1.6);
+  for (const [x, z] of spots) {
+    tele(m, { sh: 'c', x, z, r: CLOUD.r, delay: CLOUD.warn }, 0.2);
+    m.inst.later(CLOUD.warn, () => {
+      if (m.dead || !m.bs) return;
+      const id = m.id * 1000 + Math.floor(rnd() * 1000);
+      field(m, { id, until: G.now + CLOUD.stay, pct: 0.04, test: (px, pz) => Math.hypot(px - x, pz - z) < CLOUD.r });
+      m.inst.near({ x, z }, { t: 'fx', fx: 'zone', k: 'giftwolke', id, x, z, r: CLOUD.r, ms: CLOUD.stay, boss: 1 }, 80);
+    });
   }
+  return until(now + CLOUD.warn + CLOUD.stay);
+}
+// Nerissa 1: eine Hälfte des Raums läuft voll, beim nächsten Mal die andere
+function flut(m, bs, now) {
+  bs.side = bs.side ? -bs.side : m.x > m.inst.map.def.arena[0] ? 1 : -1;
+  shout(m, 'Die Flut kommt!');
+  return until(now + flood(m, bs.side, now, bs.phase2 ? 4200 : 5000, bs.phase2 ? 11000 : 9000));
+}
+// Nerissa 2: Wellen in alle Richtungen, zwei Lücken liegen sich gegenüber (später nur noch eine)
+function sternwelle(m, bs, now) {
+  shout(m, 'Gezeitenwelle! Sucht die Lücke!');
+  const delay = 3000, n = 14, gap = rnd() * Math.PI * 2, gaps = bs.phase2 ? [gap] : [gap, gap + Math.PI];
+  m.channelUntil = now + delay;
+  for (let k = 0; k < n; k++) {
+    const a = gap + ((k + 0.5) / n) * Math.PI * 2;
+    if (gaps.some((g) => Math.cos(a - g) > Math.cos(0.75))) continue;
+    tele(m, { sh: 'l', x: m.x, z: m.z, ang: a, len: 26, w: 3.2, delay }, 0.4);
+  }
+  return until(now + delay);
+}
+// Varkh 1: vier Klingen aus Seelenfeuer drehen sich langsam um ihn. Einfach mitlaufen.
+function grabeskreuz(m, bs, now) {
+  shout(m, 'Grabeskreuz! Tanzt mit mir!');
+  const c = { x: m.x, z: m.z, a0: rnd() * 1.57, w: 2, len: 26, sp: (rnd() < 0.5 ? -1 : 1) * 0.34, wait: 2500, ms: bs.phase2 ? 12000 : 9000, flip: bs.phase2 ? 1 : 0 };
+  const end = now + c.wait + c.ms, id = m.id * 1000 + 999;
+  m.channelUntil = end;
+  field(m, { id, until: end, pct: 0.14, test: (x, z, t) => crossHits(c, x, z, t - now) });
+  m.inst.near(m, { t: 'fx', fx: 'kreuz', id, ...c }, 80);
+  return until(end);
+}
+// Varkh 2: Skelette schlurfen auf ihn zu und heilen ihn. Wer sich in den Weg stellt oder spottet, hält sie auf.
+function seelenmarsch(m, bs, now) {
+  shout(m, 'Meine Diener! Bringt mir eure Seelen!');
+  m.inst.all({ t: 'note', msg: 'Fangt die Skelette ab, bevor sie Varkh heilen!', kind: 'warn' });
+  const g = groupSize(m), n = Math.min(5, (g > 2 ? 4 : g > 1 ? 3 : 2) + (bs.phase2 ? 1 : 0)), rot = rnd() * 6.28, list = [];
+  const id = 'seelentraeger_' + m.level;
+  MOBS[id] ||= { ...MOBS.seelentraeger, lvl: m.level };
+  for (let k = 0; k < n; k++) {
+    const a = rot + (k / n) * 6.28, [x, z] = walk(m, m.x + Math.cos(a) * 14, m.z + Math.sin(a) * 14), s = new Mob(id, x, z, m.inst);
+    s.home = { ...m.home }; s.leash = 60; s.goal = m;
+    m.inst.addMob(s);
+    list.push(s);
+    m.inst.near(s, { t: 'fx', fx: 'summon', x, z });
+  }
+  const end = now + 22000;
+  return (t) => list.some((s) => !s.dead) && t < end;
+}
+// Glazius 1: schließt jemanden in Eis ein. Die anderen schlagen ihn frei, allein taut man von selbst auf.
+function eisgrab(m, bs, now) {
+  const g = groupSize(m), n = bs.phase2 && g > 3 ? 2 : 1, chosen = new Set();
+  for (let k = 0; k < 20 && chosen.size < n; k++) chosen.add(pickPlayer(m));
+  const warn = 1800, blocks = [];
+  let done = false;
+  for (const p of chosen) {
+    shout(m, `${p.name}, erstarre!`);
+    m.inst.addTelegraph({ sh: 'eis', fol: p.id, x: p.x, z: p.z, r: 1.6, delay: warn, dmg: 0, src: m });
+  }
+  m.inst.later(warn, () => {
+    done = true;
+    if (m.dead || !m.bs) return;
+    for (const p of chosen) if (!p.dead && p.inst === m.inst) blocks.push(freezePlayer(m, p, g > 1 ? 14000 : 3500, 0.03 * mechMul(m)));
+    if (g > 1) m.inst.all({ t: 'note', msg: `Schlagt ${[...chosen].map((p) => p.name).join(' und ')} aus dem Eis!`, kind: 'warn' });
+    else m.channelUntil = G.now + 3500;   // allein gegen ihn: er sieht zu, statt auf Wehrlose einzuschlagen
+  });
+  return () => !done || blocks.some((b) => !b.dead);
+}
+// Glazius 2: Eissturm. Erst ist es nur dicht bei ihm sicher, dann nur weit weg (später noch einmal dicht bei ihm).
+const STORM = { near: 6, far: 9, delay: 3000 };
+function eissturm(m, bs, now) {
+  const waves = bs.phase2 ? 3 : 2;
+  m.channelUntil = now + STORM.delay * waves + 200;
+  for (let k = 0; k < waves; k++) m.inst.later(k * STORM.delay + 1, () => {
+    if (m.dead || !m.bs) return;
+    shout(m, k % 2 ? 'Und jetzt: WEG VON MIR!' : 'Eissturm! Nur bei mir ist es still.');
+    if (k % 2) tele(m, { sh: 'c', x: m.x, z: m.z, r: STORM.far, ice: 1, delay: STORM.delay - 100 }, 0.5);
+    else tele(m, { sh: 'o', x: m.x, z: m.z, r0: STORM.near, r: 24, delay: STORM.delay - 100 }, 0.5);
+  });
+  return until(now + STORM.delay * waves + 200);
 }
 
-// Harte Raserei nach Zeitlimit: Gruppen mit zu wenig Schaden werden überrannt
-function hardEnrage(m, bs, t, limit, text) {
-  if (bs.hard || t < limit) return;
-  bs.hard = true;
-  m.atk = Math.round(m.atk * 1.7);
-  m.interval = m.def.interval * 0.5;
-  m.speedMul = 1.35;
-  shout(m, text);
-  m.inst.near(m, { t: 'fx', fx: 'enrage', id: m.id }, 80);
-}
-
-const ENRAGE = { pilzkoenig: 240000, knochenkoenig: 300000, nerissa: 270000, glazius: 330000 };
 const START_SHOUT = {
   gewitterkeiler: 'GRRRROOOOARR!',
   pilzkoenig: 'Wer trampelt durch MEIN Reich?!',
@@ -135,16 +234,12 @@ const START_SHOUT = {
   nerissa: 'Ihr bringt Staub in mein Heiligtum? Die Flut wird euch reinwaschen!',
   glazius: 'Wärme... wie lästig. Ich werde euch zu ewigem Eis machen.',
 };
-// Fächer aus Linien vom Boss weg, mit einer Lücke: wer die Lücke findet, bleibt trocken
-function fanWithGap(m, n, len, w, delay, mult) {
-  const gap = rnd() * Math.PI * 2, half = Math.PI / n * 1.1;
-  for (let k = 0; k < n; k++) {
-    const a = (k / n) * Math.PI * 2;
-    let d = Math.abs(a - gap) % (Math.PI * 2); if (d > Math.PI) d = Math.PI * 2 - d;
-    if (d < half) continue;
-    lineAng(m, a, len, w, delay, mult);
-  }
-}
+const duo = (gap, text, a, b) => ({
+  init: () => ({ phase2: false }),
+  tick(m, bs, now) { half(m, bs, now, text); takt(m, bs, now, gap, a, b); },
+});
+const solo = (gap, mech) => ({ init: () => ({}), tick(m, bs, now) { takt(m, bs, now, gap, mech); } });
+
 const SCRIPTS = {
   // Donnerhauer (Prolog): stürmt in gerader Linie los. Kracht er dabei gegen den Fels, liegt er kurz benommen da.
   gewitterkeiler: {
@@ -186,333 +281,134 @@ const SCRIPTS = {
       if (!bs.phase2 && m.hp < m.maxHp * 0.5) { bs.phase2 = true; bs.rush = t + 3500; bs.bolt = t + 2500; phase(m, 2, now); summonBrood(m, 5); }
     },
   },
-  orkan: {
-    init: () => ({ next:G.now+2600, beat:0 }),
-    tick(m,b,now) {
-      if(now<b.next) return;
-      b.next=now+(m.hp<m.maxHp*.45?5200:6800);
-      if(++b.beat%3===0) {
-        shout(m,'Schließt die Blaslöcher! Ein Wächter je Strudel!');
-        soak(m,Math.min(5,engaged(m).length),6,2.4,4000,1.8);
-        return;
-      }
+  // ---------------- Endbosse: je zwei Mechaniken im Wechsel, dazwischen Ruhe
+  pilzkoenig: duo(8000, 'Spürt die Wurzeln der Tiefe!', giftwolken, pilzschild),
+  nerissa: duo(8000, 'DER OZEAN GEHORCHT MIR!', sternwelle, flut),
+  knochenkoenig: duo(8000, 'Ihr wagt es?! Spürt die ewige Nacht!', grabeskreuz, seelenmarsch),
+  glazius: duo(8000, 'Der Winter endet NIE!', eissturm, eisgrab),
+  // Weltboss: Strudel besetzen und wandernde Fontänen
+  orkan: duo(8000, 'Der Himmel selbst bricht über euch herein!',
+    (m, bs, now) => {
       // Zwei gegenläufige Fontänen wandern in drei Wellen über den Rücken.
-      shout(m,'Der Wal holt Luft! Weicht zwischen die Fontänen aus!');
-      const x=m.x,z=m.z;
-      for(let i=0;i<3;i++) for(let j=-2;j<=2;j++) {
-        const a=x+j*5.8, c=z+(i-1)*5*(b.beat%2?1:-1);
-        if((j+i)%2 && m.inst.map.walkable(a,c)) circleAt(m,a,c,3,1550+i*680,1.65,'Walfontäne');
+      shout(m, 'Der Wal holt Luft! Weicht zwischen die Fontänen aus!');
+      const dir = (bs.dir = -(bs.dir || -1));
+      for (let i = 0; i < 3; i++) for (let j = -2; j <= 2; j++) {
+        const x = m.x + j * 5.8, z = m.z + (i - 1) * 5 * dir;
+        if ((j + i) % 2 && m.inst.map.walkable(x, z)) circleAt(m, x, z, 3, 1900 + i * 800, 1.65);
       }
+      return until(now + 3600);
     },
-  },
-  dornenmutter: {
-    init: (m) => ({ dorn: 6000, soak: 14000 }),
-    tick(m, bs, now) {
-      if (now > bs.t0 + bs.dorn) {
-        bs.dorn += 9000;
-        shout(m, 'Dornenfeld!');
-        for (const p of engaged(m)) circleAt(m, p.x, p.z, 2.8, 1800, 1.4);
-      }
-      if (now > bs.t0 + bs.soak) {
-        bs.soak += 20000;
-        shout(m, 'Blütenkreise! Wer steht darin?');
-        soak(m, Math.min(2, Math.max(1, engaged(m).length)), 6, 2.1, 3600, 2.6);
-      }
-    },
-  },
-  // Kristallkoloss (Wurzelhöhle, Ostflügel): Frontalstoß auf den Tank, Kristallregen, Splitter verteilen
-  kristallkoloss: {
-    init: () => ({ front: 5000, rain: 9000, mark: 15000 }),
-    tick(m, bs, now) {
-      const t = now - bs.t0;
-      if (t > bs.front) { bs.front += 8000; const p = pickPlayer(m); if (p) { shout(m, 'Kristallstoß!'); m.channelUntil = now + 1500; lineTo(m, p, 14, 3.4, 1500, 2.2); } }
-      if (t > bs.rain) {
-        bs.rain += 12000;
-        shout(m, 'Kristallregen!');
-        for (let k = 0; k < 6; k++) { const a = rnd() * Math.PI * 2, d = 2 + rnd() * 8; const x = m.x + Math.cos(a) * d, z = m.z + Math.sin(a) * d; if (m.inst.map.walkable(x, z)) circleAt(m, x, z, 2.2, 1700, 1.4); }
-      }
-      if (t > bs.mark) { bs.mark += 16000; mark(m, 4, 4000, 1.6); }
-    },
-  },
-  // Schattenpriesterin (Gruft, Kapelle): Fluch-Markierungen, Diener, Schattenring
-  schattenpriesterin: {
-    init: () => ({ mark: 7000, ring: 12000, adds: 18000 }),
-    tick(m, bs, now) {
-      const t = now - bs.t0;
-      if (t > bs.mark) { bs.mark += 13000; mark(m, 4.5, 4200, 1.8); }
-      if (t > bs.ring) { bs.ring += 15000; shout(m, 'Schattenkreis!'); m.channelUntil = now + 2200; ring(m, 5, 9, 2, 2200, 1.6, t * 0.001); }
-      if (t > bs.adds) { bs.adds += 24000; shout(m, 'Erhebt euch, Kinder der Nacht!'); summon(m, 'knochenbrut', 2); }
-    },
-  },
-  // ---------------- Korallentempel
-  // Panzerkrabbe Knacks: Scherenschnapp nach vorn, gräbt sich ein und taucht unter einem Spieler wieder auf
-  knacks: {
-    init: () => ({ snap: 4000, dig: 11000, soak: 17000 }),
-    tick(m, bs, now) {
-      const t = now - bs.t0;
-      if (t > bs.snap) { bs.snap += 7000; const p = pickPlayer(m); if (p) { shout(m, 'Knack-knack!'); m.channelUntil = now + 1300; lineTo(m, p, 9, 4, 1300, 2.0); } }
-      if (t > bs.dig) {
-        bs.dig += 14000;
-        const p = pickPlayer(m, true);
-        if (p) {
-          shout(m, 'Knacks gräbt sich ein …');
-          circleAt(m, p.x, p.z, 3.4, 2200, 2.0);
-          m.channelUntil = now + 2300;
-          m.inst.later(2100, () => { if (m.dead) return; const [x, z] = m.inst.map.walkable(p.x, p.z) ? [p.x, p.z] : m.inst.map.nearestWalkable(p.x, p.z); m.inst.near(m, { t: 'fx', fx: 'leap', id: m.id, x, z }); m.x = x; m.z = z; m.version++; });
-        }
-      }
-      if (t > bs.soak) { bs.soak += 20000; shout(m, 'Perlenkreise – stellt euch hinein!'); soak(m, Math.min(2, Math.max(1, engaged(m).length)), 6, 2.1, 3800, 2.4); }
-    },
-  },
-  // Korallenkoloss: wachsende Korallenringe, Splitterregen, Markierung
-  korallenkoloss: {
-    init: () => ({ ring: 6000, rain: 10000, mark: 15000 }),
-    tick(m, bs, now) {
-      const t = now - bs.t0;
-      if (t > bs.ring) { bs.ring += 13000; shout(m, 'Korallen wachsen!'); m.channelUntil = now + 2000; circleAt(m, m.x, m.z, 4.2, 1800, 1.8); ring(m, 8, 12, 2, 3200, 1.5, t * 0.001); }
-      if (t > bs.rain) {
-        bs.rain += 12000;
-        shout(m, 'Splitterregen!');
-        for (const p of engaged(m)) circleAt(m, p.x, p.z, 2.5, 1700, 1.4);
-      }
-      if (t > bs.mark) { bs.mark += 17000; mark(m, 4.2, 4000, 1.7); }
-    },
-  },
-  // Gezeitenkönigin Nerissa: Flutfächer mit Lücke, Strudel, Perlenkreise, Gezeitenbund, Perlenaugen-Schild, Flut-Phase
-  nerissa: {
-    init: () => ({ fan: 9000, whirl: 6000, soak: 16000, stack: 24000, adds: 20000, mark: 0, shield: false, flood: false, rage: false }),
-    tick(m, bs, now) {
-      const t = now - bs.t0;
-      const pct = m.hp / m.maxHp;
-      if (t > bs.whirl) { bs.whirl += bs.flood ? 7000 : 9500; shout(m, 'Strudel!'); for (const p of engaged(m)) circleAt(m, p.x, p.z, 2.6, 1800, 1.35); }
-      if (t > bs.fan) {
-        bs.fan += bs.flood ? 13000 : 17000;
-        shout(m, 'Gezeitenwelle! Sucht die Lücke!');
-        m.channelUntil = now + 2600;
-        fanWithGap(m, 14, 24, 3.2, 2600, 2.4);
-      }
-      if (t > bs.soak) { bs.soak += 23000; shout(m, 'Perlenkreise! Wer hält die Flut auf?'); soak(m, Math.min(3, Math.max(1, engaged(m).length)), 8, 2.3, 4000, 3.0); }
-      if (t > bs.stack) { bs.stack += 26000; shout(m, 'Gezeitenbund – teilt euch die Last!'); stack(m, 3.6, 4200, 3.2); }
-      if (t > bs.adds) { bs.adds += 30000; shout(m, 'Flutlinge, zu mir!'); summon(m, 'flutling', 3); }
-      if (pct < 0.65 && t > bs.mark) { bs.mark = t + 18000; shout(m, 'Die Tiefe ruft dich!'); mark(m, 4.4, 4200, 1.8); }
-      if (!bs.shield && pct < 0.5) { bs.shield = true; shout(m, 'Perlenaugen, schützt eure Königin!'); shieldPhase(m, 'perlenauge', 3, 9); }
-      if (!bs.flood && pct < 0.35) {
-        bs.flood = true;
-        m.interval = m.def.interval * 0.8;
-        shout(m, 'DIE FLUT KOMMT!');
-        phase(m, 2, now);
-        ring(m, 6, 10, 2.2, 2200, 1.6, t * 0.001);
-        ring(m, 11, 16, 2.2, 3600, 1.6, t * 0.001 + 0.2);
-      }
-      if (!bs.rage && pct < 0.15) { bs.rage = true; m.interval = m.def.interval * 0.6; shout(m, 'Ich ertränke euch alle!'); m.inst.near(m, { t: 'fx', fx: 'enrage', id: m.id }, 80); }
-      hardEnrage(m, bs, t, ENRAGE.nerissa, 'Der Tempel versinkt – und ihr mit ihm!');
-    },
-  },
-  // ---------------- Frostzitadelle
-  // Eiswolf Fenrik: Heulen ruft Welpen, Frostbiss in Linie, springt Markierte an
-  fenrik: {
-    init: () => ({ bite: 4500, howl: 12000, mark: 9000 }),
-    tick(m, bs, now) {
-      const t = now - bs.t0;
-      if (t > bs.bite) { bs.bite += 7000; const p = pickPlayer(m); if (p) { shout(m, 'Frostbiss!'); m.channelUntil = now + 1200; lineTo(m, p, 11, 3.6, 1200, 2.1); } }
-      if (t > bs.howl) { bs.howl += 20000; shout(m, 'AUUUUUH!'); summon(m, 'frostwelpe', Math.min(4, 1 + engaged(m).length), 5); circleAt(m, m.x, m.z, 5, 1600, 1.5); }
-      if (t > bs.mark) { bs.mark += 15000; mark(m, 4.5, 3800, 1.8); }
-    },
-  },
-  // Frostwächter: Eisfaust nach vorn, Frostsiegel besetzen, Eisregen
-  frostwaechter: {
-    init: () => ({ fist: 5000, rain: 9000, soak: 15000 }),
-    tick(m, bs, now) {
-      const t = now - bs.t0;
-      if (t > bs.fist) { bs.fist += 8000; const p = pickPlayer(m); if (p) { shout(m, 'Eisfaust!'); m.channelUntil = now + 1500; lineTo(m, p, 13, 4, 1500, 2.3); } }
-      if (t > bs.rain) {
-        bs.rain += 11000;
-        shout(m, 'Eisregen!');
-        for (let k = 0; k < 8; k++) { const a = rnd() * Math.PI * 2, d = 2 + rnd() * 9; const x = m.x + Math.cos(a) * d, z = m.z + Math.sin(a) * d; if (m.inst.map.walkable(x, z)) circleAt(m, x, z, 2.2, 1700, 1.5); }
-      }
-      if (t > bs.soak) { bs.soak += 19000; shout(m, 'Frostsiegel – besetzt sie!'); soak(m, Math.min(3, Math.max(1, engaged(m).length)), 7, 2.2, 3800, 2.8); }
-    },
-  },
-  // Frostkönig Glazius: Frostlanzen, Eissturm, Eisgrab, Frostsiegel, gefrorene Kette, Eiskristall-Schild, Blizzard-Phase
-  glazius: {
-    init: () => ({ lance: 6000, storm: 11000, soak: 17000, stack: 25000, mark: 9000, adds: 22000, shield: false, blizzard: false, rage: false, bliz: 0 }),
-    tick(m, bs, now) {
-      const t = now - bs.t0;
-      const pct = m.hp / m.maxHp;
-      if (t > bs.lance) {
-        bs.lance += bs.blizzard ? 7000 : 9000;
-        shout(m, 'Frostlanzen!');
-        m.channelUntil = now + 1600;
-        for (const p of engaged(m)) lineTo(m, p, 18, 2.6, 1600, 1.7);
-      }
-      if (t > bs.storm) {
-        bs.storm += 14000;
-        shout(m, 'Eissturm!');
-        for (let w = 0; w < 3; w++) m.inst.later(w * 900, () => {
-          if (m.dead) return;
-          for (let k = 0; k < 6; k++) { const a = rnd() * Math.PI * 2, d = 2 + rnd() * 12; const x = m.x + Math.cos(a) * d, z = m.z + Math.sin(a) * d; if (m.inst.map.walkable(x, z)) circleAt(m, x, z, 2.3, 1600, 1.4); }
-        });
-      }
-      if (t > bs.mark) { bs.mark += 16000; shout(m, 'Eisgrab!'); mark(m, 4.6, 4200, 1.9); }
-      if (t > bs.soak) { bs.soak += 24000; shout(m, 'Frostsiegel! Stellt euch hinein!'); soak(m, Math.min(3, Math.max(1, engaged(m).length)), 8, 2.4, 4200, 3.2); }
-      if (t > bs.stack) { bs.stack += 27000; shout(m, 'Gefrorene Kette – zusammen!'); stack(m, 3.6, 4400, 3.4); }
-      if (t > bs.adds) { bs.adds += 32000; shout(m, 'Erhebt euch, meine Wölfe!'); summon(m, 'frostwelpe', 3); }
-      if (!bs.shield && pct < 0.55) { bs.shield = true; shout(m, 'Ewiges Eis, umhülle mich!'); shieldPhase(m, 'eiskristall', 3, 9); }
-      if (!bs.blizzard && pct < 0.35) {
-        bs.blizzard = true;
-        bs.bliz = t + 2000;
-        m.interval = m.def.interval * 0.8;
-        shout(m, 'BLIZZARD!');
-        phase(m, 2, now);
-      }
-      // Blizzard: abwechselnd innen und außen – nah am König oder weit weg ist man sicher
-      if (bs.blizzard && t > bs.bliz) {
-        bs.bliz += 16000;
-        m.channelUntil = now + 2400;
-        if (Math.floor(bs.bliz / 16000) % 2) { circleAt(m, m.x, m.z, 6.5, 2400, 2.4); ring(m, 12, 16, 2.4, 4200, 1.8, t * 0.001); }
-        else { ring(m, 6.5, 10, 2.2, 2400, 1.8, t * 0.001); circleAt(m, m.x, m.z, 3.2, 4200, 2.6); }
-      }
-      if (!bs.rage && pct < 0.15) { bs.rage = true; m.interval = m.def.interval * 0.6; shout(m, 'GEFRIERT!'); m.inst.near(m, { t: 'fx', fx: 'enrage', id: m.id }, 80); }
-      hardEnrage(m, bs, t, ENRAGE.glazius, 'Die Zitadelle erstarrt – für immer!');
-    },
-  },
-  pilzkoenig: {
-    init: () => ({ spore: 7000, stomp: 12000, ring: 26000, wave: 0, soak: 18000, mark: 0, adds70: false, adds40: false, phase2: false, enraged: false, shield: false }),
-    tick(m, bs, now) {
-      const t = now - bs.t0;
-      const pct = m.hp / m.maxHp;
-      if (t > bs.spore) {
-        bs.spore += bs.phase2 ? 8000 : 11000;
-        shout(m, 'Sporenregen!');
-        for (const p of engaged(m)) circleAt(m, p.x, p.z, 2.8, 1900, 1.35);
-      }
-      if (t > bs.stomp) {
-        bs.stomp += 15000;
-        shout(m, 'Pilzstampfer!');
-        m.channelUntil = now + 2300;
-        circleAt(m, m.x, m.z, 5.6, 2300, 2.5);
-      }
-      if (t > bs.ring) {
-        // Pilzring: zwei Ringe nacheinander – erst innen sicher, dann außen
-        bs.ring += 19000;
-        shout(m, 'Hexenring!');
-        ring(m, 6.5, 10, 2.1, 2200, 1.6, t * 0.001);
-        ring(m, 10.5, 14, 2.1, 3600, 1.6, t * 0.001 + 0.2);
-      }
-      if (t > bs.soak) {
-        bs.soak += 22000;
-        shout(m, 'Sporenkreise! Stellt euch hinein!');
-        soak(m, Math.min(3, Math.max(1, engaged(m).length)), 7, 2.2, 3800, 3.0);
-      }
-      if (pct < 0.6 && t > bs.mark) { bs.mark = t + 17000; shout(m, 'Sporenbefall!'); mark(m, 4.2, 4200, 1.7); }
-      if (!bs.shield && pct < 0.45) { bs.shield = true; shout(m, 'Wurzelknollen, schützt euren König!'); shieldPhase(m, 'sporenknolle', 2, 8); }
-      if (!bs.adds70 && pct < 0.7) { bs.adds70 = true; shout(m, 'Erhebt euch, meine Sporlinge!'); summon(m, 'sporling', 3); }
-      if (!bs.phase2 && pct < 0.5) {
-        bs.phase2 = true;
-        bs.wave = t + 20000;
-        m.interval = m.def.interval * 0.85;
-        shout(m, 'Spürt die Wurzeln der Tiefe!');
-        phase(m, 2, now);
-        summon(m, 'moosschaber', 1, 5);
-      }
-      if (bs.phase2 && t > bs.wave) { bs.wave += 28000; shout(m, 'Sporlinge, zu mir!'); summon(m, 'sporling', 2); }
-      if (!bs.adds40 && pct < 0.4) { bs.adds40 = true; shout(m, 'Mehr Sporlinge!'); summon(m, 'sporling', 4); }
-      if (!bs.enraged && pct < 0.2) {
-        bs.enraged = true;
-        m.interval = m.def.interval * 0.62;
-        shout(m, 'GENUG! Ich zerquetsche euch!');
-        m.inst.near(m, { t: 'fx', fx: 'enrage', id: m.id }, 80);
-      }
-      hardEnrage(m, bs, t, ENRAGE.pilzkoenig, 'Die Höhle gehört MIR! Niemand entkommt!');
-    },
-  },
-  ossar: {
-    init: () => ({ whirl: 7000, slam: 11000, chain: 16000 }),
-    tick(m, bs, now) {
-      const t = now - bs.t0;
-      if (t > bs.whirl) {
-        bs.whirl += 12000;
-        shout(m, 'Knochenwirbel!');
-        m.channelUntil = now + 1900;
-        circleAt(m, m.x, m.z, 4.8, 1900, 1.9);
-      }
-      if (t > bs.slam) {
-        bs.slam += 12000;
-        const list = engaged(m);
-        const p = list[Math.floor(rnd() * list.length)];
-        if (p) { shout(m, 'Grabesstoß!'); lineTo(m, p, 16, 3, 1600, 1.6); }
-      }
-      if (t > bs.chain) { bs.chain += 18000; shout(m, 'Knochenlast! Tragt sie gemeinsam!'); stack(m, 3.4, 3600, 2.2); }
-    },
-  },
-  knochenkoenig: {
-    init: () => ({ fire: 6000, storm: 13000, line: 9000, cross: 0, night: 0, chain: 15000, curse: 0, seals: 0, s75: false, s50: false, s25: false, phase2: false, phase3: false, shield: false }),
-    tick(m, bs, now) {
-      const t = now - bs.t0;
-      const pct = m.hp / m.maxHp;
-      if (t > bs.fire) {
-        bs.fire += bs.phase2 ? 7500 : 9500;
-        shout(m, 'Seelenfeuer!');
-        for (const p of engaged(m)) circleAt(m, p.x, p.z, 3, 1800, 1.35);
-      }
-      if (t > bs.storm) {
-        bs.storm += 16000;
-        shout(m, 'Knochensturm!');
-        m.channelUntil = now + 2500;
-        circleAt(m, m.x, m.z, 6.6, 2500, 2.7);
-      }
-      if (bs.phase2 && t > bs.line) {
-        bs.line += 10000;
-        const list = engaged(m);
-        shout(m, 'Schattenlinien!');
-        for (let k = 0; k < Math.min(3, list.length); k++) lineTo(m, list[k], 26, 3.2, 1700, 2.0);
-      }
-      if (bs.phase2 && t > bs.cross) {
-        // Grabeskreuz: vier Linien, die sich bei jedem Wirken weiterdrehen
-        bs.cross += 14000;
-        shout(m, 'Grabeskreuz!');
-        m.channelUntil = now + 2000;
-        const rot = (t / 14000) * 0.7;
-        for (let k = 0; k < 4; k++) lineAng(m, rot + (k * Math.PI) / 2, 24, 3.4, 2000, 2.2);
-      }
-      if (bs.phase3 && t > bs.night) {
-        // Ewige Nacht: Einschläge überall in der Halle
-        bs.night += 6500;
-        for (let k = 0; k < 7; k++) {
-          const a = Math.random() * Math.PI * 2, d = 3 + Math.random() * 12;
-          const x = m.x + Math.cos(a) * d, z = m.z + Math.sin(a) * d;
-          if (m.inst.map.walkable(x, z)) circleAt(m, x, z, 2.4, 1700, 1.5);
-        }
-      }
-      if (t > bs.chain) { bs.chain += 21000; shout(m, 'Seelenkette! Steht zusammen!'); stack(m, 3.6, 3800, 2.4); }
-      if (bs.phase2 && t > bs.curse) { bs.curse = t + 16000; mark(m, 4.6, 4200, 1.9); }
-      if (pct < 0.4 && t > bs.seals) { bs.seals = t + 24000; shout(m, 'Grabsiegel! Besetzt sie, oder verbrennt!'); soak(m, Math.min(3, Math.max(1, engaged(m).length)), 8, 2.4, 4200, 3.0); }
-      if (!bs.shield && pct < 0.6) { bs.shield = true; shout(m, 'Grabeskristalle, nährt mich!'); shieldPhase(m, 'grabkristall', 3, 9); }
-      if (!bs.s75 && pct < 0.75) { bs.s75 = true; shout(m, 'Diener, zu mir!'); summon(m, 'knochenbrut', 3); }
-      if (!bs.phase2 && pct < 0.5) {
-        bs.phase2 = true;
-        bs.line = t + 3000;
-        bs.cross = t + 8000;
-        bs.s50 = true;
-        m.interval = m.def.interval * 0.8;
-        m.speedMul = 1.2;
-        shout(m, 'Ihr wagt es?! Spürt die Macht der ewigen Nacht!');
-        phase(m, 2, now);
-        m.inst.near(m, { t: 'fx', fx: 'enrage', id: m.id }, 80);
-        summon(m, 'knochenbrut', 4);
-        summon(m, 'geisterritter', 1, 6);
-      }
-      if (!bs.phase3 && pct < 0.25) {
-        bs.phase3 = true;
-        bs.s25 = true;
-        bs.night = t + 2000;
-        shout(m, 'Steht auf, steht auf! Die Nacht verschlingt euch!');
-        summon(m, 'knochenbrut', 4);
-      }
-      hardEnrage(m, bs, t, ENRAGE.knochenkoenig, 'Eure Zeit ist abgelaufen. STERBT!');
-    },
-  },
+    (m, bs, now) => {
+      shout(m, 'Schließt die Blaslöcher! Ein Wächter je Strudel!');
+      soak(m, Math.min(5, groupSize(m)), 6, 2.4, 4600, 1.8);
+      return until(now + 4600);
+    }),
+  // ---------------- Zwischenbosse: je eine Mechanik
+  dornenmutter: solo(9000, (m, bs, now) => {
+    shout(m, 'Dornenfeld!');
+    for (const p of engaged(m)) circleAt(m, p.x, p.z, 2.8, 2000, 1.4);
+    return until(now + 2000);
+  }),
+  // Kristallstoß auf den Tank: wer daneben steht, geht zur Seite
+  kristallkoloss: solo(8000, (m, bs, now) => {
+    const p = tankOf(m);
+    if (!p) return null;
+    shout(m, 'Kristallstoß!');
+    m.channelUntil = now + 1900; m.f = Math.atan2(p.x - m.x, p.z - m.z);
+    lineTo(m, p, 14, 3.4, 1900, 2.2);
+    return until(now + 1900);
+  }),
+  // Schattenring: dicht an sie heran oder weit weg
+  schattenpriesterin: solo(9000, (m, bs, now) => {
+    shout(m, 'Schattenkreis!');
+    m.channelUntil = now + 2500;
+    ring(m, 5, 9, 2, 2500, 1.6, rnd());
+    return until(now + 2500);
+  }),
+  // Knacks gräbt sich ein und taucht unter jemandem wieder auf
+  knacks: solo(9000, (m, bs, now) => {
+    const p = pickPlayer(m);
+    if (!p) return null;
+    const [x, z] = walk(m, p.x, p.z);
+    shout(m, 'Knacks gräbt sich ein …');
+    circleAt(m, x, z, 3.4, 2400, 2.0);
+    m.channelUntil = now + 2500;
+    m.inst.later(2300, () => { if (m.dead) return; m.inst.near(m, { t: 'fx', fx: 'leap', id: m.id, x, z }); m.x = x; m.z = z; m.version++; });
+    return until(now + 2500);
+  }),
+  // Korallen wachsen erst bei ihm, dann weiter draußen: raus und wieder hinein
+  korallenkoloss: solo(9000, (m, bs, now) => {
+    shout(m, 'Korallen wachsen!');
+    m.channelUntil = now + 2000;
+    circleAt(m, m.x, m.z, 4.2, 2000, 1.8);
+    ring(m, 8, 12, 2, 4000, 1.5, rnd());
+    return until(now + 4000);
+  }),
+  fenrik: solo(16000, (m, bs, now) => {
+    shout(m, 'AUUUUUH!');
+    summon(m, 'frostwelpe', Math.min(4, 1 + groupSize(m)), 5);
+    return until(now + 2000);
+  }),
+  // Frostsiegel: je eines muss jemand besetzen
+  frostwaechter: solo(12000, (m, bs, now) => {
+    shout(m, 'Frostsiegel – besetzt sie!');
+    soak(m, Math.min(3, groupSize(m)), 6.5, 2.4, 4600, 2.6);
+    return until(now + 4600);
+  }),
+  ossar: solo(8500, (m, bs, now) => {
+    shout(m, 'Knochenwirbel!');
+    m.channelUntil = now + 2200;
+    circleAt(m, m.x, m.z, 4.8, 2200, 1.9);
+    return until(now + 2200);
+  }),
 };
+// Kreise besetzen: je ein Spieler muss hinein, sonst trifft es alle
+function soak(m, n, R, r, delay, mult) {
+  const rot = rnd() * Math.PI * 2;
+  for (let k = 0; k < n; k++) {
+    const a = rot + (k / n) * Math.PI * 2, [x, z] = walk(m, m.x + Math.cos(a) * R, m.z + Math.sin(a) * R);
+    m.inst.addTelegraph({ sh: 'soak', x, z, r, delay, dmg: m.atk * mult, src: m, need: 1 });
+  }
+}
+
+// Diener, die zu ihrem Herrn schlurfen (seelenmarsch). true = Bewegung hier erledigt, sonst kämpft er ganz normal.
+export function walkerTick(inst, m, now, dt) {
+  if (m.tauntUntil > now) return false;
+  let block = null, bd = 2.6;
+  for (const p of inst.players.values()) { if (p.dead) continue; const d = Math.hypot(p.x - m.x, p.z - m.z); if (d < bd) { bd = d; block = p; } }
+  m.threat.clear();
+  if (block) { m.threat.set(block.id, 1); return false; }
+  const g = m.goal;
+  if (g.dead || !g.bs) return true;
+  if (Math.hypot(g.x - m.x, g.z - m.z) < g.radius + 0.9) {
+    const v = Math.round(g.maxHp * 0.03);
+    g.hp = Math.min(g.maxHp, g.hp + v);
+    inst.near(g, { t: 'heal', s: m.id, d: g.id, v, hp: Math.round(g.hp) }, 80);
+    m.dead = true; m.removeAt = now + 300;
+    inst.near(m, { t: 'die', id: m.id }, 80);
+    return true;
+  }
+  inst.moveToward(m, g.x, g.z, m.def.speed * (m.slowUntil > now ? m.slowF : 1), dt, now);
+  return true;
+}
+
+// Bleibende Gefahren am Boden (Giftwolken, Grabeskreuz): Schaden alle halbe Sekunde, auch wenn sich mehrere überlappen nur einmal
+export function fieldTick(inst, now) {
+  if (!inst.fields.length) return;
+  inst.fields = inst.fields.filter((f) => f.until > now);
+  for (const p of inst.players.values()) {
+    if (p.dead || now < (p.fieldAt || 0)) continue;
+    const f = inst.fields.find((f) => f.test(p.x, p.z, now));
+    if (!f) continue;
+    p.fieldAt = now + f.every;
+    damagePlayer(f.src, p, p.s.maxHp * f.pct, { unavoidable: true, raw: true });
+  }
+}
+function clearFields(m) {
+  for (const f of m.inst.fields) if (f.src === m) m.inst.near(m, { t: 'fx', fx: 'zoneoff', id: f.id }, 120);
+  m.inst.fields = m.inst.fields.filter((f) => f.src !== m);
+  for (const p of m.inst.players.values()) thawPlayer(p);
+}
 
 export function bossTick(m, now) {
   const sc = SCRIPTS[m.def.id];
@@ -521,6 +417,8 @@ export function bossTick(m, now) {
     if (m.bs) {
       // Kampf zurückgesetzt
       m.bs = null;
+      clearFields(m);
+      m.inst.telegraphs = m.inst.telegraphs.filter((t) => t.src !== m);
       m.interval = m.def.interval;
       m.speedMul = 1;
       m.atk = m.base.atk;
@@ -528,8 +426,8 @@ export function bossTick(m, now) {
       m.inst.near(m, { t: 'h', s: m.id, d: m.id, v: 0, hp: m.hp, mhp: m.maxHp }, 80);
       arenaEnd(m.inst);
       m.inst.near(m, { t: 'boss', ev: 'end', id: m.id }, 200);
-      if (m.shields) { m.shields = null; m.inst.near(m, { t: 'fx', fx: 'bshield', id: m.id, on: 0 }, 80); }
-      if (m.def.boss === 'final') { m.inst.setSeal?.(false); m.inst.near(m, { t: 'bossinfo', id: m.id, left: 0 }, 120); }
+      if (m.shields) dropShield(m);
+      if (m.def.boss === 'final') m.inst.setSeal?.(false);
       // beschworene Helfer verschwinden
       for (const o of m.inst.mobs.values()) if (o.leash === 60 && !o.dead) { o.dead = true; o.removeAt = now; m.inst.near(o, { t: 'die', id: o.id }); }
     }
@@ -540,18 +438,12 @@ export function bossTick(m, now) {
     m.bs = { ...sc.init(m), t0: now + wait };
     if (m.def.boss === 'final') {
       m.inst.setSeal?.(true);
-      if (ENRAGE[m.def.id]) m.inst.near(m, { t: 'bossinfo', id: m.id, left: ENRAGE[m.def.id] + wait }, 120);
       if (!wait) shout(m, START_SHOUT[m.def.id]);
     } else m.inst.near(m, { t: 'boss', ev: 'mini', id: m.id }, 60);
   }
   if (m.cineUntil > now) return;
   arenaTick(m, now);
   sc.tick(m, m.bs, now);
-  checkShields(m);
 }
 
-export function bossEnd(inst, mob) { inst.telegraphs = inst.telegraphs.filter((t) => t.src !== mob); arenaEnd(inst); }
-
-export function bossPull(mob, p) {
-  G.now = Date.now();
-}
+export function bossEnd(inst, mob) { clearFields(mob); inst.telegraphs = inst.telegraphs.filter((t) => t.src !== mob); arenaEnd(inst); }

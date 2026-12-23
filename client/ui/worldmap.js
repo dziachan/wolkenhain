@@ -110,6 +110,15 @@ const picture = (map) => { if (!PAINT.has(map.id)) PAINT.set(map.id, map.id === 
 
 // ------------------------------------------------------------------ Fenster
 const LABELS = [['forest', 62, 142], ['hills', 262, 206], ['moor', 92, 56], ['meadow', 92, 262]];
+// Totenkopf für Elite-Gegner, auch in der kleinen Karte
+export function skull(c, x, y, r) {
+  c.save(); c.translate(x, y); c.scale(r / 10, r / 10); c.lineJoin = 'round';
+  c.beginPath(); c.arc(0, -2, 8.5, 2.5, 0.64 + TAU); c.lineTo(5, 9); c.lineTo(-5, 9); c.closePath();
+  c.fillStyle = '#fff6e6'; c.fill(); c.strokeStyle = '#6a1524'; c.lineWidth = 2.6; c.stroke();
+  c.fillStyle = '#6a1524'; for (const s of [-1, 1]) { c.beginPath(); c.arc(s * 3.5, -1.5, 2.4, 0, TAU); c.fill(); }
+  c.beginPath(); c.moveTo(0, 2); c.lineTo(-1.5, 4.6); c.lineTo(1.5, 4.6); c.fill(); c.restore();
+}
+
 export class WorldMap {
   constructor(hud) { this.hud = hud; this.g = hud.g; this.pos = new Map(); this.t = 0; }
   get open() { return !!this.hud.wins.map; }
@@ -132,7 +141,7 @@ export class WorldMap {
   }
   legend() {
     const row = (c, t) => `<span><i style="background:${c}"></i>${t}</span>`;
-    return this.id === 'welt' ? row('#6a4a9a', 'Dungeon') + row('#1fb4d8', 'Aufwind') + row('#c98af0', 'Sehenswürdigkeit') + row('#ffdb46', 'Neuer Auftrag') + row('#78ffad', 'Auftrag abgeben') : row('#ff8a3a', 'Gegner in Sicht') + (this.map.sky ? row('#1fb4d8', 'Aufwind') : row('#6a4a9a', 'Ausgang')) + (this.map.doors && this.map.def.weg !== 'finsternis' ? row('#ff5a4a', 'Geschlossenes Tor') : '');
+    return this.id === 'welt' ? row('#6a4a9a', 'Dungeon') + row('#1fb4d8', 'Aufwind') + row('#c98af0', 'Sehenswürdigkeit') + row('#ffdb46', 'Neuer Auftrag') + row('#78ffad', 'Auftrag abgeben') + `<span>${gi('schaedel')} Elite-Gegner</span>` : row('#ff8a3a', 'Gegner in Sicht') + (this.map.sky ? row('#1fb4d8', 'Aufwind') : row('#6a4a9a', 'Ausgang')) + (this.map.doors && this.map.def.weg !== 'finsternis' ? row('#ff5a4a', 'Geschlossenes Tor') : '');
   }
   resize() {
     const r = this.cv.parentNode.getBoundingClientRect(), d = Math.min(2, devicePixelRatio || 1); if (!r.width) return;
@@ -236,15 +245,17 @@ export class WorldMap {
     if (map.doors && here && !fog) for (const [i, D] of map.doors.entries()) if (!map.doorOpen?.has(i)) { const [a, b, e, f] = D.r; c.fillStyle = '#ff5a4a'; c.strokeStyle = '#5a1410'; c.lineWidth = 1.5; const w = Math.max(5, (e - a) * k), h = Math.max(5, (f - b) * k); c.fillRect(this.sx((a + e) / 2) - w / 2, this.sy((b + f) / 2) - h / 2, w, h); c.strokeRect(this.sx((a + e) / 2) - w / 2, this.sy((b + f) / 2) - h / 2, w, h); }
     if (map.id === 'welt') this.places(c, z, text, tag); else for (const l of map.landmarks || []) tag(l.name, this.sx(l.x), this.sy(l.z), 14, INK);
     for (const l of map.lifts || []) this.lift(c, this.sx(l.x), this.sy(l.z), now);
+    // Elite-Gegner: Totenkopf mit Namen, damit man weiß, wo die besten Waffen warten
+    for (const s of map.spawns) { const M = MOBS[s.mob]; if (!M?.skull) continue; const x = this.sx(s.x), y = this.sy(s.z), hov = this.mouse && Math.hypot(x - this.mouse[0], y - this.mouse[1]) < 16; skull(c, x, y, 9); this.marks.push({ x: s.x, z: s.z }); if (hov) { text(M.name, x, y + 24, 13, '#8a1f2e'); text(`Elite · Stufe ${M.lvl} · für ${CLASSES[M.wants].name}`, x, y + 38, 11, '#5a3a1e', '#fff8ea', 3); } else if (z > 1.4) tag(M.name.split(',')[0], x, y + 23, 12, '#8a1f2e'); }
     // Reviere: beim Heranzoomen steht dran, was dort lebt
     if (z > 1.9) for (const s of map.spawns) { const M = MOBS[s.mob]; if (M && !M.rare && !M.boss && s.n > 1) tag(`${M.name} · ${M.lvl}`, this.sx(s.x), this.sy(s.z), 11.5, '#7a3a1a'); }
     if (here) for (const e of g.ents.values()) {
-      if (e.k !== 'm' || e.dead || (fog && Math.hypot(e.rx - g.px, e.rz - g.pz) > 10) || (z < 1.5 && !e.def.boss && map.id === 'welt')) continue;
+      if (e.k !== 'm' || e.dead || e.def.skull || (fog && Math.hypot(e.rx - g.px, e.rz - g.pz) > 10) || (z < 1.5 && !e.def.boss && map.id === 'welt')) continue;
       blob(c, this.sx(e.rx), this.sy(e.rz), e.def.boss ? 7 : 3, e.def.boss ? '#ff3a6a' : e.def.aggro ? '#ff8a3a' : '#ffd84a', '#4a1a10', 1.2);
     }
     for (const s of map.npcs) {
       const N = NPCS[s.npc], x = this.sx(s.x), y = this.sy(s.z), mark = here && this.hud.npcMarks?.[s.npc]; if (N?.kind === 'portal' && !N.dungeon) { this.gate(c, x, y, '#6a4a9a'); this.marks.push({ x: s.x, z: s.z }); tag('Ausgang', x, y + 24, 12, INK); }
-      if (mark) { blob(c, x, y - 4 + Math.sin(now * 3 + s.x) * 1.5, 9, mark === '?' ? '#78ffad' : '#ffdb46', '#533319', 2); c.fillStyle = '#3a2216'; c.font = '900 14px sans-serif'; c.fillText(mark, x, y + 1 + Math.sin(now * 3 + s.x) * 1.5); this.marks.push({ x: s.x, z: s.z }); }
+      if (mark) { blob(c, x, y, 5, mark === '?' ? '#78ffad' : '#ffdb46', '#533319', 1.8); this.marks.push({ x: s.x, z: s.z }); }
       if (z > 3.2 && N && N.kind !== 'gather' && N.kind !== 'portal') tag(N.name, x, y + 14, 11, '#2a5a8a');
     }
     const ev = this.hud.eventTarget; if (here && ev) { c.save(); c.translate(this.sx(ev.x), this.sy(ev.z)); c.scale(1.6 + Math.sin(now * 5) * 0.2, 1.6 + Math.sin(now * 5) * 0.2); c.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 3 : 7; c.lineTo(Math.cos(a) * r, Math.sin(a) * r); } c.closePath(); c.fillStyle = '#ffe066'; c.fill(); c.strokeStyle = '#7a4a10'; c.lineWidth = 1.2; c.stroke(); c.restore(); this.marks.push(ev); }

@@ -246,7 +246,7 @@ export class WorldMap {
     if (map.id === 'welt') this.places(c, z, text, tag); else for (const l of map.landmarks || []) tag(l.name, this.sx(l.x), this.sy(l.z), 14, INK);
     for (const l of map.lifts || []) this.lift(c, this.sx(l.x), this.sy(l.z), now);
     // Elite-Gegner: Totenkopf mit Namen, damit man weiß, wo die besten Waffen warten
-    for (const s of map.spawns) { const M = MOBS[s.mob]; if (!M?.skull) continue; const x = this.sx(s.x), y = this.sy(s.z), hov = this.mouse && Math.hypot(x - this.mouse[0], y - this.mouse[1]) < 16; skull(c, x, y, 9); this.marks.push({ x: s.x, z: s.z }); if (hov) { text(M.name, x, y + 24, 13, '#8a1f2e'); text(`Elite · Stufe ${M.lvl} · für ${CLASSES[M.wants].name}`, x, y + 38, 11, '#5a3a1e', '#fff8ea', 3); } else if (z > 1.4) tag(M.name.split(',')[0], x, y + 23, 12, '#8a1f2e'); }
+    for (const s of map.spawns) { const M = MOBS[s.mob]; if (!M?.skull) continue; const x = this.sx(s.x), y = this.sy(s.z), hov = this.mouse && Math.hypot(x - this.mouse[0], y - this.mouse[1]) < 16; skull(c, x, y, 9); this.marks.push({ x: s.x, z: s.z }); if (hov) { text(M.name, x, y + 24, 13, '#8a1f2e'); text(`Elite · Stufe ${M.lvl}${M.wants ? ` · Waffe für ${CLASSES[M.wants].name}` : ` · Set`}`, x, y + 38, 11, '#5a3a1e', '#fff8ea', 3); } else if (z > 1.4) tag(M.name.split(',')[0], x, y + 23, 12, '#8a1f2e'); }
     // Reviere: beim Heranzoomen steht dran, was dort lebt
     if (z > 1.9) for (const s of map.spawns) { const M = MOBS[s.mob]; if (M && !M.rare && !M.boss && s.n > 1) tag(`${M.name} · ${M.lvl}`, this.sx(s.x), this.sy(s.z), 11.5, '#7a3a1a'); }
     if (here) for (const e of g.ents.values()) {

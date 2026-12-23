@@ -254,7 +254,7 @@ mob('silkara', 'Silkara, die Mondweberin', 30, 'spider', '#4a3570', '#d8c8ff', {
   drops: [['mondsehne', 0.12]] });
 mob('morwurz', 'Morwurz, der Schreinwächter', 30, 'stump', '#5a3f2a', '#7dff9a', { ...ELITE, scale: 2.7, speed: 2.8, range: 2.8, interval: 2.2, hpMul: 105, glow: '#9dff8a', place: 'beim vergessenen Waldschrein im Flüsterwald', wants: 'priester',
   drops: [['weltenlicht', 0.12]] });
-mob('seraphel', 'Seraphel, gefallene Himmelswacht', 30, 'wisp', '#f4e6b8', '#7fc0ff', { ...ELITE, scale: 2.5, range: 7, ranged: 'spirit', interval: 1.9, glow: '#ffe9a0', place: 'am Himmelsaltar in den Himmelsgärten', wants: 'priester',
+mob('seraphel', 'Seraphel, gefallene Himmelswacht', 30, 'wisp', '#f4e6b8', '#7fc0ff', { ...ELITE, scale: 2.5, range: 7, ranged: 'spirit', interval: 1.9, glow: '#ffe9a0', place: 'am Himmelsaltar in den Himmelsgärten',
   drops: [['himmelskranz', 0.06], ['himmelsornat', 0.06], ['himmelssohlen', 0.06], ['himmelssiegel', 0.06]] });
 // Boss-Unikate
 M.pilzkoenig.drops.push(['morchelhut', 0.15]);

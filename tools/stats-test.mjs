@@ -1,7 +1,7 @@
 // Regeln für Ausrüstung, Fundorte, Elite-Gegner und Questangebot. Ohne Server: node tools/stats-test.mjs
 import assert from 'node:assert/strict';
 import { ITEMS, bonusPool, fitsClass } from '../shared/data/items.js';
-import { SETS, SET_OF } from '../shared/data/sets.js';
+import { SETS, SET_OF, setBonusTotal } from '../shared/data/sets.js';
 import { MOBS } from '../shared/data/mobs.js';
 import { QUESTS, QUEST_BELOW, questAvailable, questNeed } from '../shared/data/npcs.js';
 import { CHEST_LOOT, HARD_LOOT, HARD_LEVEL } from '../shared/data/chests.js';
@@ -39,10 +39,16 @@ for (const base of ['sporen', 'koralle', 'nachtfels', 'frost']) for (const [i, i
   for (const [k, v] of Object.entries(ITEMS[id].stats)) assert.ok((u.stats[k] || 0) >= v, u.id + ' ' + k);
 }
 
-// 3. Jede Klasse: eigenes Set, eigener Elite-Gegner in der Oberwelt mit ihrer besten Waffe
+// 3. Sets gehören keiner Klasse: alle Boni wirken bei jedem und helfen Angriff und Magie gleich. Jede Klasse hat einen Elite-Gegner in der Oberwelt mit ihrer besten Waffe
 const skulls = Object.values(MOBS).filter((m) => m.skull);
 for (const cls of CLASSES) {
-  assert.ok(Object.values(SETS).some((s) => s.cls === cls && ITEMS[s.items[0]].lvl === 30), 'Set für ' + cls);
+  for (const [id, s] of Object.entries(SETS)) {
+    assert.ok(!('cls' in s) && s.idea, 'Set ' + id + ' darf keiner Klasse gehören');
+    const equip = Object.fromEntries(s.items.map((it) => [ITEMS[it].slot, { id: it, r: 1, b: {} }])), all = setBonusTotal(equip);
+    for (const b of Object.values(s.bonus)) for (const k of Object.keys(b)) assert.ok(all[k] >= b[k], id + ' ' + k);
+    assert.equal(!!all.atk, !!all.matk, id + ': Angriff und Magie nur gemeinsam');
+    for (const it of s.items) assert.ok(fitsClass(ITEMS[it], cls), it + ' für ' + cls);
+  }
   const best = gear.filter((d) => d.elite && fitsClass(d, cls));
   assert.ok(best.length, 'Elite-Waffe für ' + cls);
   for (const d of best) { assert.equal(d.lvl, 30); assert.ok(skulls.some((m) => m.wants === cls && m.drops.some(([id]) => id === d.id)), d.id + ' ohne Elite-Gegner'); }

@@ -72,7 +72,7 @@ export function computeStats(c, buffs = []) {
   const addFx = (o) => { for (const k in o || {}) fx[k] = (fx[k] || 0) + o[k]; };
   for (const slot of EQUIP_SLOTS) { const inst = c.equip?.[slot]; if (inst) { addFx(ITEMS[inst.id]?.fx); addFx(inst.e); } }
   // Set-Boni (dmgPct wirkt wie ein Angriffs-/Magie-Buff)
-  const setB = setBonusTotal(c.equip, c.cls);
+  const setB = setBonusTotal(c.equip);
   for (const k in setB) {
     if (EFFECTS[k]) fx[k] = (fx[k] || 0) + setB[k];
     else if (k !== 'dmgPct') g[k] = (g[k] || 0) + setB[k];

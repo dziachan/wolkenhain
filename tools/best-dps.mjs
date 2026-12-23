@@ -1,6 +1,6 @@
 // Schadensrechner für Stufe 30: Kreuztabelle aller Sets und Waffen eines Wegs mit realistischer Ausrüstung
 // (seltene Teile und Ur-Sets auf +7, durchschnittliche Boni), gegen einen Boss (n: 1) und gegen fünf Gegner (n: 5).
-// arms = Schaden/s je Set mit der Elite-Waffe der Klasse, weps = Schaden/s je Waffe mit dem eigenen Ur-Set, st = Werte der Figur.
+// arms = Schaden/s je Set mit der Elite-Waffe der Klasse, weps = Schaden/s je Waffe mit einem festen Vergleichs-Set (OWN), st = Werte der Figur.
 // Aufruf: node tools/best-dps.mjs <weg> [form+mod, z. B. 01]   – etwa 2 s, eine JSON-Zeile je Ergebnis.
 // Alle: for w in waechter henker …; do for v in 00 01 10 11; do echo $w $v; done; done | xargs -P 4 -L 1 node tools/best-dps.mjs
 let NOW = Date.now(); Date.now = () => NOW;

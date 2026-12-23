@@ -14,7 +14,7 @@ import { renderPath, kitIcon, kitTip, pathOpen } from './buildtab.js';
 import { KIT, kitWants, pathCode, pathsFor } from '../../shared/data/paths.js';
 import { renderChibi, renderPortrait } from '../render/chibi.js';
 import { avatarsReady, renderAvatarImage, renderWeaponIcon, renderMountIcon } from '../render/avatar.js';
-import { SETS, SET_OF, SET_COLOR, setCounts, bonusText, bonusFits } from '../../shared/data/sets.js';
+import { SETS, SET_OF, SET_COLOR, setCounts, bonusText } from '../../shared/data/sets.js';
 import { effectText, TALENT_TIERS } from '../../shared/data/effects.js';
 import { ACHIEVEMENTS } from '../../shared/data/achievements.js';
 import { REFINE_MAX, REFINE_CHANCE, REFINE_STONES, REFINE_SAFE, refineGold, refineColor } from '../../shared/data/refine.js';
@@ -910,8 +910,6 @@ export class HUD {
     const b = estimateDps(computeStats(this.charOf({ ...me.equip, [slot]: it })));
     return [a, b];
   }
-  // Der volle Bonus eines Klassen-Sets wirkt nur bei dieser Klasse
-  setOnly(S, tier) { return S.cls && +tier === 4 ? `<b>Nur ${CLASSES[S.cls].name}:</b> ` : ''; }
   // Set-Teile und Boni im Tooltip (angelegte Teile und aktive Boni hervorgehoben)
   setTip(setId) {
     const S = SETS[setId];
@@ -919,9 +917,9 @@ export class HUD {
     const have = new Set(Object.values(eq).filter(Boolean).map((x) => x.id));
     const n = setCounts(eq)[setId] || 0;
     let s = `<div class="tt-set"><div class="tt-set-name">✦ ${esc(S.name)} (${n}/${S.items.length})</div>`;
-    if (S.cls) s += `<div class="tt-sub">Gemacht für ${CLASSES[S.cls].name}: ${esc(S.idea)}</div>`;
+    if (S.idea) s += `<div class="tt-sub">${esc(S.idea)}</div>`;
     for (const id of S.items) s += `<div class="${have.has(id) ? 'on' : 'off'}">${have.has(id) ? '✔' : '·'} ${esc(ITEMS[id].name)}</div>`;
-    for (const [tier, b] of Object.entries(S.bonus)) s += `<div class="bon ${n >= +tier && bonusFits(S, tier, this.me?.cls) ? 'on' : 'off'}">(${tier}) ${this.setOnly(S, tier)}${bonusText(b)}</div>`;
+    for (const [tier, b] of Object.entries(S.bonus)) s += `<div class="bon ${n >= +tier ? 'on' : 'off'}">(${tier}) ${bonusText(b)}</div>`;
     return s + '</div>';
   }
   skillTip(id) {
@@ -1134,7 +1132,7 @@ export class HUD {
       t += '<div class="sep"></div><div class="set-active">';
       for (const [sid, k] of sets) {
         const S = SETS[sid];
-        const act = Object.entries(S.bonus).filter(([tier]) => k >= +tier && bonusFits(S, tier, me.cls)).map(([, b]) => bonusText(b)).join(', ');
+        const act = Object.entries(S.bonus).filter(([tier]) => k >= +tier).map(([, b]) => bonusText(b)).join(', ');
         t += `<div><b style="color:#2f9a22">✦ ${esc(S.name)} ${k}/${S.items.length}</b><br><small>${act}</small></div>`;
       }
       t += '</div>';
@@ -1702,8 +1700,8 @@ export class HUD {
         const got = S.items.filter((id) => c.found[id]).length;
         let html = `<div class="set-card"><b style="color:${SET_COLOR}">✦ ${esc(S.name)}</b> <small>ab Stufe ${S.lvl} · ${got}/${S.items.length} gefunden</small><div class="set-items">`;
         for (const id of S.items) html += `<span class="${c.found[id] ? 'on' : 'off'}">${c.found[id] ? '✔ ' + esc(ITEMS[id].name) : '? ???'}</span>`;
-        html += `</div><small class="set-for">${S.cls ? `Gemacht für <b style="color:${CLASSES[S.cls].color}">${CLASSES[S.cls].name}</b>: ` : ''}${esc(S.idea)}<br>Fundort: ${[...new Set(S.items.flatMap((id) => sourcesOf(id, 1)))].map(esc).join(' · ')}</small>`;
-        for (const [tier, bb] of Object.entries(S.bonus)) html += `<div class="bon">(${tier}) ${this.setOnly(S, tier)}${bonusText(bb)}</div>`;
+        html += `</div><small class="set-for">${esc(S.idea)}<br>Fundort: ${[...new Set(S.items.flatMap((id) => sourcesOf(id, 1)))].map(esc).join(' · ')}</small>`;
+        for (const [tier, bb] of Object.entries(S.bonus)) html += `<div class="bon">(${tier}) ${bonusText(bb)}</div>`;
         box.appendChild(h('div', '', html + '</div>'));
       }
     } else {

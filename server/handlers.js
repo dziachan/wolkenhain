@@ -268,7 +268,7 @@ function npcMain(p, n, def, D) {
     D.text = `${Dg.name}\nEmpfohlene Stufe ${Dg.rec} · Mindeststufe ${Dg.minLevel}\n${ptxt}\nAm Ende wartet ein mächtiger Boss.\nDungeon-Stufe: ${best ? `Rekord Stufe ${best}, freigeschaltet bis Stufe ${U}` : 'schaffe Stufe 1, um Stufe 2 freizuschalten'}.`;
     if (p.c.level >= HARD_LEVEL) {
       const H = unlockedTier(p, def.dungeon, true), S = SETS[HARD_LOOT[def.dungeon].set];
-      D.text += `\n☠ Schwer (Stufe 30): In der Truhe liegt mit Glück ein Teil von „${S.name}“ für ${CLASSES[S.cls].name}.`;
+      D.text += `\n☠ Schwer (Stufe 30): In der Truhe liegt mit Glück ein Teil von „${S.name}“: ${S.idea}`;
       for (const t of [...new Set([H, H - 1, 1].filter((t) => t >= 1))]) D.opts.push({ a: 'enter', tier: t, hard: true, label: `☠ Schwer${t > 1 ? ` · Stufe ${t} · Monster +${tierInfo(t).hp} % · Beute +${tierInfo(t).loot} %` : ' betreten (Stufe 30)'}` });
     } else D.text += `\n☠ Eine schwere Version öffnet sich ab Stufe ${HARD_LEVEL}.`;
     for (const t of [...new Set([1, U - 2, U - 1, U].filter((t) => t >= 1))]) {

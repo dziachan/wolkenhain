@@ -86,7 +86,7 @@ path('klingentanz', {
     { name: 'Orkan', type: 'aoeSelf', at: 340, radius: 7, pull: 8, waves: 4, waveMs: 420, cd: 45, dmg: 1.5, look: 'ult', icon: 'wave', text: 'Ein Orkan aus Klingen saugt alles ein und schlägt viermal zu.' },
   ],
   forms: [
-    { name: 'Endloser Tanz', icon: 'whirl', text: 'Klingensturm dauert über 4 Sek.', set: { 4: { waves: 13 } } },
+    { name: 'Endloser Tanz', icon: 'whirl', text: 'Klingensturm dauert fast 4 Sek.', set: { 4: { waves: 11 } } },
     { name: 'Tiefe Wunden', icon: 'blood', text: 'Klingenkreis und Klingenwurf lassen bluten. Sogschnitt trifft Blutende fast doppelt so hart.', set: { 1: { dot: 0.15, dotDur: 5, tag: 'blut' }, 3: { dot: 0.15, dotDur: 5, tag: 'blut' }, 2: { vs: { blut: 0.9 } } } },
   ],
   mods: [
@@ -149,7 +149,7 @@ path('sturm', {
   kit: [
     { name: 'Sturmtritt', type: 'dash', at: 280, range: 8.5, cd: 6, dmg: 1.7, look: 'sprung', icon: 'dash', text: 'Du schießt auf dein Ziel zu und trittst es.' },
     { name: 'Wirbelkick', type: 'aoeSelf', at: 240, radius: 3.9, cd: 7, dmg: 1.6, look: 'kick', icon: 'spin', c: '#c8f0ff', text: 'Ein Tritt im Kreis gegen alle ringsum.' },
-    { name: 'Sturmrausch', type: 'self', cd: 15, buff: { dur: 8, aspd: 0.4, crit: 10 }, look: 'f_rausch', icon: 'shout', text: '8 Sek. lang schlägst du 40 % schneller zu, +10 % Krit.' },
+    { name: 'Sturmrausch', type: 'self', cd: 15, buff: { dur: 8, aspd: 0.32, crit: 10 }, look: 'f_rausch', icon: 'shout', text: '8 Sek. lang schlägst du 32 % schneller zu, +10 % Krit.' },
     { name: 'Hundert Fäuste', type: 'melee', at: 170, cd: 12, hits: 8, hitMs: 120, dmg: 0.48, look: 'hundert', icon: 'fist', text: 'Ein Hagel aus acht Schlägen in einer Sekunde. Jeder kann critten.' },
     { name: 'Sturmgeist', type: 'self', cd: 50, buff: { dur: 12, aspd: 0.3, twice: 1, autoSplash: 3, autoSplashF: 0.5 }, look: 'ult', icon: 'wings', text: '12 Sek. lang trifft jeder normale Schlag doppelt und verletzt alle daneben.' },
   ],
@@ -185,7 +185,7 @@ path('feuer', {
     { name: 'Weißglut', icon: 'light', text: 'Brand stapelt bis 5 statt 3.', set: { 1: { stacks: 5 }, 2: { stacks: 5 }, 3: { stacks: 5 }, 5: { stacks: 5 } } },
     { name: 'Kettenreaktion', icon: 'circle', text: 'Entzünden trifft auch Gegner neben den Brennenden und lädt 20 % schneller.', set: { 4: { splash: 3, splashF: 0.35, cdX: 0.8 } } },
   ],
-  master: { name: 'Zweite Sonne', text: 'Sonnensturz ist nach 32 Sek. wieder bereit und setzt sofort alle Stapel.', set: { 5: { cd: 32, addStacks: 5 } } },
+  master: { name: 'Zweite Sonne', text: 'Alle Feuerzauber und Brände richten 20 % mehr Schaden an. Sonnensturz ist nach 32 Sek. wieder bereit und setzt sofort alle Stapel.', set: { '*': { powX: 1.2 }, 5: { cd: 32, addStacks: 5 } } },
   proc: { on: 'auto', ch: 0.2, k: 1, text: 'Funkenflug: normale Treffer machen Feuerball manchmal sofort bereit, ohne Zauberzeit.' },
 });
 path('frost', {
@@ -207,7 +207,7 @@ path('frost', {
     { name: 'Frostpanzer', icon: 'wall', text: 'Frostnova und Zerschmettern geben dir einen Schutzschild.', set: { 2: { ward: 0.16 }, 4: { ward: 0.06 } } },
     { name: 'Gletscherkern', icon: 'frost', text: 'Frostnova reicht 7,5 m weit und lädt ein Viertel schneller.', set: { 2: { radius: 7.5, cdX: 0.75 } } },
   ],
-  master: { name: 'Ewiges Eis', text: 'Eiszeit ist nach 34, Zerschmettern nach 7 Sek. wieder bereit.', set: { 5: { cd: 34 }, 4: { cd: 7 } } },
+  master: { name: 'Ewiges Eis', text: 'Alle Frostzauber richten 25 % mehr Schaden an. Eiszeit ist nach 34, Zerschmettern nach 7 Sek. wieder bereit.', set: { '*': { powX: 1.25 }, 5: { cd: 34 }, 4: { cd: 7 } } },
   proc: { on: 'auto', ch: 0.2, k: 1, text: 'Eisige Finger: normale Treffer machen Eislanze manchmal sofort bereit, ohne Zauberzeit.' },
 });
 path('blitz', {
@@ -406,6 +406,7 @@ export function kitDef(id, code) {
   if (def.dot) def.dot *= p.pow;
   if (def.zone) def.zone = { ...def.zone, f: def.zone.f * p.pow };
   for (const o of [p.forms[f], p.mods[m], g === '1' ? p.master : null]) if (o) for (const n of ['*', base.no + 1]) if (o.set[n]) { apply(def, o.set[n]); if (n !== '*') def.plus = [...(def.plus || []), o.name]; }
+  if (def.powX) { def.dmg *= def.powX; if (def.dot) def.dot *= def.powX; if (def.zone) def.zone = { ...def.zone, f: def.zone.f * def.powX }; }   // Meisterschaft: alles härter
   cache.set(key, def);
   return def;
 }

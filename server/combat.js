@@ -1,4 +1,5 @@
 // Kampf: Schaden, Heilung, Tod, Erfahrung, Beute, Fertigkeiten.
+import { CLASSES } from '../shared/data/classes.js';
 import { immune, lightBonus } from './wege.js';
 import { G, notice, sysMsg, sendAll } from './game.js';
 import { Drop } from './entities.js';
@@ -40,8 +41,14 @@ export function physDamage(p, mob, mult) {
   return { d: mitigate(d, mob.defv), crit, miss };
 }
 
+const spellCrit = (p) => p.s.crit * (CLASSES[p.c.cls]?.spellCrit ?? 0.85);
+// Schaden über Zeit (Brand, Gift, Blutung, brennender Boden): kann kritisch treffen, damit gute Ausrüstung auch dafür zählt
+export function tickDamage(p, mob, amount, o) {
+  const crit = rnd() * 100 < (p.s.magic ? spellCrit(p) : p.s.crit);
+  damageMob(p, mob, crit ? amount * (p.s.critDmg || 1.8) : amount, { ...o, dot: 1, crit });
+}
 export function magicDamage(p, mob, mult) {
-  const crit = rnd() * 100 < p.s.crit * 0.85;
+  const crit = rnd() * 100 < spellCrit(p);
   let d = p.s.matk * mult * (0.92 + rnd() * 0.16);
   if (crit) d *= p.s.critDmg || 1.8;
   return { d: mitigate(d, mob.defv * 0.5), crit, miss: false };
@@ -75,7 +82,7 @@ export function damageMob(p, mob, amount, o = {}) {
     return;
   }
   const fx = p.s.fx || {};
-  if (fx.exec && mob.hp < mob.maxHp * 0.3) amount *= 1 + fx.exec / 100;   // Henker
+  if (fx.exec && !o.proc && mob.hp < mob.maxHp * 0.3) amount *= 1 + fx.exec / 100;   // Henker; Explosion und Kettenblitz enthalten ihn schon
   if (!o.dev && mob.shields && mob.shields.some((c) => !c.dead)) amount *= 0.12;   // Schutzkristalle stehen noch
   if (inst.weg) amount *= lightBonus(inst, mob);
   if (mob.marks && !o.dev) amount *= 1 + vulnOf(p, mob);   // Beutezeichen, gebrochene Rüstung

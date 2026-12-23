@@ -5,7 +5,7 @@ import { SKILLS } from '../shared/data/skills.js';
 import { PATHS, KIT, PATH_LEVEL, FORM_LEVEL, MOD_LEVEL, MASTER_LEVEL, pathChangeCost, pathCode, hitAt, kitDef, kitFor, kitKnown, kitMul } from '../shared/data/paths.js';
 import { moveWithCollision } from '../shared/path.js';
 import { GCD } from '../shared/constants.js';
-import { physDamage, magicDamage, damageMob, healPlayer, partyNear, addBuff } from './combat.js';
+import { physDamage, magicDamage, tickDamage, damageMob, healPlayer, partyNear, addBuff } from './combat.js';
 
 const rnd = Math.random;
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -156,7 +156,7 @@ function chill(p, m, slow, dur) {
 }
 function addDot(p, d, m, n = 1) {
   const now = G.now, k = 'weg:' + d.tag, base = d.magic ? p.s.matk : p.s.atk;
-  const one = Math.max(1, Math.round(mitigate(base * d.dot * scale(p, d, base), m.defv)));
+  const one = Math.max(1, Math.round(mitigate(base * d.dot * scale(p, d, base), m.defv * (d.magic ? 0.5 : 1))));
   let D = dotOf(p, m, d.tag);
   if (!D) { D = { src: p, k, tag: d.tag, n: 0, one: 0, next: now + 1000 }; m.dots.push(D); }
   D.n = Math.max(D.n, Math.min(d.stacks || 1, D.n + n));
@@ -247,7 +247,7 @@ function groundZone(p, d, x, z) {
     if (p.inst !== inst) return;
     const base = d.magic ? p.s.matk : p.s.atk, f = scale(p, d, base);
     for (const m of inst.mobsNear(x, z, Z.r)) {
-      damageMob(p, m, mitigate(base * Z.f * f, m.defv), { skill: d.id, dot: 1 });
+      tickDamage(p, m, mitigate(base * Z.f * f, m.defv * (d.magic ? 0.5 : 1)), { skill: d.id });
       if (m.dead) continue;
       if (Z.slow) chill(p, m, Z.slow, 1.5); else if (d.slow) chill(p, m, d.slow, 1.5);
       if (Z.dots || d.look === 'teppich') addDot(p, Z.dots ? d : { ...d, dot: 0.1, dotDur: 6, stacks: d.stacks || 3, tag: 'brand' }, m);

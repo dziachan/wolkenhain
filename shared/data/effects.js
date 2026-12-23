@@ -1,8 +1,10 @@
 // Besondere Effekte auf Ausrüstung, Talenten und Sets (Build-Bausteine).
 // Werte addieren sich; der Server wertet sie im Kampf aus (server/combat.js).
+// Obergrenzen über alle Teile, Sets und Talente zusammen. Ohne Grenze kam die Krit-Explosion auf 235 % und machte 80 % des Gruppenschadens aus.
+export const EFFECT_MAX = { boom: 60 };
 export const EFFECTS = {
   ls: { name: 'Lebensraub', text: (v) => `${v} % des Schadens heilen dich`, roll: [2, 4] },
-  boom: { name: 'Krit-Explosion', text: (v) => `Krits explodieren: ${v} % Schaden an Gegnern ringsum`, roll: [20, 40] },
+  boom: { name: 'Krit-Explosion', text: (v) => `Krits explodieren: ${v} % Schaden an Gegnern ringsum (insgesamt höchstens ${EFFECT_MAX.boom} %)`, roll: [20, 40] },
   rush: { name: 'Tempo-Rausch', text: (v) => `Nach jedem Kill +${v} % Angriffstempo (5 s, bis 3×)`, roll: [5, 9] },
   thorns: { name: 'Dornen', text: (v) => `Angreifer erleiden ${v} % des Schadens`, roll: [15, 30] },
   mana: { name: 'Manaraub', text: (v) => `+${v} Mana bei jedem Treffer`, roll: [1, 3] },

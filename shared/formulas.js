@@ -5,7 +5,7 @@ import { RARITY, EQUIP_SLOTS, MAX_LEVEL } from './constants.js';
 import { KIT } from './data/paths.js';
 import { REFINE_BONUS } from './data/refine.js';
 import { setBonusTotal } from './data/sets.js';
-import { EFFECTS, TALENTS } from './data/effects.js';
+import { EFFECTS, EFFECT_MAX, TALENTS } from './data/effects.js';
 
 export const XP_RATE = 1.0;
 
@@ -86,6 +86,7 @@ export function computeStats(c, buffs = []) {
     tDmg += T.dmgPct || 0; tHp += T.hpPct || 0; tDef += T.defPct || 0;
     addFx(T.fx);
   }
+  for (const k in EFFECT_MAX) if (fx[k] > EFFECT_MAX[k]) fx[k] = EFFECT_MAX[k];
   const STR = c.stats.str + g.str, VIT = c.stats.vit + g.vit, DEX = c.stats.dex + g.dex, INT = c.stats.int + g.int;
   const L = c.level;
   const wdef = c.equip?.weapon ? ITEMS[c.equip.weapon.id] : null;
@@ -114,7 +115,7 @@ export function computeStats(c, buffs = []) {
     def: Math.round((g.def + VIT + Math.floor(L / 2)) * (1 + defPct) * (wtype === 'greatsword' ? 0.8 : 1)),
     crit: Math.min(60, 3 + DEX * 0.3 + g.crit + critB),
     heal: g.heal,
-    critDmg: 1.8 + (g.critdmg || 0) / 100,
+    critDmg: 1.8 + ((g.critdmg || 0) + INT * (cls.intCrit || 0)) / 100,
     fx,
     interval: W.interval * (1 - Math.min(0.45, DEX * 0.008 + g.aspd / 100)) * (1 - Math.min(0.4, aspdB)),
     range: W.range,

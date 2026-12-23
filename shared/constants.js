@@ -24,7 +24,7 @@ export const RARITY = [
   { name: 'Magisch', color: '#5fb4ff', mul: 1.12, bonus: 1 },
   { name: 'Selten', color: '#c78bff', mul: 1.25, bonus: 2 },
   { name: 'Episch', color: '#ffa53a', mul: 1.42, bonus: 3 },
-  { name: 'Legendär', color: '#ffd23a', mul: 1.0, bonus: 0 },
+  { name: 'Legendär', color: '#ffd23a', mul: 1.6, bonus: 0 },
 ];
 
 export const STAT_NAMES = {

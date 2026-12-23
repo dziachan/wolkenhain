@@ -14,9 +14,9 @@ export const CLASSES = {
   },
   magier: {
     name: 'Magier', role: 'Zauber-Schaden', icon: '🔥',
-    hpMul: 0.9, mpMul: 1.55, threatMul: 1.0, color: '#6c7cff',
+    hpMul: 0.9, mpMul: 1.55, threatMul: 1.0, spellCrit: 1, intCrit: 0.4, color: '#6c7cff',   // spellCrit: Zauber treffen so oft kritisch wie Waffen (sonst 0,85); intCrit: % Krit-Schaden je Punkt Intelligenz
     starter: ['lehrlingsstab', 'lehrlingsrobe'],
-    desc: 'Beherrscht ein Element ganz: Feuer, Frost oder Blitz. Viel Schaden aus der Ferne, aber zerbrechlich.',
+    desc: 'Beherrscht ein Element ganz: Feuer, Frost oder Blitz. Viel Schaden aus der Ferne, aber zerbrechlich. Intelligenz macht auch kritische Treffer stärker.',
   },
   waldlaeufer: {
     name: 'Waldläufer', role: 'Fernkampf-Schaden', icon: '🏹',

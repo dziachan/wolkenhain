@@ -94,6 +94,16 @@ send({ t: 'build', a: 'path', id: 'kampf' }); assert.equal(p.c.build.path, 'kamp
 assert.ok(!p.c.hotbar.some((h) => h?.s?.startsWith('quell')) && p.c.hotbar.some((h) => h?.s === 'kampf1'), 'Leiste getauscht');
 const old = { cls: 'magier', level: 24, build: { path: 'frost', form: 1 }, skills: { haupt: 8, m_siphon: 2, v_hieb: 3 }, hotbar: [{ s: 'haupt' }, { s: 'v_hieb' }, { s: 'm_siphon' }, null, null, null, null, null, { i: 'mana' }, null] };
 syncKit(old); assert.equal(old.skills.haupt, undefined); assert.equal(Object.keys(old.skills).filter((k) => KIT[k]).length, 5); assert.deepEqual(old.hotbar.slice(0, 2).map((h) => h.s), ['frost1', 'frost2']); assert.ok(['frost3', 'frost4', 'frost5', 'm_siphon', 'v_hieb'].every((k) => old.hotbar.some((h) => h?.s === k)), JSON.stringify(old.hotbar));
+// Obergrenze der Krit-Explosion, legendäre Waffen mindestens so stark wie epische gleicher Stufe, Intelligenz stärkt Zauber-Krits
+{
+  const { computeStats, itemStats } = await import('../shared/formulas.js'), { ITEMS } = await import('../shared/data/items.js'), { EFFECT_MAX } = await import('../shared/data/effects.js');
+  const eq = (w, e) => ({ weapon: { id: w, r: 3, b: {}, e }, ring: { id: 'seelenring', r: 3, b: {}, e } }), ch = (cls, int, e) => ({ cls, level: 30, stats: { str: 5, vit: 5, dex: 5, int }, talents: { 1: 'zerschmettern' }, equip: eq('sternenstab', e) });
+  assert.equal(computeStats(ch('magier', 5, { boom: 40 })).fx.boom, EFFECT_MAX.boom, 'Krit-Explosion ist gedeckelt');
+  assert.ok(computeStats(ch('magier', 60)).critDmg > computeStats(ch('magier', 5)).critDmg + 0.2, 'Intelligenz stärkt Zauber-Krits');
+  assert.equal(computeStats(ch('priester', 60)).critDmg, computeStats(ch('priester', 5)).critDmg, 'nur beim Magier');
+  const pow = (i) => { const s = itemStats(i); return Math.max(s.atk || 0, s.matk || 0); };
+  for (const u of Object.values(ITEMS)) if (u.uniq && u.slot === 'weapon') for (const d of Object.values(ITEMS)) if (!d.uniq && d.wtype === u.wtype && d.cls?.some((c) => u.cls.includes(c)) && d.lvl <= u.lvl + 2) assert.ok(pow({ id: u.id, r: 4 }) > pow({ id: d.id, r: 3 }), `${u.name} ist schwächer als epischer ${d.name}`);
+}
 // Lichtrichter in der Gruppe: heilt durch Treffer, aber nur nah am Gegner; Kampfzone, Siegelschild, Jüngster Tag
 {
   const ev2 = [], sock2 = { readyState: 1, send: (d) => ev2.push(JSON.parse(d)) };

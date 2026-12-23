@@ -10,7 +10,7 @@ import { MOBS, CHAMPS, CHAMP_CHANCE, NIGHT_MOBS } from '../shared/data/mobs.js';
 import { isNight } from '../shared/worldtime.js';
 import { findPath, moveWithCollision } from '../shared/path.js';
 import { VIEW_RADIUS, ST_COMBAT } from '../shared/constants.js';
-import { addThreat, damageMob, damagePlayer, mobAttack, playerAutoAttack, finishCast } from './combat.js';
+import { addThreat, damageMob, tickDamage, damagePlayer, mobAttack, playerAutoAttack, finishCast } from './combat.js';
 import { bossTick } from './boss.js';
 import { arenaEnd, roomFor } from './arena.js';
 import { petTick } from './pets.js';
@@ -464,7 +464,7 @@ export class Instance {
         if (now >= d.next && d.until >= now - 50) {
           d.next += 1000;
           if (d.src.inst === this) {
-            damageMob(d.src, m, d.dmg, { dot: 1, skill: d.k });
+            tickDamage(d.src, m, d.dmg, { skill: d.k });
             if (d.leech && !d.src.dead) d.src.hp = Math.min(d.src.s.maxHp, d.src.hp + d.dmg * d.leech / 100);
           }
           if (m.dead) return;

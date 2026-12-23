@@ -950,3 +950,44 @@ body.cine .pro-hud { opacity: 0; pointer-events: none; }
   .pro-talk { left: 366px; right: 92px; width: auto; bottom: 20px; transform: translateY(24px); } .pro-talk.on { transform: none; }
   .pro-skip { font-size: 11px; padding: 2px 8px; min-height: 0; }
 }
+
+/* ---------- Große Karte (M) ---------- */
+.minimap canvas { cursor: var(--cursor-action, pointer); }
+.map-window { width: min(1120px, 100vw - 24px); padding: 0 12px 12px; box-sizing: border-box; }
+.map-window .panel-title { margin: -3px -15px 10px; }
+.map-window .wbody { display: flex; gap: 12px; height: min(720px, 100dvh - 90px); }
+.map-view { position: relative; flex: 1; min-width: 0; border: 3px solid var(--line2); border-radius: 12px; overflow: hidden; background: #cfe4f4; box-shadow: inset 0 0 0 2px #fff8; }
+.map-view canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+.map-view canvas.hot { cursor: var(--cursor-action, pointer); }
+.map-view canvas:active { cursor: grabbing; }
+.map-tools { position: absolute; left: 10px; top: 10px; display: flex; flex-direction: column; gap: 6px; }
+.map-tools button { width: 38px; height: 38px; font: 800 22px/1 var(--font); color: var(--ink); background: linear-gradient(#fff, #efe2c4); border: 2px solid var(--line); border-radius: 10px; padding: 0; cursor: var(--cursor-action, pointer); }
+.map-tabs { position: absolute; top: 10px; left: 50%; translate: -50% 0; display: flex; gap: 6px; }
+.map-tabs button { font: 700 13px var(--font); color: var(--ink); background: var(--cream); border: 2px solid var(--line); border-radius: 9px; padding: 6px 12px; cursor: var(--cursor-action, pointer); white-space: nowrap; }
+.map-tabs button.on { background: linear-gradient(#ffcf5a, #f29a2a); color: #fff; text-shadow: 0 1px 0 #a85a14; }
+.map-hint { position: absolute; left: 10px; bottom: 10px; font-size: 12px; background: #fff8eae0; border-radius: 8px; padding: 4px 9px; pointer-events: none; }
+.map-side { width: 232px; display: flex; flex-direction: column; gap: 10px; overflow: auto; scrollbar-width: thin; }
+.map-group { flex: 1; }
+.map-group h4 { margin: 2px 0 8px; font-size: 16px; }
+.map-group h4 small { font-size: 12px; color: #8a6a4a; }
+.map-group p { font-size: 12px; line-height: 1.4; color: #8a6a4a; margin: 8px 2px; }
+.map-group button { display: flex; gap: 9px; align-items: center; width: 100%; text-align: left; font-family: var(--font); color: var(--ink); background: #fff; border: 2px solid var(--line2); border-radius: 11px; padding: 7px 9px; margin-bottom: 7px; cursor: var(--cursor-action, pointer); }
+.map-group button:hover { border-color: var(--sky2); }
+.map-group button.dead { background: #fbe0dc; }
+.map-group i { flex: none; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font: 900 15px var(--font); color: #fff; border: 2px solid #fff; box-shadow: 0 0 0 2px var(--ink); text-shadow: 0 1px 2px #0008; }
+.map-group span { flex: 1; min-width: 0; font-size: 14px; }
+.map-group span small { font-size: 11px; color: #8a6a4a; }
+.map-group em { display: block; font-style: normal; font-size: 12px; color: #3a6a9a; }
+.map-group u { display: block; height: 6px; margin-top: 4px; border-radius: 4px; background: #4a2e1a33; overflow: hidden; text-decoration: none; }
+.map-group s { display: block; height: 100%; background: #5ad06a; }
+.map-legend { display: flex; flex-wrap: wrap; gap: 5px 11px; font-size: 12px; border-top: 2px dashed #b88a5a66; padding-top: 9px; }
+.map-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.map-legend i { width: 11px; height: 11px; border-radius: 50%; border: 1.5px solid var(--ink); }
+@media (max-width: 760px) {
+  .map-tabs { left: 58px; translate: none; }
+  .map-tabs button { padding: 5px 8px; font-size: 12px; }
+  .map-window .wbody { flex-direction: column; height: calc(100dvh - 90px); }
+  .map-side { width: auto; max-height: 34%; }
+  .map-legend, .map-hint { display: none; }
+}
+@media (max-height: 480px) { .map-side { width: 190px; } .map-legend, .map-hint { display: none; } .map-window .wbody { height: calc(100dvh - 62px); } }

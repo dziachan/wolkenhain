@@ -743,7 +743,7 @@ export class Game {
       if (/^[0-9]$/.test(k)) { this.useHotbar(k === '0' ? 9 : Number(k) - 1); return; }
       if (k === 'tab') { e.preventDefault(); this.tabTarget(); return; }
       if (k === ' ') { e.preventDefault(); this.pickupNearest(); return; }
-      if (k === 'm') {
+      if (k === 'u') {
         if (!e.repeat) {
           this.hud.note(this.sound.toggleMusic() ? 'Musik und Umgebung an' : 'Musik und Umgebung aus');
           this.hud.syncSettings();

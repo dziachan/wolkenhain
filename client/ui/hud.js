@@ -20,6 +20,7 @@ import { ACHIEVEMENTS } from '../../shared/data/achievements.js';
 import { REFINE_MAX, REFINE_CHANCE, REFINE_STONES, REFINE_SAFE, refineGold, refineColor } from '../../shared/data/refine.js';
 import { Label } from '../render/entity.js';
 import { QuestGuide } from './quest-guide.js';
+import { WorldMap } from './worldmap.js';
 import { PETS, PET_LEVEL, PET_RANGE, PET_CATEGORIES, PET_RARITY, PET_FILTER_DEFAULT } from '../../shared/data/companions.js';
 import { emo, gi } from './glyphs.js';
 import { gearIcon, buildSettings, syncSettings } from './settings.js';
@@ -127,7 +128,7 @@ export class HUD {
     R.appendChild(this.xpbar);
     // Menüknöpfe
     this.menu = h('div', 'menu-buttons panel');
-    const btns = [['inv', '🎒', 'I', 'Inventar'], ['char', '🧍', 'C', 'Charakter'], ['skills', '✨', 'K', 'Fertigkeiten'], ['quests', '📜', 'L', 'Aufträge'], ['party', '👥', 'P', 'Gruppe'], ['friends', '💬', 'N', 'Freunde & Nachrichten'], ['mount', '🐴', 'R', 'Reittier auf-/absteigen'], ['pet', '🐾', 'J', 'Begleiter'], ['coll', '🏆', 'O', 'Sammlung & Erfolge'], ['help', '❔', 'H', 'Hilfe']];
+    const btns = [['inv', '🎒', 'I', 'Inventar'], ['char', '🧍', 'C', 'Charakter'], ['skills', '✨', 'K', 'Fertigkeiten'], ['quests', '📜', 'L', 'Aufträge'], ['map', '🗺', 'M', 'Karte'], ['party', '👥', 'P', 'Gruppe'], ['friends', '💬', 'N', 'Freunde & Nachrichten'], ['mount', '🐴', 'R', 'Reittier auf-/absteigen'], ['pet', '🐾', 'J', 'Begleiter'], ['coll', '🏆', 'O', 'Sammlung & Erfolge'], ['help', '❔', 'H', 'Hilfe']];
     if (this.g.dev) btns.unshift(['dev', '👗', 'G', 'Garderobe (Testmodus): alles anziehen']);
     this.menuBtn = {};
     for (const [id, ic, key, tip] of btns) {
@@ -158,6 +159,9 @@ export class HUD {
     // Minikarte
     this.mini = h('div', 'minimap panel', `<div class="zone"></div><canvas width="174" height="174"></canvas><div class="coords"></div><div class="clock"></div>`);
     this.miniCv = this.mini.querySelector('canvas');
+    this.miniCv.title = 'Große Karte öffnen (M)';
+    this.miniCv.addEventListener('click', () => this.toggle('map'));
+    this.worldMap = new WorldMap(this);
     const gear = this.menuBtn.settings = h('button', 'settings-open', gearIcon);
     gear.title = `Einstellungen (${SETTINGS_KEY})`;
     gear.setAttribute('aria-label', 'Einstellungen');
@@ -249,6 +253,7 @@ export class HUD {
       case 'skills': return this.renderSkills(true);
       case 'quests': return this.renderQuests(true);
       case 'party': return this.renderParty(true);
+      case 'map': return this.worldMap.show();
       case 'settings':
         this.g.sound.unlock();
         this.menuBtn.settings.setAttribute('aria-expanded', 'true');
@@ -305,7 +310,7 @@ export class HUD {
     return false;
   }
   hotkey(k) {
-    const map = { i: 'inv', b: 'inv', c: 'char', k: 'skills', l: 'quests', p: 'party', h: 'help', o: 'coll', n: 'friends', j: 'pet', ...(this.g.dev ? { g: 'dev' } : {}) };
+    const map = { i: 'inv', b: 'inv', c: 'char', k: 'skills', l: 'quests', m: 'map', p: 'party', h: 'help', o: 'coll', n: 'friends', j: 'pet', ...(this.g.dev ? { g: 'dev' } : {}) };
     if (map[k]) { this.toggle(map[k]); return true; }
     return false;
   }
@@ -638,6 +643,7 @@ export class HUD {
       this.pframes.appendChild(f);
     }
     if (this.wins.party) this.renderParty();
+    this.worldMap.group();
   }
   invite(m) {
     this.close('pinv');
@@ -1344,8 +1350,8 @@ export class HUD {
       <kbd>Rechte Maustaste ziehen</kbd> Kamera drehen und neigen · <kbd>Mittelklick</kbd> Blick zurück nach Norden<br>
       <kbd>1</kbd>–<kbd>0</kbd> Hotbar · <kbd>Tab</kbd> nächstes Monster · <kbd>F</kbd> Ziel angreifen<br>
       <kbd>Leertaste</kbd> Beute aufheben · <kbd>X</kbd> hinsetzen (schnellere Erholung) · <kbd>R</kbd> Reittier (ab Stufe 10) · <kbd>J</kbd> Begleiter (ab Stufe 5, sammelt Beute ein)<br>
-      <kbd>I</kbd> Inventar · <kbd>C</kbd> Charakter · <kbd>K</kbd> Fertigkeiten · <kbd>L</kbd> Aufträge · <kbd>P</kbd> Gruppe<br>
-      <kbd>${SETTINGS_KEY}</kbd> Einstellungen · <kbd>M</kbd> Musik und Umgebung an/aus · <kbd>C</kbd> Kostümteile wechseln<br>
+      <kbd>I</kbd> Inventar · <kbd>C</kbd> Charakter · <kbd>K</kbd> Fertigkeiten · <kbd>L</kbd> Aufträge · <kbd>P</kbd> Gruppe · <kbd>M</kbd> Karte (zeigt auch deine Gruppe)<br>
+      <kbd>${SETTINGS_KEY}</kbd> Einstellungen · <kbd>U</kbd> Musik und Umgebung an/aus · <kbd>C</kbd> Kostümteile wechseln<br>
       <kbd>Enter</kbd> Chat · <kbd>Rechtsklick</kbd> auf Spieler: einladen/flüstern · <kbd>Esc</kbd> Fenster schließen<br>
       <div class="sep"></div>
       <b>Tipps</b><br>
@@ -1879,6 +1885,7 @@ export class HUD {
     this.guide.update(this.trackId, this.qtrack);
     if (map.sky) this.setZoneName(map.name, map.id==='wal'?'Weltereignis':'Stufe 18–30');
     else if (map.isDungeon) this.setZoneName(map.name, map.def.prolog ? 'Auf der Straße nach Wolkenhain' : `Empfohlen: Stufe ${map.def.rec}`);
+    this.worldMap.mapChanged();
   }
   drawMinimap() {
     const cv = this.miniCv, ctx = cv.getContext('2d');
@@ -1978,6 +1985,7 @@ export class HUD {
       this.guide.update(this.trackId, this.qtrack);
       this.drawMinimap();
     }
+    this.worldMap.frame(dt);
     this.guide.draw();
     if (this.castDur) {
       const k = Math.min(1, (now - this.castStart) / this.castDur);

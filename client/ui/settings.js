@@ -56,7 +56,7 @@ export function buildSettings(w, game) {
           </button>
         </div>`).join('')}
     </div>
-    <div class="pref-background">${toggle('background', 'Musik und Umgebung')}<kbd>M</kbd></div>
+    <div class="pref-background">${toggle('background', 'Musik und Umgebung')}<kbd>U</kbd></div>
     <div class="pref-title"><h3>Grafik</h3></div>
     <div class="pref-quality" role="group" aria-label="Grafikqualität">
       ${Object.entries({ auto: 'Auto', niedrig: 'Niedrig', mittel: 'Mittel', hoch: 'Hoch' }).map(

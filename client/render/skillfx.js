@@ -39,20 +39,12 @@ const TEX = {
     x.fillStyle = '#ffffff'; x.fillRect(24, 6, 16, 52); x.fillRect(6, 24, 52, 16);
     x.fillStyle = '#7dff9a'; x.fillRect(27, 9, 10, 46); x.fillRect(9, 27, 46, 10);
   }),
-  feather: () => ctex('feather', 32, 96, (x) => {
+  feather: () => ctex('feather', 96, 96, (x) => {
+    x.translate(32, 0);
     x.fillStyle = '#ffffff'; x.beginPath(); x.moveTo(16, 2); x.quadraticCurveTo(32, 40, 18, 92); x.lineTo(14, 92); x.quadraticCurveTo(0, 40, 16, 2); x.fill();
     x.strokeStyle = 'rgba(200,180,120,.9)'; x.lineWidth = 2; x.beginPath(); x.moveTo(16, 8); x.lineTo(16, 92); x.stroke();
   }),
-  wing: () => ctex('wing', 128, 128, (x) => {
-    // linker Flügel: mehrere Federlagen
-    for (let k = 0; k < 6; k++) {
-      x.fillStyle = k % 2 ? 'rgba(255,255,255,0.95)' : 'rgba(255,246,210,0.95)';
-      x.beginPath(); x.moveTo(120, 30 + k * 4);
-      x.quadraticCurveTo(60 - k * 6, 10 + k * 12, 6 + k * 6, 30 + k * 16);
-      x.quadraticCurveTo(50, 40 + k * 14, 120, 44 + k * 10); x.fill();
-    }
-    x.strokeStyle = 'rgba(230,190,90,0.9)'; x.lineWidth = 3; x.beginPath(); x.moveTo(120, 30); x.quadraticCurveTo(60, 8, 6, 30); x.stroke();
-  }),
+
   eye: () => ctex('eye', 96, 64, (x) => {
     x.fillStyle = '#fff6d0'; x.strokeStyle = '#ffb81a'; x.lineWidth = 5;
     x.beginPath(); x.moveTo(4, 32); x.quadraticCurveTo(48, -6, 92, 32); x.quadraticCurveTo(48, 70, 4, 32); x.fill(); x.stroke();
@@ -240,24 +232,23 @@ function beam(fx, x, z, { c = '#fff2a0', w = 1.2, h = 30, life = 1.0 } = {}) {
   fx.ring(x, z, c, 0.3, w * 2.4, life * 0.6);
 }
 // Engelsflügel hinter einer Figur (zur Kamera ausgerichtet, schlagen langsam)
+let plume = null;
+const quill = () => plume || (() => { const s = new THREE.Shape(); s.moveTo(-0.045, 0); s.quadraticCurveTo(-0.2, 0.35, -0.13, 0.74); s.quadraticCurveTo(-0.08, 0.94, 0.05, 1); s.quadraticCurveTo(0.17, 0.72, 0.13, 0.38); s.quadraticCurveTo(0.1, 0.1, 0.045, 0); plume = new THREE.ShapeGeometry(s, 6); const p = plume.attributes.position; for (let i = 0; i < p.count; i++) p.setZ(i, -0.16 * p.getY(i) ** 2); plume.computeVertexNormals(); return plume; })();
+// drei Reihen Federn je Flügel am Rücken der Figur; klappen auf, schlagen, falten sich
 function wings(fx, ent, { c = '#fff6c0', life = 1.6, size = 2.2 } = {}) {
+  const g = new THREE.Group(), M = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), S = V(), P = V(), col = new THREE.Color(), rows = [[9, 1.05, 0, '#ffffff'], [8, 0.72, 0.03, null], [6, 0.42, 0.06, '#ffffff']];
   const ws = [-1, 1].map((s) => {
-    const sp = new THREE.Sprite(addMat(new THREE.SpriteMaterial({ map: TEX.wing(), color: c, blending: THREE.AdditiveBlending })));
-    fx.scene.add(sp);
-    return { sp, s };
-  });
-  const holder = new THREE.Group();
-  add(fx, holder, life, (k, dt, d) => {
-    const cam = fx.game.s3d.camera, right = V(1, 0, 0).applyQuaternion(cam.quaternion).setY(0).normalize();
-    const base = pos(ent).add(V(0, headOf(ent) * 0.62, 0));
-    const flap = Math.sin(d.t * 7.5) * 0.12;
-    const a = ent.dead ? 0 : Math.min(1, d.t * 5, (1 - k) * Math.max(3.3, life));
-    for (const w of ws) {
-      w.sp.position.copy(base).addScaledVector(right, w.s * size * 0.48).add(V(0, size * 0.12, 0));
-      w.sp.scale.set(-w.s * size * (1 + flap), size * (1 - flap * 0.5), 1);
-      w.sp.material.opacity = a;
-      if (k >= 0.99) { fx.scene.remove(w.sp); w.sp.material.dispose(); }
+    const m = new THREE.InstancedMesh(quill().clone(), new THREE.MeshLambertMaterial({ color: '#ffffff', emissive: c, emissiveIntensity: 0.45, side: THREE.DoubleSide, transparent: true }), 23); let i = 0;
+    for (const [n, len, z, tint] of rows) for (let k = 0; k < n; k++) {   // Knochen: von der Schulter nach außen oben, Spitze fällt ab
+      const u = k / (n - 1), x = 0.1 + u * 0.72, y = 0.5 * Math.sin(u * 2.1) , a = -2.75 + u * 1.75, l = len * (0.6 + 0.5 * Math.sin(0.5 + u * 1.7));
+      m.setMatrixAt(i, M.compose(P.set(s * x, y, z), q.setFromEuler(e.set(0, 0, s * a)), S.set(s * l * 0.95, l, l))); m.setColorAt(i++, col.set(tint || c));
     }
+    m.frustumCulled = false; g.add(m); return [m, s];
+  });
+  add(fx, g, life, (k, dt, d) => {
+    const y = ent.avYaw ?? ent.f ?? 0, o = Math.min(1, d.t / 0.22), open = 1 - (1 - o) ** 3, end = Math.min(1, (1 - k) * life / 0.3), b = pos(ent); g.visible = !ent.dead;
+    g.position.set(b.x - Math.sin(y) * 0.22, b.y + headOf(ent) * 0.5, b.z - Math.cos(y) * 0.22); g.rotation.y = y; g.scale.setScalar(size * 0.62 * (0.3 + 0.7 * open) * (0.6 + 0.4 * end));
+    for (const [m, s] of ws) { const f = Math.sin(d.t * 6.5) * 0.16; m.rotation.set(0, s * (0.35 + (1 - open) * 1.1 + f), s * (f - (1 - open) * 0.9)); m.material.opacity = end; }
   });
 }
 // Symbol über dem Kopf (springt hoch, wippt, verblasst)
@@ -606,13 +597,5 @@ export function skillHit(fx, def, src, dst) {
   }
 }
 
-// Kettenblitz: echte Blitze statt Kugel
-export function chainBolt(fx, a, b) {
-  bolt(fx, V(a.rx, (a.ry || 0) + 1.2, a.rz), V(b.rx, (b.ry || 0) + 1.1, b.rz), { c: '#fff06a', w: 0.1, flicks: 4 });
-  fx.flash(b.rx, (b.ry || 0) + 1.1, b.rz, '#fff06a', 3.5, 0.3);
-  fx.particle({ map: TEX.star4(), x: b.rx, y: (b.ry || 0) + 1.1, z: b.rz, s: 1, s1: 3, life: 0.3, tint: '#fff6a0' });
-  fx.sparks(b.rx, (b.ry || 0) + 1.1, b.rz, '#fff6a0', 14, 7);
-}
-
-// Bausteine für die Hauptskills (buildfx.js)
-export { ctex, TEX, V, later, snd, add, glowMat, H, pos, headOf, arc, spikes, dome, bolt, beam, wings, icon, orbit, rise, feathers, bang, focusLines, crescent, crack, dust, swirl, punchHit, alliesNear };
+// Bausteine für die Hauptskills (meleefx.js, magickit.js, magicfx.js)
+export { quill, ctex, TEX, V, later, snd, add, glowMat, H, pos, headOf, spikes, dome, bolt, beam, wings, icon, orbit, rise, feathers, bang, focusLines, crescent, crack, dust, swirl, alliesNear };

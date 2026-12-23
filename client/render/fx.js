@@ -4,8 +4,8 @@ import { glowTex } from './world.js';
 import { runeCircleTexture, telegraphTexture, starTexture } from './textures.js';
 import { toScreen } from './entity.js';
 import { makeCanvas } from './paint.js';
-import { mainVfx, mainHit, buildFx, dashTrail } from './buildfx.js';
-import { skillVfx, skillHit, chainBolt } from './skillfx.js';
+import { mainVfx, castVfx, chainFx, autoFx, buildFx, dashTrail } from './buildfx.js';
+import { skillVfx, skillHit } from './skillfx.js';
 
 function tex(c) {
   const t = new THREE.CanvasTexture(c);
@@ -263,11 +263,12 @@ export class FX {
     this.sparks(x, y, z, crit ? '#ffe9a0' : '#ffffff', crit ? 12 : 6, crit ? 6 : 4.5);
   }
   mainVfx(def, src, dst, x, z) { mainVfx(this, def, src, dst, x, z); }
-  mainHit(def, src, dst) { mainHit(this, def, src, dst); }
+  chargeVfx(def, src, dst, x, z, ms) { castVfx(this, def, src, dst, x, z, ms); }
   buildFx(m) { return buildFx(this, m); }
   dashTrail(e, x, z, ms) { dashTrail(this, e, x, z, ms); }
   skillHit(def, src, dst) { skillHit(this, def, src, dst); }
-  chainBolt(a, b) { chainBolt(this, a, b); }
+  autoShot(src, dst, kind, ms) { autoFx(this, src, dst, kind, ms); }
+  chainBolt(a, b, id) { chainFx(this, a, b, id); }
   shakeCam(v) { this.game.s3d.shake = Math.max(this.game.s3d.shake, v); }
 
   // ---------------------------------------------------------------- Schrift (HTML)

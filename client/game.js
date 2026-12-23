@@ -17,7 +17,7 @@ import { Ambient } from './render/ambient.js';
 import { LiftMenu } from './ui/lifts.js';
 import { findPath, moveWithCollision } from '../shared/path.js';
 import { SKILLS } from '../shared/data/skills.js';
-import { KIT, STATES, kitDef, kitFor, kitReach } from '../shared/data/paths.js';
+import { KIT, STATES, hitAt, kitDef, kitFor, kitReach } from '../shared/data/paths.js';
 import { refineColor } from '../shared/data/refine.js';
 import { ITEMS } from '../shared/data/items.js';
 import { MOBS, CHAMPS } from '../shared/data/mobs.js';
@@ -211,7 +211,10 @@ export class Game {
         if (KIT[m.k].type === 'ground' && m.x !== undefined) this.fx.rune(m.x, m.z, KIT[m.k].icon.c, KIT[m.k].radius, m.dur / 1000 + 0.6);
         if (e === this.me) this.hud.cast(m.v, m.dur);
         e.f = Math.atan2(m.x - e.rx, m.z - e.rz);
-        e.play('cast', m.dur + 80, 'cast');
+        const target = m.d ? this.ents.get(m.d) : null, def = { ...KIT[m.k], ...(m.k === 'feuer3' ? { look: 'meteor' } : null) };
+        e.play('attack', m.dur + 80, { kit: def, charge: m.dur });
+        this.fx.chargeVfx(def, e, target, m.x, m.z, m.dur);
+        this.sound.charge(def, m.dur, m.s === this.myId ? 0.9 : 0.42 * Math.max(0, 1 - Math.hypot(e.rx - this.px, e.rz - this.pz) / 21));
         return;
       }
       const def = SKILLS[m.k];
@@ -224,10 +227,11 @@ export class Game {
     on('castx', (m) => {
       const e = this.ents.get(m.s);
       if (e && e.castRune) { e.castRune.t = e.castRune.life; e.castRune = null; }
+      if (e) { e.charging = 0; e.avatar?.cancelCharge(); }
       if (m.s === this.myId) this.hud.castEnd(true);
     });
     on('sk', this.onSkill);
-    on('cd', (m) => { this.cds[m.k] = performance.now() + m.ms; if (m.k !== 'potion') this.gcdUntil = performance.now() + Math.max(500, (KIT[m.k]?.at || 0) + 120); this.hud.cooldown(m.k, m.ms); });
+    on('cd', (m) => { this.cds[m.k] = performance.now() + m.ms; if (m.k !== 'potion') this.gcdUntil = performance.now() + Math.max(500, KIT[m.k] ? hitAt(KIT[m.k]) + 120 : 0); this.hud.cooldown(m.k, m.ms); });
     on('mk', (m) => this.onMark(m));
     on('dash', (m) => this.onDash(m));
     // Eigenart ausgelöst: Fertigkeit ist sofort bereit und leuchtet
@@ -391,7 +395,8 @@ export class Game {
       this.intent.strikeUntil = s.action.until;
     }
     if (d && s.avatar?.wtype === 'bow') s.action.aim = d;
-    if (m.p && d) this.fx.projectile(s, d, m.p, m.tt || 300);
+    if (m.p && d && s.k === 'p') this.fx.autoShot(s, d, m.p, m.tt || 300);
+    else if (m.p && d) this.fx.projectile(s, d, m.p, m.tt || 300);
     else if (d && s.k === 'p' && s !== this.me) setTimeout(() => this.fx.slash(d.rx, (d.ry || 0) + 0.9, d.rz, '#ffffff', 1.3), 120);
     if (m.s === this.myId) this.sound.play(m.p === 'arrow' ? 'bow' : m.p ? 'cast' : 'swing', 0.5);
   }
@@ -432,15 +437,11 @@ export class Game {
     if (s.castRune) { s.castRune.t = s.castRune.life; s.castRune = null; }
     if (mine) { this.hud.castEnd(false); this.hud.kitUsed(def, m.b); }
     if (m.x !== undefined && def.type !== 'self') s.f = Math.atan2(m.x - s.rx, m.z - s.rz);
-    const step = def.hitMs || def.waveMs || 150;
-    // Nahkampf: eigene Bewegung je Fertigkeit (client/render/moves.js), sonst Zauber, Wurf oder Schuss
-    if (moveKey(def.id)) s.play('attack', 420, { kit: def });
-    else if (def.type === 'self') s.play('cast', 420, 'buff');
-    else s.play(def.magic || def.proj ? 'cast' : 'attack', def.look === 'flammen' ? def.waves * step : 420, def.magic ? 'castp' : 'skill');
-    if (s.avatar?.wtype === 'bow' && m.x !== undefined) { if (def.type === 'self') s.action.kind = 'buff'; else s.action.aim = d || { rx: m.x, rz: m.z }; }
+    s.charging = 0;
+    s.play('attack', 420, { kit: def });   // eigene Bewegung je Fertigkeit (client/render/moves.js)
+    if (s.avatar?.wtype === 'bow' && m.x !== undefined && def.type !== 'self') s.action.aim = d || { rx: m.x, rz: m.z };
     if (def.cd >= 9 && !def.ult) this.fx.shout(s, def.name + '!', 'skill');
-    if (def.proj && d && !def.ult) for (let k = 0; k < (def.hits || 1); k++) setTimeout(() => { if (this.ents.get(d.id) === d) this.fx.projectile(s, d, def.proj, Math.max(120, Math.hypot(d.rx - s.rx, d.rz - s.rz) / 22 * 1000), () => this.fx.mainHit(def, s, d), def.size); }, k * step);
-    this.fx.mainVfx(def, s, d, m.x, m.z);
+    this.fx.mainVfx(def, s, d, m.x, m.z);   // Geschosse fliegen darin selbst los (magicfx.js)
     if (m.b) this.fx.sparkleUp(s.rx, s.ry || 0, s.rz, def.icon.c, 14, 0.8);
     const distance = Math.hypot(s.rx - this.px, s.rz - this.pz);
     this.sound.main(def, mine ? 0.9 : 0.42 * Math.max(0, 1 - distance / 21));
@@ -489,7 +490,7 @@ export class Game {
       case 'petnew': { const e = this.ents.get(m.id); if (e) { this.fx.sparkleUp(e.rx, e.ry || 0, e.rz, '#fff3a0', 24, 1); this.fx.ring(e.rx, e.rz, '#fff3a0', 0.4, 2.4, 0.5); } if (m.id === this.myId) this.sound.play('quest'); break; }
       case 'bshield': { const e = this.ents.get(m.id); if (e) { this.fx.bossShield(e, m.on); if (m.on) this.sound.play('warn'); } break; }
       case 'enrage': { const e = this.ents.get(m.id); if (e) { e.enrage = performance.now() + 60000; this.fx.shout(e, 'RASEREI!', 'boss'); this.fx.ring(e.rx, e.rz, '#ff3a3a', 1, 8, 0.8); } this.sound.play('roar'); break; }
-      case 'chain': { const a = this.ents.get(m.a), b = this.ents.get(m.b); if (a && b) this.fx.chainBolt(a, b); break; }
+      case 'chain': { const a = this.ents.get(m.a), b = this.ents.get(m.b); if (a && b) this.fx.chainBolt(a, b, m.k); break; }
       case 'chest': { const e = this.ents.get(m.id); e?.open(0); break; }
       case 'mana': { const e = this.ents.get(m.id); if (e) this.fx.sparkleUp(e.rx, e.ry || 0, e.rz, '#8fb8ff', 12); break; }
       case 'equip': { const e = this.ents.get(m.id); if (e) this.fx.sparkleUp(e.rx, e.ry || 0, e.rz, '#ffffff', 8, 0.6); if (m.id === this.myId) this.sound.play('equip'); break; }

@@ -9,8 +9,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { GRAD, toon, outlineMat, geo, part, shadeHex } from './toon.js';
 import { gripGlove, hasTailoredBoots, buildHair, buildHat, hatCover, buildArmor, buildWeapon, buildShield, buildBoots, HAIR_STYLES_3D, setArmorModels } from './gear.js';
-import { drawString, setWeaponModels } from './weapons.js';
-import { bakeMove, moveKey } from './moves.js';
+import { arrowModel, drawString, setWeaponModels } from './weapons.js';
+import { bakeMove, hasCharge, moveKey } from './moves.js';
 
 export { toon, geo, part, HAIR_STYLES_3D };
 
@@ -711,7 +711,7 @@ export class Avatar {
         fist.position.copy(_axis).multiplyScalar(-0.066 / hand.scale.y);
         fist.quaternion.setFromUnitVectors(_wrist, _axis).multiply(_q.setFromEuler(GRIP_R.rot));
       }
-    } else if (this.shot?.move && this.wtype === 'scepter') this.weapon.quaternion.setFromEuler(GRIP_R.rot);
+    } else if (this.shot?.move && (this.wtype === 'scepter' || this.wtype === 'staff')) this.weapon.quaternion.setFromEuler(GRIP_R.rot);
     else if (this.wtype === 'bow' || this.wtype === 'scepter') {
       // Beidseitig lange Waffen tangential zur Hüfte tragen, auch wenn der Arm schwingt.
       const hand = this.weapon.parent;
@@ -726,6 +726,12 @@ export class Avatar {
       _carry.setFromAxisAngle(vertical, angle).multiply(_q);
       if (!bow) {
         _carry.slerp(scepterCast, THREE.MathUtils.smoothstep(_axis.y, 1.17, 1.66));
+      } else if (this.bowMove && this.bowMove.act.getEffectiveWeight() > 0.01 && this.bowMove.act.isScheduled()) {
+        // Lage des Bogens ist in die Bewegung eingebacken
+        const { act, q } = this.bowMove, n = q.length / 5 - 1, f = Math.min(0.9999, act.time / act.getClip().duration) * n, i = Math.floor(f) * 5;
+        _look.set(q[i], q[i + 1], q[i + 2], q[i + 3]).slerp(_q.set(q[i + 5], q[i + 6], q[i + 7], q[i + 8]), f % 1);
+        _carry.slerp(_look, Math.min(1, act.getEffectiveWeight() * 1.6));
+        this.drawn = (q[i + 4] + (q[i + 9] - q[i + 4]) * (f % 1)) * act.getEffectiveWeight();
       } else if (this.acts.bow?.isRunning()) {
         // Im Clip zeigt der ausgestreckte Arm nach +X. Die Sehne liegt im Modell auf +X,
         // daher zeigt die Schussrichtung des Bogens selbst entlang seiner lokalen -X-Achse.
@@ -779,11 +785,22 @@ export class Avatar {
       const hips = this.bones[B_('Hips')];
       if (hips) hips.position.y = base.restHipY;
     }
+    if (this.shot?.legs && this.baseKey === 'run' && !this.ride) this.runLegs(dt);
+    this.drawn = 0;
     this.updateGrip();
     if (this.weapon?.userData.string) {
       const action = this.acts.bow;
       const draw = this.aiming ? action.getEffectiveWeight() * THREE.MathUtils.smoothstep(action.time / action.getClip().duration, 0.08, 0.23) : 0;
-      drawString(this.weapon, this.bones[B_('RightHand')], draw * THREE.MathUtils.smoothstep((this.shot?.release || 0) - performance.now(), 0, 36));
+      const amount = Math.max(this.drawn, draw * THREE.MathUtils.smoothstep((this.shot?.release || 0) - performance.now(), 0, 36));
+      const pull = drawString(this.weapon, this.bones[B_('RightHand')], amount);
+      // Pfeil auf der Sehne
+      if (amount > 0.05 && !this.arrow) { this.arrow = arrowModel(); this.arrow.rotation.y = -Math.PI / 2; }
+      if (this.arrow) {
+        if (this.arrow.parent !== this.weapon) this.weapon.add(this.arrow);
+        this.arrow.visible = amount > 0.05;
+        this.arrow.scale.setScalar(1 / this.weapon.scale.x);
+        this.arrow.position.copy(pull).x -= 0.4 / this.weapon.scale.x;
+      }
     }
     this.glowT = (this.glowT || 0) + dt;
     if (this.wGlow) this.wGlow.value = this.glowT;
@@ -798,16 +815,25 @@ export class Avatar {
     }
   }
 
+  // Beine aus dem Laufen, während der Oberkörper eine Fertigkeit ausführt
+  runLegs(dt) {
+    const clip = base.clips[this.baseClip('run')] || base.clips.run;
+    this.legT = ((this.legT || 0) + dt) % clip.duration;
+    clip.legs ||= ['UpLeg', 'Leg', 'Foot'].flatMap((n) => ['Left', 'Right'].map((s) => clip.tracks.find((t) => t.name === B_(s + n) + '.quaternion'))).filter(Boolean).map((t) => [t.name.split('.')[0], t.createInterpolant()]);
+    for (const [bone, i] of clip.legs) { const v = i.evaluate(this.legT); this.bones[bone].quaternion.set(v[0], v[1], v[2], v[3]); }
+  }
+
   // Angriff passend zur Waffe
   // Angriffe: Auto-Angriffe laufen als Schlagfolge 1-2-3 (je Waffe eigene Kombo), Fertigkeiten nehmen den
   // stärksten Schlag, Zauber mit Geschoss eine eigene Wurf-Animation
   attack(kind, dur = 0.7, releaseMs = 250) {
-    if (this.wtype === 'bow' && kind !== 'buff') {
+    if (kind?.kit && this.move(kind.kit, kind.charge)) return;
+    if (this.wtype === 'bow' && kind !== 'buff' && !['self', 'party'].includes(kind?.kit?.type)) {
       this.fire('bow', dur, { fade: 0.09 });
       if (this.shot) this.shot.release = performance.now() + releaseMs;
       return;
     }
-    if (kind?.kit) { if (this.move(kind.kit)) return; kind = kind.kit.type === 'self' || kind.kit.type === 'party' ? 'cast' : 'skill'; }
+    if (kind?.kit) { kind = kind.kit.type === 'self' || kind.kit.type === 'party' ? 'cast' : 'skill'; }
     if (kind === 'buff') kind = 'cast';
     if (kind === 'castp' && base.clips.castSkill) return this.fire('castSkill', 0.85, { from: 0.25, to: 1.55 });
     if (kind === 'cast' || kind === 'castp') return this.fire('cast', 0.75, { from: 0.4, to: 1.7 });
@@ -829,16 +855,20 @@ export class Avatar {
     this.fire(key, Math.max(dur, (to - from) / 1.8), { from, to, fade: 0.1 });
   }
   // Eigene Bewegung einer Fertigkeit; false, wenn es keine gibt. Gebackene Clips teilen sich alle Figuren.
-  move(d) {
+  // Zauber abgebrochen: Ausholen beenden
+  cancelCharge() { if (this.shot?.charge) this.shot.end = 0; }
+  // charge = Zauberzeit in ms: Ausholen, bis die Fertigkeit ausgelöst wird.
+  move(d, charge = 0) {
     const id = moveKey(d.id);
-    if (!id || this.ride) return false;
-    const armed = !!this.weapon && this.wtype !== 'knuckle' && this.wtype !== 'bow', two = this.wtype === 'greatsword';
-    const key = ['zug', id, +armed, +two, d.at, d.hits, d.hitMs, d.waves, d.waveMs].join('_');
-    base.clips[key] ||= bakeMove(id, d, { armed, two }, base.scene);
+    if (!id || this.ride || (charge && !hasCharge(id))) return false;
+    const armed = !!this.weapon && this.wtype !== 'knuckle' && this.wtype !== 'bow', two = this.wtype === 'greatsword', bow = this.wtype === 'bow';
+    const key = ['zug', id, d.look, charge, +armed, +two, +bow, d.at, d.delay, d.hits, d.hitMs, d.waves, d.waveMs].join('_');
+    base.clips[key] ||= bakeMove(id, d, { armed, two, bow }, base.scene, charge / 1000);
     const c = base.clips[key], now = performance.now();
     this.combo = -1;
-    this.fire(key, c.duration, { fade: 0.05 });
-    if (this.shot) { this.shot.hold = c.userData.run ? now + c.duration * 1000 : now + c.userData.hold; this.shot.move = true; }
+    this.fire(key, c.duration, { fade: charge ? 0.12 : 0.05 });
+    this.bowMove = bow && c.userData.bow ? { act: this.acts[key], q: c.userData.bow } : null;
+    if (this.shot) { this.shot.hold = c.userData.run ? now + c.duration * 1000 : now + c.userData.hold; this.shot.move = true; this.shot.legs = c.userData.run === 2; this.shot.charge = !!charge; }
     return c.duration;
   }
   hurt() { this.fire('hurt', 0.4, { soft: true, from: 0.05, to: 0.7 }); }

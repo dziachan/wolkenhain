@@ -4,11 +4,11 @@
 // Spuren und Doppelgänger werden aus der echten Bewegung der Figur gewonnen (client/render/moves.js), Einschläge liegen bei d.at.
 import * as THREE from 'three';
 import { pavedAt, zoneAt } from '../../shared/maps.js';
-import { TEX, V, later, snd, add, glowMat, H, pos, headOf, spikes, dome, bolt, beam, wings, icon, orbit, rise, feathers, bang, focusLines, crescent, crack, dust, swirl, ctex } from './skillfx.js';
+import { TEX, V, later, snd, add, glowMat, H, pos, headOf, spikes, dome, bolt, beam, wings, icon, orbit, rise, feathers, bang, crescent, crack, dust, swirl, ctex } from './skillfx.js';
 
 const TAU = Math.PI * 2;
 const rnd = (a = 1) => (Math.random() - 0.5) * 2 * a;
-const X = {
+export const X = {
   // Windstreifen für Wirbelstürme, waagrecht nahtlos
   streaks: () => ctex('m_streaks', 256, 128, (x) => {
     for (let k = 0; k < 26; k++) {
@@ -44,17 +44,17 @@ const X = {
 };
 
 // Ringe, Runen und Spritzer in deckender Farbe: leuchtend würde Rot auf grünem Gras zu Gelb, und alle Wege sähen gleich aus
-const paint = (fx, fn) => { const n = fx.decals.length; fn(); for (const d of fx.decals.slice(n)) d.m.material.blending = THREE.NormalBlending; };
-const ring = (fx, ...a) => paint(fx, () => fx.ring(...a));
-const rune = (fx, ...a) => paint(fx, () => fx.rune(...a));
-const shock = (fx, x, z, c, r, n = 3, step = 90) => { for (let k = 0; k < n; k++) later(k * step, () => ring(fx, x, z, k % 2 ? '#ffffff' : c, 0.3, r * (1 + k * 0.35), 0.45 + k * 0.1, 0.15 + k * 0.03)); };
-function burst(fx, x, y, z, c, n = 10, sp = 3, size = 0.5, life = 0.5, up = 1) {
+export const paint = (fx, fn) => { const n = fx.decals.length; fn(); for (const d of fx.decals.slice(n)) d.m.material.blending = THREE.NormalBlending; };
+export const ring = (fx, ...a) => paint(fx, () => fx.ring(...a));
+export const rune = (fx, ...a) => paint(fx, () => fx.rune(...a));
+export const shock = (fx, x, z, c, r, n = 3, step = 90) => { for (let k = 0; k < n; k++) later(k * step, () => ring(fx, x, z, k % 2 ? '#ffffff' : c, 0.3, r * (1 + k * 0.35), 0.45 + k * 0.1, 0.15 + k * 0.03)); };
+export function burst(fx, x, y, z, c, n = 10, sp = 3, size = 0.5, life = 0.5, up = 1) {
   n = Math.max(3, Math.round(n * fx.q));
   for (let k = 0; k < n; k++) { const a = Math.random() * TAU, v = sp * (0.3 + Math.random() * 0.7); fx.particle({ map: X.drop(), tint: c, normal: true, x, y, z, vx: Math.cos(a) * v, vz: Math.sin(a) * v, vy: up * (1.5 + Math.random() * 3), g: -12, s: size * (0.5 + Math.random() * 0.7), s1: 0.08, life: life * (0.7 + Math.random() * 0.6) }); }
 }
 
 // Halter für geliehene Formen: am Ende nur aushängen, nicht freigeben
-const hold = (fx, life, fn) => { const g = new THREE.Group(); return add(fx, g, life, (k, dt, d) => { fn(g, k, dt, d); if (k >= 1) g.clear(); }); };
+export const hold = (fx, life, fn) => { const g = new THREE.Group(); return add(fx, g, life, (k, dt, d) => { fn(g, k, dt, d); if (k >= 1) g.clear(); }); };
 
 // ------------------------------------------------------------------ Spuren aus der Bewegung
 function reach(W) {   // Klingenspitze in den Maßen der Waffe
@@ -64,14 +64,14 @@ function reach(W) {   // Klingenspitze in den Maßen der Waffe
   return (W.userData.tip = y);
 }
 const LIMB = { rh: 'RightHand', lh: 'LeftHand', rf: 'RightFoot', lf: 'LeftFoot' };
-function edge(av, part, w) {
+export function edge(av, part, w) {
   if (part === 'w' && av.weapon) { const W = av.weapon; W.updateWorldMatrix(true, false); const t = reach(W); return [W.localToWorld(V(0, t * 1.12, 0)), W.localToWorld(V(0, t * 0.3, 0))]; }
   const b = av.bones['mixamorig' + (LIMB[part] || 'RightHand')]; b.updateWorldMatrix(true, false);
   const p = b.getWorldPosition(V()), up = b.parent.getWorldPosition(V()).sub(p).normalize();
   return [p.clone().addScaledVector(up, -w * 0.5), p.clone().addScaledVector(up, w)];
 }
 // Band durch eine laufende Punktefolge. sample(t) liefert [außen, innen] oder null
-function ribbon(fx, sample, { life = 0.6, keep = 0.16, c = '#ffffff', core = '#ffffff', a = 0.9, glow = false } = {}) {
+export function ribbon(fx, sample, { life = 0.6, keep = 0.16, c = '#ffffff', core = '#ffffff', a = 0.9, glow = false } = {}) {
   const N = 150, geo = new THREE.BufferGeometry(), P = new Float32Array(N * 9), C = new Float32Array(N * 12), idx = [];
   for (let i = 0; i < N - 1; i++) for (let j = 0; j < 2; j++) { const q = i * 3 + j; idx.push(q, q + 1, q + 3, q + 1, q + 4, q + 3); }
   geo.setIndex(idx); geo.setAttribute('position', new THREE.BufferAttribute(P, 3)); geo.setAttribute('color', new THREE.BufferAttribute(C, 4));
@@ -95,13 +95,13 @@ function ribbon(fx, sample, { life = 0.6, keep = 0.16, c = '#ffffff', core = '#f
   });
 }
 // Spur einer Klinge, Hand oder eines Fußes zwischen zwei Zeitpunkten (ms)
-function trail(fx, src, part, { from = 0, to = 400, w = 0.32, ...o } = {}) {
+export function trail(fx, src, part, { from = 0, to = 400, w = 0.32, ...o } = {}) {
   const av = src.avatar; if (!av) return;
   later(from, () => { if (src.avatar === av) ribbon(fx, () => (src.dead || src.avatar !== av ? null : edge(av, part, w)), { life: (to - from) / 1000, ...o }); });
 }
 
 // ------------------------------------------------------------------ Doppelgänger
-function spiritMat(c, a) {
+export function spiritMat(c, a) {
   const m = new THREE.MeshLambertMaterial({ color: c, emissive: c, emissiveIntensity: 0.55, transparent: true, depthWrite: false, opacity: a });
   m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', 'float rim = pow(1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition))), 1.6);\n outgoingLight = mix(outgoingLight, vec3(1.0), rim * 0.55);\n diffuseColor.a *= 0.35 + rim * 0.9;\n#include <opaque_fragment>'); };
   return m;
@@ -136,7 +136,7 @@ export function spirit(fx, ent, { c = '#ffffff', life = 0.4, a = 0.6, scale = 1,
     if (k >= 1) { g.clear(); mat.dispose(); if (!live) sk.dispose(); }
   });
 }
-const ghosts = (fx, src, c, from, to, step = 45, o = {}) => { for (let t = from; t <= to; t += step / Math.max(0.5, fx.q)) later(t, () => { if (!src.dead) spirit(fx, src, { c, life: 0.32, a: 0.6, ...o }); }); };
+export const ghosts = (fx, src, c, from, to, step = 45, o = {}) => { for (let t = from; t <= to; t += step / Math.max(0.5, fx.q)) later(t, () => { if (!src.dead) spirit(fx, src, { c, life: 0.32, a: 0.6, ...o }); }); };
 
 // ------------------------------------------------------------------ Riesenfaust, Felsen, Schilde, Wirbel
 let fistGeo = null;
@@ -164,7 +164,7 @@ function fistShot(fx, a, b, { c = '#ff6a2a', size = 1, ms = 120, stay = 0.12, st
   });
 }
 // Druckring quer zur Schlagrichtung
-function airRing(fx, p, yaw, { r = 1.6, c = '#ffffff', life = 0.32, move = 1.5, delay = 0, w = 0.2 } = {}) {
+export function airRing(fx, p, yaw, { r = 1.6, c = '#ffffff', life = 0.32, move = 1.5, delay = 0, w = 0.2 } = {}) {
   later(delay, () => {
     const m = new THREE.Mesh(new THREE.RingGeometry(1 - w, 1, 40), glowMat(c)); m.position.copy(p); m.rotation.y = yaw;
     add(fx, m, life, (k) => { const e = 1 - (1 - k) ** 3; m.scale.setScalar(0.2 + r * e); m.position.set(p.x + Math.sin(yaw) * move * e, p.y, p.z + Math.cos(yaw) * move * e); m.material.opacity = 1 - k; });
@@ -177,7 +177,7 @@ function turf(fx, x, z) {
   return { forest: '#5f9448', hills: '#9aa85a', moor: '#6f8058' }[zoneAt(x, z)] || '#7fa552';
 }
 // Bodenplatten kippen nach außen auf und versinken wieder
-function slabs(fx, x, z, { n = 9, r = 2.4, c = '#8f7350', h = 0.9, life = 1.3, dir = null, tilt = 0.75 } = {}) {
+export function slabs(fx, x, z, { n = 9, r = 2.4, c = '#8f7350', h = 0.9, life = 1.3, dir = null, tilt = 0.75 } = {}) {
   n = Math.max(4, Math.round(n * (0.5 + fx.q / 2)));
   for (let k = 0; k < n; k++) {
     const a = dir ?? (k / n * TAU + rnd(0.15)), px = x + Math.sin(a) * r, pz = z + Math.cos(a) * r, s = h * (0.75 + Math.random() * 0.5);
@@ -194,7 +194,7 @@ function shieldWall(fx, x, z, yaw, { size = 2.4, move = 0, life = 0.5, c = '#a8d
   g.rotation.y = yaw; const y0 = H(fx, x, z) + size * 0.5 + y;
   add(fx, g, life, (k) => { const e = 1 - (1 - k) ** 2, s = size * (k < 0.15 ? 0.5 + k / 0.3 : 1 + (k - 0.15) * grow); g.position.set(x + Math.sin(yaw) * move * e, y0, z + Math.cos(yaw) * move * e); g.scale.setScalar(s); for (const m of g.children) m.material.opacity = m.userData.o * (k > 0.55 ? (1 - k) / 0.45 : 1); });
 }
-function tornado(fx, at, { r = 2, h = 4, c = '#c8f4ff', life = 1, base = 0.35, speed = 9 } = {}) {
+export function tornado(fx, at, { r = 2, h = 4, c = '#c8f4ff', life = 1, base = 0.35, speed = 9 } = {}) {
   const g = new THREE.Group(), T = [];
   for (let k = 0; k < 3; k++) {
     const pts = []; for (let i = 0; i <= 10; i++) { const u = i / 10; pts.push(new THREE.Vector2(r * (base + (1 - base) * u ** 1.5) * (1 - k * 0.2) + 0.05, h * u)); }
@@ -209,7 +209,7 @@ function tornado(fx, at, { r = 2, h = 4, c = '#c8f4ff', life = 1, base = 0.35, s
   });
 }
 // der Himmel zersplittert, Scherben fallen
-function skyBreak(fx, x, y, z, { c = '#ffd0a0', size = 11, life = 1.1 } = {}) {
+export function skyBreak(fx, x, y, z, { c = '#ffd0a0', size = 11, life = 1.1 } = {}) {
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: X.shatter(), color: c, transparent: true, depthWrite: false, depthTest: false })); sp.position.set(x, y, z); sp.renderOrder = 22;
   add(fx, sp, life, (k) => { sp.scale.setScalar(size * (k < 0.08 ? k / 0.08 : 1 + (k - 0.08) * 0.12)); sp.material.opacity = k < 0.5 ? 1 : 1 - (k - 0.5) / 0.5; });
   const n = Math.round(22 * fx.q) + 6;
@@ -221,17 +221,17 @@ function skyBreak(fx, x, y, z, { c = '#ffd0a0', size = 11, life = 1.1 } = {}) {
   snd(fx, 'ice', 1, x, z);
 }
 // Anime-Schnitt: eine einzige lange Linie quer durchs Bild
-function cut(fx, x, y, z, { ang = 0.2, len = 7, w = 0.7, c = '#ffffff', life = 0.4, delay = 0 } = {}) {
+export function cut(fx, x, y, z, { ang = 0.2, len = 7, w = 0.7, c = '#ffffff', life = 0.4, delay = 0 } = {}) {
   later(delay, () => { for (const [col, s, o] of [[c, 2.1, 0.95], ['#ffffff', 0.9, 1]]) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: X.cut(), color: col, transparent: true, depthWrite: false, depthTest: false, rotation: ang })); sp.position.set(x, y, z); sp.renderOrder = 23; add(fx, sp, life, (k) => { const e = Math.min(1, k / 0.16); sp.scale.set(len * (0.15 + 0.85 * e), w * s * (k < 0.16 ? 1 : 1 - (k - 0.16) / 0.84), 1); sp.material.opacity = o; }); } });
 }
 // Feuersäule als Schlange, die sich nach oben windet
-function coil(fx, x, y, z, { c = '#ff6a1a', r = 1, h = 6, life = 0.55, turns = 2.2, w = 0.8 } = {}) {
+export function coil(fx, x, y, z, { c = '#ff6a1a', r = 1, h = 6, life = 0.55, turns = 2.2, w = 0.8 } = {}) {
   for (const q of [0, Math.PI]) ribbon(fx, (t) => { const u = t / life, a = q + u * turns * TAU, R = r * (1 - u * 0.45); return [V(x + Math.cos(a) * R, y + u * h + w * 0.5, z + Math.sin(a) * R), V(x + Math.cos(a) * R * 0.8, y + u * h - w * 0.5, z + Math.sin(a) * R * 0.8)]; }, { life, keep: 0.3, c, core: '#fff0b0' });
 }
-const flames = (fx, x, y, z, n, r, c = '#ff8a3a', vy = 4) => rise(fx, x, y, z, TEX.flame(), { n, r, size: 1.5, vy, life: 0.55, c, delay: 6 });
+export const flames = (fx, x, y, z, n, r, c = '#ff8a3a', vy = 4) => rise(fx, x, y, z, TEX.flame(), { n, r, size: 1.5, vy, life: 0.55, c, delay: 6 });
 // Ziel fliegt kurz in die Luft (Bosse wackeln nur)
-function lift(e, h, ms) { if (e?.k === 'm') e.lift = { t: performance.now(), h: e.def?.boss ? Math.min(0.35, h * 0.2) : h, ms }; }
-function around(fx, x, z, r, fn) { for (const e of fx.game.ents.values()) if (e.k === 'm' && !e.dead && Math.hypot(e.rx - x, e.rz - z) < r) fn(e); }
+export function lift(e, h, ms) { if (e?.k === 'm') e.lift = { t: performance.now(), h: e.def?.boss ? Math.min(0.35, h * 0.2) : h, ms }; }
+export function around(fx, x, z, r, fn) { for (const e of fx.game.ents.values()) if (e.k === 'm' && !e.dead && Math.hypot(e.rx - x, e.rz - z) < r) fn(e); }
 // die eigene Waffe als Riese; wie(k) setzt Lage und Größe
 function giantWeapon(fx, src, life, place, tint = null) {
   const W = src.avatar?.weapon; if (!W || src.avatar.wtype === 'knuckle') return null;

@@ -2,7 +2,7 @@
 import { G, notice } from './game.js';
 import { mitigate } from '../shared/formulas.js';
 import { SKILLS } from '../shared/data/skills.js';
-import { PATHS, KIT, PATH_LEVEL, FORM_LEVEL, MOD_LEVEL, MASTER_LEVEL, pathChangeCost, pathCode, kitDef, kitFor, kitKnown, kitMul } from '../shared/data/paths.js';
+import { PATHS, KIT, PATH_LEVEL, FORM_LEVEL, MOD_LEVEL, MASTER_LEVEL, pathChangeCost, pathCode, hitAt, kitDef, kitFor, kitKnown, kitMul } from '../shared/data/paths.js';
 import { moveWithCollision } from '../shared/path.js';
 import { GCD } from '../shared/constants.js';
 import { physDamage, magicDamage, damageMob, healPlayer, partyNear, addBuff } from './combat.js';
@@ -278,7 +278,7 @@ export function execKit(p, d, target, x, z) {
   if (boost > 1) p.empower = null;
   p.mp = Math.max(0, p.mp - p.s.maxMp * d.mp);
   p.cd[d.id] = now + d.cd * 1000;
-  p.gcdUntil = now + Math.max(GCD * 1000, (d.at || 0) + 120);   // eine ausgeholte Fertigkeit erst zu Ende schlagen
+  p.gcdUntil = now + Math.max(GCD * 1000, hitAt(d) + 120);   // eine ausgeholte Fertigkeit erst zu Ende schlagen
   if (d.type !== 'self') p.combatUntil = target ? now + 6000 : p.combatUntil;
   p.send({ t: 'cd', k: d.id, ms: d.cd * 1000 });
   if (target) { x ??= target.x; z ??= target.z; }
@@ -317,7 +317,7 @@ export function execKit(p, d, target, x, z) {
       break;
     case 'target':
       if (!target) break;   // Lebensstrahl ohne Gegner: nur Heilung
-      for (let h = 0; h < (d.hits || 1); h++) inst.later((d.proj ? Math.round(dist(p, target) / 22 * 1000) + 80 : d.ult ? 520 : 110) + h * (d.hitMs || 130), () => {
+      for (let h = 0; h < (d.hits || 1); h++) inst.later(hitAt(d) + (d.proj ? Math.round(dist(p, target) / 22 * 1000) : 0) + h * (d.hitMs || 130), () => {
         if (target.inst !== inst || !ok()) return;
         let sum = target.dead ? 0 : hit(p, d, target, mult);
         sum += splashHit(p, d, target, mult);
@@ -329,7 +329,7 @@ export function execKit(p, d, target, x, z) {
             const m = nearest(inst, from, 7, seen);
             if (!m) break;
             seen.add(m.id);
-            inst.near(p, { t: 'fx', fx: 'chain', a: from.id, b: m.id });
+            inst.near(p, { t: 'fx', fx: 'chain', a: from.id, b: m.id, k: d.id });
             sum += hit(p, c, m, mult * f, { side: 1 });
             from = m; f *= 0.9;
           }
@@ -354,7 +354,7 @@ export function execKit(p, d, target, x, z) {
       break;
     }
     case 'ground':
-      for (let w = 0; w < (d.waves || 1); w++) inst.later((d.delay || 0.25) * 1000 + w * (d.waveMs || 400), () => {
+      for (let w = 0; w < (d.waves || 1); w++) inst.later(hitAt(d) + w * (d.waveMs || 400), () => {
         if (!ok()) return;
         groupHit(p, d, inst.mobsNear(x, z, d.radius), mult, x, z);
         if (w === 0 && d.zone) groundZone(p, d, x, z);
@@ -363,7 +363,7 @@ export function execKit(p, d, target, x, z) {
     case 'trap': {
       inst.near({ x, z }, { t: 'fx', fx: 'zone', k: d.look, x, z, r: d.radius * 0.5, ms: 10000, id: `${p.id}:${now}` });
       let done = false;
-      for (let k = 1; k <= 40; k++) inst.later(300 + k * 240, () => {
+      for (let k = 1; k <= 40; k++) inst.later(hitAt(d) + k * 240, () => {
         if (done || !ok() || !inst.mobsNear(x, z, 1.5).length) return;
         done = true;
         inst.near({ x, z }, { t: 'fx', fx: 'schnapp', x, z, r: d.radius, id: `${p.id}:${now}` });
@@ -372,7 +372,7 @@ export function execKit(p, d, target, x, z) {
       break;
     }
     case 'burst':   // alles mit dem passenden Zustand im Umkreis platzt
-      inst.later(140, () => {
+      inst.later(hitAt(d), () => {
         if (!ok()) return;
         const list = inst.mobsNear(p.x, p.z, d.range).filter((m) => stacksOf(p, m, d.eat));
         for (const m of list) {

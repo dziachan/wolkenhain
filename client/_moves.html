@@ -1,5 +1,5 @@
 <!doctype html><html><head><meta charset="utf-8">
-<!-- Entwicklerseite: Filmstreifen einer Nahkampf-Fertigkeit mit angehaltener Uhr (tools/move-shots.mjs) -->
+<!-- Entwicklerseite: Filmstreifen einer Fertigkeit mit angehaltener Uhr (tools/move-shots.mjs) -->
 <script type="importmap">{ "imports": { "three": "../vendor/three/three.module.js", "three/addons/": "../vendor/three-addons/" } }</script>
 <link rel="stylesheet" href="style.css">
 <style>body{margin:0;overflow:hidden} #out{position:fixed;left:0;top:0;z-index:99} .labels{display:none}</style></head><body><div id="g"></div><canvas id="out"></canvas>
@@ -9,7 +9,7 @@ import { Scene3D } from './render/scene.js';
 import { FX } from './render/fx.js';
 import { loadAvatars, makeAvatar } from './render/avatar.js';
 import { ITEMS } from '../shared/data/items.js';
-import { KIT, kitDef } from '../shared/data/paths.js';
+import { KIT, kitDef, hitAt } from '../shared/data/paths.js';
 import { SKILLS } from '../shared/data/skills.js';
 const s3d = new Scene3D(document.getElementById('g'));
 s3d.setMood('overworld');
@@ -29,32 +29,53 @@ const step = (dt) => {
   for (const j of jobs.filter((j) => j.t <= now)) { jobs.splice(jobs.indexOf(j), 1); j.f(); }
   src.avatar.update(dt); dst.avatar.update(dt); fx.update(dt);
 };
-// id, Waffe, Zeitpunkte in ms, o: { fx: Effekte zeigen, yaw: Kamera, dist, ziel: Abstand des Gegners }
+// was der Server zusätzlich meldet: Bodenzonen, platzende Zustände, einzelne Blitze
+const server = (def) => {
+  const H = hitAt(def), x = dst.rx, z = 0, send = (ms, m) => window.setTimeout(() => fx.buildFx(m), ms);
+  if (def.zone) send(H, { fx: 'zone', k: def.look, x, z, r: def.zone.r, ms: def.zone.dur * 1000 });
+  if (def.type === 'trap') { send(0, { fx: 'zone', k: def.look, x, z, r: def.radius * 0.5, ms: 10000, id: 'f' }); send(H + 700, { fx: 'schnapp', x, z, r: def.radius, id: 'f' }); }
+  if (def.type === 'burst') send(H, { fx: def.look, x, z, r: 2.4 });
+  if (def.look === 'gewitter') for (let w = 0; w < def.waves; w++) send(H + w * def.waveMs, { fx: 'blitz', x: x + (w % 3) - 1, z: (w % 2) * 2 - 1 });
+  if (def.chain) for (let k = 0; k < 3; k++) window.setTimeout(() => fx.chainBolt({ k: 'm', rx: x + k * 2, ry: 0, rz: k % 2 * 2, headY: () => 2 }, { k: 'm', rx: x + k * 2 + 2, ry: 0, rz: (k + 1) % 2 * 2, headY: () => 2 }, def.id), H + 60);
+};
+// id, Waffe, Zeitpunkte in ms (negativ = während der Zauberzeit), o: { fx: Effekte zeigen, dist, ziel: Abstand des Gegners, code: Ausbau }
 window.strip = async (id, cls, weapon, times, o = {}) => {
-  const def = KIT[id] ? kitDef(id, '') || KIT[id] : { ...SKILLS[id], id };
+  const auto = id.startsWith('schuss-') && id.slice(7), def = auto ? { id, name: '' } : KIT[id] ? kitDef(id, o.code || '') || KIT[id] : { ...SKILLS[id], id };
   performance.now = () => now; window.setTimeout = (f, ms = 0) => { jobs.push({ t: now + ms, f }); return 0; };
   if (src) s3d.scene.remove(src.avatar.root);
-  fx.clear(); jobs = [];
+  fx.zones?.clear(); fx.clear(); jobs = [];
   src = mk({ ...base, cls, weapon: ITEMS[weapon]?.look, body: ITEMS[o.body || 'kampfanzug']?.look }, 0, 0, Math.PI / 2);
   game.me = src;
   const far = def.type === 'line' || def.type === 'cone' ? 4 : 2.2;
   dst.rx = o.ziel ?? far; dst.avatar.root.position.x = dst.rx; dst.avatar.root.rotation.y = -Math.PI / 2;
   if (o.fx) s3d.scene.add(dst.avatar.root); else s3d.scene.remove(dst.avatar.root);
   const size = o.size || 260, out = document.getElementById('out');
-  out.width = times.length * size; out.height = size;
+  const W = Math.round(size * (o.fx ? 1.34 : 1)), cols = o.cols || times.length;
+  out.width = Math.min(cols, times.length) * W; out.height = Math.ceil(times.length / cols) * size;
   const ctx = out.getContext('2d');
-  s3d.distTarget = s3d.dist = o.dist || 11; s3d.target.set(o.fx ? 1 : 0, o.ty ?? 0.6, 0);
+  s3d.distTarget = s3d.dist = o.dist || 11; s3d.target.set(o.fx ? dst.rx * 0.5 : 0, o.ty ?? 0.6, 0);
   for (let k = 0; k < 10; k++) { step(1 / 60); s3d.update(1 / 60, null); }
+  if (def.cast) {
+    src.avatar.attack({ kit: def, charge: def.cast * 1000 });
+    if (o.fx) fx.chargeVfx(def, src, dst, dst.rx, dst.rz, def.cast * 1000);
+  }
+  let started = false;
+  const start = () => {
+  started = true;
+  if (auto) { src.avatar.attack('attack', 0.6, 240); fx.autoShot(src, dst, auto, 480); return; }
   src.avatar.attack({ kit: def });
   const at = def.type === 'self' ? null : dst;
-  if (o.fx) { if (KIT[id]) fx.mainVfx(def, src, at, dst.rx, dst.rz); else fx.skillFx(def, src, at, dst.rx, dst.rz); }
-  const t0 = now;
+  if (o.fx) { if (KIT[id]) fx.mainVfx(def, src, at, dst.rx, dst.rz); else fx.skillFx(def, src, at, dst.rx, dst.rz); if (KIT[id]) server(def); }
+  };
+  const t0 = now + (def.cast || 0) * 1000;
   for (const t of times) {
-    while (now - t0 < t) step(1 / 60);
+    while (now - t0 < t) { if (!started && now >= t0) start(); step(1 / 60); }
+    if (!started && now >= t0) start();
     s3d.shake = 0; s3d.update(0.0001, null); s3d.render();
-    const c = s3d.renderer.domElement, sw = c.width, sh = c.height, crop = Math.min(sw, sh) * (o.crop || 0.8);
-    ctx.drawImage(c, sw / 2 - crop / 2, sh * (o.cy ?? 0.44) - crop / 2, crop, crop, times.indexOf(t) * size, 0, size, size);
-    ctx.fillStyle = '#000'; ctx.font = 'bold 14px sans-serif'; ctx.fillText((t === times[0] ? id + ' ' + def.name + ' ' : '') + t + ' ms', times.indexOf(t) * size + 4, 15);
+    const c = s3d.renderer.domElement, i = times.indexOf(t), sw = c.width, sh = c.height, crop = Math.min(sw, sh) * (o.crop || 0.8);
+    const cw = crop * W / size, X = i % cols * W, Y = Math.floor(i / cols) * size;
+    ctx.drawImage(c, sw / 2 - cw / 2, sh * (o.cy ?? 0.5) - crop / 2, cw, crop, X, Y, W, size);
+    ctx.fillStyle = '#000'; ctx.font = 'bold 14px sans-serif'; ctx.fillText((t === times[0] ? id + ' ' + def.name + ' ' : '') + t + ' ms', X + 4, Y + 15);
   }
   return def.at || 0;
 };

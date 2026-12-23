@@ -225,6 +225,16 @@ export function setWeaponModels(m) { MODELS = m; }
 let wMat = null;
 const glowMats = new Map();
 const stringAxis = V(0, 1, 0), pull = V(0, 0, 0), delta = V(0, 0, 0);
+// Pfeil mit Spitze nach +Z, Mitte im Ursprung
+export function arrowModel(c = '#ffe9b0', s = 1) {
+  const g = new THREE.Group(), wood = new THREE.MeshLambertMaterial({ color: '#a8763c', emissive: '#3a2410' }), tip = new THREE.MeshLambertMaterial({ color: c, emissive: c, emissiveIntensity: 0.55 });
+  const put = (form, m, z, rx = Math.PI / 2, rz = 0) => { const o = new THREE.Mesh(form, m); o.position.z = z; o.rotation.set(rx, 0, rz); g.add(o); return o; };
+  put(geo('pfeil_s', () => new THREE.CylinderGeometry(0.016, 0.016, 0.78, 6)), wood, 0);
+  put(geo('pfeil_t', () => new THREE.ConeGeometry(0.052, 0.17, 4)), tip, 0.46);
+  for (let k = 0; k < 3; k++) { const f = new THREE.Mesh(geo('pfeil_f', () => new THREE.PlaneGeometry(0.075, 0.2)), tip); f.position.set(Math.cos(k * 2.09) * 0.04, Math.sin(k * 2.09) * 0.04, -0.33); f.rotation.set(-Math.PI / 2, 0, 0); f.rotation.order = 'ZXY'; f.rotation.z = k * 2.09; g.add(f); }
+  tip.side = THREE.DoubleSide; g.scale.setScalar(s);
+  return g;
+}
 export function drawString(bow, hand, amount) {
   const links = bow.userData.string;
   if (!links) return;
@@ -240,6 +250,7 @@ export function drawString(bow, hand, amount) {
     link.scale.y = delta.subVectors(end, pull).length();
     link.quaternion.setFromUnitVectors(stringAxis, delta.normalize());
   }
+  return pull;
 }
 
 function modeledWeapon(W, key) {

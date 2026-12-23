@@ -1,4 +1,4 @@
-// Eigene Bewegungen der Nahkampf-Fertigkeiten. Jede Fertigkeit ist eine kleine Choreografie aus Haltungen;
+// Eigene Bewegungen der Fertigkeiten: hier der Nahkampf, Zauber, Bogen und Heilung in spellmoves.js. Jede Fertigkeit ist eine kleine Choreografie aus Haltungen;
 // Hände und Füße werden per inverser Kinematik gesetzt und als AnimationClip für das Spielmodell gebacken.
 //
 // Haltung (alle Werte in Modell-Metern bzw. Bogenmaß, Figur schaut nach +Z, links ist +X):
@@ -7,8 +7,10 @@
 //   R L  rechte / linke Hand, gemessen von der Schulter, in Blickrichtung des Körpers
 //   F G  rechter / linker Fuß (Knöchel, 0.11 = Boden)      a  0 = Füße stehen am Boden, 1 = hängen an der Hüfte (Sprung)
 //   b  Klingenrichtung        o  Ellbogen nach außen [rechts, links] 0…1        w  1 = linke Hand frei trotz Zweihänder
-// Was in einer Haltung fehlt, bleibt wie in der vorigen. Zeit in Sekunden; der Treffer liegt genau bei d.at (shared/data/paths.js).
+// Was in einer Haltung fehlt, bleibt wie in der vorigen. Zeit in Sekunden; der Treffer liegt genau bei hitAt(d) (shared/data/paths.js).
 import * as THREE from 'three';
+import { hitAt } from '../../shared/data/paths.js';
+import { spellMoves } from './spellmoves.js';
 
 const PI2 = Math.PI * 2;
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -16,7 +18,7 @@ const EASE = {
   l: (k) => k, i: (k) => k * k * k, o: (k) => 1 - (1 - k) ** 3, io: (k) => k * k * (3 - 2 * k),
   b: (k) => 1 + 2.2 * (k - 1) ** 3 + 1.2 * (k - 1) ** 2,   // schwingt leicht über
 };
-const START = { h: [0, -0.05, 0], r: [0, 0, 0], s: [0, 0, 0], n: [0, 0, 0], R: [0.05, -0.08, 0.27], L: [-0.05, -0.08, 0.3], F: [-0.17, 0.11, -0.15], G: [0.17, 0.11, 0.16], a: [0], b: [0.1, 0.8, 0.55], o: [0.25, 0.25], w: [0] };
+const START = { h: [0, -0.05, 0], r: [0, 0, 0], s: [0, 0, 0], n: [0, 0, 0], R: [0.05, -0.08, 0.27], L: [-0.05, -0.08, 0.3], F: [-0.17, 0.11, -0.15], G: [0.17, 0.11, 0.16], a: [0], b: [0.1, 0.8, 0.55], o: [0.25, 0.25], w: [0], d: [0, 0] };
 const k = (t, p = {}, e = 'io') => ({ t, p, e });
 const wide = { F: [-0.34, 0.11, 0], G: [0.34, 0.11, 0] };
 const lunge = { F: [-0.17, 0.13, -0.42], G: [0.14, 0.11, 0.5] };
@@ -196,10 +198,12 @@ const M = {
   bollwerk: (d, H) => M.waechter2(d, 0.3),
   hart: () => M.waechter3(),
 };
+Object.assign(M, spellMoves({ k, rest, both, START, PI2, wide, lunge }));
 const ALIAS = { k_schrei: 'ruf', v_mut: 'ruf', k_spott: 'spott', k_bollwerk: 'bollwerk', f_konter: 'hart', f_atem: 'atem', v_verschnaufen: 'atem', f_rausch: 'sturm3' };
-const RUN = { klingentanz4: 1 };
+const RUN = { klingentanz4: 1, feuer2: 2, schnell: 2 };   // läuft beim Gehen weiter; 2 = die Beine laufen dabei wirklich
 
 export const moveKey = (id) => (M[ALIAS[id] || id] ? ALIAS[id] || id : null);
+export const hasCharge = (id) => !!M[id + 'z'];
 export const MOVE_IDS = Object.keys(M);
 
 // ------------------------------------------------------------------ Inverse Kinematik und Backen
@@ -229,7 +233,7 @@ function frame(dir, bend) {
 }
 const eul = (v, k = 1) => new THREE.Quaternion().setFromEuler(new THREE.Euler(v[0] * k, v[1] * k, v[2] * k, 'YXZ'));
 
-function solve(P, two, out, armed) {
+function solve(P, { two, armed, bow }, out) {
   const { q, p, frames } = rig, W = {};
   const root = eul(P.r), yaw = eul([0, P.r[1], 0]);
   const hip = p.Hips.clone().add(V(...P.h).applyQuaternion(yaw));
@@ -261,7 +265,17 @@ function solve(P, two, out, armed) {
   const blade = V(...P.b).normalize().applyQuaternion(root);
   const arm = (s, goal, out2) => limb(s, 'Arm', 'ForeArm', shoulder(s), goal, V((s === 'Left' ? 1 : -1) * (0.3 + out2), -1 + out2, -0.35).applyQuaternion(root), 1);
   for (const s of ['Left', 'Right']) W[s + 'Shoulder'] = chest.clone().multiply(q[s + 'Shoulder']);
-  const right = arm('Right', shoulder('Right').add(V(...P.R).applyQuaternion(root)), P.o[0]);
+  const free = shoulder('Left').add(V(...P.L).applyQuaternion(root)), goal = shoulder('Right').add(V(...P.R).applyQuaternion(root));
+  // Bogen: der linke Arm zeigt in Schussrichtung, die rechte Hand liegt auf der Sehne
+  let aimed = null;
+  if (bow) {
+    aimed = arm('Left', free, P.o[1]);
+    const aim = aimed.end.clone().sub(shoulder('Left')).normalize(), up = blade.clone().addScaledVector(aim, -blade.dot(aim)).normalize();
+    goal.lerp(aimed.end.clone().addScaledVector(aim, -0.17 - 0.29 * P.d[1]).addScaledVector(up, 0.02), P.d[0]);
+    const x = aim.negate(), Q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, up, V().crossVectors(x, up)));
+    out.bow.push(Q.x, Q.y, Q.z, Q.w, P.d[0] * P.d[1]);
+  }
+  const right = arm('Right', goal, P.o[0]);
   // Handstellung: die Klinge steht im Modell auf der Z-Achse der Hand
   const grip = (s, a) => {
     if (!armed) { W[s + 'Hand'] = a.q.clone().multiply(q[s + 'Hand']); return; }
@@ -269,9 +283,8 @@ function solve(P, two, out, armed) {
     W[s + 'Hand'] = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(V().crossVectors(y, z), y, z));
   };
   grip('Right', right);
-  const free = shoulder('Left').add(V(...P.L).applyQuaternion(root));
   const w = two ? 1 - P.w[0] : 0;
-  const left = arm('Left', w > 0 ? right.end.clone().addScaledVector(blade, -0.13).lerp(free, 1 - w) : free, P.o[1]);
+  const left = aimed || arm('Left', w > 0 ? right.end.clone().addScaledVector(blade, -0.13).lerp(free, 1 - w) : free, P.o[1]);
   if (w > 0.5) grip('Left', left); else W.LeftHand = left.q.clone().multiply(q.LeftHand);
   // Beine: am Boden fest oder an der Hüfte hängend
   for (const [s, f] of [['Right', P.F], ['Left', P.G]]) {
@@ -295,13 +308,15 @@ function solve(P, two, out, armed) {
   out.pos.push(hp.x, hp.y, hp.z);
 }
 
-// Clip für eine Fertigkeit: d = fertige Definition (hits, waves, at …), o = { two: Zweihänder, armed: Waffe in der Hand }
-export function bakeMove(key, d, o, scene) {
+// Clip für eine Fertigkeit: d = fertige Definition (hits, waves, at …), o = { two: Zweihänder, armed: Waffe in der rechten Hand, bow: Bogen }
+// charge = Zauberzeit in Sekunden: dann das Ausholen („…z“), das bis zum Auslösen stehen bleibt
+export function bakeMove(key, d, o, scene, charge = 0) {
   if (!rig) readRig(scene);
-  const keys = M[key](d, (d.at || 160) / 1000, o), full = [];
+  const H = hitAt(d) / 1000, keys = charge ? M[key + 'z'](d, charge) : M[key](d, H, o), full = [];
   let P = { ...START };
+  if (charge) keys.push(k(charge + 0.35));
   for (const s of keys) { P = { ...P, ...s.p }; full.push({ t: s.t, e: s.e, p: P }); }
-  const T = full.at(-1).t, FPS = 40, n = Math.ceil(T * FPS), times = [], out = { pos: [] };
+  const T = full.at(-1).t, FPS = 40, n = Math.ceil(T * FPS), times = [], out = { pos: [], bow: [] };
   for (const b of NAMES) out[b] = [];
   let i = 0;
   for (let f = 0; f <= n; f++) {
@@ -309,11 +324,11 @@ export function bakeMove(key, d, o, scene) {
     while (i < full.length - 2 && t > full[i + 1].t) i++;
     const a = full[i], b = full[i + 1], u = EASE[b.e](Math.min(1, Math.max(0, (t - a.t) / Math.max(0.001, b.t - a.t)))), mix = {};
     for (const c of Object.keys(START)) mix[c] = a.p[c].map((v, j) => v + (b.p[c][j] - v) * u);
-    times.push(t); solve(mix, o.two, out, o.armed);
+    times.push(t); solve(mix, o, out);
   }
   const tracks = NAMES.map((b) => new THREE.QuaternionKeyframeTrack(B(b) + '.quaternion', times, out[b]));
   tracks.push(new THREE.VectorKeyframeTrack(B('Hips') + '.position', times, out.pos));
   const clip = new THREE.AnimationClip('zug_' + key, T, tracks);
-  clip.userData = { hold: ((d.at || 160) / 1000 + 0.1) * 1000, run: !!RUN[key] };
+  clip.userData = { hold: charge ? 0 : (H + 0.1) * 1000, run: RUN[d.look] || RUN[key] || 0, bow: o.bow ? out.bow : null };
   return clip;
 }

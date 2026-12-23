@@ -303,7 +303,7 @@ path('pfeilsturm', {
 
 // ------------------------------------------------------------------ Priester
 path('richter', {
-  cls: 'priester', name: 'Lichtrichter', role: 'Heilt durch Angreifen', icon: { k: 'light', c: '#fff0a0' }, sc: { int: 1.0 }, magic: true, pow: 1,
+  cls: 'priester', name: 'Lichtrichter', role: 'Heilt durch Angreifen', icon: { k: 'light', c: '#fff0a0' }, sc: { int: 1.0 }, magic: true, pow: 0.85,
   desc: 'Du kämpfst mitten in deiner Gruppe: Jeder deiner Lichttreffer heilt alle, die nah am Gegner stehen.',
   play: 'Bannkreis um dich legen, im Kreis kämpfen, drei Siegel sammeln und mit dem Urteil die ganze Gruppe schützen.',
   kit: [

@@ -142,7 +142,7 @@ mob('korallenkoloss', 'Korallenkoloss', 16, 'golem', '#ff7a6a', '#9fffe8', {
   drops: [['korallenkrone', 0.06], ['gezeitenpanzer', 0.05], ['gezeitenperle', 0.4], ['trank', 0.6]],
 });
 mob('nerissa', 'Gezeitenkönigin Nerissa', 17, 'wisp', '#2fb8d0', '#ffe8f0', {
-  aggro: true, boss: 'final', hpMul: 260, atkMul: 1.25, defMul: 1.15, scale: 3.3, speed: 3.3, range: 3.0, interval: 2.0, respawn: 0,
+  aggro: true, boss: 'final', hpMul: 320, atkMul: 1.25, defMul: 1.15, scale: 3.3, speed: 3.3, range: 3.0, interval: 2.0, respawn: 0,
   xpMul: 19, gold: [380, 560], glow: '#7fffe0',
   drops: [],
 });
@@ -182,7 +182,7 @@ mob('eisgrab', 'Eisgrab', 28, 'ice', '#8fd8ff', '#ffffff', {
   static: true, aggro: false, hpMul: 1.6, atkMul: 0, scale: 1.3, respawn: 0, xpMul: 0, gold: [0, 0], glow: '#bfe8ff', drops: [],
 });
 mob('glazius', 'Frostkönig Glazius', 28, 'boneking', '#e4f4ff', '#3f7fd0', {
-  aggro: true, boss: 'final', hpMul: 250, atkMul: 2.6, defMul: 1.3, scale: 3.4, speed: 3.4, range: 2.9, interval: 2.1, respawn: 0,
+  aggro: true, boss: 'final', hpMul: 290, atkMul: 2.6, defMul: 1.3, scale: 3.4, speed: 3.4, range: 2.9, interval: 2.1, respawn: 0,
   xpMul: 22, gold: [800, 1200], glow: '#bfe8ff',
   drops: [],
 });
@@ -222,7 +222,7 @@ mob('seelensiegel', 'Seelensiegel', 20, 'wisp', '#c08cff', '#ffffff', {
   static: true, aggro: false, hpMul: 3.2, atkMul: 0, scale: 1.7, respawn: 0, xpMul: 0, gold: [0, 0], glow: '#c08cff', drops: [],
 });
 mob('knochenkoenig', 'Knochenkönig Varkh', 23, 'boneking', '#ece6d4', '#7d3fc0', {
-  aggro: true, boss: 'final', hpMul: 230, atkMul: 3, defMul: 1.25, scale: 3.3, speed: 3.4, range: 2.8, interval: 2.1, respawn: 0,
+  aggro: true, boss: 'final', hpMul: 300, atkMul: 3, defMul: 1.25, scale: 3.3, speed: 3.4, range: 2.8, interval: 2.1, respawn: 0,
   xpMul: 20, gold: [600, 900], glow: '#c08cff',
   drops: [],
 });

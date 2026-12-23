@@ -15,7 +15,7 @@ const { createCore } = await import('../server/core.js');
 const { DUNGEONS } = await import('../shared/maps.js');
 const { ITEMS, fitsClass } = await import('../shared/data/items.js');
 const { SKILLS } = await import('../shared/data/skills.js');
-const { PATHS } = await import('../shared/data/paths.js');
+const { PATHS, KIT } = await import('../shared/data/paths.js');
 const { waterSpan } = await import('../shared/arena.js');
 const { wegSkip } = await import('../server/wege.js');
 const { pressSkills } = await import('./rotation.mjs');
@@ -53,6 +53,9 @@ function join(path, level) {
   const main = level < 15 ? 'str' : c.cls === 'waldlaeufer' ? 'dex' : ['magier', 'priester'].includes(c.cls) ? 'int' : 'str', vit = path === 'waechter' ? 0.5 : 0.3, pts = (level - 1) * 2;
   c.stats = { str: 5, vit: 5 + Math.round(pts * vit), dex: 5, int: 5 }; c.stats[main] += pts - Math.round(pts * vit);
   for (const s of Object.values(SKILLS)) if ((!s.cls || s.cls === c.cls) && s.req <= level && !s.passive) c.skills[s.id] ||= 3;
+  // Verstärkungspunkte wie ein echter Spieler reihum auf die Weg-Fertigkeiten verteilen
+  for (const k of Object.keys(c.skills)) if (!KIT[k]) c.skills[k] = Math.min(c.skills[k], 1);
+  for (let g = 0; g < 5; g++) for (const k of Object.keys(c.skills)) if (KIT[k]) send({ t: 'skup', k });
   gear(c, main);
   c.inv[0] = { id: level >= 20 ? 'trank_gross' : 'trank', n: 20 };
   p.recalc(); p.hp = p.s.maxHp; p.mp = p.s.maxMp;
@@ -102,7 +105,7 @@ function play(b, inst, boss, mates, stupid) {
     for (let k = 0; k < 24; k++) { const a = k / 24 * 6.283; for (const r of p.s.ranged ? [far, 4.6 + t.radius] : [far, far + 2.5, far + 6]) cand.push([t.x + Math.sin(a) * r, t.z + Math.cos(a) * r]); }
     if (!stupid) for (let k = 0; k < 24; k++) { const a = k / 24 * 6.283; for (const r of [1.5, 3.5, 6, 10]) cand.push([p.x + Math.sin(a) * r, p.z + Math.cos(a) * r]); }
     for (const [x, z] of cand) {
-      if (!inst.map.walkable(x, z)) continue;
+      if (!inst.map.walkable(x, z) || ![0.25, 0.5, 0.75].every((f) => inst.map.walkable(p.x + (x - p.x) * f, p.z + (z - p.z) * f))) continue;   // nicht durch Wände
       const v = (stupid ? 0 : danger(b, inst, x, z) * 60) + Math.hypot(x - p.x, z - p.z) + Math.max(0, Math.hypot(x - t.x, z - t.z) - reach) * (here ? 0.8 : 4);
       if (v < bv) { bv = v; best = [x, z]; }
     }
@@ -126,7 +129,9 @@ function play(b, inst, boss, mates, stupid) {
     const low = mates.filter((m) => !m.p.dead).sort((a, q) => a.p.hp / a.p.s.maxHp - q.p.hp / q.p.s.maxHp)[0];
     if (low.p.hp < low.p.s.maxHp * 0.75 && !((p.cd.p_heilung || 0) > NOW)) return b.send({ t: 'skill', k: 'p_heilung', id: low.p.id });
   }
-  pressSkills(p, NOW, (k, id) => b.send({ t: 'skill', k, id }));
+  // Rücksprung (Blitzsprung) nur, wenn er nicht in eine Gefahr führt
+  const back = (q) => { const l = d(t) || 1; return [0.5, 1].some((f) => danger(b, inst, p.x + (p.x - t.x) / l * q.back * f, p.z + (p.z - t.z) / l * q.back * f)); };
+  pressSkills(p, NOW, (k, id) => b.send({ t: 'skill', k, id }), { rank: (q, v) => (q.back && !stupid && back(q) ? -1 : v) });
 }
 
 function fight(id, n, { stupid = false, hard = false, tier = 1, level = LEVEL[id] } = {}) {

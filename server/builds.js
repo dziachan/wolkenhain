@@ -269,8 +269,8 @@ function splashHit(p, d, m, mult) {
   return sum;
 }
 function groupHit(p, d, list, mult, x, z) {
-  // Ziehen und Umhauen: je mehr getroffen werden, desto härter
-  const k = 1 + Math.min(d.crowd ? 0.9 : 0.4, (0.06 + (d.crowd || 0)) * Math.max(0, list.length - 1));
+  // Ziehen und Umhauen: je mehr getroffen werden, desto härter. Wege für viele Gegner (one) bündeln alles, wenn nur einer da steht.
+  const k = list.length === 1 && d.one ? 1 + d.one : 1 + Math.min(d.crowd ? 0.9 : 0.4, (0.06 + (d.crowd || 0)) * Math.max(0, list.length - 1));
   const first = list.find((m) => m.id === p.target) || list[0];
   let sum = 0;
   for (const m of list) sum += hit(p, d, m, mult * k, { x, z, side: m === first ? 0 : 1 });

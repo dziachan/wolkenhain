@@ -24,7 +24,7 @@ const P = {}, K = {};
 const path = (id, o) => {
   o.kit.forEach((s, i) => {
     s.id = id + (i + 1); s.path = id; s.cls = o.cls; s.no = i; s.req = SKILL_LEVELS[i]; s.ult = i === 4;
-    K[s.id] = { cast: 0, range: 0, mp: s.ult ? 0.07 : s.cd >= 10 ? 0.04 : s.cd >= 6 ? 0.028 : 0.018, max: KIT_MAX, sc: o.sc, magic: !!o.magic, size: 1, dmg: 0, ...s, icon: { k: s.icon, c: s.c || o.icon.c } };
+    K[s.id] = { cast: 0, range: 0, mp: s.ult ? 0.07 : s.cd >= 10 ? 0.04 : s.cd >= 6 ? 0.028 : 0.018, max: KIT_MAX, sc: o.sc, magic: !!o.magic, one: ['aoeSelf', 'line', 'cone', 'ground'].includes(s.type) ? o.one || 0 : 0, size: 1, dmg: 0, ...s, icon: { k: s.icon, c: s.c || o.icon.c } };
   });
   P[id] = { id, ...o, kit: o.kit.map((s) => s.id) };
 };
@@ -53,7 +53,7 @@ path('waechter', {
   proc: { on: 'hurt', ch: 0.16, k: 1, text: 'Wirst du getroffen, ist Schildschlag manchmal sofort bereit.' },
 });
 path('henker', {
-  cls: 'krieger', name: 'Henker', role: 'Ein Ziel, ein Ende', icon: { k: 'slash', c: '#ff5a3a' }, sc: { str: 1.1 }, pow: 1,
+  cls: 'krieger', name: 'Henker', role: 'Ein Ziel, ein Ende', icon: { k: 'slash', c: '#ff5a3a' }, sc: { str: 1.1 }, pow: 1.38,
   desc: 'Du brichst die Rüstung, lässt das Ziel bluten und wartest auf den Moment für die Hinrichtung.',
   play: 'Spaltschlag und Reißhieb bereiten vor. Unter 35 % Leben schlägt die Hinrichtung zu.',
   kit: [
@@ -75,7 +75,7 @@ path('henker', {
   proc: { on: 'crit', ch: 0.3, k: 1, text: 'Kritische Treffer machen Spaltschlag manchmal sofort bereit.' },
 });
 path('klingentanz', {
-  cls: 'krieger', name: 'Klingentanz', role: 'Viele auf einmal', icon: { k: 'whirl', c: '#ffb03a' }, sc: { str: 0.7, dex: 0.5 }, pow: 1,
+  cls: 'krieger', name: 'Klingentanz', role: 'Viele auf einmal', icon: { k: 'whirl', c: '#ffb03a' }, sc: { str: 0.7, dex: 0.5 }, pow: 1.02, one: 0.4,
   desc: 'Heranziehen, drehen, weiterdrehen. Je mehr Gegner um dich stehen, desto besser.',
   play: 'Mit dem Sogschnitt einsammeln, dann den Klingensturm mitten hinein.',
   kit: [
@@ -99,14 +99,14 @@ path('klingentanz', {
 
 // ------------------------------------------------------------------ Faustkämpfer
 path('himmelsfaust', {
-  cls: 'faust', name: 'Himmelsfaust', role: 'Alles in einen Schlag', icon: { k: 'fist', c: '#ff5a2a' }, sc: { str: 1.0, int: 0.8 }, pow: 1,
+  cls: 'faust', name: 'Himmelsfaust', role: 'Alles in einen Schlag', icon: { k: 'fist', c: '#ff5a2a' }, sc: { str: 0.9, int: 0.6 }, pow: 1.44,
   desc: 'Du sammelst Kraft und entlädst sie in einem einzigen, riesigen Treffer.',
   play: 'Kinnhaken, Fokus, Asuras Zorn: in dieser Reihenfolge kommt die höchste Zahl im Spiel.',
   kit: [
     { name: 'Doppelschlag', type: 'melee', at: 150, cd: 4, hits: 2, dmg: 1.05, look: 'f_haken', icon: 'fist', text: 'Zwei schnelle, harte Schläge.' },
     { name: 'Kinnhaken', type: 'melee', at: 330, cd: 9, dmg: 2.1, stun: 1.4, look: 'kinnhaken', icon: 'uppercut', text: 'Hebt das Ziel aus den Schuhen und betäubt es.' },
     { name: 'Fokus', type: 'self', cd: 15, charge: 0.7, buff: { dur: 7, crit: 20 }, look: 'f_rausch', icon: 'sun', c: '#ffc04a', text: 'Du sammelst dich: deine nächste Fertigkeit trifft 70 % härter, dazu +20 % Krit für 7 Sek.' },
-    { name: 'Asuras Zorn', type: 'melee', at: 620, cd: 15, dmg: 4.6, dump: 0.6, dumpF: 0.012, vs: { starr: 0.5 }, look: 'asura', icon: 'light', text: 'Legt den Großteil deines Manas in einen Schlag. +50 % gegen betäubte Ziele.' },
+    { name: 'Asuras Zorn', type: 'melee', at: 620, cd: 15, dmg: 4.6, dump: 0.6, dumpF: 0.005, vs: { starr: 0.5 }, look: 'asura', icon: 'light', text: 'Legt den Großteil deines Manas in einen Schlag. +50 % gegen betäubte Ziele.' },
     { name: 'Himmelsbruch', type: 'melee', at: 760, cd: 45, dmg: 8.5, splash: 5, splashF: 0.6, radius: 5, stun: 1.2, look: 'ult', icon: 'meteor', text: 'Dein Schlag bricht den Himmel auf und reißt alle ringsum mit.' },
   ],
   forms: [
@@ -121,7 +121,7 @@ path('himmelsfaust', {
   proc: { on: 'crit', ch: 0.3, k: 1, text: 'Kritische Treffer machen Doppelschlag manchmal sofort bereit.' },
 });
 path('beben', {
-  cls: 'faust', name: 'Erderschütterer', role: 'Umhauen und platt machen', icon: { k: 'quake', c: '#e0a050' }, sc: { str: 0.8, vit: 0.6 }, pow: 1,
+  cls: 'faust', name: 'Erderschütterer', role: 'Umhauen und platt machen', icon: { k: 'quake', c: '#e0a050' }, sc: { str: 0.8, vit: 0.6 }, pow: 1.18, one: 0.3,
   desc: 'Zieh sie zusammen, hau sie um und lass den Boden den Rest erledigen.',
   play: 'Erdmagnet zieht heran, Bebenfaust verlangsamt, Nachbeben trifft Verlangsamte härter.',
   kit: [
@@ -143,7 +143,7 @@ path('beben', {
   proc: { on: 'hurt', ch: 0.16, k: 2, text: 'Wirst du getroffen, ist Felswelle manchmal sofort bereit.' },
 });
 path('sturm', {
-  cls: 'faust', name: 'Sturmfaust', role: 'Schneller als das Auge', icon: { k: 'whirl', c: '#5ae0ff' }, sc: { dex: 0.45 }, pow: 1,
+  cls: 'faust', name: 'Sturmfaust', role: 'Schneller als das Auge', icon: { k: 'whirl', c: '#5ae0ff' }, sc: { dex: 0.45 }, pow: 1.18,
   desc: 'Deine normalen Schläge sind die Waffe. Die Fertigkeiten machen sie schneller und schneller.',
   play: 'Sturmrausch an, Hundert Fäuste hinein, mit dem Sturmtritt zum nächsten Ziel.',
   kit: [
@@ -167,11 +167,11 @@ path('sturm', {
 
 // ------------------------------------------------------------------ Magier
 path('feuer', {
-  cls: 'magier', name: 'Feuer', role: 'Anzünden und sprengen', icon: { k: 'fire', c: '#ff6a2a' }, sc: { int: 1.0 }, magic: true, pow: 1,
+  cls: 'magier', name: 'Feuer', role: 'Anzünden und sprengen', icon: { k: 'fire', c: '#ff6a2a' }, sc: { int: 1.0 }, magic: true, pow: 1.1,
   desc: 'Du setzt alles in Brand, und dann sprengst du die Brände.',
   play: 'Feuerball und Flammenwerfer stapeln Brand. Entzünden lässt alle Brände auf einmal explodieren.',
   kit: [
-    { name: 'Feuerball', type: 'target', at: 120, range: 12, cast: 0.8, cd: 3, dmg: 1.5, splash: 2.4, splashF: 0.5, dot: 0.1, dotDur: 6, stacks: 3, tag: 'brand', proj: 'fire', look: 'm_feuerball', icon: 'fire', text: 'Platzt beim Aufprall und setzt Getroffene in Brand (bis zu 3 Stapel).' },
+    { name: 'Feuerball', type: 'target', at: 120, range: 12, cast: 0.8, cd: 3, dmg: 1.4, splash: 2.6, splashF: 1, dot: 0.1, dotDur: 6, stacks: 3, tag: 'brand', proj: 'fire', look: 'm_feuerball', icon: 'fire', text: 'Platzt beim Aufprall und setzt Getroffene in Brand (bis zu 3 Stapel).' },
     { name: 'Flammenwerfer', type: 'cone', at: 140, range: 7.5, arc: 0.55, waves: 6, waveMs: 240, cd: 9, dmg: 0.32, dot: 0.1, dotDur: 6, stacks: 3, tag: 'brand', look: 'flammen', icon: 'wave', c: '#ffa03a', text: 'Ein Feuerstrahl von 1,5 Sek., der alles vor dir in Brand setzt. Du kannst dabei laufen.' },
     { name: 'Flammenteppich', type: 'ground', range: 12, radius: 3.6, delay: 0.4, cd: 13, dmg: 0.8, zone: { dur: 6, r: 3.6, f: 0.24 }, look: 'teppich', icon: 'circle', c: '#ff8a3a', text: 'Der Boden steht 6 Sek. lang in Flammen.' },
     { name: 'Entzünden', type: 'burst', at: 260, range: 13, cd: 10, dmg: 0.7, eat: 'brand', eatX: 0.75, look: 'zuenden', icon: 'sun', c: '#ffcf4a', text: 'Lässt jeden Brand in 13 m Umkreis explodieren. Je mehr Stapel, desto größer der Knall.' },
@@ -185,11 +185,11 @@ path('feuer', {
     { name: 'Weißglut', icon: 'light', text: 'Brand stapelt bis 5 statt 3.', set: { 1: { stacks: 5 }, 2: { stacks: 5 }, 3: { stacks: 5 }, 5: { stacks: 5 } } },
     { name: 'Kettenreaktion', icon: 'circle', text: 'Entzünden trifft auch Gegner neben den Brennenden und lädt 20 % schneller.', set: { 4: { splash: 3, splashF: 0.35, cdX: 0.8 } } },
   ],
-  master: { name: 'Zweite Sonne', text: 'Alle Feuerzauber und Brände richten 20 % mehr Schaden an. Sonnensturz ist nach 32 Sek. wieder bereit und setzt sofort alle Stapel.', set: { '*': { powX: 1.2 }, 5: { cd: 32, addStacks: 5 } } },
+  master: { name: 'Zweite Sonne', text: 'Sonnensturz ist nach 32 Sek. wieder bereit und setzt sofort alle Stapel.', set: { 5: { cd: 32, addStacks: 5 } } },
   proc: { on: 'auto', ch: 0.2, k: 1, text: 'Funkenflug: normale Treffer machen Feuerball manchmal sofort bereit, ohne Zauberzeit.' },
 });
 path('frost', {
-  cls: 'magier', name: 'Frost', role: 'Einfrieren und zerbrechen', icon: { k: 'frost', c: '#8fe0ff' }, sc: { int: 0.8, vit: 0.4 }, magic: true, pow: 1,
+  cls: 'magier', name: 'Frost', role: 'Einfrieren und zerbrechen', icon: { k: 'frost', c: '#8fe0ff' }, sc: { int: 0.8, vit: 0.4 }, magic: true, pow: 1.24,
   desc: 'Nichts erreicht dich. Du bremst, frierst ein und zerschlägst das Eis.',
   play: 'Frostnova friert ein, danach zerbrechen Eislanze und Zerschmettern das Eis.',
   kit: [
@@ -201,22 +201,22 @@ path('frost', {
   ],
   forms: [
     { name: 'Permafrost', icon: 'rain', text: 'Blizzard tobt 5 Sek. lang und friert gelegentlich ein.', set: { 3: { waves: 8, freeze: 1.2, freezeC: 0.2 } } },
-    { name: 'Splitterlanze', icon: 'spear', text: 'Eislanze zersplittert und trifft Gegner daneben. Zerschmettern trifft Verlangsamte doppelt so hart.', set: { 1: { splash: 2.6, splashF: 0.55 }, 4: { vs: { kalt: 1 } } } },
+    { name: 'Splitterlanze', icon: 'spear', text: 'Eislanze zersplittert und trifft Gegner daneben. Zerschmettern trifft Verlangsamte doppelt so hart.', set: { 1: { splash: 2.6, splashF: 0.8 }, 4: { vs: { kalt: 1 } } } },
   ],
   mods: [
     { name: 'Frostpanzer', icon: 'wall', text: 'Frostnova und Zerschmettern geben dir einen Schutzschild.', set: { 2: { ward: 0.16 }, 4: { ward: 0.06 } } },
     { name: 'Gletscherkern', icon: 'frost', text: 'Frostnova reicht 7,5 m weit und lädt ein Viertel schneller.', set: { 2: { radius: 7.5, cdX: 0.75 } } },
   ],
-  master: { name: 'Ewiges Eis', text: 'Alle Frostzauber richten 25 % mehr Schaden an. Eiszeit ist nach 34, Zerschmettern nach 7 Sek. wieder bereit.', set: { '*': { powX: 1.25 }, 5: { cd: 34 }, 4: { cd: 7 } } },
+  master: { name: 'Ewiges Eis', text: 'Eiszeit ist nach 34, Zerschmettern nach 7 Sek. wieder bereit.', set: { 5: { cd: 34 }, 4: { cd: 7 } } },
   proc: { on: 'auto', ch: 0.2, k: 1, text: 'Eisige Finger: normale Treffer machen Eislanze manchmal sofort bereit, ohne Zauberzeit.' },
 });
 path('blitz', {
-  cls: 'magier', name: 'Blitz', role: 'Schnell und überall', icon: { k: 'bolt', c: '#ffee5a' }, sc: { int: 0.7, dex: 0.6 }, magic: true, pow: 1,
+  cls: 'magier', name: 'Blitz', role: 'Schnell und überall', icon: { k: 'bolt', c: '#ffee5a' }, sc: { int: 0.7, dex: 0.6 }, magic: true, pow: 1.0,
   desc: 'Keine Zauberzeit, kein Stillstand. Du lädst Gegner auf und entlädst sie in Ketten.',
   play: 'Blitzschlag lädt auf, Kettenblitz entlädt. Mit dem Blitzsprung bist du weg, bevor jemand trifft.',
   kit: [
     { name: 'Blitzschlag', type: 'target', at: 180, range: 11, cd: 3, dmg: 1.4, mark: { k: 'ladung', max: 4, dur: 9 }, look: 'blitzschlag', icon: 'bolt', text: 'Sofort gewirkt. Lädt das Ziel auf (bis zu 4 Ladungen).' },
-    { name: 'Kettenblitz', type: 'target', at: 200, range: 12, cd: 7, dmg: 1.3, chain: 4, chainF: 0.8, eat: 'ladung', eatX: 0.35, look: 'm_kettenblitz', icon: 'chain', text: 'Springt auf bis zu 4 weitere Gegner. Verbraucht Ladungen: je Ladung +35 % Schaden.' },
+    { name: 'Kettenblitz', type: 'target', at: 200, range: 12, cd: 7, dmg: 1.3, chain: 4, chainF: 0.9, eat: 'ladung', eatX: 0.35, look: 'm_kettenblitz', icon: 'chain', text: 'Springt auf bis zu 4 weitere Gegner. Verbraucht Ladungen: je Ladung +35 % Schaden.' },
     { name: 'Blitzsprung', type: 'aoeSelf', at: 130, radius: 4.2, back: 7, cd: 12, dmg: 1.3, stun: 1, mark: { k: 'ladung', max: 4, dur: 9 }, look: 'blink', icon: 'dash', text: 'Du zuckst 7 m zurück. An deinem alten Platz schlägt der Blitz ein, betäubt und lädt auf.' },
     { name: 'Gewitter', type: 'aoeSelf', at: 260, radius: 7.5, pick: 6, waves: 8, waveMs: 480, cd: 15, dmg: 0.45, look: 'gewitter', icon: 'cloud', text: '4 Sek. lang schlagen Blitze um dich herum ein, auch im Laufen.' },
     { name: 'Zorn des Himmels', type: 'ground', range: 12, radius: 6, delay: 0.65, cd: 45, dmg: 6.5, stun: 1.2, look: 'ult', icon: 'light', text: 'Ein gewaltiger Blitz schlägt in dein Ziel ein.' },
@@ -230,12 +230,12 @@ path('blitz', {
     { name: 'Entladung', icon: 'circle', text: 'Blitzschlag und Kettenblitz schlagen auf Gegner daneben über.', set: { 1: { splash: 2.6, splashF: 0.45 }, 2: { splash: 2.4, splashF: 0.3 } } },
   ],
   master: { name: 'Herr der Stürme', text: 'Zorn des Himmels ist nach 32, Gewitter nach 12 Sek. wieder bereit.', set: { 5: { cd: 32 }, 4: { cd: 12 } } },
-  proc: { on: 'crit', ch: 0.25, k: 2, text: 'Kritische Treffer machen Kettenblitz manchmal sofort bereit.' },
+  proc: { on: 'auto', ch: 0.25, k: 2, text: 'Normale Treffer machen Kettenblitz manchmal sofort bereit.' },
 });
 
 // ------------------------------------------------------------------ Waldläufer
 path('scharf', {
-  cls: 'waldlaeufer', name: 'Scharfschütze', role: 'Ein Ziel, aus der Ferne', icon: { k: 'aim', c: '#ffd45a' }, sc: { dex: 1.2 }, pow: 0.72,
+  cls: 'waldlaeufer', name: 'Scharfschütze', role: 'Ein Ziel, aus der Ferne', icon: { k: 'aim', c: '#ffd45a' }, sc: { dex: 1.2 }, pow: 1.0,
   desc: 'Markieren, zielen, Kopfschuss. Größte Reichweite, höchste Krits.',
   play: 'Beutezeichen setzen, dann Kopfschuss auf das markierte Ziel.',
   kit: [
@@ -257,7 +257,7 @@ path('scharf', {
   proc: { on: 'crit', ch: 0.25, k: 4, text: 'Kritische Treffer machen Kopfschuss manchmal sofort bereit, ganz ohne Zielzeit.' },
 });
 path('gift', {
-  cls: 'waldlaeufer', name: 'Giftjäger', role: 'Vergiften und platzen lassen', icon: { k: 'poison', c: '#8fe35a' }, sc: { int: 0.8, dex: 0.5 }, pow: 1.1,
+  cls: 'waldlaeufer', name: 'Giftjäger', role: 'Vergiften und platzen lassen', icon: { k: 'poison', c: '#8fe35a' }, sc: { int: 0.8, dex: 0.5 }, pow: 1.28,
   desc: 'Du vergiftest einen nach dem anderen und löst dann alles auf einmal aus.',
   play: 'Gift stapeln mit Pfeil und Wolke, dann den Toxischen Ausbruch zünden.',
   kit: [
@@ -279,13 +279,13 @@ path('gift', {
   proc: { on: 'auto', ch: 0.2, k: 1, text: 'Normale Treffer machen Giftpfeil manchmal sofort bereit.' },
 });
 path('pfeilsturm', {
-  cls: 'waldlaeufer', name: 'Pfeilsturm', role: 'Alles eindecken', icon: { k: 'rain', c: '#ffe0a0' }, sc: { dex: 0.8, str: 0.4 }, pow: 1.2,
+  cls: 'waldlaeufer', name: 'Pfeilsturm', role: 'Alles eindecken', icon: { k: 'rain', c: '#ffe0a0' }, sc: { dex: 0.8, str: 0.4 }, pow: 1.5, one: 0.1,
   desc: 'Warum ein Pfeil, wenn es zwanzig sein können?',
   play: 'Pfeilregen verlangsamt den Haufen, Fächerschuss hinein, und wer zu nah kommt, fliegt mit der Salve weg.',
   kit: [
     { name: 'Fächerschuss', type: 'cone', at: 260, range: 10, arc: 0.5, pick: 9, cd: 4, dmg: 1.4, look: 'faecher', icon: 'fan', text: 'Neun Pfeile im breiten Fächer.' },
     { name: 'Pfeilregen', type: 'ground', range: 13, radius: 4.8, delay: 0.45, waves: 4, waveMs: 380, cd: 10, dmg: 0.5, slow: 0.3, slowDur: 2.5, look: 'rain', icon: 'rain', text: 'Vier Wellen Pfeile gehen auf ein Gebiet nieder und verlangsamen.' },
-    { name: 'Federleicht', type: 'self', cd: 15, buff: { dur: 7, aspd: 0.45, autoSplash: 3, autoSplashF: 0.45 }, look: 'feder', icon: 'wings', c: '#c8f0ff', text: '7 Sek. lang schießt du 45 % schneller, und jeder Pfeil zersplittert auf Gegner daneben.' },
+    { name: 'Federleicht', type: 'self', cd: 15, buff: { dur: 7, aspd: 0.45, autoSplash: 3, autoSplashF: 0.75 }, look: 'feder', icon: 'wings', c: '#c8f0ff', text: '7 Sek. lang schießt du 45 % schneller, und jeder Pfeil zersplittert auf Gegner daneben.' },
     { name: 'Rückstoßsalve', type: 'aoeSelf', at: 260, radius: 6.5, push: 4, cd: 9, dmg: 1.5, look: 'rundum', icon: 'spin', text: 'Pfeile in alle Richtungen. Wer dir zu nahe kam, fliegt 4 m weit weg.' },
     { name: 'Himmel voller Pfeile', type: 'ground', range: 13, radius: 7, delay: 0.65, waves: 5, waveMs: 320, cd: 45, dmg: 1.25, look: 'ult', icon: 'cloud', text: 'So viele Pfeile, dass es dunkel wird.' },
   ],
@@ -428,6 +428,7 @@ export function kitNumbers(d, lv) {
   if (d.blessAll) out.push(`heilt ${pc(d.blessAll)} des Lebens`);
   if (d.ward) out.push(`Schild ${pc(d.ward)} deines Lebens`);
   if (d.wardAll) out.push(`Schild ${pc(d.wardAll * m)} des Lebens`);
+  if (d.one) out.push(`+${pc(d.one)} gegen ein einzelnes Ziel`);
   if (d.critAdd) out.push(`+${d.critAdd} % Krit`);
   if (d.leech) out.push(`${d.leech} % Lebensraub`);
   return out.join(' · ');

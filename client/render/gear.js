@@ -96,7 +96,6 @@ const outward = (p) => p.clone().sub(HC).normalize();
 
 // ------------------------------------------------------------------ Frisuren
 // zone: cap (Schädelhaube), top (ragt nach oben), bang (Pony), side (seitlich), back (hinten)
-export const HAIR_STYLES_3D = ['Rebell', 'Bob', 'Lang', 'Zöpfe', 'Zopf', 'Wild'];
 
 const Z = (m, zone) => { m.userData.zone = zone; return m; };
 

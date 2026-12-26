@@ -621,8 +621,6 @@ function drawFlower(ctx, x, y, r, col, center) {
 export { drawStar, drawFlower };
 
 // ------------------------------------------------------------ Kopf & Haare
-const HAIR_STYLES = ['Strubbel', 'Bob', 'Lang', 'Zöpfe', 'Zopf', 'Wuschel'];
-export { HAIR_STYLES };
 
 // Frisuren: Zacken über dem Kopf (Länge, Neigung), Ponykante (x, y relativ zur Kopfmitte, von rechts nach links),
 // Strähnen vor dem Gesicht und Nacken (Rückansicht).
@@ -1001,6 +999,8 @@ function paintFigure(ctx, L, view, anim, t, Pover) {
 }
 
 export function renderChibi(L, view, anim, frame) {
+  // Auch das 2D-Ersatzbild ignoriert die frühere Frisur im Spielstand.
+  L = { ...L, hs: L.g === 'm' ? 0 : 1 };
   const n = ANIMS[anim] || 1;
   const f = frame % n;
   const key = lookKey(L) + view + anim + f;

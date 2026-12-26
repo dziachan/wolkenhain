@@ -61,18 +61,21 @@ const login2 = (name, pass = 'geheim') => { const s = open(); s.send({ t: 'auth'
 // Alter Spielstand: nur acc.char, kein alts
 let s = open(); s.send({ t: 'auth', name: 'Alt', pass: 'geheim' }); s.send({ t: 'create', look: {} });
 s.sock.player.c.gold = 777; s.sock.player.c.level = 22; s.close();
+assert.equal(saves.get('alt').char.look.hs, 6);
+saves.get('alt').char.look.hs = 3;  // Alter Spielstand mit Zöpfen
 delete saves.get('alt').char.born; assert.equal(saves.get('alt').alts?.length || 0, 0);
 s = login2('Alt');
 assert.equal(s.events[0].t, 'chars'); assert.equal(s.events[0].list.length, 1);
-assert.equal(s.events[0].list[0].name, 'Alt'); assert.equal(s.events[0].list[0].lvl, 22); assert.ok(s.events[0].list[0].look);
+assert.equal(s.events[0].list[0].name, 'Alt'); assert.equal(s.events[0].list[0].lvl, 22); assert.equal(s.events[0].list[0].look.hs, 6);
 
 // Der Editor darf nur die Darstellung der eigenen Figur ändern.
 const original = structuredClone(saves.get('alt').char);
 const palette = s.events[0].opts.HAIR;
 assert.equal(new Set(palette).size, 20);
 for (const hc of palette) {
-  const change = s.send({ t: 'appearance', name: 'Alt', look: { g: 'm', hs: 6, hc, gold: 0, weapon: 'fremd' } });
+  const change = s.send({ t: 'appearance', name: 'Alt', look: { g: 'm', hs: 2, hc, gold: 0, weapon: 'fremd' } });
   assert.equal(change.list[0].look.hc, hc);
+  assert.equal(change.list[0].look.hs, 6);
 }
 const saved = saves.get('alt').char;
 assert.deepEqual(saved.look, { ...original.look, g: 'm', hs: 6, hc: palette.at(-1) });

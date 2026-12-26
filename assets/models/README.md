@@ -30,7 +30,7 @@ Die Gegenstände behalten ihre IDs aus `shared/data/items.js`. Die Garderobe im 
 |---|---|---|
 | `waffen.glb` | `weapons.py` | `look.st` oder `look.w`, optional mit `_g` für leuchtende Einlagen |
 | `ruestung.glb` | `armor.py` | `Schnitt__Teil`, z. B. `plate__Spine1`. Der Schnitt folgt `look.cut` oder `look.s`. |
-| `hair.glb` | `hair.py` | `0_full` bis `5_full` und die schmaleren Varianten `_low` unter Hüten, optional `_acc` und `_band` |
+| `hair.glb` | `hair.py` | Inaktiv. Das Spiel nutzt nur die Originalfrisuren der beiden Körper. Frühere Varianten umfassten `0_full` bis `5_full` und die schmaleren Varianten `_low` unter Hüten, optional `_acc` und `_band` |
 
 `tools/blender/forge.py` baut die Netze mit Farben pro Flächenecke. In Blender ist Z oben und
 −Y vorne. Der Griff liegt im Ursprung. Der GLB-Export dreht die Figuren für Three.js nach +Z.

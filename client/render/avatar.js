@@ -9,11 +9,11 @@ import { SET_AURA } from '../../shared/data/sets.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { GRAD, toon, outlineMat, geo, part, shadeHex } from './toon.js';
-import { gripGlove, hasTailoredBoots, buildHair, buildHat, hatCover, buildArmor, buildWeapon, buildShield, buildBoots, HAIR_STYLES_3D, setArmorModels } from './gear.js';
+import { gripGlove, hasTailoredBoots, buildHair, buildHat, hatCover, buildArmor, buildWeapon, buildShield, buildBoots, setArmorModels } from './gear.js';
 import { arrowModel, drawString, setWeaponModels } from './weapons.js';
 import { bakeMove, hasCharge, moveKey } from './moves.js';
 
-export { toon, geo, part, HAIR_STYLES_3D };
+export { toon, geo, part };
 
 const MODEL_URL = new URL('../../assets/models/spieler/basis.glb', import.meta.url).href;
 export const AVATAR_SCALE = 1.3;           // Modell-Meter -> Welt-Einheiten
@@ -47,21 +47,8 @@ let loading = null;
 // ------------------------------------------------------------------ Laden
 // Zusätzliche Animationen (Auto-Angriffs-Kombos, Großschwert, Faustkämpfer …), aus FBX übertragen (tools/retarget-anims.mjs)
 const ANIMS_URL = new URL('../../assets/models/spieler/anims.json', import.meta.url).href;
-const HAIR_URL = new URL('../../assets/models/spieler/hair.glb', import.meta.url).href;
 const WEAPONS_URL = new URL('../../assets/models/spieler/waffen.glb', import.meta.url).href;
 const ARMOR_URL = new URL('../../assets/models/spieler/ruestung.glb', import.meta.url).href;
-// Frisuren aus Blender (tools/blender/hair.py): <stil>_full oder _low sowie _acc und _band.
-let HAIR = null;
-const hairMats = new Map();
-function hairMat(col) {
-  let m = hairMats.get(col);
-  if (!m) {
-    m = new THREE.MeshToonMaterial({ color: col, vertexColors: true, gradientMap: GRAD });
-    m.__keep = true;
-    hairMats.set(col, m);
-  }
-  return m;
-}
 // gepackte (quantisierte) Attribute in Gleitkomma umwandeln, damit sich die Geometrie verschieben lässt
 export function dequant(g) {
   for (const [k, at] of Object.entries(g.attributes)) {
@@ -72,29 +59,9 @@ export function dequant(g) {
   }
   return g;
 }
-function hairParts(hs, col, cover, figure) {
-  if (!HAIR) return null;
-  const out = [];
-  const pre = (hs | 0) + '_';
-  for (const [name, geo] of Object.entries(HAIR)) {
-    if (!name.startsWith(pre)) continue;
-    const kind = name.slice(pre.length);
-    if ((kind === 'low') !== (cover === 'full')) continue;   // Hüte verwenden nur die engere Variante
-    const band = kind.startsWith('band');
-    const m = new THREE.Mesh(geo, hairMat(band ? '#ffffff' : col));
-    // Schmalere Schläfen der neuen Köpfe. Den Pony vor der Stirn lassen.
-    if (figure) m.scale.set(0.825, 0.94, 0.91);
-    m.position.y = 1.73 * (1 - m.scale.y);
-    m.castShadow = true;
-    m.add(new THREE.Mesh(geo, outlineMat(0.005)));
-    out.push(m);
-  }
-  return out;
-}
 export function loadAvatars() {
   if (!loading) {
     const extra = fetch(ANIMS_URL).then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
-    const hair = new GLTFLoader().loadAsync(HAIR_URL).then((h) => { const H = {}; h.scene.traverse((o) => { if (o.isMesh) { o.geometry.__keep = true; o.updateMatrixWorld(); const g = dequant(o.geometry.clone()).applyMatrix4(o.matrixWorld); g.__keep = true; H[o.name] = g; } }); HAIR = H; }).catch((e) => console.warn('Frisuren', e));
     const weapons = new GLTFLoader().loadAsync(WEAPONS_URL).then((w) => {
       const M = {};
       w.scene.updateMatrixWorld(true);
@@ -108,7 +75,7 @@ export function loadAvatars() {
       setArmorModels(M);
     }).catch((e) => console.warn('Rüstungen', e));
     const rig = new GLTFLoader().loadAsync(MODEL_URL);
-    loading = Promise.all([rig, extra, hair, weapons, armor, rig.then(g => loadFigures(g.scene))]).then(([g, ex]) => {
+    loading = Promise.all([rig, extra, weapons, armor, rig.then(g => loadFigures(g.scene))]).then(([g, ex]) => {
       base = prepare(g);
       for (const [k, j] of Object.entries(ex || {})) {
         try {
@@ -521,7 +488,7 @@ export class Avatar {
   }
 
   setLook(L) {
-    const key = JSON.stringify([L.g, L.hs, L.hc, L.ec, L.sk, L.head, L.body, L.feet, L.weapon, L.cls, L.wu | 0, L.bu | 0, L.set || '']);
+    const key = JSON.stringify([L.g, L.hc, L.ec, L.sk, L.head, L.body, L.feet, L.weapon, L.cls, L.wu | 0, L.bu | 0, L.set || '']);
     if (key === this.lookKey) return;
     this.lookKey = key;
     for (const o of this.attached) { o.removeFromParent(); freeGlow(o); }
@@ -532,16 +499,14 @@ export class Avatar {
     // Haare: was ein Hut verdeckt, wird weggelassen (nichts sticht durch)
     const cover = hatCover(hat);
     const figure = figureFor(L.g);
-    const original = figure && L.hs === 6;
-    this.bodyGeo = figure ? (original && cover !== 'full' ? figure.full : figure.tucked) : this.fallbackGeo;
+    // Die Originalfrisur ist Teil des Körpers, auch bei älteren Spielständen.
+    this.bodyGeo = figure ? (cover === 'full' ? figure.tucked : figure.full) : this.fallbackGeo;
     this.mesh.geometry = this.bodyOutline.geometry = this.bodyGeo;
-    const style = L.hs === 6 ? (L.g === 'm' ? 0 : 1) : L.hs ?? 0;
-    const modeled = original ? [] : hairParts(style, L.hc || '#5a3a24', cover, figure);
-    for (const m of modeled || buildHair(style, L.hc || '#5a3a24', cover)) {
-      const z = m.userData.zone;
-      if (cover === 'full' && z === 'top') continue;
-      if (cover === 'top' && z === 'top') continue;
-      this.attach('Head', m);
+    if (!figure) {
+      for (const m of buildHair(L.g === 'm' ? 0 : 1, L.hc || '#5a3a24', cover)) {
+        if (cover !== 'none' && m.userData.zone === 'top') continue;
+        this.attach('Head', m);
+      }
     }
     for (const m of buildHat(hat)) this.attach('Head', m);
     const parts = { Spine1: [], Spine2: [], Hips: [], LeftArm: [], RightArm: [], LeftForeArm: [], RightForeArm: [] };

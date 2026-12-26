@@ -2,9 +2,9 @@
 import { loadBestiary } from './render/bestiary.js';
 import { installCursors } from './render/cursors.js';
 import { Net, LOCAL, ONLINE_URL } from './net.js';
-import { renderChibi, HAIR_STYLES, FS } from './render/chibi.js';
+import { renderChibi, FS } from './render/chibi.js';
 import { ITEMS } from '../shared/data/items.js';
-import { loadAvatars, avatarsReady, makeAvatar, renderAvatarImage, HAIR_STYLES_3D } from './render/avatar.js';
+import { loadAvatars, avatarsReady, makeAvatar, renderAvatarImage } from './render/avatar.js';
 import { Sound } from './audio.js';
 import { emoNode } from './ui/glyphs.js';
 import { CLASSES } from '../shared/data/classes.js';
@@ -157,7 +157,6 @@ async function openEditor(o, name, back, character = null) {
   show('create');
   $('c-err').textContent = '';
   $('c-back').classList.toggle('hidden', !back);
-  const is3d = avatarsReady();
   editing = character;
   $('create').querySelector('.panel-title').textContent = editing ? 'Aussehen von ' + name : 'Erschaffe deinen Charakter';
   $('c-go').textContent = editing ? 'Speichern' : 'Abenteuer beginnen!';
@@ -168,10 +167,10 @@ async function openEditor(o, name, back, character = null) {
   $('c-name').closest('.opt').classList.toggle('hidden', !!editing);
   if (!name) $('c-name').focus();
   if (editing) {
-    const { hs, hc, ec, sk, g } = editing.look;
-    look = { hs, hc, ec, sk, g };
+    const { hc, ec, sk, g } = editing.look;
+    look = { hc, ec, sk, g };
   } else {
-    look = { hs: is3d ? 6 : 0, hc: pick(o.HAIR), ec: pick(o.EYES), sk: o.SKIN[Math.floor(Math.random() * 3)], g: Math.random() < 0.5 ? 'f' : 'm' };
+    look = { hc: pick(o.HAIR), ec: pick(o.EYES), sk: o.SKIN[Math.floor(Math.random() * 3)], g: Math.random() < 0.5 ? 'f' : 'm' };
   }
   const build = (id, items, key, render) => {
     const box = $(id);
@@ -193,8 +192,6 @@ async function openEditor(o, name, back, character = null) {
     });
   };
   build('c-g', ['f', 'm'], 'g', (b, v) => (b.textContent = v === 'f' ? 'Weiblich' : 'Männlich'));
-  const styles = is3d ? HAIR_STYLES_3D : HAIR_STYLES;
-  build('c-hs', [6, ...styles.keys()], 'hs', (b, v) => (b.textContent = v === 6 ? 'Original' : styles[v]));
   build('c-hc', o.HAIR, 'hc', (b, v) => (b.style.background = v));
   build('c-ec', o.EYES, 'ec', (b, v) => (b.style.background = v));
   build('c-sk', o.SKIN, 'sk', (b, v) => (b.style.background = v));

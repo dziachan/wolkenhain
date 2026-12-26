@@ -12,7 +12,7 @@ try {
   page.on('pageerror', e => errors.push(e.message));
   await page.goto(`http://localhost:${Number(process.argv[2] || 8091)}/client/?lokal`);
   const test = g => page.evaluate(async g => {
-    const { loadAvatars, makeAvatar, HAIR_STYLES_3D, renderWeaponIcon, renderMountIcon } = await import('./render/avatar.js');
+    const { loadAvatars, makeAvatar, renderWeaponIcon, renderMountIcon } = await import('./render/avatar.js');
     const { ITEMS, canUseItem } = await import('../shared/data/items.js');
     const { Box3, Vector3, Scene } = await import('three');
     const { Game } = await import('./game.js');
@@ -26,7 +26,7 @@ try {
     const check = (v, label) => { if (!v) throw new Error(label); };
     const bySlot = slot => Object.values(ITEMS).filter(d => d.slot === slot);
     const weapons = bySlot('weapon'), bodies = bySlot('body'), boots = bySlot('feet'), hats = bySlot('head');
-    const models = new Set(), cuts = new Map(), hair = new Map();
+    const models = new Set(), cuts = new Map();
     const av = makeAvatar({ g });
     const dress = look => av.setLook({ g, ...look });
     check(av.figure && av.mesh.skeleton.bones.length === 56, 'Spielerskelett ' + g);
@@ -45,10 +45,10 @@ try {
     check(av.mesh.geometry !== empty && av.mesh.material.map !== texture, 'Modellwechsel');
     dress({ hs: 6 });
     const fullHair = av.mesh.geometry;
-    check(fullHair !== empty && av.mesh.material.map === texture, 'Originalfrisur');
+    check(fullHair === empty && av.mesh.material.map === texture, 'Originalfrisur');
     for (const hat of hats) {
       dress({ hs: 6, head: hat.look });
-      if (hat.look.h === 'helm') check(av.mesh.geometry === empty, 'Spitzen unter dem Helm');
+      if (hat.look.h === 'helm') check(av.mesh.geometry.attributes.position === av.figure.tucked.attributes.position, 'Spitzen unter dem Helm');
       check(av.bodyOutline.geometry === av.mesh.geometry, 'Kontur ' + hat.name);
     }
     dress({ hs: 6, cls: 'krieger', body: ITEMS.ritterruestung.look, weapon: ITEMS.kurzschwert.look });
@@ -266,18 +266,18 @@ try {
     }
     check(models.size === weapons.length, 'Fehlendes oder geteiltes Waffenmodell');
     check(new Set(cuts.values()).size === 3, 'Unterschiedliche Handpositionen');
-    for (const hs of HAIR_STYLES_3D.keys()) {
+    for (let hs = 0; hs <= 6; hs++) {
       for (const h of [null, ...hats]) {
         dress({ hs, head: h?.look });
-        step(0.2);
+        step(.2);
         const parts = onBone('Head');
-        check(modeled(parts[0]) && (!h || parts.length > 1), HAIR_STYLES_3D[hs]);
-        if (!h) hair.set(hs, parts[0].geometry);
-        if (h?.look.h === 'helm') check(parts[0].geometry !== hair.get(hs), h.name);
-        check(av.mesh.geometry === empty && !av.weapon && !av.secondFist, 'Ablegen');
+        check(h ? parts.length > 0 : parts.length === 0, 'Keine zusätzliche Frisur ' + hs);
+        const tucked = h && ['helm', 'cap', 'beanie', 'mushroom', 'straw', 'wizard', 'feather', 'bonecrown'].includes(h.look.h);
+        const expected = tucked ? av.figure.tucked : av.figure.full;
+        check(av.mesh.geometry.attributes.position === expected.attributes.position, 'Originalfrisur ' + hs + ' ' + h?.name);
+        check(!av.weapon && !av.secondFist, 'Ablegen');
       }
     }
-    check(new Set(hair.values()).size === HAIR_STYLES_3D.length, 'Fehlende Frisur');
     const costumes = Object.values(COSTUMES).map(c => c.look);
     const parts = new Map();
     const costumeParts = () => ({
@@ -335,7 +335,7 @@ try {
     check(shields.size === 7, 'Vier eigene Schildformen, drei davon auch als Ur-Set, sind ' + shields.size);
     av.dispose();
     return { Modell: g, Animationen: animations.length, Waffen: models.size, Oberteile: bodies.length, Schuhe: boots.length, Kostümteile: parts.size,
-      Frisuren: HAIR_STYLES_3D.length + 1, Kopfbedeckungen: hats.length };
+      Frisuren: 1, Kopfbedeckungen: hats.length };
   }, g);
   const result = [await test('f'), await test('m')];
   assert.deepEqual(errors, []);

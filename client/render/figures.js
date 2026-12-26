@@ -26,7 +26,7 @@ export async function loadFigures(rig) {
         throw new Error('Andere Bindepose');
       }
       const full = body.geometry, tucked = new THREE.BufferGeometry();
-      // Unter Helm oder Wechselfrisur liegen die Spitzen eng am Kopf an.
+      // Unter Helmen und Hüten liegen die Spitzen eng am Kopf an.
       for (const [k, attr] of Object.entries(full.attributes)) tucked.setAttribute(k, attr);
       tucked.setAttribute('position', full.attributes._tucked);
       tucked.setIndex(full.index);

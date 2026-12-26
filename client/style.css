@@ -72,8 +72,6 @@ input:focus { border-color: var(--sky2); box-shadow: 0 0 0 3px #6cc4ff55; }
 .create-opts { flex: 1; display: flex; flex-direction: column; gap: 9px; }
 #c-preview { width: min(320px, 100%); height: auto; margin: auto; flex: none; cursor: grab; touch-action: none; background: radial-gradient(ellipse 24% 4% at 50% 92%, #48793359, transparent); }
 #c-preview:active { cursor: grabbing; }
-#c-hs button { padding: 5px 6px; }
-#c-hs { gap: 5px; }
 .create-preview label { font-size: 14px; cursor: pointer; }
 #c-hc { max-width: 360px; }
 .swatches button.sel { outline: 2px solid white; outline-offset: -4px; }

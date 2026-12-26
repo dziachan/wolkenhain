@@ -348,13 +348,14 @@ const WHITE = () => toon('#ffffff', { emissive: '#ffffff' });
 
 export class Mob3D {
   constructor(def) {
-    const d = sculpt(def) || (BUILD[def.kind] || BUILD.puff)(def);
+    const d = def.build?.() || sculpt(def) || (BUILD[def.kind] || BUILD.puff)(def);
     this.sculpted = !!d.sculpted;
     this.def = def;
     this.root = new THREE.Group();
     this.pivot = new THREE.Group();     // Rückstoß, Tod
     this.root.add(this.pivot);
     this.body = d.body;
+    this.rig = d.rig;
     this.pivot.add(this.body);
     this.legs = d.legs || [];
     this.arms = d.arms || [];
@@ -439,7 +440,7 @@ export class Mob3D {
     } else if (this.gait === 'float') {
       y = 0.25 + Math.sin(t * 2) * 0.12;
       if (this.tail) this.tail.rotation.z = Math.sin(t * 3) * 0.3;
-    } else {
+    } else if (this.gait !== 'clip') {   // 'clip': eigene Laufanimation (Brumm)
       y = Math.abs(Math.sin(ph)) * 0.05 * m;
       for (const l of this.legs) {
         const p = ph + (l.userData.ph || 0);

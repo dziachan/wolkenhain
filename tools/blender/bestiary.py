@@ -1258,4 +1258,4 @@ def build():
     bpy.ops.wm.save_as_mainfile(filepath=str(dest.with_suffix('.blend')),compress=True)
     print(len(all_models),'Modelle exportiert')
 
-if __name__=='__main__': build()   # baer.py nutzt die Werkzeuge hier mit
+if __name__=='__main__': build()

@@ -1,5 +1,8 @@
 // Klassen. Jeder beginnt als Vagabund und wählt ab Stufe 15 eine Klasse.
 
+// auto: Zauberklassen leben von ihren Fertigkeiten. Ihre normalen Treffer haben nur diesen Anteil der Kraft und treffen nie kritisch.
+// Angriffstempo beschleunigt bei ihnen dafür Zauberzeit und Abklingzeit (cdMul in shared/formulas.js).
+const CASTER_AUTO = 0.3;
 export const CLASSES = {
   vagabund: {
     name: 'Vagabund', role: 'Abenteurer', icon: '🎒',
@@ -13,7 +16,7 @@ export const CLASSES = {
     desc: 'Steht vorn und hält aus – oder teilt mit Schwert und Großschwert gewaltige Hiebe aus.',
   },
   magier: {
-    name: 'Magier', role: 'Zauber-Schaden', icon: '🔥',
+    name: 'Magier', role: 'Zauber-Schaden', icon: '🔥', auto: CASTER_AUTO,
     hpMul: 0.9, mpMul: 1.55, threatMul: 1.0, spellCrit: 1, intCrit: 0.4, color: '#6c7cff',   // spellCrit: Zauber treffen so oft kritisch wie Waffen (sonst 0,85); intCrit: % Krit-Schaden je Punkt Intelligenz
     starter: ['lehrlingsstab', 'lehrlingsrobe'],
     desc: 'Beherrscht ein Element ganz: Feuer, Frost oder Blitz. Viel Schaden aus der Ferne, aber zerbrechlich. Intelligenz macht auch kritische Treffer stärker.',
@@ -25,7 +28,7 @@ export const CLASSES = {
     desc: 'Flinker Bogenschütze: ein perfekter Schuss, schleichendes Gift oder ein Himmel voller Pfeile.',
   },
   priester: {
-    name: 'Priester', role: 'Heiler', icon: '✨',
+    name: 'Priester', role: 'Heiler', icon: '✨', auto: CASTER_AUTO,
     hpMul: 1.06, mpMul: 1.55, threatMul: 1.0, color: '#ffd45a',
     starter: ['gebetszepter', 'novizenornat'],
     desc: 'Heilt und segnet die Gruppe und holt gefallene Freunde zurück. Ohne Priester kein Boss!',

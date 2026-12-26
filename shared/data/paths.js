@@ -1,7 +1,7 @@
 // Wege: jede Klasse hat drei Spielweisen. Ein Weg besteht aus FÜNF aktiven Fertigkeiten mit eigener Abklingzeit,
 // die aufeinander aufbauen (vorbereiten → ausnutzen → Entfesselung), und einer Eigenart, die zufällig eine davon bereit macht.
 //   Stufe 15: zwei Fertigkeiten · 17 · 19 · 23 (Entfesselung) · 21 und 25: Entscheidung, die einzelne Fertigkeiten verändert · 29 Meisterschaft.
-// Normale Angriffe laufen immer von selbst weiter; die Fertigkeiten drückt der Spieler.
+// Wer angreift, schlägt von selbst weiter; die Fertigkeiten drückt der Spieler. Magier und Priester haben nur schwache normale Treffer (CLASSES.auto).
 // Kennung einer Fertigkeit: Weg + Nummer, z. B. „feuer3“. Was sie genau tut, ergibt kitDef(id, pathCode(c)).
 import { SC_NAMES } from './skills.js';
 
@@ -171,7 +171,7 @@ path('feuer', {
   desc: 'Du setzt alles in Brand, und dann sprengst du die Brände.',
   play: 'Feuerball und Flammenwerfer stapeln Brand. Entzünden lässt alle Brände auf einmal explodieren.',
   kit: [
-    { name: 'Feuerball', type: 'target', at: 120, range: 12, cast: 0.8, cd: 3, dmg: 1.4, splash: 2.6, splashF: 1, dot: 0.1, dotDur: 6, stacks: 3, tag: 'brand', proj: 'fire', look: 'm_feuerball', icon: 'fire', text: 'Platzt beim Aufprall und setzt Getroffene in Brand (bis zu 3 Stapel).' },
+    { name: 'Feuerball', type: 'target', at: 120, range: 12, cast: 0.8, cd: 3, dmg: 1.8, splash: 2.6, splashF: 0.8, dot: 0.1, dotDur: 6, stacks: 3, tag: 'brand', proj: 'fire', look: 'm_feuerball', icon: 'fire', text: 'Platzt beim Aufprall und setzt Getroffene in Brand (bis zu 3 Stapel).' },
     { name: 'Flammenwerfer', type: 'cone', at: 140, range: 7.5, arc: 0.55, waves: 6, waveMs: 240, cd: 9, dmg: 0.32, dot: 0.1, dotDur: 6, stacks: 3, tag: 'brand', look: 'flammen', icon: 'wave', c: '#ffa03a', text: 'Ein Feuerstrahl von 1,5 Sek., der alles vor dir in Brand setzt. Du kannst dabei laufen.' },
     { name: 'Flammenteppich', type: 'ground', range: 12, radius: 3.6, delay: 0.4, cd: 13, dmg: 0.8, zone: { dur: 6, r: 3.6, f: 0.24 }, look: 'teppich', icon: 'circle', c: '#ff8a3a', text: 'Der Boden steht 6 Sek. lang in Flammen.' },
     { name: 'Entzünden', type: 'burst', at: 260, range: 13, cd: 10, dmg: 0.7, eat: 'brand', eatX: 0.75, look: 'zuenden', icon: 'sun', c: '#ffcf4a', text: 'Lässt jeden Brand in 13 m Umkreis explodieren. Je mehr Stapel, desto größer der Knall.' },
@@ -186,14 +186,14 @@ path('feuer', {
     { name: 'Kettenreaktion', icon: 'circle', text: 'Entzünden trifft auch Gegner neben den Brennenden und lädt 20 % schneller.', set: { 4: { splash: 3, splashF: 0.35, cdX: 0.8 } } },
   ],
   master: { name: 'Zweite Sonne', text: 'Sonnensturz ist nach 32 Sek. wieder bereit und setzt sofort alle Stapel.', set: { 5: { cd: 32, addStacks: 5 } } },
-  proc: { on: 'auto', ch: 0.2, k: 1, text: 'Funkenflug: normale Treffer machen Feuerball manchmal sofort bereit, ohne Zauberzeit.' },
+  proc: { on: 'cast', ch: 0.27, k: 1, text: 'Funkenflug: deine Zauber machen Feuerball manchmal sofort bereit, ohne Zauberzeit.' },
 });
 path('frost', {
   cls: 'magier', name: 'Frost', role: 'Einfrieren und zerbrechen', icon: { k: 'frost', c: '#8fe0ff' }, sc: { int: 0.8, vit: 0.4 }, magic: true, pow: 1.24,
   desc: 'Nichts erreicht dich. Du bremst, frierst ein und zerschlägst das Eis.',
   play: 'Frostnova friert ein, danach zerbrechen Eislanze und Zerschmettern das Eis.',
   kit: [
-    { name: 'Eislanze', type: 'target', at: 120, range: 12, cast: 0.6, cd: 3, dmg: 1.6, slow: 0.4, slowDur: 4, vs: { starr: 0.6 }, proj: 'frost', look: 'lanze', icon: 'spear', text: 'Verlangsamt das Ziel. +60 % gegen Eingefrorene.' },
+    { name: 'Eislanze', type: 'target', at: 120, range: 12, cast: 0.6, cd: 3, dmg: 2.3, slow: 0.4, slowDur: 4, vs: { starr: 0.6 }, proj: 'frost', look: 'lanze', icon: 'spear', text: 'Verlangsamt das Ziel. +60 % gegen Eingefrorene.' },
     { name: 'Frostnova', type: 'aoeSelf', at: 280, radius: 5.6, cd: 12, dmg: 1, freeze: 2, slow: 0.5, slowDur: 5, look: 'nova', icon: 'frost', text: 'Friert alle ringsum 2 Sek. lang ein.' },
     { name: 'Blizzard', type: 'ground', range: 12, radius: 4.8, delay: 0.4, waves: 5, waveMs: 600, cd: 13, dmg: 0.45, slow: 0.5, slowDur: 2, look: 'blizzard', icon: 'rain', text: 'Ein Schneesturm über einem Gebiet, der 3 Sek. lang tobt und alles ausbremst.' },
     { name: 'Zerschmettern', type: 'line', at: 240, range: 12, width: 2.2, cd: 9, dmg: 1.7, vs: { kalt: 0.5, starr: 0.6 }, look: 'speer', icon: 'slash', c: '#d8f4ff', text: 'Ein Eisspeer durch alle in der Linie. +50 % gegen Verlangsamte, noch einmal +60 % gegen Eingefrorene.' },
@@ -201,22 +201,22 @@ path('frost', {
   ],
   forms: [
     { name: 'Permafrost', icon: 'rain', text: 'Blizzard tobt 5 Sek. lang und friert gelegentlich ein.', set: { 3: { waves: 8, freeze: 1.2, freezeC: 0.2 } } },
-    { name: 'Splitterlanze', icon: 'spear', text: 'Eislanze zersplittert und trifft Gegner daneben. Zerschmettern trifft Verlangsamte doppelt so hart.', set: { 1: { splash: 2.6, splashF: 0.8 }, 4: { vs: { kalt: 1 } } } },
+    { name: 'Splitterlanze', icon: 'spear', text: 'Eislanze zersplittert und trifft Gegner daneben. Zerschmettern trifft Verlangsamte doppelt so hart.', set: { 1: { splash: 2.6, splashF: 0.6 }, 4: { vs: { kalt: 1 } } } },
   ],
   mods: [
     { name: 'Frostpanzer', icon: 'wall', text: 'Frostnova und Zerschmettern geben dir einen Schutzschild.', set: { 2: { ward: 0.16 }, 4: { ward: 0.06 } } },
     { name: 'Gletscherkern', icon: 'frost', text: 'Frostnova reicht 7,5 m weit und lädt ein Viertel schneller.', set: { 2: { radius: 7.5, cdX: 0.75 } } },
   ],
   master: { name: 'Ewiges Eis', text: 'Eiszeit ist nach 34, Zerschmettern nach 7 Sek. wieder bereit.', set: { 5: { cd: 34 }, 4: { cd: 7 } } },
-  proc: { on: 'auto', ch: 0.2, k: 1, text: 'Eisige Finger: normale Treffer machen Eislanze manchmal sofort bereit, ohne Zauberzeit.' },
+  proc: { on: 'cast', ch: 0.27, k: 1, text: 'Eisige Finger: deine Zauber machen Eislanze manchmal sofort bereit, ohne Zauberzeit.' },
 });
 path('blitz', {
   cls: 'magier', name: 'Blitz', role: 'Schnell und überall', icon: { k: 'bolt', c: '#ffee5a' }, sc: { int: 0.7, dex: 0.6 }, magic: true, pow: 1.0,
   desc: 'Keine Zauberzeit, kein Stillstand. Du lädst Gegner auf und entlädst sie in Ketten.',
   play: 'Blitzschlag lädt auf, Kettenblitz entlädt. Mit dem Blitzsprung bist du weg, bevor jemand trifft.',
   kit: [
-    { name: 'Blitzschlag', type: 'target', at: 180, range: 11, cd: 3, dmg: 1.4, mark: { k: 'ladung', max: 4, dur: 9 }, look: 'blitzschlag', icon: 'bolt', text: 'Sofort gewirkt. Lädt das Ziel auf (bis zu 4 Ladungen).' },
-    { name: 'Kettenblitz', type: 'target', at: 200, range: 12, cd: 7, dmg: 1.3, chain: 4, chainF: 0.9, eat: 'ladung', eatX: 0.35, look: 'm_kettenblitz', icon: 'chain', text: 'Springt auf bis zu 4 weitere Gegner. Verbraucht Ladungen: je Ladung +35 % Schaden.' },
+    { name: 'Blitzschlag', type: 'target', at: 180, range: 11, cd: 3, dmg: 1.7, mark: { k: 'ladung', max: 4, dur: 9 }, look: 'blitzschlag', icon: 'bolt', text: 'Sofort gewirkt. Lädt das Ziel auf (bis zu 4 Ladungen).' },
+    { name: 'Kettenblitz', type: 'target', at: 200, range: 12, cd: 7, dmg: 1.45, chain: 4, chainF: 0.65, eat: 'ladung', eatX: 0.35, look: 'm_kettenblitz', icon: 'chain', text: 'Springt auf bis zu 4 weitere Gegner. Verbraucht Ladungen: je Ladung +35 % Schaden.' },
     { name: 'Blitzsprung', type: 'aoeSelf', at: 130, radius: 4.2, back: 7, cd: 12, dmg: 1.3, stun: 1, mark: { k: 'ladung', max: 4, dur: 9 }, look: 'blink', icon: 'dash', text: 'Du zuckst 7 m zurück. An deinem alten Platz schlägt der Blitz ein, betäubt und lädt auf.' },
     { name: 'Gewitter', type: 'aoeSelf', at: 260, radius: 7.5, pick: 6, waves: 8, waveMs: 480, cd: 15, dmg: 0.45, look: 'gewitter', icon: 'cloud', text: '4 Sek. lang schlagen Blitze um dich herum ein, auch im Laufen.' },
     { name: 'Zorn des Himmels', type: 'ground', range: 12, radius: 6, delay: 0.65, cd: 45, dmg: 6.5, stun: 1.2, look: 'ult', icon: 'light', text: 'Ein gewaltiger Blitz schlägt in dein Ziel ein.' },
@@ -230,7 +230,7 @@ path('blitz', {
     { name: 'Entladung', icon: 'circle', text: 'Blitzschlag und Kettenblitz schlagen auf Gegner daneben über.', set: { 1: { splash: 2.6, splashF: 0.45 }, 2: { splash: 2.4, splashF: 0.3 } } },
   ],
   master: { name: 'Herr der Stürme', text: 'Zorn des Himmels ist nach 32, Gewitter nach 12 Sek. wieder bereit.', set: { 5: { cd: 32 }, 4: { cd: 12 } } },
-  proc: { on: 'auto', ch: 0.25, k: 2, text: 'Normale Treffer machen Kettenblitz manchmal sofort bereit.' },
+  proc: { on: 'cast', ch: 0.34, k: 2, text: 'Deine Zauber machen Kettenblitz manchmal sofort bereit.' },
 });
 
 // ------------------------------------------------------------------ Waldläufer
@@ -307,7 +307,7 @@ path('richter', {
   desc: 'Du kämpfst mitten in deiner Gruppe: Jeder deiner Lichttreffer heilt alle, die nah am Gegner stehen.',
   play: 'Bannkreis um dich legen, im Kreis kämpfen, drei Siegel sammeln und mit dem Urteil die ganze Gruppe schützen.',
   kit: [
-    { name: 'Heiliges Licht', type: 'target', at: 120, range: 6, cast: 0.5, cd: 3, dmg: 1.6, bless: 0.25, blessR: 6.5, mark: { k: 'siegel', max: 3, dur: 10 }, look: 'p_licht', icon: 'light', text: 'Ein Strahl von oben, der ein Siegel setzt (bis zu 3). Heilt dich und alle Verbündeten bis 6,5 m um das Ziel.' },
+    { name: 'Heiliges Licht', type: 'target', at: 120, range: 6, cast: 0.5, cd: 3, dmg: 2.3, bless: 0.25, blessR: 6.5, mark: { k: 'siegel', max: 3, dur: 10 }, look: 'p_licht', icon: 'light', text: 'Ein Strahl von oben, der ein Siegel setzt (bis zu 3). Heilt dich und alle Verbündeten bis 6,5 m um das Ziel.' },
     { name: 'Lichtlanze', type: 'line', at: 300, range: 8, width: 2.4, cd: 7, dmg: 1.5, bless: 0.25, blessR: 6.5, mark: { k: 'siegel', max: 3, dur: 10 }, look: 'lichtlanze', icon: 'spear', text: 'Durchdringt alle in der Linie und setzt bei jedem ein Siegel. Heilt Verbündete, die nah an den Getroffenen stehen.' },
     { name: 'Bannkreis', type: 'aoeSelf', at: 450, radius: 4.8, noTarget: true, cd: 13, dmg: 0.5, slow: 0.4, slowDur: 1.5, zone: { dur: 7, r: 4.8, f: 0.24, slow: 0.4, heal: 0.1, power: 0.2 }, look: 'bann', icon: 'circle', text: 'Du steckst 7 Sek. lang deine Kampfzone ab. Du und deine Gruppe richtet darin 20 % mehr Schaden an und werdet leicht geheilt, Gegner werden verletzt und gebremst.' },
     { name: 'Urteil', type: 'target', at: 420, range: 6, cd: 9, dmg: 1.4, eat: 'siegel', eatX: 0.6, sealN: 3, sealWard: 0.1, splash: 3.4, splashF: 0.65, look: 'gericht', icon: 'hammer', c: '#ffd45a', text: 'Verbraucht alle Siegel: je Siegel +60 % Schaden. Bei drei Siegeln bekommt deine ganze Gruppe einen Schutzschild.' },
@@ -322,14 +322,14 @@ path('richter', {
     { name: 'Blendung', icon: 'eye', text: '+14 % Krit auf alles.', set: { '*': { critAdd: 14 } } },
   ],
   master: { name: 'Letzte Instanz', text: 'Jüngster Tag ist nach 32, Urteil nach 7 Sek. wieder bereit.', set: { 5: { cd: 32 }, 4: { cd: 7 } } },
-  proc: { on: 'auto', ch: 0.2, k: 1, text: 'Normale Treffer machen Heiliges Licht manchmal sofort bereit, ohne Zauberzeit.' },
+  proc: { on: 'cast', ch: 0.27, k: 1, text: 'Deine Zauber machen Heiliges Licht manchmal sofort bereit, ohne Zauberzeit.' },
 });
 path('quell', {
   cls: 'priester', name: 'Lebensquell', role: 'Heiler', icon: { k: 'heal', c: '#7dffa0' }, sc: { int: 1.0 }, magic: true, pow: 1,
   desc: 'Du hältst alle am Leben und machst nebenbei Schaden.',
   play: 'Strahl für einen, Welle für alle, Engelsschild vor dem großen Angriff.',
   kit: [
-    { name: 'Lebensstrahl', type: 'target', at: 200, range: 12, cd: 3, dmg: 1.4, care: 1.2, careN: 1, noTarget: true, look: 'leben', icon: 'heal', text: 'Trifft einen Gegner und heilt zugleich den am stärksten Verletzten. Geht auch ohne Gegner.' },
+    { name: 'Lebensstrahl', type: 'target', at: 200, range: 12, cd: 3, dmg: 2.2, care: 1.2, careN: 1, noTarget: true, look: 'leben', icon: 'heal', text: 'Trifft einen Gegner und heilt zugleich den am stärksten Verletzten. Geht auch ohne Gegner.' },
     { name: 'Heilende Welle', type: 'aoeSelf', at: 320, radius: 6, cd: 8, dmg: 1.3, care: 1.3, careN: 3, noTarget: true, look: 'welle', icon: 'wave', c: '#8affd0', text: 'Eine Welle, die Gegner verletzt und die drei am stärksten Verletzten heilt.' },
     { name: 'Engelsschild', type: 'self', cd: 15, wardAll: 0.14, look: 'p_segen', icon: 'wings', c: '#ffe07a', text: 'Ein Schutzschild für die ganze Gruppe.' },
     { name: 'Lebensquelle', type: 'ground', range: 11, radius: 4.5, delay: 0.45, cd: 15, dmg: 0.4, noTarget: true, zone: { dur: 7, r: 4.5, f: 0.24, heal: 0.4 }, look: 'quelle', icon: 'circle', text: '7 Sek. lang sprudelt eine Quelle: Verbündete darin heilen, Gegner nehmen Schaden.' },
@@ -344,21 +344,21 @@ path('quell', {
     { name: 'Zornige Gnade', icon: 'light', text: '45 % mehr Schaden, damit du auch allein gut vorankommst.', set: { '*': { dmgX: 1.45 } } },
   ],
   master: { name: 'Unerschöpflich', text: 'Wunder ist nach 42, Engelsschild nach 11 Sek. wieder bereit.', set: { 5: { cd: 42 }, 3: { cd: 11 } } },
-  proc: { on: 'auto', ch: 0.2, k: 2, text: 'Normale Treffer machen Heilende Welle manchmal sofort bereit.' },
+  proc: { on: 'cast', ch: 0.27, k: 2, text: 'Deine Zauber machen Heilende Welle manchmal sofort bereit.' },
 });
 path('kampf', {
   cls: 'priester', name: 'Kampfpriester', role: 'Beten und draufhauen', icon: { k: 'hammer', c: '#ffc04a' }, sc: { str: 0.9, dex: 0.4 }, magic: true, pow: 1,
   desc: 'Gesegnete Schläge, die dich heilen, und ein Hammer, der alles beendet.',
   play: 'Weihschlag setzt Siegel, der Richthammer verbraucht sie und betäubt.',
   kit: [
-    { name: 'Weihschlag', type: 'melee', at: 200, cd: 4, dmg: 1.8, leech: 12, mark: { k: 'siegel', max: 3, dur: 10 }, look: 'weih', icon: 'slash', text: 'Ein gesegneter Schlag, der dich heilt und ein Siegel setzt (bis zu 3).' },
+    { name: 'Weihschlag', type: 'melee', at: 200, cd: 4, dmg: 2.6, leech: 12, mark: { k: 'siegel', max: 3, dur: 10 }, look: 'weih', icon: 'slash', text: 'Ein gesegneter Schlag, der dich heilt und ein Siegel setzt (bis zu 3).' },
     { name: 'Lichtwirbel', type: 'aoeSelf', at: 220, radius: 4.4, cd: 7, dmg: 1.4, mark: { k: 'siegel', max: 3, dur: 10 }, look: 'lichtwirbel', icon: 'spin', c: '#fff0a0', text: 'Trifft alle ringsum und setzt bei jedem ein Siegel.' },
-    { name: 'Heiliger Zorn', type: 'self', cd: 15, buff: { dur: 8, aspd: 0.3, bonus: 0.3 }, look: 'p_segen', icon: 'bless', text: '8 Sek. lang schlägst du 30 % schneller und 30 % härter zu.' },
-    { name: 'Richthammer', type: 'melee', at: 440, cd: 10, dmg: 2, eat: 'siegel', eatX: 0.4, stun: 1.4, splash: 3, splashF: 0.5, look: 'hammer', icon: 'hammer', text: 'Ein Hammer aus Licht betäubt das Ziel und verbraucht Siegel: je Siegel +40 % Schaden.' },
+    { name: 'Heiliger Zorn', type: 'self', cd: 15, buff: { dur: 8, aspd: 0.3, atkPct: 0.3, ranked: 1 }, look: 'p_segen', icon: 'bless', text: '8 Sek. lang treffen alle deine Schläge und Fertigkeiten 30 % härter, und sie laden schneller.' },
+    { name: 'Richthammer', type: 'melee', at: 440, cd: 10, dmg: 2.7, eat: 'siegel', eatX: 0.4, stun: 1.4, splash: 3, splashF: 0.5, look: 'hammer', icon: 'hammer', text: 'Ein Hammer aus Licht betäubt das Ziel und verbraucht Siegel: je Siegel +40 % Schaden.' },
     { name: 'Engelsgestalt', type: 'self', cd: 55, buff: { dur: 12, atkPct: 0.2, guard: 0.2, aspd: 0.2, autoSplash: 3.4, autoSplashF: 0.6 }, healPct: 0.35, look: 'ult', icon: 'wings', text: 'Heilt dich, 12 Sek. lang +20 % Angriff und Tempo, 20 % weniger Schaden, und jeder Schlag trifft auch alle daneben.' },
   ],
   forms: [
-    { name: 'Lichtsplitter', icon: 'circle', text: 'Im Heiligen Zorn zersplittert jeder normale Treffer auf alle daneben.', set: { 3: { buff: { autoSplash: 3, autoSplashF: 0.6 } } } },
+    { name: 'Lichtsplitter', icon: 'circle', text: 'Im Heiligen Zorn zersplittert jeder Schlag und trifft alle daneben.', set: { 3: { buff: { autoSplash: 3, autoSplashF: 0.6 } } } },
     { name: 'Hammerfest', icon: 'hammer', text: 'Richthammer lädt 30 % schneller und bekommt +65 % je Siegel.', set: { 4: { cdX: 0.7, eatX: 0.65 } } },
   ],
   mods: [
@@ -366,7 +366,7 @@ path('kampf', {
     { name: 'Märtyrer', icon: 'wall', text: 'Heiliger Zorn: dazu 20 % weniger Schaden und +12 % Krit.', set: { 3: { buff: { guard: 0.2, crit: 12 } } } },
   ],
   master: { name: 'Erzengel', text: 'Engelsgestalt ist nach 40, Heiliger Zorn nach 12 Sek. wieder bereit.', set: { 5: { cd: 40 }, 3: { cd: 12 } } },
-  proc: { on: 'auto', ch: 0.18, k: 1, text: 'Normale Treffer machen Weihschlag manchmal sofort bereit.' },
+  proc: { on: 'cast', ch: 0.25, k: 1, text: 'Deine Fertigkeiten machen Weihschlag manchmal sofort bereit.' },
 });
 
 export const PATHS = P;

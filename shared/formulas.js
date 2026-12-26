@@ -119,6 +119,8 @@ export function computeStats(c, buffs = []) {
     fx,
     interval: W.interval * (1 - Math.min(0.45, DEX * 0.008 + g.aspd / 100)) * (1 - Math.min(0.4, aspdB)),
     range: W.range,
+    auto: cls.auto || 1,   // Kraft normaler Treffer
+    cdMul: cls.auto ? 1 - 0.4 * (1 - (1 - Math.min(0.45, DEX * 0.008 + g.aspd / 100)) * (1 - Math.min(0.4, aspdB))) : 1,   // Zauberklassen: Tempo verkürzt Zauber- und Abklingzeit
     wtype,
     ranged: W.ranged,
     magic: W.magic,
@@ -163,9 +165,9 @@ export function nameColorFor(playerLvl, mobLvl) {
   return '#b8b8b8';
 }
 
-// Geschätzter Schaden pro Sekunde des normalen Angriffs (für Anzeige und Vergleich)
+// Geschätzter Schaden pro Sekunde (für Anzeige und Vergleich): normale Angriffe, bei Zauberklassen die Kraft ihrer Zauber
 export function estimateDps(s) {
   const base = s.magic ? s.matk : s.atk;
   const crit = Math.min(60, s.crit) / 100;
-  return (base * (1 + crit * (s.critDmg - 1)) * (1 + (s.fx?.boom || 0) / 100 * crit * 0.6)) / s.interval;
+  return (base * (1 + crit * (s.critDmg - 1)) * (1 + (s.fx?.boom || 0) / 100 * crit * 0.6)) / (s.auto < 1 ? s.cdMul : s.interval);
 }

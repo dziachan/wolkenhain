@@ -66,7 +66,7 @@ function canvasCopy(src, w, hgt) {
 }
 const fmt = (n) => Math.round(n).toLocaleString('de-DE');
 const STAT_KEYS = ['str', 'vit', 'dex', 'int'];
-const STAT_HELP = { str: 'Nahkampf-Angriff', vit: 'Leben & Verteidigung', dex: 'Fernkampf, Krit, Tempo, Treffen', int: 'Magie & Mana' };
+const STAT_HELP = { str: 'Nahkampf-Angriff', vit: 'Leben & Verteidigung', dex: 'Fernkampf, Krit, Tempo (auch von Zaubern), Treffen', int: 'Magie & Mana' };
 
 export class HUD {
   constructor(game) {
@@ -1122,7 +1122,7 @@ export class HUD {
     for (const k of STAT_KEYS) t += `<tr title="${STAT_HELP[k]}"><td>${STAT_NAMES[k]}</td><td>${me.stats[k]}${d[k] !== me.stats[k] ? ` <small style="color:#3a8ee6">(${d[k]})</small>` : ''}</td><td style="width:26px">${me.fsp > 0 ? `<button class="btn small plus" data-k="${k}">+</button>` : ''}</td></tr>`;
     t += '</table><div class="sep"></div><table class="derived">';
     const fxAll = Object.entries(d.fx || {}).map(([k, v]) => `<div class="tt-fx">◆ ${effectText(k, v)}</div>`).join('');
-    const rows = [['Schaden/Sek', Math.round(estimateDps(d))], ['Leben', d.maxHp], ['Mana', d.maxMp], ['Angriff', d.atk], ['Magie', d.matk], ['Verteidigung', d.def], ['Kritisch', d.crit.toFixed(1) + ' %'], ['Krit-Schaden', Math.round((d.critDmg || 1.8) * 100) + ' %'], ['Angriffstempo', (1 / d.interval).toFixed(2) + ' /s'], ['Reichweite', d.range + ' m']];
+    const rows = [[d.auto < 1 ? 'Zauberkraft/Sek' : 'Schaden/Sek', Math.round(estimateDps(d))], ['Leben', d.maxHp], ['Mana', d.maxMp], ['Angriff', d.atk], ['Magie', d.matk], ['Verteidigung', d.def], ['Kritisch', d.crit.toFixed(1) + ' %'], ['Krit-Schaden', Math.round((d.critDmg || 1.8) * 100) + ' %'], d.auto < 1 ? ['Zaubertempo', '+' + Math.round((1 / d.cdMul - 1) * 100) + ' %'] : ['Angriffstempo', (1 / d.interval).toFixed(2) + ' /s'], ['Reichweite', d.range + ' m']];
     for (const [a, v] of rows) t += `<tr><td>${a}</td><td>${typeof v === 'number' ? fmt(v) : v}</td></tr>`;
     t += '</table>';
     if (fxAll) t += `<div class="sep"></div><div class="char-fx">${fxAll}</div>`;
@@ -1339,7 +1339,8 @@ export class HUD {
     w.querySelector('.wbody').innerHTML = `<div class="help-keys">
       Die türkisfarbenen Aufwinde an den vier Stadttoren führen zu den Himmelsgärten. Über die Brücken erreichst du alle fünf Inseln.<br>
       Während des Ereignisses bringen dich dieselben Aufwinde zum Wolkenwal.<br>
-      <kbd>Linksklick</kbd> laufen · Monster angreifen · NPC ansprechen<br>
+      <kbd>Linksklick</kbd> laufen · Monster anvisieren · NPC ansprechen<br>
+      <kbd>Doppelklick</kbd> oder <kbd>Rechtsklick</kbd> auf ein Monster: angreifen (oder <kbd>F</kbd> für das anvisierte)<br>
       <kbd>W A S D</kbd> laufen · <kbd>Mausrad</kbd> oder <kbd>+</kbd>/<kbd>-</kbd> Zoom<br>
       <kbd>Rechte Maustaste ziehen</kbd> Kamera drehen und neigen · <kbd>Mittelklick</kbd> Blick zurück nach Norden<br>
       <kbd>1</kbd>–<kbd>0</kbd> Hotbar · <kbd>Tab</kbd> nächstes Monster · <kbd>F</kbd> Ziel angreifen<br>

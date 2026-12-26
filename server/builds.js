@@ -271,7 +271,7 @@ function splashHit(p, d, m, mult) {
 function groupHit(p, d, list, mult, x, z) {
   // Ziehen und Umhauen: je mehr getroffen werden, desto härter. Wege für viele Gegner (one) bündeln alles, wenn nur einer da steht.
   const k = list.length === 1 && d.one ? 1 + d.one : 1 + Math.min(d.crowd ? 0.9 : 0.4, (0.06 + (d.crowd || 0)) * Math.max(0, list.length - 1));
-  const first = list.find((m) => m.id === p.target) || list[0];
+  const first = list.find((m) => m.id === (p.aim ?? p.target)) || list[0];
   let sum = 0;
   for (const m of list) sum += hit(p, d, m, mult * k, { x, z, side: m === first ? 0 : 1 });
   return sum;
@@ -298,10 +298,16 @@ export function execKit(p, d, target, x, z) {
   const boost = empowered(p, d.id) ? 1.35 : 1;
   if (boost > 1) p.empower = null;
   p.mp = Math.max(0, p.mp - p.s.maxMp * d.mp);
-  p.cd[d.id] = now + d.cd * 1000;
+  const cd = Math.round(d.cd * 1000 * p.s.cdMul);
+  p.cd[d.id] = now + cd;
+  p.aim = target?.id;   // Hauptziel, auch wenn kein normaler Angriff läuft
   p.gcdUntil = now + Math.max(GCD * 1000, hitAt(d) + 120);   // eine ausgeholte Fertigkeit erst zu Ende schlagen
   if (d.type !== 'self') p.combatUntil = target ? now + 6000 : p.combatUntil;
-  p.send({ t: 'cd', k: d.id, ms: d.cd * 1000 });
+  p.send({ t: 'cd', k: d.id, ms: cd });
+  if (p.s.auto < 1) {   // Zauberklassen: Eigenart und Mana kommen aus den Fertigkeiten, nicht aus normalen Treffern
+    p.mp = Math.min(p.s.maxMp, p.mp + p.s.maxMp * 0.016);
+    procKit(p, 'cast');
+  }
   if (target) { x ??= target.x; z ??= target.z; }
   const ang = Math.atan2((x ?? p.x + Math.sin(p.f)) - p.x, (z ?? p.z + Math.cos(p.f)) - p.z);
   inst.near(p, { t: 'sk', s: p.id, k: d.id, v: pathCode(p.c), d: target?.id, x, z, b: boost > 1 ? 1 : undefined });
@@ -316,7 +322,7 @@ export function execKit(p, d, target, x, z) {
   switch (d.type) {
     case 'self':
       if (d.charge) { p.charge = { x: d.charge * kitMul(p.c.skills[d.id]), until: now + 8000 }; p.send({ t: 'charge', ms: 8000 }); }
-      if (d.buff) { addBuff(p, d.id, { aspd: d.buff.aspd || 0, crit: d.buff.crit || 0, atkPct: d.buff.atkPct || 0 }, d.buff.dur); p.buffs.at(-1).kit = d; }
+      if (d.buff) { addBuff(p, d.id, { aspd: d.buff.aspd || 0, crit: d.buff.crit || 0, atkPct: (d.buff.atkPct || 0) * (d.buff.ranked ? kitMul(p.c.skills[d.id]) : 1) }, d.buff.dur); p.buffs.at(-1).kit = d; }
       break;
     case 'dash': {
       const far = Math.max(0, dist(p, target) - 1.1 - target.radius);
@@ -332,7 +338,8 @@ export function execKit(p, d, target, x, z) {
       for (let k = 0; k < (d.hits || 1); k++) inst.later((d.at || 170) + k * (d.hitMs || 150), () => {
         if (target.inst !== inst || !ok()) return;
         if (!target.dead) hit(p, d, target, mult);
-        splashHit(p, d, target, mult);
+        const S = !d.splash && p.s.auto < 1 && p.buffs.find((b) => b.kit?.buff.autoSplash)?.kit.buff;   // Kampfpriester: auch Fertigkeiten zersplittern
+        splashHit(p, S ? { ...d, splash: S.autoSplash, splashF: S.autoSplashF } : d, target, mult);
       });
       break;
     case 'target':
@@ -402,7 +409,7 @@ export function execKit(p, d, target, x, z) {
         for (const m of list) {
           inst.near(m, { t: 'fx', fx: d.look, x: m.x, z: m.z, r: 1.4 + stacksOf(p, m, d.eat) * 0.35 });
           const [mx, mz] = [m.x, m.z];
-          hit(p, d, m, mult, { side: m.id === p.target ? 0 : 1 });
+          hit(p, d, m, mult, { side: m.id === (p.aim ?? p.target) ? 0 : 1 });
           if (d.splash) for (const o of inst.mobsNear(mx, mz, d.splash)) if (o !== m) hit(p, d, o, mult * d.splashF, { side: 1, side2: 1 });
         }
         if (!list.length && target && !target.dead) hit(p, d, target, mult);
@@ -439,7 +446,7 @@ export function execKit(p, d, target, x, z) {
 // Verstärkte normale Angriffe (Sturmrausch, Federleicht, Heiliger Zorn …). r = { d, crit, miss }
 export function stanceHit(p, m, r) {
   if (r.miss) return r;
-  if (p.c.build) p.mp = Math.min(p.s.maxMp, p.mp + p.s.maxMp * 0.012);   // normale Treffer bringen etwas Mana zurück
+  if (p.c.build && p.s.auto === 1) p.mp = Math.min(p.s.maxMp, p.mp + p.s.maxMp * 0.012);   // normale Treffer bringen etwas Mana zurück
   procKit(p, r.crit && PATHS[p.c.build?.path]?.proc.on === 'crit' ? 'crit' : 'auto');
   const on = p.buffs.filter((b) => b.kit);
   if (!on.length) return r;

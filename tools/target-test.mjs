@@ -61,10 +61,21 @@ try {
     check(!game.pick(x,y), 'Leeres Feld');
     a.dead = false;
     check(!game.pick(x+60,y), 'Bewegung neben einem Monster');
-    let attacked;
-    game.attack = e => { attacked = e; };
+    // Einfacher Klick visiert nur an, erst der Doppelklick auf dasselbe Monster greift an
+    let attacked, sent = 0;
+    Object.assign(game, { attack: e => { attacked = e; }, setTarget: e => { game.target = e; }, send: () => { sent++; }, fx: { ring() {} }, hud: { note() {} } });
     game.clickAt(x + 48, y);
-    check(attacked === a, 'Angriff am Rand der Klickfläche');
+    check(game.target === a && !attacked && !sent, 'Anvisieren am Rand der Klickfläche, ohne Angriff');
+    game.lastPick.at -= 1000;
+    game.clickAt(x, y);
+    check(!attacked, 'Zwei langsame Klicks sind kein Doppelklick');
+    game.clickAt(x + 48, y);
+    check(attacked === a, 'Doppelklick greift an');
+    attacked = null;
+    game.ents.set(b.id, b);
+    game.clickAt(...center(b)); game.clickAt(x, y);
+    check(!attacked && game.target === a, 'Zwei Klicks auf verschiedene Monster');
+    game.ents.delete(b.id);
     for (const k of ['d','c','p','n']) {
       const e = { ...b, k };
       game.ents.set(e.id, e);

@@ -47,8 +47,8 @@ export function tickDamage(p, mob, amount, o) {
   const crit = rnd() * 100 < (p.s.magic ? spellCrit(p) : p.s.crit);
   damageMob(p, mob, crit ? amount * (p.s.critDmg || 1.8) : amount, { ...o, dot: 1, crit });
 }
-export function magicDamage(p, mob, mult) {
-  const crit = rnd() * 100 < spellCrit(p);
+export function magicDamage(p, mob, mult, noCrit) {
+  const crit = !noCrit && rnd() * 100 < spellCrit(p);
   let d = p.s.matk * mult * (0.92 + rnd() * 0.16);
   if (crit) d *= p.s.critDmg || 1.8;
   return { d: mitigate(d, mob.defv * 0.5), crit, miss: false };
@@ -437,11 +437,11 @@ export function playerAutoAttack(p, mob) {
   if (s.ranged) {
     const tt = Math.round((dist(p, mob) / (s.proj === 'arrow' ? 24 : 17)) * 1000);
     inst.near(p, { t: 'atk', s: p.id, d: mob.id, p: s.proj, tt });
-    // Bogen: je weiter weg, desto härter (bis +20 %). Priesterstab: schwächere Auto-Hits, Priester glänzen über Fertigkeiten
-    const mult = s.wtype === 'bow' ? 1 + Math.min(0.2, Math.max(0, dist(p, mob) - 3) * 0.025) : s.wtype === 'scepter' ? 0.85 : 1;
+    // Bogen: je weiter weg, desto härter (bis +20 %). Zauberklassen: schwach und nie kritisch (CLASSES.auto)
+    const mult = (s.wtype === 'bow' ? 1 + Math.min(0.2, Math.max(0, dist(p, mob) - 3) * 0.025) : 1) * s.auto;
     inst.later(tt + 120, () => {
       if (mob.dead || mob.inst !== inst || p.inst !== inst) return;
-      const r = stanceHit(p, mob, s.magic ? magicDamage(p, mob, mult) : physDamage(p, mob, mult));
+      const r = stanceHit(p, mob, s.magic ? magicDamage(p, mob, mult, s.auto < 1) : physDamage(p, mob, mult));
       damageMob(p, mob, r.d, r);
     });
   } else {
@@ -520,8 +520,8 @@ export function useSkill(p, id, tid, x, z) {
   }
   if (p.sit) p.sit = false;
   if (def.cast > 0) {
-    p.casting = { id, lv, tid: target?.id, x, z, until: now + def.cast * 1000, sx: p.x, sz: p.z };
-    inst.near(p, { t: 'cast', s: p.id, k: id, dur: def.cast * 1000, d: target?.id, x, z });
+    p.casting = { id, lv, tid: target?.id, x, z, until: now + def.cast * 1000 * p.s.cdMul, sx: p.x, sz: p.z };
+    inst.near(p, { t: 'cast', s: p.id, k: id, dur: def.cast * 1000 * p.s.cdMul, d: target?.id, x, z });
     return true;
   }
   execSkill(p, def, lv, target, x, z);
@@ -556,8 +556,8 @@ function useKit(p, def, tid, x, z) {
   if (typeof T === 'string') return fail(p, T);
   p.sit = false;
   if (def.cast > 0 && !empowered(p, id)) {
-    p.casting = { id, tid: T.target?.id, x: T.x, z: T.z, until: now + def.cast * 1000, sx: p.x, sz: p.z };
-    p.inst.near(p, { t: 'cast', s: p.id, k: id, dur: def.cast * 1000, d: T.target?.id, x: T.x, z: T.z, v: def.name });
+    p.casting = { id, tid: T.target?.id, x: T.x, z: T.z, until: now + def.cast * 1000 * p.s.cdMul, sx: p.x, sz: p.z };
+    p.inst.near(p, { t: 'cast', s: p.id, k: id, dur: def.cast * 1000 * p.s.cdMul, d: T.target?.id, x: T.x, z: T.z, v: def.name });
     return true;
   }
   execKit(p, def, T.target, T.x, T.z);
@@ -611,10 +611,10 @@ export function execSkill(p, def, lv, target, x, z) {
   const now = G.now;
   const vals = skillValues(def, lv);
   p.mp -= vals.mp;
-  p.cd[def.id] = now + def.cd * 1000;
+  p.cd[def.id] = now + def.cd * 1000 * p.s.cdMul;
   p.gcdUntil = now + GCD * 1000;
   p.combatUntil = def.type === 'ally' || def.type === 'party' || def.type === 'self' ? p.combatUntil : now + 6000;
-  p.send({ t: 'cd', k: def.id, ms: def.cd * 1000 });
+  p.send({ t: 'cd', k: def.id, ms: def.cd * 1000 * p.s.cdMul });
   inst.near(p, { t: 'sk', s: p.id, k: def.id, d: target?.id, x, z });
 
   // Werte-Skalierung der Fertigkeit: Statuspunkte geben zusätzliche Grundkraft (siehe sc in skills.js)

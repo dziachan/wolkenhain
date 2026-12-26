@@ -35,9 +35,9 @@ const STONES = Object.keys(AHNEN).map((cls, i) => { const a = (-64 + i * 32) * M
 export const SCHRITTE = [
   { id: 'wach', title: 'Steh auf!', text: 'Klicke auf den Boden, um zu laufen. Komm zu Konrad.', goal: at(125), start: at(139),
     say: 'He! Du lebst! Auf die Beine, der Sturm hat die Karawane zerrissen. Komm her zu mir!' },
-  { id: 'kampf', title: 'Verjage die Frischlinge', text: 'Klicke ein Tier an. Deine Figur greift dann von selbst weiter an.', goal: at(111), n: 3, start: at(125),
+  { id: 'kampf', title: 'Verjage die Frischlinge', text: 'Doppelklicke ein Tier (oder Rechtsklick). Deine Figur greift dann von selbst weiter an.', goal: at(111), n: 3, start: at(125),
     say: 'Sturmfrischlinge! Der Donner hat sie toll gemacht. Nimm deinen Knüppel und hau drauf!' },
-  { id: 'kiste', title: 'Brich die Kiste auf', text: 'Klicke die Kiste neben dem Wagen an.', goal: at(98, 1.5), start: at(104),
+  { id: 'kiste', title: 'Brich die Kiste auf', text: 'Doppelklicke die Kiste neben dem Wagen.', goal: at(98, 1.5), start: at(104),
     say: 'Gut gemacht! Da vorn liegt Ware aus der Schmiede. Der Händler hat bestimmt nichts dagegen.' },
   { id: 'anlegen', title: 'Leg das Schwert an', text: 'Neue Beute landet im Inventar (I). Bessere Teile tragen einen grünen Pfeil.', goal: null, start: at(98),
     say: 'Eine echte Karawanenklinge! Wirf den Knüppel weg und nimm sie in die Hand.' },

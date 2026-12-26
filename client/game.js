@@ -18,6 +18,7 @@ import { LiftMenu } from './ui/lifts.js';
 import { findPath, moveWithCollision } from '../shared/path.js';
 import { SKILLS } from '../shared/data/skills.js';
 import { KIT, STATES, hitAt, kitDef, kitFor, kitReach } from '../shared/data/paths.js';
+import { CLASSES } from '../shared/data/classes.js';
 import { refineColor } from '../shared/data/refine.js';
 import { ITEMS } from '../shared/data/items.js';
 import { MOBS, CHAMPS } from '../shared/data/mobs.js';
@@ -96,6 +97,7 @@ export class Game {
     this.intent = null;
     this.path = null;
     this.hud.setTarget(null);
+    this.attacking = false;
     this.myId = m.you;
     if (m.now) { this.clockOff = m.now - Date.now(); this.forceWeather = m.w || null; }   // Weltuhr: Versatz zur Serverzeit
     if (newMap) {
@@ -176,9 +178,12 @@ export class Game {
       }
       if (this.target === e && e.k === 'm') {
         this.intent = null;
+        const auto = this.attacking;
+        this.attacking = false;
         // Weiter grinden: nächstes Monster in der Nähe automatisch angreifen
         setTimeout(() => {
-          if (this.target !== e || this.intent || this.path || !this.isAlive()) { if (this.target === e) this.setTarget(null); return; }
+          // Nur wer gerade angreift, sucht sich das nächste Ziel. Wer nur zaubert, weckt niemanden auf.
+          if (this.target !== e || this.intent || this.path || !auto || !this.isAlive()) { if (this.target === e) this.setTarget(null); return; }
           const next = this.nearestMob(7);
           if (next) this.attack(next); else this.setTarget(null);
         }, 350);
@@ -534,6 +539,26 @@ export class Game {
     return r + 0.6 + (e.def?.scale ? 0.45 * e.def.scale : 0.45);
   }
 
+  // Einfacher Klick: nur anvisieren. Das Monster merkt davon nichts, der nächste Zauber kann in Ruhe der erste Treffer sein.
+  // Doppelklick, Rechtsklick oder F greifen an.
+  clickMob(e) {
+    const now = performance.now(), L = this.lastPick;
+    this.lastPick = { id: e.id, at: now };
+    if (L?.id === e.id && now - L.at < 420) { this.lastPick = null; return this.attack(e); }
+    if (this.target === e) { if (!this.attacking) this.attackHint(); return; }
+    this.stopAttack();
+    this.setTarget(e);
+    this.fx.ring(e.rx, e.rz, '#ffe08a', 0.4 * (e.scale || 1), 1.4 * (e.scale || 1), 0.3, 0.08);
+    this.attackHint();
+  }
+  attackHint() {
+    const n = +localStorage.getItem('wh-hint-atk') || 0, now = performance.now();
+    if (n >= 3 || now < (this.hintAt || 0)) return;
+    this.hintAt = now + 20000;
+    localStorage.setItem('wh-hint-atk', n + 1);
+    this.hud.note('Anvisiert. Doppelklick oder Rechtsklick greift an.', 'info');
+  }
+
   attack(e) {
     if (!e || e.dead || !this.isAlive()) return;
     // Rückmeldung bei jedem Klick: Monster blitzt auf, roter Ring, Klick-Ton
@@ -575,6 +600,12 @@ export class Game {
     }
     if (e !== t) this.setTarget(e);
     this.intent = { kind: 'skill', k: id, e, range: Math.max(1.6, R) + (def.type === 'melee' ? 0.6 : 0.3) + 0.45 * (e.def?.scale || 1) };
+  }
+  // Nach einer Fertigkeit schlagen Nahkämpfer und Schützen von selbst weiter. Magier und Priester nur, wenn sie schon angegriffen haben.
+  afterSkill(e, cast) {
+    if (e?.k !== 'm') { this.intent = null; return; }
+    if (!this.attacking && CLASSES[this.data.cls]?.auto) { this.intent = null; return; }
+    this.intent = { kind: 'attack', e, strikeUntil: performance.now() + (cast ? cast * 1000 + 350 : 0) };   // erst zu Ende zaubern, dann näher heran
     this.send({ t: 'atk', id: e.id });
     this.attacking = true;
   }
@@ -594,8 +625,6 @@ export class Game {
       if (e !== t) this.setTarget(e);
       const range = def.type === 'melee' ? this.rangeTo(e) : def.range + 0.6 + 0.45 * (e.def.scale || 1);
       this.intent = { kind: 'skill', k: id, e, range };
-      this.send({ t: 'atk', id: e.id });
-      this.attacking = true;
       return;
     }
     if (def.type === 'ally') {
@@ -760,7 +789,7 @@ export class Game {
       }
       if (k === 'x') { this.toggleSit(); return; }
       if (k === 'r') { this.toggleMount(); return; }
-      if (k === 'escape') { if (!this.hud.closeTop()) { this.setTarget(null); this.intent = null; this.path = null; } return; }
+      if (k === 'escape') { if (!this.hud.closeTop()) { this.stopAttack(); this.setTarget(null); this.intent = null; this.path = null; } return; }
       if (k === 'f' && this.target && this.target.k === 'm') { this.attack(this.target); return; }
       if (k === '+' || k === 'pageup') { this.s3d.zoom(0.88); return; }
       if (k === '-' || k === 'pagedown') { this.s3d.zoom(1.14); return; }
@@ -773,7 +802,7 @@ export class Game {
   clickAt(mx, my, shift) {
     const hit = this.pick(mx, my);
     if (hit) {
-      if (hit.k === 'm') return this.attack(hit);
+      if (hit.k === 'm') return this.clickMob(hit);
       if (hit.k === 'n' || hit.k === 'c') { this.setTarget(hit.k === 'n' ? hit : null); this.intent = { kind: 'npc', e: hit }; return; }
       if (hit.k === 'd') { this.intent = { kind: 'pick', e: hit }; return; }
       if (hit.k === 'p') { this.setTarget(hit); return; }
@@ -876,9 +905,11 @@ export class Game {
               const msg = { t: 'skill', k: I.k };
               if (I.e) msg.id = I.e.id;
               if (def.type === 'ground') { msg.x = I.x; msg.z = I.z; }
+              // Erst den Standort melden: eine verspätete Laufmeldung würde den Zauber gleich wieder abbrechen.
+              this.send({ t: 'mv', x: this.px, z: this.pz, m: 0, f: this.me.f });
               this.send(msg);
               this.gcdUntil = performance.now() + 450;
-              this.intent = I.e && I.e.k === 'm' ? { kind: 'attack', e: I.e } : null;
+              this.afterSkill(I.e, def.cast);
             }
           }
         }

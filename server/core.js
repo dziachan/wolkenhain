@@ -47,7 +47,7 @@ export function createCore(store, { log = console.log } = {}) {
     if (p.c.prolog !== undefined) startProlog(p, Instance);
     else G.overworld.addPlayer(p, p.c.x, p.c.z);
     applyLevelUps(p);
-    p.send({ t: 'chat', ch: 'sys', msg: `Willkommen in Wolkenhain, ${p.name}! Linksklick: laufen & angreifen · Mausrad: Zoom · /hilfe` });
+    p.send({ t: 'chat', ch: 'sys', msg: `Willkommen in Wolkenhain, ${p.name}! Klick: laufen & anvisieren · Doppelklick oder Rechtsklick: angreifen · Mausrad: Zoom · /hilfe` });
     // Nach dem Online-Neustart gehört ein wiederverwendeter Name einem neuen Konto.
     const restored = store.applyRestore?.(p);
     if (restored) { p.send({ t: 'chat', ch: 'sys', msg: '🎁 ' + restored }); p.dirtyMe = true; }

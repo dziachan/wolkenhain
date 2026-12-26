@@ -66,6 +66,19 @@ s = login2('Alt');
 assert.equal(s.events[0].t, 'chars'); assert.equal(s.events[0].list.length, 1);
 assert.equal(s.events[0].list[0].name, 'Alt'); assert.equal(s.events[0].list[0].lvl, 22); assert.ok(s.events[0].list[0].look);
 
+// Der Editor darf nur die Darstellung der eigenen Figur ändern.
+const original = structuredClone(saves.get('alt').char);
+const palette = s.events[0].opts.HAIR;
+assert.equal(new Set(palette).size, 20);
+for (const hc of palette) {
+  const change = s.send({ t: 'appearance', name: 'Alt', look: { g: 'm', hs: 6, hc, gold: 0, weapon: 'fremd' } });
+  assert.equal(change.list[0].look.hc, hc);
+}
+const saved = saves.get('alt').char;
+assert.deepEqual(saved.look, { ...original.look, g: 'm', hs: 6, hc: palette.at(-1) });
+assert.deepEqual({ ...saved, look: original.look }, original);
+assert.equal(s.send({ t: 'appearance', name: 'Fremd', look: {} }).t, 'charerr');
+
 // Zweite Figur mit eigenem Namen und eigenem Besitz
 assert.equal(s.send({ t: 'create', name: 'x', look: {} }).t, 'charerr');
 assert.equal(s.send({ t: 'create', name: 'ALT', look: {} }).t, 'charerr');
@@ -90,6 +103,7 @@ assert.deepEqual(s.events[0].list.map(c => [c.name, c.last]), [['Alt', false], [
 // Ein altes Auswahlfenster darf neueren Fortschritt nicht zurückdrehen
 const stale = login2('Alt'), stale2 = login2('Alt');
 s.send({ t: 'play', name: 'Alt' }); assert.equal(s.sock.player.c.gold, 777);
+assert.equal(stale.send({ t: 'appearance', name: 'Alt', look: {} }).t, 'charerr');
 assert.equal(stale.send({ t: 'play', name: 'Zweit' }).t, 'charerr');
 assert.equal(stale.send({ t: 'delchar', name: 'Zweit', confirm: 'Zweit' }).t, 'charerr');
 assert.equal(stale.send({ t: 'create', name: 'Dritt', look: {} }).t, 'charerr');

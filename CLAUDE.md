@@ -72,7 +72,7 @@ Browser-MMORPG im Chibi-Anime-Look (Mischung aus **NosTale** und **Ragnarok Onli
 | `client/local.js` | Einzelspieler: startet `server/core.js` im Browser und speichert in `localStorage`; Spielstand-Export/-Import. |
 | `client/net.js` | WebSocket oder lokaler Modus. Lokal wird gespielt auf `*.github.io`, bei `?lokal` oder wenn kein Server antwortet. |
 | `client/game.js` | Spielzustand, Eingabe, Kamera, Nachrichten. |
-| `client/render/` | `scene` (Three.js), `world` (Terrain, Wasser, Gras, Dungeons), `props` (Low-Poly-Deko), `avatar` (3D-Spielerfigur aus `assets/models/spieler/basis.glb`: Toon-Look, Umrisse, Frisuren und Platzhalter-Rüstungen aus Grundformen), `chibi`/`sprites` (prozedurale 2D-Figuren, Rückfall wenn das Modell nicht lädt), `entity`, `fx`, `icons`. |
+| `client/render/` | `scene` (Three.js), `world` (Terrain, Wasser, Gras, Dungeons), `props` (Low-Poly-Deko), `avatar` (`basis.glb` liefert das gemeinsame Skelett, die Ausrüstungsmaße, Animationen und das Ersatzmodell. `figures.js` lädt `weiblich.glb` und `maennlich.glb` mit identischer Bindepose. `hs=6` ist die Originalfrisur, `_TUCKED` zieht die Spitzen unter anderen Frisuren und Helmen ein. `_CLOTH` markiert die Grundkleidung. Die RGB-Maske im AO-Slot steuert Haar-, Augen- und Hautfarbe), `chibi`/`sprites` (prozedurale 2D-Figuren, Rückfall wenn das Modell nicht lädt), `entity`, `fx`, `icons`. |
 | `client/ui/hud.js` | Komplette Oberfläche: Fenster, Hotbar, Minimap, Dialoge. |
 
 **Regeln, die du nicht brechen darfst:**

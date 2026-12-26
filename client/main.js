@@ -114,7 +114,7 @@ net.on('chars', async (m) => {
       el('small', '', `Stufe ${c.lvl}${c.par ? ` (+${c.par})` : ''} · ${CLASSES[c.cls]?.name || c.cls}${PATHS[c.path] ? ` · ${PATHS[c.path].name}` : ''}`));
     const row = el('div', 'cc-row');
     row.append(button('btn', 'Spielen', () => net.send({ t: 'play', name: c.name })), button('btn small red', 'Löschen', () => askDelete(card, c)));
-    card.append(row);
+    card.append(button('btn small blue cc-edit', 'Aussehen', () => openEditor(m.opts, c.name, true, c)), row);
     box.append(card);
   }
   if (m.list.length < m.max) {
@@ -123,7 +123,7 @@ net.on('chars', async (m) => {
     box.append(add);
   }
   show('chars');
-  (box.querySelector('.last .btn') || box.querySelector('button')).focus({ preventScroll: true });
+  (box.querySelector('.last .cc-row .btn') || box.querySelector('button')).focus({ preventScroll: true });
 });
 $('ch-out').onclick = () => location.reload();
 
@@ -142,34 +142,59 @@ function askDelete(card, c) {
 }
 
 // ---------------------------------------------------------------- Charaktererstellung
-let look = null;
+let look = null, editing = null;
+const hairNames = ['Kastanie', 'Espresso', 'Goldblond', 'Rosa', 'Himmelblau', 'Schneeweiß', 'Feuerrot', 'Apfelgrün', 'Violett', 'Orange',
+  'Mitternachtsblau', 'Bordeaux', 'Kupfer', 'Honigblond', 'Flieder', 'Silbergrau', 'Indigo', 'Petrol', 'Minze', 'Himbeere'];
+function previewLook() {
+  const outfit = editing?.look || { body: ITEMS.leinenhemd.look, weapon: ITEMS.holzknueppel.look, feet: ITEMS.sandalen.look, cls: 'vagabund' };
+  return { ...outfit, ...look, head: $('c-hat').checked ? outfit.head : null };
+}
 net.on('needchar', (m) => openEditor(m.opts, m.name, false));
 $('c-back').onclick = () => net.send({ t: 'chars' });
 
-async function openEditor(o, name, back) {
+async function openEditor(o, name, back, character = null) {
   await waitAvatars(8000);
   show('create');
   $('c-err').textContent = '';
   $('c-back').classList.toggle('hidden', !back);
   const is3d = avatarsReady();
-  // Mädchen/Junge gibt es beim 3D-Modell (noch) nicht
-  $('c-g').closest('.opt').classList.toggle('hidden', is3d);   // ein Modell für alle
+  editing = character;
+  $('create').querySelector('.panel-title').textContent = editing ? 'Aussehen von ' + name : 'Erschaffe deinen Charakter';
+  $('c-go').textContent = editing ? 'Speichern' : 'Abenteuer beginnen!';
+  $('c-hat').checked = false;
+  $('c-hat').parentElement.classList.toggle('hidden', !editing?.look.head);
+  $('c-hint').classList.toggle('hidden', !!editing);
   $('c-name').value = name || '';
+  $('c-name').closest('.opt').classList.toggle('hidden', !!editing);
   if (!name) $('c-name').focus();
-  look = { hs: Math.floor(Math.random() * 6), hc: pick(o.HAIR), ec: pick(o.EYES), sk: o.SKIN[Math.floor(Math.random() * 3)], g: Math.random() < 0.5 ? 'f' : 'm' };
+  if (editing) {
+    const { hs, hc, ec, sk, g } = editing.look;
+    look = { hs, hc, ec, sk, g };
+  } else {
+    look = { hs: is3d ? 6 : 0, hc: pick(o.HAIR), ec: pick(o.EYES), sk: o.SKIN[Math.floor(Math.random() * 3)], g: Math.random() < 0.5 ? 'f' : 'm' };
+  }
   const build = (id, items, key, render) => {
     const box = $(id);
     box.innerHTML = '';
-    items.forEach((v) => {
+    items.forEach((v, index) => {
       const b = document.createElement('button');
       render(b, v);
-      if (look[key] === v) b.classList.add('sel');
-      b.onclick = () => { look[key] = v; for (const c of box.children) c.classList.remove('sel'); b.classList.add('sel'); };
+      if (!b.textContent) {
+        b.title = key === 'hc' ? hairNames[index] || v : (key === 'ec' ? 'Augenfarbe ' : 'Hautton ') + (index + 1);
+        b.setAttribute('aria-label', b.title);
+      }
+      const select = (btn, on) => {
+        btn.classList.toggle('sel', on);
+        btn.setAttribute('aria-pressed', String(on));
+      };
+      select(b, look[key] === v);
+      b.onclick = () => { look[key] = v; for (const c of box.children) select(c, c === b); };
       box.appendChild(b);
     });
   };
-  build('c-g', ['f', 'm'], 'g', (b, v) => (b.textContent = v === 'f' ? 'Mädchen' : 'Junge'));
-  build('c-hs', [0, 1, 2, 3, 4, 5], 'hs', (b, v) => (b.textContent = (is3d ? HAIR_STYLES_3D : HAIR_STYLES)[v]));
+  build('c-g', ['f', 'm'], 'g', (b, v) => (b.textContent = v === 'f' ? 'Weiblich' : 'Männlich'));
+  const styles = is3d ? HAIR_STYLES_3D : HAIR_STYLES;
+  build('c-hs', [6, ...styles.keys()], 'hs', (b, v) => (b.textContent = v === 6 ? 'Original' : styles[v]));
   build('c-hc', o.HAIR, 'hc', (b, v) => (b.style.background = v));
   build('c-ec', o.EYES, 'ec', (b, v) => (b.style.background = v));
   build('c-sk', o.SKIN, 'sk', (b, v) => (b.style.background = v));
@@ -181,6 +206,7 @@ let previewRaf = 0;
 function previewLoop() {
   if (avatarsReady()) return previewLoop3d();
   const cv = $('c-preview');
+  cv.width = 320; cv.height = 360;
   const ctx = cv.getContext('2d');
   const t0 = performance.now();
   const step = (now) => {
@@ -192,7 +218,7 @@ function previewLoop() {
     const anim = seg === 3 ? 'walk' : 'idle';
     const n = anim === 'walk' ? 8 : 6;
     const frame = Math.floor(t * (anim === 'walk' ? 10 : 5)) % n;
-    const L = { ...look, body: ITEMS.leinenhemd.look, weapon: ITEMS.holzknueppel.look, feet: ITEMS.sandalen.look, cls: 'vagabund' };
+    const L = previewLook();
     const img = renderChibi(L, view, anim, frame);
     ctx.clearRect(0, 0, cv.width, cv.height);
     ctx.save();
@@ -215,24 +241,36 @@ function previewLoop3d() {
   const cv = $('c-preview');
   if (!previewAv) previewAv = makeAvatar(null);
   const av = previewAv;
+  let angle = null, startX, startAngle;
+  cv.title = 'Zum Drehen ziehen, Doppelklick für die automatische Vorschau';
+  cv.onpointerdown = e => {
+    cv.setPointerCapture(e.pointerId);
+    startX = e.clientX;
+    startAngle = angle = av.root.rotation.y;
+  };
+  cv.onpointermove = e => {
+    if (cv.hasPointerCapture(e.pointerId)) angle = startAngle + (e.clientX - startX) * .018;
+  };
+  cv.ondblclick = () => { angle = null; };
   let last = performance.now(), t = 0, cheered = -1;
   const step = (now) => {
     if ($('create').classList.contains('hidden')) return;
     const dt = Math.min(0.1, (now - last) / 1000); last = now; t += dt;
-    const L = { ...look, body: ITEMS.leinenhemd.look, weapon: ITEMS.holzknueppel.look, cls: 'vagabund' };
+    const L = previewLook();
     av.setLook(L);
-    const seg = Math.floor(t / 4) % 3;
+    const seg = editing || angle !== null ? 0 : Math.floor(t / 4) % 3;
     av.setBase(seg === 1 ? 'run' : 'idle');
     if (seg === 2 && cheered !== Math.floor(t / 12)) { cheered = Math.floor(t / 12); av.fire('cheer', 1.6); }
     av.update(dt);
-    renderAvatarImage(L, cv.width, cv.height, { avatar: av, canvas: cv, yaw: 0.35 + Math.sin(t * 0.5) * 0.9 });
+    const yaw = angle ?? (editing ? .18 + Math.sin(t * .6) * .32 : .28 + Math.sin(t * .5) * .82);
+    renderAvatarImage(L, 480, 540, { avatar: av, canvas: cv, yaw });
     previewRaf = requestAnimationFrame(step);
   };
   cancelAnimationFrame(previewRaf);
   previewRaf = requestAnimationFrame(step);
 }
 
-$('c-go').addEventListener('click', () => net.send({ t: 'create', name: $('c-name').value.trim(), look, prolog: !new URLSearchParams(location.search).has('stadt') }));
+$('c-go').addEventListener('click', () => net.send(editing ? { t: 'appearance', name: editing.name, look } : { t: 'create', name: $('c-name').value.trim(), look, prolog: !new URLSearchParams(location.search).has('stadt') }));
 
 // ---------------------------------------------------------------- Spielstart
 net.on('ready', async (m) => {

@@ -58,7 +58,8 @@
       <div class="panel-title">Erschaffe deinen Charakter</div>
       <div class="create-body">
         <div class="create-preview"><canvas id="c-preview" width="320" height="360"></canvas>
-          <div class="hint">Du beginnst als <b>Vagabund</b>. Ab Stufe 15 wählst du deine Klasse.</div>
+          <label class="hidden"><input type="checkbox" id="c-hat"> Kopfbedeckung anzeigen</label>
+          <div class="hint" id="c-hint">Du beginnst als <b>Vagabund</b>. Ab Stufe 15 wählst du deine Klasse.</div>
         </div>
         <div class="create-opts">
           <label class="opt"><span>Name</span><input id="c-name" maxlength="14" autocomplete="off" spellcheck="false"></label>

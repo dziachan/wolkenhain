@@ -7,14 +7,17 @@ export function validName(name) {
   return typeof name === 'string' && /^[A-Za-zÄÖÜäöüß][A-Za-z0-9ÄÖÜäöüß_-]{2,13}$/.test(name);
 }
 
-const HAIR = ['#5a3a24', '#2a2320', '#f3cf66', '#ff8fb1', '#5fb4ff', '#e8ecff', '#d0453b', '#7cc95a', '#9a6cff', '#ff9a3a'];
+const HAIR = [
+  '#5a3a24', '#2a2320', '#f3cf66', '#ff8fb1', '#5fb4ff', '#e8ecff', '#d0453b', '#7cc95a', '#9a6cff', '#ff9a3a',
+  '#191d35', '#91334f', '#c46b48', '#f2d5a6', '#efdfff', '#a8b7cc', '#4b599b', '#167e85', '#76e5c4', '#ce5f9d',
+];
 const EYES = ['#3a7aff', '#4fb36a', '#8a5a2b', '#9a6cff', '#e0453b', '#e8a33a', '#2ab0b0'];
 const SKIN = ['#ffe6d2', '#f7d2b0', '#e8b890', '#c68c5f', '#8d5a3c'];
 
 export function sanitizeLook(l = {}) {
   const pick = (v, list) => (list.includes(v) ? v : list[0]);
   return {
-    hs: Math.max(0, Math.min(5, l.hs | 0)),
+    hs: Math.max(0, Math.min(6, l.hs | 0)),
     hc: pick(l.hc, HAIR),
     ec: pick(l.ec, EYES),
     sk: pick(l.sk, SKIN),

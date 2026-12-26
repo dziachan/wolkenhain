@@ -11,7 +11,7 @@ try {
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   await page.goto(`http://localhost:${Number(process.argv[2] || 8091)}/client/?lokal`);
-  const result = await page.evaluate(async () => {
+  const test = g => page.evaluate(async g => {
     const { loadAvatars, makeAvatar, HAIR_STYLES_3D, renderWeaponIcon, renderMountIcon } = await import('./render/avatar.js');
     const { ITEMS, canUseItem } = await import('../shared/data/items.js');
     const { Box3, Vector3, Scene } = await import('three');
@@ -22,12 +22,15 @@ try {
     const { Mount } = await import('./render/mount.js');
     const { COSTUMES } = await import('../shared/data/costumes.js');
     const { SETS } = await import('../shared/data/sets.js');
-    await loadAvatars();
+    const { clips } = await loadAvatars();
     const check = (v, label) => { if (!v) throw new Error(label); };
     const bySlot = slot => Object.values(ITEMS).filter(d => d.slot === slot);
     const weapons = bySlot('weapon'), bodies = bySlot('body'), boots = bySlot('feet'), hats = bySlot('head');
     const models = new Set(), cuts = new Map(), hair = new Map();
-    const av = makeAvatar({});
+    const av = makeAvatar({ g });
+    const dress = look => av.setLook({ g, ...look });
+    check(av.figure && av.mesh.skeleton.bones.length === 56, 'Spielerskelett ' + g);
+    check(av.mesh.geometry.attributes.position.count === (g === 'm' ? 2551 : 2937), 'Körper ' + g);
     const empty = av.mesh.geometry;
     const onBone = key => av.attached.filter(o => !o.isSprite && o.parent === av.bones['mixamorig' + key]);
     const modeled = o => !!o.geometry?.attributes.color;
@@ -36,6 +39,38 @@ try {
       av.root.updateMatrixWorld(true);
       for (const o of av.attached) check(o.matrixWorld.elements.every(Number.isFinite), o.name || 'Transformation');
     };
+    // Geometrie, Farbtextur und Frisureinzug müssen beim Umschalten gemeinsam wechseln.
+    const texture = av.mesh.material.map;
+    av.setLook({ g: g === 'm' ? 'f' : 'm' });
+    check(av.mesh.geometry !== empty && av.mesh.material.map !== texture, 'Modellwechsel');
+    dress({ hs: 6 });
+    const fullHair = av.mesh.geometry;
+    check(fullHair !== empty && av.mesh.material.map === texture, 'Originalfrisur');
+    for (const hat of hats) {
+      dress({ hs: 6, head: hat.look });
+      if (hat.look.h === 'helm') check(av.mesh.geometry === empty, 'Spitzen unter dem Helm');
+      check(av.bodyOutline.geometry === av.mesh.geometry, 'Kontur ' + hat.name);
+    }
+    dress({ hs: 6, cls: 'krieger', body: ITEMS.ritterruestung.look, weapon: ITEMS.kurzschwert.look });
+    const animations = Object.keys(clips);
+    check(animations.length >= 25, 'Fehlende Bewegungen');
+    for (const key of animations) {
+      const action = av.action(key);
+      check(action && action.getClip().duration > 0, 'Animation ' + key);
+      av.mixer.stopAllAction();
+      action.reset().play();
+      for (let frame = 0; frame < 5; frame++) {
+        step(action.getClip().duration / 5);
+        const box = new Box3().setFromObject(av.mesh, true);
+        check(!box.isEmpty() && box.getSize(new Vector3()).length() < 5, 'Körpermaße ' + key);
+        for (const bone of av.mesh.skeleton.bones) check(bone.matrixWorld.elements.every(Number.isFinite), key + bone.name);
+      }
+    }
+    av.mixer.stopAllAction();
+    av.setBase('run');
+    step(.25);
+    av.setBase('idle');
+    step(.25);
     // Nach dem letzten Treffer darf kein Rest des Angriffs die Beine oder das Bogenziel festhalten.
     const game = Object.assign(Object.create(Game.prototype), {
       labelLayer: document.createElement('div'), s3d: { scene: new Scene(), yaw: 0 },
@@ -43,7 +78,7 @@ try {
       hud: { setTarget() {} }, sound: { play() {} }, send() {},
     });
     for (const id of ['kurzschwert', 'zweihaender', 'eisenfaeuste', 'wolkenreisser', 'sternenstab', 'lichtzepter']) {
-      const player = new PlayerEnt(game, { id: 1, k: 'p', x: 0, z: 0, look: { weapon: ITEMS[id].look } });
+      const player = new PlayerEnt(game, { id: 1, k: 'p', x: 0, z: 0, look: { g, weapon: ITEMS[id].look } });
       const rig = player.avatar;
       const tick = dt => player.update(dt, performance.now());
       tick(.3);
@@ -73,7 +108,7 @@ try {
     }
     // Die Schrittmeldung muss abwechselnd vom linken und rechten Stiefel kommen.
     for (const id of ['kurzschwert', 'zweihaender', 'wolkenreisser']) {
-      const runner = makeAvatar({ weapon: ITEMS[id].look, feet: ITEMS.wanderstiefel.look });
+      const runner = makeAvatar({ g, weapon: ITEMS[id].look, feet: ITEMS.wanderstiefel.look });
       runner.setBase('run');
       runner.update(.3);
       const duration = runner.cur.getClip().duration;
@@ -127,7 +162,7 @@ try {
       const w = d.look.w;
       const body = bodies[i % bodies.length], feet = boots[i % boots.length];
       const both = w === 'knuckle' || w === 'greatsword' || (d.cls?.[0] === 'krieger' && ['sword', 'club'].includes(w));
-      av.setLook({ weapon: d.look, cls: d.cls?.[0], body: body.look, wu: 6,
+      dress({ weapon: d.look, cls: d.cls?.[0], body: body.look, wu: 6,
         feet: { ...feet.look, tier: feet.lvl >= 12 ? 2 : 0 } });
       step(0.35);
       check(av.weapon.children.some(modeled), d.name);
@@ -177,7 +212,7 @@ try {
       step(0.36);
       av.setBase('idle');
       step(0.42);
-      const combat = makeAvatar({ weapon: d.look, body: body.look, feet: feet.look });
+      const combat = makeAvatar({ g, weapon: d.look, body: body.look, feet: feet.look });
       combat.update(0.35);
       combat.attack(w === 'bow' && i % 2 ? 'cast' : 'auto', .7, 500);
       combat.update(0.27);
@@ -233,7 +268,7 @@ try {
     check(new Set(cuts.values()).size === 3, 'Unterschiedliche Handpositionen');
     for (const hs of HAIR_STYLES_3D.keys()) {
       for (const h of [null, ...hats]) {
-        av.setLook({ hs, head: h?.look });
+        dress({ hs, head: h?.look });
         step(0.2);
         const parts = onBone('Head');
         check(modeled(parts[0]) && (!h || parts.length > 1), HAIR_STYLES_3D[hs]);
@@ -251,7 +286,7 @@ try {
       feet: onBone('LeftFoot')[0].geometry,
     });
     for (const look of costumes) {
-      av.setLook(look);
+      dress(look);
       const pieces = costumeParts();
       for (const slot of Object.keys(pieces)) {
         check(pieces[slot].attributes.color, 'Kostümteil ' + slot);
@@ -261,14 +296,14 @@ try {
     check(new Set(parts.values()).size === costumes.length * 3, 'Eigene Modelle für alle Kostümteile');
     for (const { head } of costumes) for (const { body } of costumes) for (const { feet } of costumes) {
       const look = { head, body, feet };
-      av.setLook(look);
+      dress(look);
       step(.04);
       for (const [slot, geometry] of Object.entries(costumeParts())) {
         check(geometry === parts.get(look[slot]), 'Kostümteile vertauscht ' + slot);
       }
     }
     for (const weapon of [null, ITEMS.kurzschwert.look, ITEMS.wolkenreisser.look]) {
-      av.setLook({ ...COSTUMES.snowboard.look, weapon });
+      dress({ ...COSTUMES.snowboard.look, weapon });
       step(.2);
       check(onBone('LeftHand').length === 1 && onBone('RightHand').length === 1, 'Snowboardhandschuhe');
     }
@@ -280,7 +315,7 @@ try {
     }
     const legs = new Set(), shields = new Set();
     for (const [i, look] of outfits.entries()) {
-      av.setLook({ ...look, cls: 'krieger', weapon: ITEMS.kurzschwert.look, bu: i, wu: i });
+      dress({ ...look, cls: 'krieger', weapon: ITEMS.kurzschwert.look, bu: i, wu: i });
       step(.28);
       check(av.shield?.parent === av.bones.mixamorigLeftHand, 'Schildhand');
       check(av.shield.children.some(modeled), 'Hand am Schild');
@@ -299,9 +334,10 @@ try {
     check(legs.size === outfits.length, 'Verschiedene Schnitte');
     check(shields.size === 7, 'Vier eigene Schildformen, drei davon auch als Ur-Set, sind ' + shields.size);
     av.dispose();
-    return { Waffen: models.size, Oberteile: bodies.length, Schuhe: boots.length, Kostümteile: parts.size,
-      Frisuren: HAIR_STYLES_3D.length, Kopfbedeckungen: hats.length };
-  });
+    return { Modell: g, Animationen: animations.length, Waffen: models.size, Oberteile: bodies.length, Schuhe: boots.length, Kostümteile: parts.size,
+      Frisuren: HAIR_STYLES_3D.length + 1, Kopfbedeckungen: hats.length };
+  }, g);
+  const result = [await test('f'), await test('m')];
   assert.deepEqual(errors, []);
   console.log('Anprobe bestanden', result);
 } finally {

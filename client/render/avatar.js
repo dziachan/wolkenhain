@@ -2,6 +2,7 @@
 // Blender-Modelle für Haare, Waffen und Rüstung. Bei Ladefehlern bleiben die prozeduralen Varianten verfügbar.
 // Alle Maße unten sind in Modell-Metern in der Ruhepose (Figur 1,9 m, schaut nach +Z).
 import * as THREE from 'three';
+import { loadFigures, figureFor, figureMaterial } from './figures.js';
 import { Mount } from './mount.js';
 import { weaponGlow, bodyAura, animateAura } from './refinement.js';
 import { SET_AURA } from '../../shared/data/sets.js';
@@ -71,7 +72,7 @@ export function dequant(g) {
   }
   return g;
 }
-function hairParts(hs, col, cover) {
+function hairParts(hs, col, cover, figure) {
   if (!HAIR) return null;
   const out = [];
   const pre = (hs | 0) + '_';
@@ -81,6 +82,9 @@ function hairParts(hs, col, cover) {
     if ((kind === 'low') !== (cover === 'full')) continue;   // Hüte verwenden nur die engere Variante
     const band = kind.startsWith('band');
     const m = new THREE.Mesh(geo, hairMat(band ? '#ffffff' : col));
+    // Schmalere Schläfen der neuen Köpfe. Den Pony vor der Stirn lassen.
+    if (figure) m.scale.set(0.825, 0.94, 0.91);
+    m.position.y = 1.73 * (1 - m.scale.y);
     m.castShadow = true;
     m.add(new THREE.Mesh(geo, outlineMat(0.005)));
     out.push(m);
@@ -103,7 +107,8 @@ export function loadAvatars() {
       r.scene.traverse((o) => { if (!o.isMesh) return; const [st, role] = o.name.split('__'); const g = dequant(o.geometry.clone()).applyMatrix4(o.matrixWorld); g.__keep = true; (M[st] ||= {})[role] = g; });
       setArmorModels(M);
     }).catch((e) => console.warn('Rüstungen', e));
-    loading = Promise.all([new GLTFLoader().loadAsync(MODEL_URL), extra, hair, weapons, armor]).then(([g, ex]) => {
+    const rig = new GLTFLoader().loadAsync(MODEL_URL);
+    loading = Promise.all([rig, extra, hair, weapons, armor, rig.then(g => loadFigures(g.scene))]).then(([g, ex]) => {
       base = prepare(g);
       for (const [k, j] of Object.entries(ex || {})) {
         try {
@@ -382,12 +387,14 @@ const B_ = (n) => 'mixamorig' + n;
 
 // Die verdeckten Flächen von Fuß und Greifhand ganz aus dem Index nehmen.
 // Geometrien teilen sich weiterhin die Vertex- und Skelettdaten des Originals.
-const silhouettes = new Map();
+const silhouettes = new WeakMap();
 function fittedBody(source, hands) {
-  if (silhouettes.has(hands)) return silhouettes.get(hands);
-  const { P } = bodyIndex();
+  if (!silhouettes.has(source)) silhouettes.set(source, new Map());
+  const cuts = silhouettes.get(source);
+  if (cuts.has(hands)) return cuts.get(hands);
+  const pos = source.attributes.position;
   const hidden = (i) => {
-    const x = P[i * 3], y = P[i * 3 + 1];
+    const x = pos.getX(i), y = pos.getY(i);
     if (y < 0.34) return true;
     // Schnittebene quer zum Unterarm in der A-Pose, einschließlich des abgespreizten Daumens.
     const wrist = (Math.abs(x) - 0.445) * 0.665 - (y - 0.972) * 0.747;
@@ -402,7 +409,7 @@ function fittedBody(source, hands) {
   for (const [k, attr] of Object.entries(source.attributes)) geo.setAttribute(k, attr);
   geo.setIndex(indices);
   geo.__keep = true;
-  silhouettes.set(hands, geo);
+  cuts.set(hands, geo);
   return geo;
 }
 
@@ -456,7 +463,7 @@ export class Avatar {
       }
     });
     const ol = new THREE.SkinnedMesh(this.mesh.geometry, outlineMat(0.008));
-    this.bodyGeo = this.mesh.geometry;
+    this.fallbackGeo = this.mesh.geometry;
     this.bodyOutline = ol;
     ol.bind(this.mesh.skeleton, this.mesh.bindMatrix);
     ol.frustumCulled = false;
@@ -514,7 +521,7 @@ export class Avatar {
   }
 
   setLook(L) {
-    const key = JSON.stringify([L.hs, L.hc, L.ec, L.sk, L.head, L.body, L.feet, L.weapon, L.cls, L.wu | 0, L.bu | 0, L.set || '']);
+    const key = JSON.stringify([L.g, L.hs, L.hc, L.ec, L.sk, L.head, L.body, L.feet, L.weapon, L.cls, L.wu | 0, L.bu | 0, L.set || '']);
     if (key === this.lookKey) return;
     this.lookKey = key;
     for (const o of this.attached) { o.removeFromParent(); freeGlow(o); }
@@ -524,8 +531,13 @@ export class Avatar {
     const hat = L.head;
     // Haare: was ein Hut verdeckt, wird weggelassen (nichts sticht durch)
     const cover = hatCover(hat);
-    const modeled = hairParts(L.hs ?? 0, L.hc || '#5a3a24', cover);
-    for (const m of modeled || buildHair(L.hs ?? 0, L.hc || '#5a3a24', cover)) {
+    const figure = figureFor(L.g);
+    const original = figure && L.hs === 6;
+    this.bodyGeo = figure ? (original && cover !== 'full' ? figure.full : figure.tucked) : this.fallbackGeo;
+    this.mesh.geometry = this.bodyOutline.geometry = this.bodyGeo;
+    const style = L.hs === 6 ? (L.g === 'm' ? 0 : 1) : L.hs ?? 0;
+    const modeled = original ? [] : hairParts(style, L.hc || '#5a3a24', cover, figure);
+    for (const m of modeled || buildHair(style, L.hc || '#5a3a24', cover)) {
       const z = m.userData.zone;
       if (cover === 'full' && z === 'top') continue;
       if (cover === 'top' && z === 'top') continue;
@@ -545,7 +557,7 @@ export class Avatar {
     for (const n of ['LeftFoot', 'RightFoot']) this.bones[B_(n)]?.scale.setScalar(FOOT_IN_BOOT);
     this.cape = parts.cape || null;
     this.scarf = parts.scarf || null;
-    this.setSkin(L);
+    this.setSkin(L, figure);
     // Waffe
     const W = buildWeapon(L.weapon);
     const previousType = this.wtype;
@@ -626,7 +638,17 @@ export class Avatar {
     }
   }
 
-  setSkin(L) {
+  setSkin(L, figure) {
+    if (this.figure !== figure) {
+      this.tinted?.dispose();
+      this.figure = figure;
+      this.tinted = figure ? figureMaterial(figure) : null;
+    }
+    if (this.tinted) {
+      this.tinted.tint(L, clothColor(L.body));
+      this.mesh.material = this.tinted;
+      return;
+    }
     try { this.mesh.material = skinMaterial(L.sk || '#ffd8b1', L.ec || '#2a6a9a', clothColor(L.body)); }
     catch (e) { this.mesh.material = base.mat; }
   }
@@ -875,6 +897,7 @@ export class Avatar {
 
   dispose() {
     for (const o of this.attached) freeGlow(o);
+    this.tinted?.dispose();
     this.mixer.stopAllAction();
     this.root.removeFromParent();
   }

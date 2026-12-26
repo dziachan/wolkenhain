@@ -138,6 +138,13 @@ export function createCore(store, { log = console.log } = {}) {
     }
     const acc = sock.acc;
     if (m.t === 'chars' && !sock.newAccount) return sendChars(sock);
+    if (m.t === 'appearance' && !sock.newAccount) {
+      const c = findChar(acc, m.name);
+      if (!c || !m.look || typeof m.look !== 'object') return charErr('Aussehen konnte nicht gespeichert werden.');
+      c.look = sanitizeLook({ ...c.look, ...m.look });
+      store.saveAccount(acc);
+      return sendChars(sock);
+    }
     if (m.t === 'play') {
       const c = findChar(acc, m.name);
       if (!c) return charErr('Diesen Charakter gibt es nicht mehr.');

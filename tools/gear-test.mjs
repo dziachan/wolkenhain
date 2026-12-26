@@ -281,6 +281,18 @@ try {
       }
     }
     const costumes = Object.values(COSTUMES).map(c => c.look);
+    // Weiche Rumpfteile dürfen weder am Gesicht noch an Unterarmen oder Fingern hängen, sonst verzieht sich die Brust.
+    const names = av.mesh.skeleton.bones.map(b => b.name);
+    for (const look of [...bodies.map(d => d.look), ...costumes.map(c => c.body)]) {
+      dress({ body: look });
+      for (const o of av.attached) if (o.isSkinnedMesh) {
+        const { skinIndex, skinWeight } = o.geometry.attributes;
+        for (let i = 0; i < skinIndex.count * 4; i++) if (skinWeight.array[i] > 0) {
+          const name = names[skinIndex.array[i]];
+          check(!/Head|head|ForeArm|Hand|Foot|Toe/.test(name), 'Rumpfteil hängt an ' + name);
+        }
+      }
+    }
     const parts = new Map();
     const costumeParts = () => ({
       head: onBone('Head').at(-1).geometry,

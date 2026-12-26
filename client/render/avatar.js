@@ -270,7 +270,14 @@ function bodyIndex() {
   const g = mesh.geometry, pos = g.attributes.position, si = g.attributes.skinIndex, sw = g.attributes.skinWeight;
   const n = pos.count, P = new Float32Array(n * 3), CELL = 0.05, grid = new Map();
   const v = new THREE.Vector3(), t = new THREE.Vector3(), acc = new THREE.Vector3();
+  // Kleidung am Rumpf folgt nur dem Rumpf und den Oberschenkeln. Gesicht (vergrößert), Unterarme und Finger zählen nicht,
+  // sonst wird der Brustrand unterm Kinn zum Schnabel gezogen oder ein Umhang hängt an einem Finger.
+  const bone = (name) => sk.bones.findIndex((b) => b.name === B_(name)), neck = bone('Neck');
+  const body = sk.bones.map((b) => /^mixamorig(Hips|Spine\d?|Neck|(Left|Right)(Shoulder|Arm|UpLeg|Leg))$/.test(b.name));
   for (let i = 0; i < n; i++) {
+    let hw = 0;
+    for (let k = 0; k < 4; k++) if (!body[si.getComponent(i, k)]) hw += sw.getComponent(i, k);
+    if (hw > 0.3) continue;
     v.fromBufferAttribute(pos, i);
     acc.set(0, 0, 0);
     for (let k = 0; k < 4; k++) { const w = sw.getComponent(i, k); if (w > 0) acc.addScaledVector(t.copy(v).applyMatrix4(BB[si.getComponent(i, k)]), w); }
@@ -278,7 +285,8 @@ function bodyIndex() {
     const key = ckey(Math.floor(acc.x / CELL), Math.floor(acc.y / CELL), Math.floor(acc.z / CELL));
     let a = grid.get(key); if (!a) grid.set(key, (a = [])); a.push(i);
   }
-  bodyIdx = { P, si, sw, BB, grid, CELL };
+  const at = new THREE.Vector3().setFromMatrixPosition(sk.bones[neck].matrixWorld);
+  bodyIdx = { P, si, sw, BB, grid, CELL, body, neck, chest: bone('Spine2'), neckX: at.x, neckZ: at.z };
   return bodyIdx;
 }
 // Bone-Gewichte an einem Punkt (Modellraum): inverse Distanz über die 6 nächsten Körperpunkte
@@ -296,9 +304,12 @@ function weightsAt(I, X) {
   const acc = new Map();
   for (const [i, dd] of d) {
     const w = 1 / (Math.sqrt(dd) + 0.01) ** 2;
-    for (let k = 0; k < 4; k++) { const bw = I.sw.getComponent(i, k); if (bw > 0) { const b = I.si.getComponent(i, k); acc.set(b, (acc.get(b) || 0) + bw * w); } }
+    for (let k = 0; k < 4; k++) { const bw = I.sw.getComponent(i, k); const b = I.si.getComponent(i, k); if (bw > 0 && I.body[b]) acc.set(b, (acc.get(b) || 0) + bw * w); }
   }
-  const top = [...acc.entries()].sort((p, q) => q[1] - p[1]).slice(0, 4);
+  const shift = (from, to, part) => { const w = (acc.get(from) || 0) * part; if (w) { acc.set(from, acc.get(from) - w); acc.set(to, (acc.get(to) || 0) + w); } };
+  // Nur ein enger Kragen folgt dem Hals. Alles weiter außen gehört zur Brust, sonst hebelt jede Halsbewegung den Stoff nach vorn.
+  shift(I.neck, I.chest, THREE.MathUtils.smoothstep(Math.hypot(X.x - I.neckX, X.z - I.neckZ), 0.06, 0.12));
+  const top = [...acc.entries()].filter((e) => e[1] > 0).sort((p, q) => q[1] - p[1]).slice(0, 4);
   const sum = top.reduce((s0, e) => s0 + e[1], 0) || 1;
   return top.map(([b, w]) => [b, w / sum]);
 }

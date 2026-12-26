@@ -53,6 +53,7 @@ export function createCore(store, { log = console.log } = {}) {
     if (restored) { p.send({ t: 'chat', ch: 'sys', msg: '🎁 ' + restored }); p.dirtyMe = true; }
     if (store.PERSISTENT === false) p.send({ t: 'chat', ch: 'sys', msg: '⚠ Achtung: Der Server hat noch keinen dauerhaften Speicher. Fortschritt geht beim nächsten Update verloren!' });
     sendAll({ t: 'chat', ch: 'world', from: '☁', msg: `${p.name} hat Wolkenhain betreten.` });
+    if (p.pathGone) p.send({ t: 'note', kind: 'class', msg: 'Deinen alten Weg gibt es nicht mehr. Du hast alle Punkte zurück und darfst gratis neu wählen (K): Bärenhüter und Totenbeschwörer warten!' });
     if (p.c.returnWeapons?.length) p.send({ t: 'note', kind: 'warn', msg: 'Klassenfremde Waffe abgelegt. Schaffe Platz im Inventar, um sie zurückzuerhalten.' });
     else if (wasArmed && !p.c.equip.weapon) p.send({ t: 'note', kind: 'info', msg: 'Deine bisherige Waffe ist für eine andere Klasse. Du findest sie im Inventar.' });
     friends.onLogin(p);

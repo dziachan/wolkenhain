@@ -16,6 +16,9 @@ export function pressSkills(p, now, skill, { rank = null, support = true } = {})
     let v = s.ult ? 6 : s.type === 'self' ? 5 : 2 + s.dmg * (s.waves || s.hits || 1) * 0.3 + (s.mark || s.dot ? 0.8 : 0);
     if (s.eat) v = stack(s.eat) >= 3 || (s.type === 'burst' && stack(s.eat) >= 2) ? 7 : stack(s.eat) ? 1 : 0.4;
     for (const [k, x] of Object.entries(s.vs || {})) if (state[k] ?? stack(k) > 0) v += x * 3;
+    if (s.bear?.do === 'honig') v = p.bear && (p.bear.dead || p.bear.hp < p.bear.s.maxHp * 0.7) ? 8 : 0.3;
+    if (s.bear && s.bear.do !== 'honig' && p.bear?.dead && !s.ult && !s.dmg) continue;
+    if (s.spend) v = (p.stock || 0) >= 3 ? 7 : 1;
     if (rank) v = rank(s, v);
     if (v > bv) { bv = v; best = s.id; }
   }

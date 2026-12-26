@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { Scene3D } from './render/scene.js';
 import { WorldView } from './render/world.js';
 import { makeEnt, toScreen, PlayerEnt } from './render/entity.js';
+import { BearEnt } from './render/bear.js';
 import { FX } from './render/fx.js';
 import { moveKey } from './render/moves.js';
 import { TargetMarker, pickEntity } from './render/target.js';
@@ -153,7 +154,8 @@ export class Game {
       this.sound.play('teleport');
     });
     on('h', this.onHit);
-    on('heal', (m) => { const d = this.ents.get(m.d); if (d) { this.fx.heal(d, m.v); if (d.k === 'p') d.hp = m.hp; } });
+    on('heal', (m) => { const d = this.ents.get(m.d); if (d) { this.fx.heal(d, m.v); if (d.k === 'p' || d.k === 'b') d.hp = m.hp; } });
+    on('stock', (m) => { const e = this.ents.get(m.id); if (!e) return; if (e === this.me && m.n > (e.stk || 0)) this.sound.play('ready', 0.12); e.setStock?.(m.n); });   // Felsplatten, Seelen
     on('atk', this.onAtk);
     on('die', (m) => {
       const e = this.ents.get(m.id);
@@ -304,13 +306,14 @@ export class Game {
     this.lastSnapAt = now; this.diag.snapFc = this.diag.fc;
     if (m.a) for (const d of m.a) {
       let e = this.ents.get(d.id);
+      if (e && e.k === d.k && e.apply && d.k === 'b') { e.apply(d); continue; }
       if (e && e.k === d.k && e.apply && d.k === 'p') {
         e.apply(d);
         if (d.id === this.myId) this.hud.myLook(d.look);
         continue;
       }
       if (e) { e.dispose(); this.ents.delete(d.id); }
-      e = makeEnt(this, d);
+      e = d.k === 'b' ? new BearEnt(this, d) : makeEnt(this, d);
       if (!e) continue;
       e.buf.push({ t: now, x: d.x, z: d.z });
       this.ents.set(d.id, e);
@@ -353,7 +356,7 @@ export class Game {
   }
 
   onHit(m) {
-    const d = this.ents.get(m.d), s = this.ents.get(m.s);
+    const d = this.ents.get(m.d), s = this.ents.get(m.by || m.s);   // by = der Bär schlägt für seinen Hüter zu
     if (!d) return;
     const mine = m.s === this.myId;
     if (m.m) { this.fx.miss(d); this.sound.play('miss', 0.6); return; }
@@ -369,12 +372,13 @@ export class Game {
       if (mine && !m.sd) this.fx.impact(d.rx, (d.ry || 0) + Math.min(1.4, d.headY ? d.headY() * 0.4 : 1), d.rz, !!m.c);
       if (m.c && !m.sd) this.fx.stars(d.rx, (d.ry || 0) + 1, d.rz, 5);
       // Treffergeräusch passend zur eigenen Waffe (Fäuste dumpf, Klingen scharf), Fertigkeiten haben eigene Klänge
-      if (mine && !m.k) { const w = this.me?.avatar?.wtype; this.sound.play(m.c ? 'crit' : w === 'knuckle' || w === 'fist' ? 'punch' : w === 'greatsword' ? 'heavy' : ['sword', 'club'].includes(w) ? 'slash' : 'hit', 0.85); }
+      if (m.by) { if (!m.sd) this.sound.play('heavy', mine ? 0.35 : 0.15); }
+      else if (mine && !m.k) { const w = this.me?.avatar?.wtype; this.sound.play(m.c ? 'crit' : w === 'knuckle' || w === 'fist' ? 'punch' : w === 'greatsword' ? 'heavy' : ['sword', 'club'].includes(w) ? 'slash' : 'hit', 0.85); }
       else if (d === this.me) this.sound.play('hurt', 0.6);
       else if (s && s.k === 'p' && !m.k && this.me && Math.hypot(d.rx - this.me.rx, d.rz - this.me.rz) < 14) this.sound.play('hit', 0.25);
     }
     // Treffer-Stopp: beide Beteiligten frieren für einen Wimpernschlag ein, dadurch wirkt der Schlag schwer
-    if (mine && !m.dot && !m.sd && d.k === 'm') this.stop(d, m.b ? 150 : m.c ? 80 : this.me.avatar?.wtype === 'greatsword' ? 55 : 32);
+    if (mine && !m.dot && !m.sd && !m.by && d.k === 'm') this.stop(d, m.b ? 150 : m.c ? 80 : this.me.avatar?.wtype === 'greatsword' ? 55 : 32);
     if (d === this.me) this.hud.hurtFlash();
     if (mine && d.k === 'm' && !this.target) this.setTarget(d);
   }
@@ -394,6 +398,7 @@ export class Game {
     if (!s) return;
     if (d && s !== this.me) s.f = Math.atan2(d.rx - s.rx, d.rz - s.rz);
     s.play('attack', 380);
+    if (s.k === 'b') return;
     // Der Server kann den ersten Schlag schon kurz vor dem Ende des Anlaufwegs bestätigen.
     if (s === this.me && this.intent?.kind === 'attack' && this.intent.e === d) {
       this.intent.strikeUntil = s.action.until;
@@ -590,7 +595,7 @@ export class Game {
   }
   useKit(id, def) {
     const t = this.target, R = kitReach(def, this.data.d.range);
-    if (def.type === 'self') return this.send({ t: 'skill', k: id });
+    if (def.type === 'self') return this.send({ t: 'skill', k: id, id: def.wardOne && (t?.k === 'p' || t?.k === 'b') && !t.dead ? t.id : undefined });
     let e = t?.k === 'm' && !t.dead ? t : this.nearestMob(Math.max(12, R));
     const away = e ? Math.hypot(e.rx - this.px, e.rz - this.pz) - 0.45 * (e.def?.scale || 1) : 99;
     if (def.type === 'burst' || (def.type === 'aoeSelf' && (!e || def.waves > 4 || def.noTarget || away <= R || this.data.d.range > 5))) return this.send({ t: 'skill', k: id, id: e?.id });
@@ -628,7 +633,7 @@ export class Game {
       return;
     }
     if (def.type === 'ally') {
-      let e = t && t.k === 'p' ? t : this.me;
+      let e = t && (t.k === 'p' || (t.k === 'b' && !def.dead)) ? t : this.me;
       if (def.dead && (!t || t.k !== 'p' || !t.dead)) return this.hud.err('Wähle einen gefallenen Verbündeten');
       this.intent = { kind: 'skill', k: id, e, range: def.range };
       return;
@@ -799,13 +804,15 @@ export class Game {
     window.addEventListener('blur', () => { this.keys = {}; this.mouse.rdown = false; });
   }
 
+  // Heiler dürfen Bären anwählen, für alle anderen geht der Klick durch sie hindurch
+  mayHeal() { return ['priester', 'magier'].includes(this.data?.cls); }
   clickAt(mx, my, shift) {
     const hit = this.pick(mx, my);
     if (hit) {
       if (hit.k === 'm') return this.clickMob(hit);
       if (hit.k === 'n' || hit.k === 'c') { this.setTarget(hit.k === 'n' ? hit : null); this.intent = { kind: 'npc', e: hit }; return; }
       if (hit.k === 'd') { this.intent = { kind: 'pick', e: hit }; return; }
-      if (hit.k === 'p') { this.setTarget(hit); return; }
+      if (hit.k === 'p' || (hit.k === 'b' && this.mayHeal())) { this.setTarget(hit); return; }   // ein fremder Bär steht sonst nur im Weg
     }
     const g = this.s3d.groundAt(mx, my, this.heightAt.bind(this), this.map);
     this.stopAttack();
@@ -1091,6 +1098,10 @@ export class Game {
         const cls = e.cls && e.cls !== 'vagabund' ? CLS_ICON[e.cls] || '' : '';
         html = (e.title ? `<small class="ttl ptitle">&lt;${e.title}&gt;</small>` : '') + `<b>${cls}${e.name}</b> <small>Lv${e.lvl}${e.par ? ` ✦${e.par}` : ''}</small>` + (e !== this.me && (party || sel) ? `<i class="hp ally"><i style="width:${hpPct.toFixed(1)}%"></i></i>` : '');
         e.label.el.className = 'wl name pl' + (e === this.me ? ' me' : '') + (party ? ' party' : '') + (sel ? ' sel' : '');
+      } else if (e.k === 'b') {
+        const mineB = e.own === this.myId, party = mineB || this.party?.m.some((m) => m.id === e.own);
+        html = `<b>${e.name}</b> <small>${mineB ? '' : `Bär von ${e.von}`}${e.dead ? ' ruht sich aus' : ''}</small>` + (party || sel ? `<i class="hp ally"><i style="width:${Math.max(0, Math.min(100, e.hp / e.mhp * 100)).toFixed(1)}%"></i></i>` : '');
+        e.label.el.className = 'wl name pl bear' + (party ? ' party' : '') + (sel ? ' sel' : '');
       } else if (e.k === 'n') {
         if (e.def.kind === 'gather') {
           // Sammelstellen nur zeigen, wenn ein Auftrag sie braucht oder die Maus drauf ist

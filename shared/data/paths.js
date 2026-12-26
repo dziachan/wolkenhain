@@ -15,8 +15,8 @@ export const kitMul = (lv) => 1 + 0.09 * (Math.max(1, lv) - 1);
 // Zustände am Ziel, auf die andere Fertigkeiten reagieren (Feld vs = +x Schaden, eat = verbraucht Stapel)
 export const STATES = {
   kalt: { name: 'verlangsamt', c: '#8fe0ff' }, starr: { name: 'betäubt oder eingefroren', c: '#ffe05a' },
-  brand: { name: 'brennend', c: '#ff7a2a' }, blut: { name: 'blutend', c: '#ff4a5a' }, gift: { name: 'vergiftet', c: '#8fe35a' },
-  ladung: { name: 'aufgeladen', c: '#ffee5a' }, siegel: { name: 'mit Siegel', c: '#fff0a0' }, ziel: { name: 'markiert', c: '#ff9a3a' }, riss: { name: 'mit gebrochener Rüstung', c: '#ffb08a' },
+  brand: { name: 'brennend', c: '#ff7a2a' }, blut: { name: 'blutend', c: '#ff4a5a' }, fluch: { name: 'verflucht', c: '#b07aff' },
+  siegel: { name: 'mit Siegel', c: '#fff0a0' }, ziel: { name: 'markiert', c: '#ff9a3a' }, riss: { name: 'mit gebrochener Rüstung', c: '#ffb08a' },
   low: { name: 'unter 35 % Leben', c: '#ff5a4a' }, full: { name: 'über 90 % Leben', c: '#ffffff' }, schild: { name: 'dein Schutzschild', c: '#8fc0ff' },
 };
 
@@ -121,23 +121,24 @@ path('himmelsfaust', {
   proc: { on: 'crit', ch: 0.3, k: 1, text: 'Kritische Treffer machen Doppelschlag manchmal sofort bereit.' },
 });
 path('beben', {
-  cls: 'faust', name: 'Erderschütterer', role: 'Umhauen und platt machen', icon: { k: 'quake', c: '#e0a050' }, sc: { str: 0.8, vit: 0.6 }, pow: 1.18, one: 0.3,
-  desc: 'Zieh sie zusammen, hau sie um und lass den Boden den Rest erledigen.',
-  play: 'Erdmagnet zieht heran, Bebenfaust verlangsamt, Nachbeben trifft Verlangsamte härter.',
+  cls: 'faust', name: 'Erderschütterer', role: 'Beschützer aus Fels', icon: { k: 'quake', c: '#e0a050' }, sc: { vit: 0.8, str: 0.5 }, pow: 1, one: 0.2,
+  tank: { threat: 1.75, hp: 1.17, def: 1.25 }, stock: { k: 'platten', max: 5, guard: 0.05 },
+  desc: 'Du stehst vorn und hältst alles auf. Jeder Treffer, den du einsteckst, wird zu einer Felsplatte, und die sprengst du den Gegnern um die Ohren.',
+  play: 'Erdmagnet zieht alle auf dich. Lass sie zuhauen, bis die Platten kreisen, dann Nachbeben.',
   kit: [
-    { name: 'Bebenfaust', type: 'aoeSelf', at: 360, radius: 4.4, cd: 5, dmg: 1.8, slow: 0.35, slowDur: 3, look: 'f_beben', icon: 'quake', text: 'Beide Fäuste in den Boden: trifft und verlangsamt alle ringsum.' },
-    { name: 'Felswelle', type: 'line', at: 320, range: 9, width: 2.8, cd: 8, dmg: 1.9, stun: 0.9, look: 'spalt', icon: 'wave', c: '#d08a5a', text: 'Ein Riss jagt durch den Boden und wirft alle in der Linie um.' },
-    { name: 'Erdmagnet', type: 'aoeSelf', at: 380, radius: 4.8, pull: 9, cd: 12, dmg: 1.2, stun: 0.6, look: 'magnet', icon: 'magnet', c: '#ffd08a', text: 'Reißt alle aus 9 m Entfernung an dich heran.' },
-    { name: 'Nachbeben', type: 'aoeSelf', at: 260, radius: 5.2, waves: 3, waveMs: 600, cd: 13, dmg: 0.95, vs: { kalt: 0.5 }, look: 'nachbeben', icon: 'rock', text: 'Der Boden bebt dreimal nach. +50 % gegen Verlangsamte.' },
-    { name: 'Kontinentalschlag', type: 'aoeSelf', at: 800, radius: 7.5, cd: 48, dmg: 5, stun: 2, look: 'ult', icon: 'meteor', text: 'Bricht die Erde in weitem Umkreis auf und betäubt alles.' },
+    { name: 'Bebenfaust', type: 'aoeSelf', at: 360, radius: 4.4, cd: 5, dmg: 1.5, slow: 0.35, slowDur: 3, threat: 2.5, gain: 1, look: 'f_beben', icon: 'quake', text: 'Beide Fäuste in den Boden: trifft und verlangsamt alle ringsum und hebt eine Felsplatte aus der Erde.' },
+    { name: 'Felswelle', type: 'line', at: 320, range: 9, width: 2.8, cd: 8, dmg: 1.7, stun: 0.9, threat: 2.5, gain: 1, look: 'spalt', icon: 'wave', c: '#d08a5a', text: 'Ein Riss jagt durch den Boden und wirft alle in der Linie um. Gibt eine Felsplatte.' },
+    { name: 'Erdmagnet', type: 'aoeSelf', at: 380, radius: 4.8, pull: 9, cd: 12, dmg: 1, taunt: 3, threat: 2.5, gain: 1, look: 'magnet', icon: 'magnet', c: '#ffd08a', text: 'Reißt alle aus 9 m Entfernung an dich heran. Wer getroffen wird, greift 3 Sek. lang nur dich an, auch Bosse.' },
+    { name: 'Nachbeben', type: 'aoeSelf', at: 260, radius: 5.2, waves: 3, waveMs: 600, cd: 10, dmg: 0.65, threat: 1.5, spend: { dmg: 0.25, heal: 0.03 }, look: 'nachbeben', icon: 'rock', text: 'Sprengt alle Felsplatten weg: Jede macht das Beben 25 % stärker und heilt dich um 3 % deines Lebens.' },
+    { name: 'Kontinentalschlag', type: 'aoeSelf', at: 800, radius: 7.5, cd: 48, dmg: 4, stun: 2, taunt: 4, threat: 2, gain: 8, ward: 0.2, look: 'ult', icon: 'meteor', text: 'Bricht die Erde in weitem Umkreis auf, betäubt alles und gibt dir sofort alle Felsplatten und einen Schutzschild.' },
   ],
   forms: [
-    { name: 'Dauerbeben', icon: 'rain', text: 'Nachbeben bebt fünfmal.', set: { 4: { waves: 5 } } },
-    { name: 'Hochschleudern', icon: 'leap', text: 'Bebenfaust betäubt 0,8 Sek., Nachbeben trifft auch Betäubte 60 % härter.', set: { 1: { stun: 0.8, dmgX: 1.15 }, 4: { vs: { starr: 0.6 } } } },
+    { name: 'Dauerbeben', icon: 'rain', text: 'Nachbeben bebt fünfmal, und zwei Felsplatten bleiben dir danach.', set: { 4: { waves: 5, spend: { keep: 2 } } } },
+    { name: 'Fels in der Brandung', icon: 'rock', text: 'Du trägst bis zu 8 Felsplatten statt 5.', stock: 8, set: {} },
   ],
   mods: [
-    { name: 'Steinhaut', icon: 'wall', text: 'Bebenfaust und Erdmagnet geben dir einen Schutzschild.', set: { 1: { ward: 0.05 }, 3: { ward: 0.14 } } },
-    { name: 'Wucht der Menge', icon: 'circle', text: '+8 % Schaden je zusätzlich getroffenem Gegner.', set: { '*': { crowd: 0.08 } } },
+    { name: 'Steinhaut', icon: 'wall', text: 'Bebenfaust und Erdmagnet geben dir einen Schutzschild.', set: { 1: { ward: 0.05 }, 3: { ward: 0.12 } } },
+    { name: 'Echo der Erde', icon: 'barrier', text: 'Wer dich schlägt, verletzt sich an deinen Felsplatten: je mehr Platten, desto mehr.', thorns: 0.12, set: {} },
   ],
   master: { name: 'Plattentektonik', text: 'Kontinentalschlag ist nach 34, Erdmagnet nach 9 Sek. wieder bereit.', set: { 5: { cd: 34 }, 3: { cd: 9 } } },
   proc: { on: 'hurt', ch: 0.16, k: 2, text: 'Wirst du getroffen, ist Felswelle manchmal sofort bereit.' },
@@ -210,27 +211,28 @@ path('frost', {
   master: { name: 'Ewiges Eis', text: 'Eiszeit ist nach 34, Zerschmettern nach 7 Sek. wieder bereit.', set: { 5: { cd: 34 }, 4: { cd: 7 } } },
   proc: { on: 'cast', ch: 0.27, k: 1, text: 'Eisige Finger: deine Zauber machen Eislanze manchmal sofort bereit, ohne Zauberzeit.' },
 });
-path('blitz', {
-  cls: 'magier', name: 'Blitz', role: 'Schnell und überall', icon: { k: 'bolt', c: '#ffee5a' }, sc: { int: 0.7, dex: 0.6 }, magic: true, pow: 1.0,
-  desc: 'Keine Zauberzeit, kein Stillstand. Du lädst Gegner auf und entlädst sie in Ketten.',
-  play: 'Blitzschlag lädt auf, Kettenblitz entlädt. Mit dem Blitzsprung bist du weg, bevor jemand trifft.',
+path('toten', {
+  cls: 'magier', name: 'Totenbeschwörer', role: 'Heilt mit gestohlenem Leben', icon: { k: 'skull', c: '#7dffb0' }, sc: { int: 1.0 }, magic: true, pow: 0.9,
+  stock: { k: 'seelen', max: 5 },
+  desc: 'Du saugst Gegnern das Leben aus und gibst es deiner Gruppe. Je länger der Kampf, desto mehr Seelen gehorchen dir.',
+  play: 'Seelensog und Welkfluch heilen von selbst den Schwächsten. Wird es eng, wirfst du alle Seelen in die Seelenflut.',
   kit: [
-    { name: 'Blitzschlag', type: 'target', at: 180, range: 11, cd: 3, dmg: 1.7, mark: { k: 'ladung', max: 4, dur: 9 }, look: 'blitzschlag', icon: 'bolt', text: 'Sofort gewirkt. Lädt das Ziel auf (bis zu 4 Ladungen).' },
-    { name: 'Kettenblitz', type: 'target', at: 200, range: 12, cd: 7, dmg: 1.45, chain: 4, chainF: 0.65, eat: 'ladung', eatX: 0.35, look: 'm_kettenblitz', icon: 'chain', text: 'Springt auf bis zu 4 weitere Gegner. Verbraucht Ladungen: je Ladung +35 % Schaden.' },
-    { name: 'Blitzsprung', type: 'aoeSelf', at: 130, radius: 4.2, back: 7, cd: 12, dmg: 1.3, stun: 1, mark: { k: 'ladung', max: 4, dur: 9 }, look: 'blink', icon: 'dash', text: 'Du zuckst 7 m zurück. An deinem alten Platz schlägt der Blitz ein, betäubt und lädt auf.' },
-    { name: 'Gewitter', type: 'aoeSelf', at: 260, radius: 7.5, pick: 6, waves: 8, waveMs: 480, cd: 15, dmg: 0.45, look: 'gewitter', icon: 'cloud', text: '4 Sek. lang schlagen Blitze um dich herum ein, auch im Laufen.' },
-    { name: 'Zorn des Himmels', type: 'ground', range: 12, radius: 6, delay: 0.65, cd: 45, dmg: 6.5, stun: 1.2, look: 'ult', icon: 'light', text: 'Ein gewaltiger Blitz schlägt in dein Ziel ein.' },
+    { name: 'Seelensog', type: 'target', at: 260, range: 12, cd: 3, dmg: 1.75, drain: 0.6, gain: 1, look: 'seelensog', icon: 'ghost', text: 'Reißt dem Ziel Leben aus dem Leib und gibt 60 % des Schadens als Leben dem am stärksten Verletzten deiner Gruppe. Bindet eine Seele an dich.' },
+    { name: 'Welkfluch', type: 'target', at: 320, range: 12, cd: 8, dmg: 0.7, splash: 3.2, splashF: 1, dot: 0.24, dotDur: 9, tag: 'fluch', dotDrain: 0.5, spread: 5, look: 'fluch', icon: 'skull', c: '#b07aff', text: 'Verflucht das Ziel und alle daneben. Der Fluch frisst 9 Sek. lang ihr Leben und heilt damit den Schwächsten. Stirbt ein Verfluchter, bekommst du seine Seele, und der Fluch springt weiter.' },
+    { name: 'Knochenpanzer', type: 'self', at: 300, cd: 10, wardOne: 0.16, look: 'knochen', icon: 'bones', c: '#f0e8d0', text: 'Rippen aus Knochen schließen sich um einen Verbündeten und fangen den nächsten Schaden ab. Wählt dein Ziel oder den, der gerade am meisten einsteckt.' },
+    { name: 'Seelenflut', type: 'aoeSelf', at: 420, radius: 7, noTarget: true, cd: 12, dmg: 1.4, care: 0.7, careN: 9, spend: { care: 0.32 }, look: 'seelenflut', icon: 'wave', text: 'Alle Seelen brechen aus dir heraus: heilt die ganze Gruppe und verletzt Gegner ringsum. Jede Seele heilt 32 % mehr. Geht auch ohne Seelen und ohne Gegner.' },
+    { name: 'Heer der Toten', type: 'ground', range: 12, radius: 6.5, delay: 0.8, waves: 6, waveMs: 480, cd: 48, dmg: 1.05, slow: 0.5, slowDur: 1.5, tide: 0.06, gain: 5, look: 'ult', icon: 'hands', text: 'Hunderte Knochenhände greifen aus dem Boden. Mit jedem Griff heilen sie deine ganze Gruppe um 6 % des Lebens, und dein Seelenvorrat ist voll.' },
   ],
   forms: [
-    { name: 'Sturmauge', icon: 'cloud', text: 'Gewitter dauert über 6 Sek.', set: { 4: { waves: 13 } } },
-    { name: 'Überspannung', icon: 'bolt', text: 'Blitzschlag lädt alle 2 Sek., Kettenblitz bekommt +60 % je Ladung.', set: { 1: { cd: 2 }, 2: { eatX: 0.6 } } },
+    { name: 'Seelenhirte', icon: 'heal', text: 'Seelensog heilt die drei am stärksten Verletzten, und du hältst bis zu 7 Seelen.', stock: 7, set: { 1: { drainN: 3 } } },
+    { name: 'Schnitter', icon: 'axe', text: 'Seelensog trifft Verfluchte 30 % härter, Welkfluch frisst 40 % mehr Leben.', set: { 1: { vs: { fluch: 0.3 } }, 2: { dotX: 1.4 } } },
   ],
   mods: [
-    { name: 'Statik', icon: 'taunt', text: '+12 % Krit, Blitzschlag betäubt oft kurz.', set: { '*': { critAdd: 12 }, 1: { stun: 0.7, stunC: 0.35 } } },
-    { name: 'Entladung', icon: 'circle', text: 'Blitzschlag und Kettenblitz schlagen auf Gegner daneben über.', set: { 1: { splash: 2.6, splashF: 0.45 }, 2: { splash: 2.4, splashF: 0.3 } } },
+    { name: 'Knochenwall', icon: 'wall', text: 'Knochenpanzer schützt zusätzlich die ganze Gruppe mit einem kleineren Schild.', set: { 3: { wardAll: 0.07 } } },
+    { name: 'Blutmond', icon: 'eye', text: '+14 % Krit auf alles. Kritischer Lebensraub heilt genauso viel mehr.', set: { '*': { critAdd: 14 } } },
   ],
-  master: { name: 'Herr der Stürme', text: 'Zorn des Himmels ist nach 32, Gewitter nach 12 Sek. wieder bereit.', set: { 5: { cd: 32 }, 4: { cd: 12 } } },
-  proc: { on: 'cast', ch: 0.34, k: 2, text: 'Deine Zauber machen Kettenblitz manchmal sofort bereit.' },
+  master: { name: 'Herr der Gräber', text: 'Heer der Toten ist nach 34, Seelenflut nach 9 Sek. wieder bereit.', set: { 5: { cd: 34 }, 4: { cd: 9 } } },
+  proc: { on: 'cast', ch: 0.27, k: 1, text: 'Deine Zauber machen Seelensog manchmal sofort bereit.' },
 });
 
 // ------------------------------------------------------------------ Waldläufer
@@ -256,27 +258,28 @@ path('scharf', {
   master: { name: 'Nachladen', text: 'Sternenpfeil ist nach 32, Kopfschuss nach 8 Sek. wieder bereit.', set: { 5: { cd: 32 }, 4: { cd: 8 } } },
   proc: { on: 'crit', ch: 0.25, k: 4, text: 'Kritische Treffer machen Kopfschuss manchmal sofort bereit, ganz ohne Zielzeit.' },
 });
-path('gift', {
-  cls: 'waldlaeufer', name: 'Giftjäger', role: 'Vergiften und platzen lassen', icon: { k: 'poison', c: '#8fe35a' }, sc: { int: 0.8, dex: 0.5 }, pow: 1.28,
-  desc: 'Du vergiftest einen nach dem anderen und löst dann alles auf einmal aus.',
-  play: 'Gift stapeln mit Pfeil und Wolke, dann den Toxischen Ausbruch zünden.',
+path('baer', {
+  cls: 'waldlaeufer', name: 'Bärenhüter', role: 'Dein Bär ist der Beschützer', icon: { k: 'paw', c: '#e0a060' }, sc: { dex: 0.6, vit: 0.5 }, pow: 0.62,
+  tank: { threat: 0.3 }, bear: true,
+  desc: 'Brumm, ein dicker Bär, stellt sich vor dich und steckt alles ein. Du schießt aus sicherer Entfernung und passt auf ihn auf. Gut für den Einstieg.',
+  play: 'Fass! schickt Brumm los, Urgebrüll holt alle auf ihn, der Honigpfeil hält ihn am Leben.',
   kit: [
-    { name: 'Giftpfeil', type: 'target', at: 220, range: 13, cd: 3, dmg: 0.9, dot: 0.17, dotDur: 7, stacks: 5, addStacks: 2, tag: 'gift', splash: 2.4, splashF: 0.4, proj: 'arrowp', look: 'w_gift', icon: 'poison', text: 'Setzt 2 Stapel Gift (bis zu 5) auf das Ziel und spritzt auf Gegner daneben.' },
-    { name: 'Giftwolke', type: 'ground', range: 13, radius: 4, delay: 0.45, cd: 10, dmg: 0.3, zone: { dur: 6, r: 4, f: 0.06, dots: 1 }, dot: 0.17, dotDur: 7, stacks: 5, tag: 'gift', look: 'giftwolke', icon: 'cloud', text: 'Wer in der Wolke steht, bekommt jede Sekunde einen Stapel Gift.' },
-    { name: 'Dornenfalle', type: 'trap', at: 300, range: 11, radius: 3.4, cd: 12, dmg: 1.8, freeze: 1.8, dot: 0.17, dotDur: 7, stacks: 5, addStacks: 2, tag: 'gift', look: 'falle', icon: 'trap', c: '#c0a060', text: 'Eine Falle, die beim ersten Schritt zuschnappt: hält alle fest und vergiftet sie.' },
-    { name: 'Toxischer Ausbruch', type: 'burst', at: 280, range: 14, cd: 11, dmg: 0.5, eat: 'gift', eatX: 1, look: 'ausbruch', icon: 'sun', c: '#b8ff6a', text: 'Lässt alles Gift in 14 m Umkreis platzen. Je mehr Stapel, desto schlimmer.' },
-    { name: 'Schlangenregen', type: 'ground', range: 13, radius: 6, delay: 0.7, cd: 45, dmg: 4.2, dot: 0.17, dotDur: 7, stacks: 5, addStacks: 5, tag: 'gift', look: 'ult', icon: 'rain', text: 'Giftschlangen regnen auf ein Gebiet: sofort volle Stapel für alle.' },
+    { name: 'Fass!', type: 'target', at: 240, range: 13, cd: 5, dmg: 1.1, proj: 'arrow2', bear: { do: 'fass', dmg: 1, taunt: 3, stun: 0.8 }, look: 'fass', icon: 'paw', text: 'Dein Pfeil zeigt Brumm das Ziel. Er springt los, wirft es um und wird 3 Sek. lang als Einziger angegriffen, auch von Bossen.' },
+    { name: 'Urgebrüll', type: 'self', at: 340, cd: 12, bear: { do: 'ruf', r: 8, taunt: 4, guard: 0.3, dur: 6 }, look: 'gebruell', icon: 'shout', c: '#ffc070', text: 'Brumm richtet sich auf und brüllt: Alle bis 8 m um ihn greifen ihn an. 6 Sek. lang nimmt er 30 % weniger Schaden.' },
+    { name: 'Honigpfeil', type: 'self', at: 300, cd: 8, bear: { do: 'honig', heal: 0.3, ward: 0.08 }, look: 'honig', icon: 'honey', c: '#ffcf4a', text: 'Ein Pfeil voller Honig: heilt Brumm um 30 % seines Lebens und gibt ihm einen Schutzschild. Schläft er gerade, wacht er 10 Sek. früher auf.' },
+    { name: 'Gemeinsame Jagd', type: 'target', at: 300, range: 13, cd: 8, dmg: 1.7, dot: 0.2, dotDur: 6, tag: 'blut', proj: 'arrow2', bear: { do: 'pranke', dmg: 1.8, r: 3.8 }, look: 'jagd', icon: 'claw', c: '#ff9a5a', text: 'Ihr schlagt zusammen zu: dein Pfeil lässt das Ziel bluten, Brumms Pranken treffen alle um ihn herum.' },
+    { name: 'Urbär', type: 'self', at: 600, cd: 50, bear: { do: 'ur', dur: 12, x: 1.9, guard: 0.35, heal: 0.5, dmg: 3, r: 6, stun: 1.5, taunt: 4 }, look: 'ult', icon: 'bear', text: 'Brumm wird 12 Sek. lang zum riesigen Urbären: Er stampft den Boden auf, heilt sich um die Hälfte, schlägt fast doppelt so hart zu und steckt 35 % mehr weg.' },
   ],
   forms: [
-    { name: 'Seuche', icon: 'circle', text: 'Stirbt ein Vergifteter, springt sein Gift auf alle in der Nähe.', set: { '*': { spread: 5 } } },
-    { name: 'Nervengift', icon: 'skull', text: 'Toxischer Ausbruch macht 35 % mehr Schaden und lässt 2 Stapel zurück.', set: { 4: { dmgX: 1.35, eatKeep: 2 } } },
+    { name: 'Dickes Fell', icon: 'wall', text: 'Brumm hat 25 % mehr Leben, und wer ihn schlägt, verletzt sich.', pet: { hp: 1.25, thorns: 0.35 }, set: {} },
+    { name: 'Wildheit', icon: 'claw', text: 'Brumm schlägt 30 % härter zu, und seine normalen Hiebe treffen alle vor ihm voll.', pet: { dmg: 1.3, cleave: 1 }, set: {} },
   ],
   mods: [
-    { name: 'Lähmung', icon: 'frost', text: 'Giftpfeil und Giftwolke verlangsamen um 45 %.', set: { 1: { slow: 0.45, slowDur: 3 }, 2: { slow: 0.45, slowDur: 3 } } },
-    { name: 'Blutegel', icon: 'heart', text: '14 % deines Giftschadens heilen dich.', set: { '*': { dotLeech: 14 } } },
+    { name: 'Blutsbund', icon: 'heart', text: 'Brumm fängt 40 % des Schadens ab, den du bekommst, und 8 % deines Schadens heilen ihn.', pet: { bond: 0.4, feed: 0.08 }, set: {} },
+    { name: 'Honigtopf', icon: 'circle', text: 'Der Honigpfeil heilt auch den am stärksten Verletzten deiner Gruppe und lädt ein Viertel schneller.', set: { 3: { cdX: 0.75, share: 0.22 } } },
   ],
-  master: { name: 'Königskobra', text: 'Schlangenregen ist nach 32, Toxischer Ausbruch nach 8 Sek. wieder bereit.', set: { 5: { cd: 32 }, 4: { cd: 8 } } },
-  proc: { on: 'auto', ch: 0.2, k: 1, text: 'Normale Treffer machen Giftpfeil manchmal sofort bereit.' },
+  master: { name: 'Herr des Waldes', text: 'Urbär ist nach 35, Urgebrüll nach 9 Sek. wieder bereit.', set: { 5: { cd: 35 }, 2: { cd: 9 } } },
+  proc: { on: 'auto', ch: 0.2, k: 1, text: 'Normale Treffer machen Fass! manchmal sofort bereit.' },
 });
 path('pfeilsturm', {
   cls: 'waldlaeufer', name: 'Pfeilsturm', role: 'Alles eindecken', icon: { k: 'rain', c: '#ffe0a0' }, sc: { dex: 0.8, str: 0.4 }, pow: 1.5, one: 0.1,
@@ -378,6 +381,7 @@ export const pathsFor = (cls) => Object.values(P).filter((p) => p.cls === cls);
 function apply(def, patch) {
   for (const [k, v] of Object.entries(patch)) {
     if (k === 'dmgX') def.dmg *= v;
+    else if (k === 'dotX') def.dot *= v;
     else if (k === 'cdX') def.cd = Math.round(def.cd * v * 10) / 10;
     else if (k === 'critAdd') def.critAdd = (def.critAdd || 0) + v;
     else if (k === 'icon') def.icon = { ...def.icon, k: v };
@@ -410,6 +414,11 @@ export function kitDef(id, code) {
   cache.set(key, def);
   return def;
 }
+// Was der gewählte Weg dauerhaft ändert: Beschützerwerte, Vorrat (Felsplatten, Seelen), Begleittier
+export const pathOf = (c) => (pathCode(c) ? P[c.build.path] : null);
+export const pathPick = (c) => { const p = pathOf(c); return p ? [c.level >= FORM_LEVEL && p.forms[c.build.form], c.level >= MOD_LEVEL && p.mods[c.build.mod]].filter(Boolean) : []; };
+export const stockMax = (c) => { const p = pathOf(c); return p?.stock ? Math.max(p.stock.max, ...pathPick(c).map((o) => o.stock || 0)) : 0; };
+export const STOCKS = { platten: { name: 'Felsplatten', c: '#e0a050' }, seelen: { name: 'Seelen', c: '#7dffb0' } };
 export const kitFor = (c, id) => { const code = pathCode(c); return code && K[id] ? kitDef(id, code) : null; };
 export const kitKnown = (c) => (pathCode(c) ? P[c.build.path].kit.filter((id) => c.level >= K[id].req) : []);
 
@@ -421,6 +430,11 @@ export function kitNumbers(d, lv) {
   if (d.dmg) out.push(`${pc(d.dmg * m)}${d.hits > 1 ? ` × ${d.hits}` : d.waves > 1 ? ` × ${d.waves}` : ''} Schaden`);
   if (d.dot) out.push(`${pc(d.dot * m)} pro Sek.${d.stacks > 1 ? ' je Stapel' : ''} für ${d.dotDur} s`);
   if (d.zone) out.push(`${pc(d.zone.f * m)} pro Sek. am Boden`);
+  if (d.bear?.dmg) out.push(`Brumm ${pc(d.bear.dmg * m)}`);
+  if (d.bear?.heal) out.push(`heilt Brumm um ${pc(d.bear.heal)}`);
+  if (d.drain) out.push(`heilt ${pc(d.drain)} des Schadens`);
+  if (d.wardOne) out.push(`Schild ${pc(d.wardOne * m)} des Lebens`);
+  if (d.spend) out.push(`je ${d.spend.care ? 'Seele' : 'Platte'} +${pc(d.spend.care || d.spend.dmg)}`);
   if (d.care) out.push(`heilt ${pc(d.care * m)}`);
   if (d.bless) out.push(`heilt ${pc(d.bless)} des Schadens bis ${de(d.blessR)} m`);
   if (d.zone?.power) out.push(`+${pc(d.zone.power)} Schaden im Kreis`);
@@ -433,7 +447,7 @@ export function kitNumbers(d, lv) {
   if (d.leech) out.push(`${d.leech} % Lebensraub`);
   return out.join(' · ');
 }
-const TYPES = { melee: () => 'Nahkampf', dash: (d) => `Sprung · ${d.range} m`, target: (d) => `Ziel · ${d.range} m`, line: (d) => `Linie · ${d.range} m`, cone: (d) => `Kegel · ${d.range} m`, aoeSelf: (d) => `Umkreis · ${de(d.radius)} m`, ground: (d) => `Gebiet · ${de(d.radius)} m`, burst: (d) => `Umkreis · ${d.range} m`, trap: (d) => `Falle · ${de(d.radius)} m`, self: () => 'Selbst' };
+const TYPES = { melee: () => 'Nahkampf', dash: (d) => `Sprung · ${d.range} m`, target: (d) => `Ziel · ${d.range} m`, line: (d) => `Linie · ${d.range} m`, cone: (d) => `Kegel · ${d.range} m`, aoeSelf: (d) => `Umkreis · ${de(d.radius)} m`, ground: (d) => `Gebiet · ${de(d.radius)} m`, burst: (d) => `Umkreis · ${d.range} m`, self: (d) => (d.bear ? 'Dein Bär' : d.wardOne ? 'Verbündeter' : 'Selbst') };
 export const kitType = (d) => `${TYPES[d.type](d)} · ${d.cast ? de(d.cast) + ' s Zauber' : 'sofort'} · ${de(d.cd)} s Abklingzeit`;
 export const kitScale = (d) => Object.entries(d.sc).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${SC_NAMES[k]} ${'★'.repeat(v >= 0.9 ? 3 : v >= 0.6 ? 2 : 1)}`).join(' · ');
 // Auf welche Zustände wartet die Fertigkeit? (Leiste leuchtet, wenn das Ziel ihn hat)
@@ -441,7 +455,7 @@ export const kitWants = (d) => [...Object.keys(d.vs || {}).filter((k) => k !== '
 // Reichweite, bis zu der der Client herangeht (Server prüft mit etwas Spielraum)
 export function kitReach(d, weaponRange) {
   switch (d.type) {
-    case 'target': case 'ground': case 'trap': case 'dash': case 'burst': return d.range;
+    case 'target': case 'ground': case 'dash': case 'burst': return d.range;
     case 'cone': case 'line': return d.range * 0.88;
     case 'aoeSelf': return d.pull || d.radius * 0.8;
     default: return weaponRange;

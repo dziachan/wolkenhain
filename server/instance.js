@@ -15,6 +15,8 @@ import { bossTick, walkerTick, fieldTick, bossEnd } from './boss.js';
 import { iceTick, thawPlayer } from './freeze.js';
 import { roomFor } from './arena.js';
 import { petTick } from './pets.js';
+import { bearTick, dropBear } from './bears.js';
+import { drainDot, stockTick } from './builds.js';
 import * as board from './board.js';
 
 // Zufällig einen Champion daraus machen (nur normale Oberwelt-Monster)
@@ -36,6 +38,7 @@ export class Instance {
     // Dungeon mit Siegeltoren: eigene Sicht auf die Karte, damit jede Instanz ihre Tore selbst öffnet
     if (this.map.doors) { this.map = Object.create(this.map); this.map.doorOpen = new Set(); this.sealed = false; }
     this.players = new Map();
+    this.bears = new Map();   // Bären der Bärenhüter (server/bears.js)
     this.mobs = new Map();
     this.drops = new Map();
     this.npcs = new Map();
@@ -127,6 +130,8 @@ export class Instance {
     return out;
   }
 
+  who(id) { return this.players.get(id) || this.bears.get(id); }   // wen ein Monster angreifen kann
+
   addMob(m) {
     m.inst = this;
     this.mobs.set(m.id, m);
@@ -161,6 +166,7 @@ export class Instance {
 
   removePlayer(p) {
     thawPlayer(p);
+    if (p.bear) dropBear(p.bear);
     this.players.delete(p.id);
     for (const m of this.mobs.values()) {
       m.threat.delete(p.id);
@@ -235,7 +241,7 @@ export class Instance {
       else { this.near(t, { t: 'note', msg: 'Ein Kreis blieb leer – die Gruppe wird getroffen!', kind: 'warn' }, 80); for (const p of alive) damagePlayer(t.src, p, t.dmg * 0.9, { unavoidable: true }); }
       return;
     }
-    for (const p of this.players.values()) {
+    for (const p of [...alive, ...this.bears.values()]) {
       if (p.dead) continue;
       let hit = false;
       if (t.sh === 'c') hit = Math.hypot(p.x - t.x, p.z - t.z) <= t.r + 0.3;
@@ -246,7 +252,8 @@ export class Instance {
         const side = dx * Math.cos(t.ang) - dz * Math.sin(t.ang);
         hit = along >= -0.5 && along <= t.len && Math.abs(side) <= t.w / 2 + 0.3;
       }
-      if (hit) damagePlayer(t.src, p, t.pct ? p.s.maxHp * t.pct : t.dmg, { unavoidable: true, interrupt: true, raw: !!t.pct });
+      if (hit) damagePlayer(t.src, p, (t.pct ? p.s.maxHp * t.pct : t.dmg) * (p.kind === 'b' ? 0.3 : 1),   // der Bär kann nicht ausweichen, darum trifft es ihn kaum
+        { unavoidable: true, interrupt: true, raw: !!t.pct });
     }
   }
 
@@ -272,7 +279,7 @@ export class Instance {
     fieldTick(this, now);
     wegTick(this, now, dt);
     if (this.prolog) prologTick(this, now, dt);
-    for (const p of this.players.values()) this.updatePlayer(p, now, dt);
+    for (const p of this.players.values()) { this.updatePlayer(p, now, dt); bearTick(this, p, now, dt); }
     for (const m of this.mobs.values()) this.updateMob(m, now, dt);
     for (const d of this.drops.values()) if (now > d.expire) this.drops.delete(d.id);
     petTick(this, now);
@@ -387,6 +394,7 @@ export class Instance {
   updatePlayer(p, now, dt) {
     if (p.ice) iceTick(p, now);
     if (p.dead) return;
+    stockTick(p, now);
     if (p.buffs.length && p.buffs.some((b) => b.until <= now)) {
       for (const b of p.buffs) if (b.until <= now && b.shield) p.shield = 0;
       p.buffs = p.buffs.filter((b) => b.until > now);
@@ -461,6 +469,7 @@ export class Instance {
           d.next += 1000;
           if (d.src.inst === this) {
             tickDamage(d.src, m, d.dmg, { skill: d.k });
+            if (d.drain) drainDot(d, m);
             if (d.leech && !d.src.dead) d.src.hp = Math.min(d.src.s.maxHp, d.src.hp + d.dmg * d.leech / 100);
           }
           if (m.dead) return;
@@ -487,18 +496,18 @@ export class Instance {
     if (m.goal && walkerTick(this, m, now, dt)) return;
 
     for (const pid of m.threat.keys()) {
-      const p = this.players.get(pid);
+      const p = this.who(pid);
       if (!p || p.dead) m.threat.delete(pid);
     }
     let t = null;
     if (m.tauntUntil > now) {
-      const p = this.players.get(m.tauntBy);
+      const p = this.who(m.tauntBy);
       if (p && !p.dead) t = p;
     }
     if (!t && m.threat.size) {
       let best = -1;
       // Bosse wechseln ihr Ziel erst bei deutlich mehr Bedrohung, sonst springen sie zwischen zwei Spielern hin und her
-      for (const [pid, v0] of m.threat) { const v = m.def.boss && pid === m.focus ? v0 * 1.2 : v0; if (v > best) { best = v; t = this.players.get(pid); } }
+      for (const [pid, v0] of m.threat) { const v = m.def.boss && pid === m.focus ? v0 * 1.2 : v0; if (v > best) { best = v; t = this.who(pid); } }
       m.focus = t?.id;
     }
     if (!t && m.def.aggro && m.state !== 'return') {
@@ -665,6 +674,7 @@ export class Instance {
         }
       };
       for (const o of this.players.values()) visit(o, true);
+      for (const b of this.bears.values()) visit(b, true);
       for (const m of this.mobs.values()) {
         if (m.dead && now - m.diedAt > 2500) continue;
         visit(m, true);

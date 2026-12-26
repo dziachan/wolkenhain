@@ -38,7 +38,9 @@ const run = (n, secs, only) => {
     p.dashUntil = 0; if (only !== 'auto') { if (pressSkills(p, NOW, (k, id) => send({ t: 'skill', k, id }), { support: false, rank: only && ((s, v) => (s.id === only ? v : 0)) })) lastSk = NOW; }
     gap = Math.max(gap, NOW - lastSk);
     // Blitzsprung: wieder herangehen
-    const d = Math.hypot(p.x - 160, p.z - 290); if (d > 0.6 && !p.casting) { const f = Math.min(d, 0.55); send({ t: 'mv', x: p.x + (160 - p.x) / d * f, z: p.z + (290 - p.z) / d * f, f: p.f, m: 1 }); }
+    // (Der Bär zieht die Puppen weg: dann geht der Hüter mit)
+    const hx = p.bear ? list[0].x : 160, hz = p.bear ? list[0].z - far : 290;
+    const d = Math.hypot(p.x - hx, p.z - hz); if (d > (p.bear ? 3 : 0.6) && !p.casting) { const f = Math.min(d, 0.55); send({ t: 'mv', x: p.x + (hx - p.x) / d * f, z: p.z + (hz - p.z) / d * f, f: p.f, m: 1 }); }
     step(100);
   }
   const dmg = {}; for (const e of ev) if (e.t === 'h' && e.s === p.id && e.v) dmg[e.k || 'auto'] = (dmg[e.k || 'auto'] || 0) + e.v;

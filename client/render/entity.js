@@ -1,4 +1,5 @@
 // Figuren in der Welt: Chibi-Sprites (Spieler/NPCs), Monster, Drops, Truhen, Kristall & Portale.
+import { Stock } from './soulfx.js';
 import { emo } from '../ui/glyphs.js';
 import * as THREE from 'three';
 import { Companion } from './companion.js';
@@ -50,7 +51,7 @@ export function biasSprite(mat, bias = 1.6) {
 }
 
 let blobTex = null;
-function shadowMesh(r) {
+export function shadowMesh(r) {
   if (!blobTex) { blobTex = new THREE.CanvasTexture(blobTexture()); }
   const m = new THREE.Mesh(new THREE.PlaneGeometry(r * 2, r * 2), new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false, opacity: 0.55 }));
   m.rotation.x = -Math.PI / 2;
@@ -291,6 +292,13 @@ export class PlayerEnt extends SpriteEnt {
     }
     super.update(dt, now);
     if (this.pet) this.pet.update(dt, this, (x, z) => this.game.heightAt(x, z));
+    this.stock?.update(dt);
+  }
+  // Vorrat, der um die Figur kreist: Felsplatten (Faustkämpfer) oder Seelen (Magier)
+  setStock(n) {
+    this.stk = n;
+    if (n && !this.stock) this.stock = new Stock(this);
+    this.stock?.set(n, (this.look?.cls || this.cls) === 'faust');
   }
   // Begleiter: schwebt hinterher; wechselt mit dem Aussehen (look.pet)
   setPet(id) {
@@ -313,6 +321,7 @@ export class PlayerEnt extends SpriteEnt {
     if (d.title !== undefined) this.title = d.title;
     if (this.look) this.useAvatar(this.look);
     if (this.look) this.setPet(this.look.pet);
+    if (d.stk !== undefined && d.stk !== (this.stk || 0)) this.setStock(d.stk);
     // Waffen-Glanz bei seltenen Waffen
     if (this.look && this.look.r >= 2 && !this.wglow && !this.avatar) {
       this.wglow = glowSprite(this.look.r === 3 ? '#ffa53a' : '#c78bff', 1.3, 0.5);

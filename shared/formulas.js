@@ -2,7 +2,7 @@
 import { ITEMS, WEAPON_TYPES, even } from './data/items.js';
 import { CLASSES } from './data/classes.js';
 import { RARITY, EQUIP_SLOTS, MAX_LEVEL } from './constants.js';
-import { KIT } from './data/paths.js';
+import { KIT, pathOf } from './data/paths.js';
 import { REFINE_BONUS } from './data/refine.js';
 import { setBonusTotal } from './data/sets.js';
 import { EFFECTS, EFFECT_MAX, TALENTS } from './data/effects.js';
@@ -104,15 +104,16 @@ export function computeStats(c, buffs = []) {
     aspdB += b.aspd || 0;
   }
 
+  const tank = pathOf(c)?.tank || {};   // Beschützer-Wege: mehr Leben, Verteidigung und Bedrohung
   const physMain = W.ranged && !W.magic ? DEX * 2 + STR * 0.5 : STR * 2 + DEX * 0.3;
   const out = {
     str: STR, vit: VIT, dex: DEX, int: INT,
-    maxHp: even(((60 + L * 18 + VIT * 10) * cls.hpMul + g.hp) * (1 + tHp / 100)),
+    maxHp: even(((60 + L * 18 + VIT * 10) * cls.hpMul + g.hp) * (tank.hp || 1) * (1 + tHp / 100)),
     maxMp: even((30 + L * 6 + INT * 6) * cls.mpMul + g.mp),
     atk: even((g.atk + L + physMain) * (1 + atkPct)),
     matk: even((g.matk + L + INT * 2.5) * (1 + atkPct)),
     // Großschwert: zweihändig, kein Schild – weniger Verteidigung, dafür kein Tank-Bedrohungsbonus
-    def: even((g.def + VIT + Math.floor(L / 2)) * (1 + defPct) * (wtype === 'greatsword' ? 0.8 : 1)),
+    def: even((g.def + VIT + Math.floor(L / 2)) * (1 + defPct) * (wtype === 'greatsword' ? 0.8 : 1) * (tank.def || 1)),
     crit: Math.min(60, 3 + DEX * 0.3 + g.crit + critB),
     heal: g.heal,
     critDmg: 1.8 + ((g.critdmg || 0) + INT * (cls.intCrit || 0)) / 100,
@@ -126,7 +127,7 @@ export function computeStats(c, buffs = []) {
     magic: W.magic,
     proj: W.proj || null,
     dmgTaken: Math.min(0.8, dmgTaken),
-    threatMul: wtype === 'greatsword' ? Math.min(cls.threatMul, 1.1) : cls.threatMul,
+    threatMul: wtype === 'greatsword' ? Math.min(cls.threatMul, 1.1) : cls.threatMul * (tank.threat || 1),
     hitBonus: DEX,
   };
   return out;

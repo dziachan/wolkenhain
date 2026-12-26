@@ -1,14 +1,15 @@
 // Effekte der Zauberer, Bogenschützen und Heiler. Wie beim Nahkampf hat jeder Weg sein eigenes Element:
-//   Feuer = Flammen und Sonne · Frost = Kristalle und Schnee · Blitz = violett umrandete Blitze, Gewitterwolken
-//   Scharfschütze = goldene Linien, Visier, Falke · Giftjäger = Schlangen, Dornen, Blasen · Pfeilsturm = echte Pfeile, Federn, Wind
+//   Feuer = Flammen und Sonne · Frost = Kristalle und Schnee · Totenbeschwörer = grüne Seelen, Knochen (soulfx.js)
+//   Scharfschütze = goldene Linien, Visier, Falke · Bärenhüter = Honig, Tatzen, Brumm (soulfx.js) · Pfeilsturm = echte Pfeile, Federn, Wind
 //   Lichtrichter = goldene Siegel, Schwerter, Hammer · Lebensquell = Wasser, Lotus, Lebensbaum
 // Alle Zeiten richten sich nach hitAt(d) (shared/data/paths.js), Bewegungen dazu in spellmoves.js.
 import * as THREE from 'three';
 import { hitAt } from '../../shared/data/paths.js';
 import { quill, TEX, V, later, snd, add, H, pos, headOf, beam, wings, icon, orbit, rise, feathers, bang, focusLines, crack, dust, alliesNear } from './skillfx.js';
-import { X, ring, shock, burst, ribbon, trail, ghosts, spirit, airRing, slabs, tornado, skyBreak, cut, lift, around } from './meleefx.js';
+import { X, ring, shock, ribbon, trail, ghosts, airRing, slabs, tornado, skyBreak, cut, lift, around } from './meleefx.js';
 import { arrowModel } from './weapons.js';
-import { TAU, rnd, inout, out3, count, toon, FIRE, SUN, WATER, TOXIC, ICE, HOLY, flow, ball, comet, wall, disc, jet, tongue, lum, mesh, glow, group, bits, shards, crystalGeo, iceMat, crystal, zap, cloud, snake, mark, sign, muzzle, chest, flight, spark, line, hoop, helix } from './magickit.js';
+import { bearArrow, soulVfx } from './soulfx.js';
+import { TAU, rnd, inout, out3, count, toon, FIRE, SUN, WATER, TOXIC, ICE, HOLY, flow, ball, comet, wall, disc, jet, tongue, lum, mesh, glow, group, bits, shards, crystalGeo, iceMat, crystal, zap, cloud, mark, sign, muzzle, chest, flight, spark, line, hoop, helix } from './magickit.js';
 
 const big = (d) => !!d.plus;
 const melt = (m, v) => { m.material.uniforms.cut.value = v; };
@@ -53,15 +54,7 @@ function lance(s) {
 const snow = (fx, x, y, z, n, r, vy = 1.6) => rise(fx, x, y, z, TEX.snow(), { n, r, size: 0.42, vy, normal: true, spin: 3, delay: 8, spread: 0.6 });
 const mist = (fx, x, z, r, life = 0.6, h = 0.9) => { const m = wall(1, 1, ICE, { rep: [16, 2] }); m.position.copy(ground(fx, x, z)); add(fx, m, life, (k) => { const s = r * out3(k * 1.5); m.scale.set(s, h * (1.2 - k), s); melt(m, 0.25 + k * 0.75); }); };
 // ================================================================== Blitz
-const VIO = '#8a4cff', YEL = '#ffee5a';
-function strike(fx, x, z, { w = 0.13, h = 13, life = 0.34, size = 1, arcs = 4, from = null } = {}) {
-  const g = ground(fx, x, z, 0.1), top = from || V(x + rnd(2.5), g.y + h, z + rnd(2.5));
-  zap(fx, top, g, { w, life, seg: 11, jag: 1, flicks: 4, forks: 3 });
-  mark(fx, 'blitz', x, z, 1.1 * size, { c: '#d8b8ff', life: 0.55, spin: 5, grow: 0.05 });
-  fx.scorch(x, z, 0.8 * size, '#1a1030', 1.6); fx.flash(x, g.y + 1, z, '#c8a0ff', 2 + size * 2, 0.22);
-  fx.sparks(x, g.y + 0.4, z, YEL, count(fx, 6 + size * 4), 6 + size * 2);
-  for (let k = 0; k < arcs; k++) { const a = k / arcs * TAU + rnd(0.5), r = (0.9 + Math.random() * 0.6) * size; zap(fx, g, ground(fx, x + Math.cos(a) * r, z + Math.sin(a) * r, 0.12), { w: 0.045 * Math.sqrt(size), seg: 5, jag: 0.35, forks: 0, life: 0.25 }); }
-}
+const YEL = '#ffee5a';
 // Blitze kriechen über eine Figur
 const crawl = (fx, e, n = 5, ms = 420) => { for (let k = 0; k < count(fx, n); k++) later(k * ms / n, () => { if (e.dead) return; const p = pos(e), h = headOf(e), a = Math.random() * TAU, r = 0.35 + h * 0.14; zap(fx, p.clone().add(V(Math.cos(a) * r, h * (0.2 + Math.random() * 0.6), Math.sin(a) * r)), p.clone().add(V(Math.cos(a + 2) * r, h * (0.2 + Math.random() * 0.6), Math.sin(a + 2) * r)), { w: 0.035, seg: 5, jag: 0.4, forks: 0, life: 0.16, flicks: 2 }); }); };
 // ================================================================== Bogen
@@ -86,22 +79,6 @@ function falcon(c = '#ffc23a') {
   });
   const g = group(body, head, beak, tail, ...wg); g.userData.flap = (t, a = 0.7) => wg.forEach((q, i) => { q.rotation.z = (i ? -1 : 1) * Math.sin(t * 17) * a; });
   return g;
-}
-// Dornenranke wächst aus dem Boden und krümmt sich
-function vine(fx, x, z, a, { r = 2, h = 2.4, inn = 0.4, w = 0.11, life = 1.5, delay = 0, c = '#4f8a2a' } = {}) {
-  later(delay, () => {
-    const p = (d, y) => ground(fx, x + Math.cos(a) * d, z + Math.sin(a) * d, y), curve = new THREE.CatmullRomCurve3([p(r, -0.3), p(r * 1.18, h * 0.4), p(r * 0.95, h * 0.85), p(r * 0.45, h), p(inn, h * 0.72)]), N = 22, geo = new THREE.TubeGeometry(curve, N, w, 6), m = new THREE.Mesh(geo, lum(c, 0.25)), g = group(m), full = geo.index.count;
-    const pa = geo.attributes.position, v = V(); for (let i = 0; i <= N; i++) { const o = curve.getPointAt(i / N), k = 1.25 - i / N; for (let j = 0; j <= 6; j++) { const q = i * 7 + j; v.fromBufferAttribute(pa, q).sub(o).multiplyScalar(k).add(o); pa.setXYZ(q, v.x, v.y, v.z); } }
-    const th = [], cone = new THREE.ConeGeometry(0.07, 0.34, 5), tm = lum('#e6d08a', 0.3); for (let i = 3; i < N; i += 2) { const t = new THREE.Mesh(cone, tm); t.position.copy(curve.getPointAt(i / N)); t.quaternion.setFromUnitVectors(V(0, 1, 0), V(rnd(), rnd() + 0.3, rnd()).normalize()); t.userData.u = i / N; th.push(t); g.add(t); }
-    add(fx, g, life, (k, dt, d) => { const u = Math.min(1, d.t / 0.16) * (k > 0.8 ? (1 - k) / 0.2 : 1); geo.setDrawRange(0, Math.floor(full * u / 6) * 6); th.forEach((t) => t.scale.setScalar(u > t.userData.u ? 1 : 0.001)); });
-  });
-}
-// Giftspritzer: glänzende Blase platzt, Tropfen und Lache bleiben
-function splat(fx, x, y, z, r, { n = 14 } = {}) {
-  const b = ball(1, TOXIC, { rep: [7, 5], cut: 0.05, puff: 0.12 });
-  add(fx, b, 0.36, (k) => { b.position.set(x, y, z); b.scale.set(r * (0.4 + out3(k * 2)), r * (0.4 + out3(k * 2)) * (1 - k * 0.5), r * (0.4 + out3(k * 2))); melt(b, 0.05 + k * 0.9); });
-  bits(fx, new THREE.SphereGeometry(1, 7, 6), lum('#8fe83a', 0.45), count(fx, n), { life: 0.8, g: 14, spawn: () => { const a = Math.random() * TAU, v = 2 + Math.random() * r * 3; return { p: V(x, y, z), v: V(Math.cos(a) * v, 2 + Math.random() * 4, Math.sin(a) * v), s: 0.05 + Math.random() * 0.09 }; } });
-  const p = disc(1, TOXIC, { rep: [7, 2], cut: 0.25, fade: [0.5, 0, 0] }); p.position.copy(ground(fx, x, z, 0.07)); add(fx, p, 1.2, (k) => { p.scale.setScalar(r * 0.95 * out3(k * 5)); melt(p, 0.25 + Math.max(0, k - 0.4) * 1.6); });
 }
 const skull = (fx, p, r, life = 0.8) => sign(fx, 'gift', p, r, { c: '#7a34cc', life, from: 0.4, to: 1.1, rise: 1.4 });
 // ================================================================== Licht
@@ -272,52 +249,6 @@ export function magicVfx(fx, d, src, dst, x, z, { me, yaw }) {
         later(1450, () => { skyBreak(fx, x, ty + 3, z, { c: '#bfeaff', size: 13 }); shards(fx, x, ty + 2.5, z, { n: 46, sp: 10, size: 0.3, r: 2.4, up: 7, life: 1.3 }); mist(fx, x, z, R * 1.2, 0.7, 1.4); fx.shakeCam(1); });
       });
       break;
-    // ---------------------------------------------------------------- Blitz
-    case 'blitz1':
-      trail(fx, src, 'w', { from: 30, to: T + 60, w: 0.35, c: VIO, core: YEL });
-      if (dst) { cloud(fx, V(x, ty + 9, z), { n: 7, r: 1.7, life: 0.85, size: 1, grow: 0.12 }); on(T, () => { const p = pos(dst); strike(fx, p.x, p.z, { w: big(d) ? 0.2 : 0.15, h: 9, size: 1.5, arcs: 5, from: V(p.x + rnd(0.6), p.y + 9, p.z + rnd(0.6)) }); crawl(fx, dst); fx.shakeCam(0.3); if (d.splash) for (let k = 0; k < 4; k++) { const a = k * 1.57; strike(fx, p.x + Math.cos(a) * d.splash * 0.8, p.z + Math.sin(a) * d.splash * 0.8, { w: 0.06, h: 7, size: 0.7, arcs: 2 }); } }); }
-      break;
-    case 'blitz2':   // aus zwei Fingern, der Blitz peitscht nach
-      trail(fx, src, 'lh', { from: 20, to: T, c: VIO, core: YEL, w: 0.24, keep: 0.22 });
-      on(T, () => {
-        if (!dst) return; const p = tip('lh'); zap(fx, () => [tip('lh'), chest(dst)], null, { w: big(d) ? 0.15 : 0.11, life: 0.42, seg: 12, jag: 0.9, flicks: 6, forks: 4 });
-        zap(fx, () => [tip('lh'), chest(dst)], null, { w: 0.05, life: 0.36, seg: 14, jag: 1.5, flicks: 5, forks: 2, c: '#e8d0ff' });
-        const b = group(mesh(new THREE.SphereGeometry(0.2, 12, 8), new THREE.MeshBasicMaterial({ color: '#fffbe0' })), glow('#c8a0ff', 2.4)); b.position.copy(p); add(fx, b, 0.4, (k) => { b.position.copy(tip('lh')); b.scale.setScalar(1.3 - k); });
-        crawl(fx, dst, 8, 560); const t = chest(dst); mark(fx, 'blitz', dst.rx, dst.rz, 1.5, { c: '#b98aff', life: 0.6, spin: 5, grow: 0.05 }); fx.sparks(t.x, t.y, t.z, YEL, 14, 8); fx.flash(t.x, t.y, t.z, '#c8a0ff', 4, 0.25); fx.shakeCam(0.3);
-      });
-      break;
-    case 'blitz3': {   // zurück bleibt ein Abbild aus Strom, in das der Blitz fährt
-      const px = s0.x, pz = s0.z; spirit(fx, src, { c: '#ffe45a', life: 0.42, a: 1 }); mark(fx, 'blitz', px, pz, R, { c: '#b98aff', life: 0.8, spin: 6 });
-      for (const t of [30, 80, 130, 180]) on(t, () => { spirit(fx, src, { c: '#a878ff', life: 0.3, a: 0.7 }); zap(fx, G(px, pz, 1), pos(src).add(V(0, 1, 0)), { w: 0.07, life: 0.2, jag: 0.7 }); });
-      later(T, () => { strike(fx, px, pz, { w: 0.2, size: 2, arcs: 0 }); const b = ball(1, ['#6a3fe0', '#c9a2ff', '#fffbe0'], { rep: [9, 6], cut: 0.35 }); b.position.copy(G(px, pz)); add(fx, b, 0.4, (k) => { b.scale.setScalar(R * 0.75 * out3(k * 2.4)); melt(b, 0.3 + k * 0.7); }); for (let k = 0; k < 8; k++) { const a = k / 8 * TAU; zap(fx, G(px, pz, 0.5), G(px + Math.cos(a) * R, pz + Math.sin(a) * R, 0.15), { w: 0.06, life: 0.34, seg: 7, jag: 0.5, forks: 1 }); } shock(fx, px, pz, '#c9a2ff', R, 3, 60); fx.shakeCam(0.6); });
-      on(420, () => { crawl(fx, src, 4, 260); ring(fx, src.rx, src.rz, '#c9a2ff', 0.3, 1.8, 0.3); });
-      break;
-    }
-    case 'blitz4': {   // Gewitterwolke wandert mit, Regen darunter; die Einschläge meldet der Server
-      const L = (d.waves || 8) * (d.waveMs || 480) / 1000 + 0.3; trail(fx, src, 'w', { from: T * 0.5, to: T + 700, w: 0.3, c: '#b89aff', core: '#ffffff', keep: 0.18 });
-      const at = { get rx() { return src.rx; }, get rz() { return src.rz; }, get ry() { return src.ry || 0; }, up: 7 };
-      const glare = cloud(fx, at, { n: 17, r: 3.8, h: 0.8, tint: '#8a76c4', life: L + 0.5, size: 1.05, drift: 0.5, hole: 0.42, open: true }), n = count(fx, 70), S = [...Array(n)].map(() => ({ a: Math.random() * TAU, r: Math.sqrt(Math.random()) * 4.2, y: Math.random() * 5.5 })), rainM = new THREE.InstancedMesh(new THREE.BoxGeometry(0.025, 0.55, 0.025), new THREE.MeshBasicMaterial({ color: '#b8c8ff', transparent: true, opacity: 0.8 }), n), M = new THREE.Matrix4(); rainM.frustumCulled = false; let bolt = 0;
-      mark(fx, 'blitz', src.rx, src.rz, d.radius, { c: '#b99aff', life: L, spin: 0.5, follow: src, a: 0.75, grow: 0.4 });
-      add(fx, rainM, L + 0.2, (k, dt, D) => { rainM.visible = !src.dead; S.forEach((b, i) => { b.y -= 13 * dt; if (b.y < 0) b.y += 5.5; rainM.setMatrixAt(i, M.makeTranslation(src.rx + Math.cos(b.a) * b.r, (src.ry || 0) + b.y, src.rz + Math.sin(b.a) * b.r)); }); rainM.instanceMatrix.needsUpdate = true; glare(Math.sin(D.t * 23) > 0.86 ? 0.7 : 0); if (D.t > bolt && !src.dead) { bolt = D.t + 0.26; const a = Math.random() * TAU, p = pos(src).add(V(Math.cos(a) * 3.4, 6.6, Math.sin(a) * 3.4)); zap(fx, p, pos(src).add(V(Math.cos(a + 1.5) * 3.4, 6.6, Math.sin(a + 1.5) * 3.4)), { w: 0.05, seg: 7, jag: 0.8, life: 0.18, forks: 1 }); } });
-      break;
-    }
-    case 'blitz5': {   // Wolkenauge öffnet sich, der Speer des Himmels fährt hinein
-      const glare = cloud(fx, V(x, ty + 11, z), { n: 26, r: R * 1.05, h: 1.2, hole: 0.45, life: T / 1000 + 1.4, size: 1.7, drift: -1.5, tint: '#8a76c4', open: true }); later(T - 60, () => glare(0.5)); later(T + 160, () => glare(0));
-      mark(fx, 'blitz', x, z, R, { c: '#a878ff', life: T / 1000 + 0.9, spin: 2, grow: 0.4 });
-      for (let k = 0; k < 6; k++) later(120 + k * (T - 180) / 6, () => { const a = Math.random() * TAU; zap(fx, V(x + Math.cos(a) * R, ty + 11, z + Math.sin(a) * R), V(x, ty + 10.6, z), { w: 0.06, life: 0.2, jag: 0.9 }); }); crawl(fx, src, 8, T * 0.8);
-      const spear = group(mesh(new THREE.OctahedronGeometry(1, 0), new THREE.MeshBasicMaterial({ color: '#fff4a0' })), glow('#c8a0ff', 3)); spear.children[0].scale.set(0.11, 0.11, 1.5);
-      on(T * 0.35, () => add(fx, spear, T * 0.52 / 1000, (k) => { spear.position.copy(tip('rh')).add(V(0, 0.2, 0)); spear.rotation.set(-0.25, yaw, 0, 'YXZ'); spear.scale.setScalar(0.3 + 0.7 * out3(k * 2)); }));
-      on(T - 110, () => zap(fx, tip('rh'), V(x, ty + 11, z), { w: 0.12, life: 0.2, jag: 1.2, seg: 12 }));
-      later(T, () => {
-        flash(fx, me, '#e8d8ff', 0.5, 420); snd(fx, 'thunder', 1, x, z); snd(fx, 'boom', 0.8, x, z);
-        const col = flow(new THREE.CylinderGeometry(1.05, 0.8, 12, 22, 1, true).translate(0, 6, 0), toon(['#6a3fe0', '#d8b8ff', '#fffef0'], { rep: [8, 5], vel: [0.3, 5], cut: 0.16 })); col.position.copy(G(x, z)); add(fx, col, 0.5, (k) => { const q = k < 0.12 ? k / 0.12 : 1 - (k - 0.12) * 0.75; col.scale.set(q * 1.25, 1, q * 1.25); melt(col, 0.12 + k * 0.7); });
-        for (let k = 0; k < 4; k++) later(k * 55, () => zap(fx, V(x + rnd(2), ty + 12, z + rnd(2)), G(x + rnd(0.4), z + rnd(0.4)), { w: 0.34 - k * 0.04, life: 0.4, jag: 1.7, seg: 12, flicks: 5, forks: 5 }));
-        for (let k = 0; k < 9; k++) later(80 + k * 55, () => { const a = k * 2.4, r = R * (0.45 + (k % 3) * 0.24); strike(fx, x + Math.cos(a) * r, z + Math.sin(a) * r, { w: 0.09, h: 11, size: 1.1, arcs: 2 }); });
-        const b = ball(1, ['#5a34d0', '#b48aff', '#fffbe0'], { rep: [12, 7], cut: 0.3 }); b.position.copy(G(x, z)); add(fx, b, 0.6, (k) => { b.scale.set(R * out3(k * 2), R * 0.6 * out3(k * 2), R * out3(k * 2)); melt(b, 0.3 + k * 0.7); });
-        crack(fx, x, z, { r: R * 0.9, c: '#c8a0ff', life: 2.6 }); slabs(fx, x, z, { n: 10, r: R * 0.5, h: 0.9, c: '#4a4060' }); shock(fx, x, z, '#c9a2ff', R * 1.15, 4, 70); fx.debris(x, ty + 0.4, z, 20, 11); fx.flash(x, ty + 2, z, '#d8b8ff', 13, 0.5); fx.shakeCam(1.7); around(fx, x, z, R, (e) => { lift(e, 1.2, 520); crawl(fx, e, 5, 700); });
-      });
-      break;
-    }
     // ---------------------------------------------------------------- Scharfschütze
     case 'scharf1': break;
     case 'scharf2':   // der Pfeil bohrt sich als goldene Spirale durch die Linie
@@ -343,24 +274,6 @@ export function magicVfx(fx, d, src, dst, x, z, { me, yaw }) {
         flight(fx, from, dst || V(x, ty + 1, z), st, T * 0.38, { ease: (u) => u * u, spin: 16 }); ['#ffd45a', '#ffffff', '#ff9ad0', '#8fe0ff'].forEach((c2, i) => ribbon(fx, () => (st.visible && st.parent ? [st.position.clone().add(V(rnd(0.05) + (i - 1.5) * 0.35, 0.3, 0)), st.position.clone().add(V((i - 1.5) * 0.35 + 0.22, 0.3, 0.1))] : null), { life: T * 0.38 / 1000, keep: 0.34, c: c2, core: c2 }));
       });
       later(T, () => { const p = dst ? pos(dst) : G(x, z), r = d.splash || 3.8; snd(fx, 'boom', 0.9, p.x, p.z); snd(fx, 'bell', 0.7, p.x, p.z); flash(fx, me, '#ffe69a', 0.32); for (const a of [0.8, -0.8, Math.PI / 2, 0]) cut(fx, p.x, p.y + 1.1, p.z, { ang: a, len: 9, w: 0.5, c: '#ffcf4a', life: 0.45 }); fx.stars(p.x, p.y + 1, p.z, 26); mark(fx, 'ziel', p.x, p.z, r, { c: '#ffd45a', life: 1.1, spin: 2 }); beam(fx, p.x, p.z, { c: '#ffd860', w: 1, life: 0.5 }); crack(fx, p.x, p.z, { r: r * 0.8, c: '#ffd860' }); shock(fx, p.x, p.z, '#ffd45a', r, 3, 70); fx.shakeCam(1.1); if (dst) lift(dst, 1.4, 520); });
-      break;
-    }
-    // ---------------------------------------------------------------- Giftjäger
-    case 'gift1': break;
-    case 'gift2': on(230, () => { const glass = lum('#c8ffd8', 0.3, { transparent: true, opacity: 0.75 }), f = group(mesh(new THREE.SphereGeometry(0.19, 12, 9), lum('#7ee02a', 0.7)), mesh(new THREE.SphereGeometry(0.24, 12, 9), glass), mesh(new THREE.CylinderGeometry(0.07, 0.09, 0.2, 8), glass, 0, 0.3), mesh(new THREE.CylinderGeometry(0.09, 0.08, 0.09, 8), lum('#8a5a2a', 0.2), 0, 0.43)); flight(fx, tip('rh'), G(x, z, 0.2), f, Math.max(140, T - 230), { arc: 2.4, spin: 18, tick: (p) => spark(fx, p, '#a8ff5a', 0.5, 0.35), onHit: (p) => { splat(fx, x, p.y + 0.3, z, 1.5, { n: 18 }); shards(fx, x, p.y + 0.4, z, { n: 10, c: '#d8ffe0', e: '#7ee07a', size: 0.1 }); snd(fx, 'wet', 0.8, x, z); shock(fx, x, z, '#7bd92c', R, 2, 90); } }); }); break;
-    case 'gift3': on(T * 0.6, () => { dust(fx, x, z, { r: 0.8, n: 7, sp: 3 }); for (let k = 0; k < 4; k++) { const p = tip('rh'); spark(fx, p.add(V(rnd(0.3), 0, rnd(0.3))), '#e8d080', 0.4, 0.3, { vy: 1 }); } mark(fx, 'gift', x, z, 1.4, { c: '#8a48dc', life: 0.8, shrink: true }); }); break;
-    case 'gift4': on(T - 110, () => { trail(fx, src, 'rh', { from: 0, to: 330, c: '#7bd92c', core: '#f0ffb0', w: 0.26 }); rise(fx, src.rx, y0 + 0.4, src.rz, TEX.bubble(), { n: 9, r: 0.8, size: 0.4, vy: 2 }); }); on(T, () => { const p = tip('rh'); splat(fx, p.x, p.y, p.z, 0.7, { n: 8 }); ring(fx, src.rx, src.rz, '#9aff4a', 0.5, d.range, 0.42); mark(fx, 'gift', src.rx, src.rz, 1.8, { c: '#8a48dc', life: 0.7, spin: -3 }); }); break;
-    case 'gift5': {   // erst regnet es Schlangen, dann bricht die Urschlange aus dem Boden
-      on(T * 0.55, () => { const a = tip(); shoot(fx, a, V(x, ty + 13, z), 200, { c: '#7bd92c', s: 2.2, w: 0.4 }); });
-      mark(fx, 'gift', x, z, R, { c: '#8a48dc', life: T / 1000 + 1.6, spin: 0.7, grow: 0.5 }); later(T * 0.2, () => cloud(fx, V(x, ty + 10, z), { n: 20, r: R * 0.95, h: 1, hole: 0.4, pal: ['#4a2080', '#7a48b8', '#a4e85a'], tint: '#6fc82e', life: T / 1000 + 0.8, size: 1.4, drift: 1.3, open: true }));
-      for (let k = 0; k < count(fx, 11); k++) { const a = k * 2.4, r = R * Math.sqrt((k + 0.5) / 11) * 0.95, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r, g = H(fx, px, pz); later(T - 330 + k * 38, () => { const w = Math.random() * TAU; snake(fx, (u, t) => { const f = Math.min(1, t / 0.33), l = u * 1.7, y = g + 9 * (1 - f * f); return f < 1 ? V(px + Math.sin(l * 4 + t * 18) * 0.16, y + l, pz) : V(px + Math.cos(w) * ((t - 0.33) * 3 - l) + Math.sin(l * 4 - t * 14) * 0.2 * Math.sin(w), g + 0.12, pz + Math.sin(w) * ((t - 0.33) * 3 - l) + Math.sin(l * 4 - t * 14) * 0.2 * Math.cos(w)); }, { n: 16, r: 0.13, life: 1.05, c: k % 2 ? '#7ed63a' : '#a85ad8', band: k % 2 ? '#2f7d22' : '#5a2a8a' }); later(330, () => { burst(fx, px, g + 0.2, pz, '#9aff4a', 6, 3, 0.35, 0.4); ring(fx, px, pz, '#9aff4a', 0.1, 0.9, 0.25); }); }); }
-      later(T, () => {
-        snd(fx, 'roar', 0.7, x, z); snd(fx, 'wet', 0.8, x, z); flash(fx, me, '#b8ff6a', 0.25); fx.shakeCam(1.2); slabs(fx, x, z, { n: 10, r: 1.9, h: 0.9 }); splat(fx, x, ty + 0.5, z, 3.2, { n: 34 }); shock(fx, x, z, '#7bd92c', R * 1.05, 4, 100);
-        const A = yaw + 0.5, f = dir(A), len = 9.5;   // steigt auf, schaut sich um, schlägt zu und taucht ab
-        const path = (q) => { const u = Math.max(0, q); return V(x - f.x * 1.2 + f.x * (u < 0.5 ? u * u * 2.4 : 0.6 + (u - 0.5) * 6.4), ty - 0.8 + Math.sin(Math.min(1, u) * Math.PI) * 5.4 + Math.max(0, u - 1) * -4, z - f.z * 1.2 + f.z * (u < 0.5 ? u * u * 2.4 : 0.6 + (u - 0.5) * 6.4)); };
-        snake(fx, (u, t) => { const lead = t < 0.4 ? 0.56 * out3(t / 0.4) : t < 0.72 ? 0.56 + Math.sin((t - 0.4) * 10) * 0.015 : 0.56 + ((t - 0.72) / 0.28) ** 2 * 0.62, q = lead - u * 0.62 * (len / 9.5), p = path(Math.max(-0.02, q)), w = Math.sin(u * 9 + t * 7) * 0.35 * Math.min(1, u * 4) * (q > 0 ? 1 : 0); return q < 0 ? p.setY(ty - 1.5) : p.add(V(f.z * w, 0, -f.x * w)); }, { n: 52, r: 0.62, life: 1.5, c: '#6fc832', band: '#2a6a1e' });
-        later(960, () => { const p = path(1); splat(fx, p.x, H(fx, p.x, p.z) + 0.4, p.z, 2.6, { n: 26 }); slabs(fx, p.x, p.z, { n: 8, r: 1.6, h: 0.8 }); fx.shakeCam(0.9); snd(fx, 'quake', 0.8, p.x, p.z); }); rise(fx, x, ty + 0.2, z, TEX.bubble(), { n: 26, r: R, size: 0.6, vy: 1.8, life: 1.3 });
-      });
       break;
     }
     // ---------------------------------------------------------------- Pfeilsturm
@@ -439,7 +352,7 @@ export function magicVfx(fx, d, src, dst, x, z, { me, yaw }) {
         bits(fx, petals().clone(), lum('#ffc0de', 0.45, { side: THREE.DoubleSide }), count(fx, 46), { life: 2.6, g: 1.3, drag: 0.5, spin: 3, spawn: () => { const a = Math.random() * TAU, r = Math.sqrt(Math.random()) * R * 0.85; return { p: V(px + Math.cos(a) * r, y0 + 4 + Math.random() * 3, pz + Math.sin(a) * r), v: V(rnd(1), -0.4, rnd(1)), s: 0.16 + Math.random() * 0.14, w: Math.random() * 0.8 }; } });
         around(fx, px, pz, R, (e) => { pillar(fx, e.rx, e.rz, 0.55, 2.6, { pal: ['#2f9a4a', '#8aff9a', '#fffbd8'] }); });
       }); break;
-    default: return false;
+    default: return soulVfx(fx, d, src, dst, x, z, { me, yaw });
   }
   return true;
 }
@@ -463,7 +376,7 @@ function launch(fx, d, src, dst, n) {
       flight(fx, p, dst, b, ms, { onHit: hit, path: (u, g) => { const q = p.clone().lerp(g, u); q.y += Math.sin(Math.min(1, u * 1.05) * Math.PI) * 2.2; return q.addScaledVector(s, Math.sin(u * Math.PI) * 0.7); }, tick: (q, dt, t, u) => { flap(t0 += dt, u > 0.62 ? 0.12 : 0.75); spark(fx, q, '#ffc23a', 0.4, 0.3); } }); tracer(fx, b, '#ffa51a', 0.4, ms / 1000, 0.24); break;
     }
     case 'scharf4': { const p = muzzle(src); if (src === fx.game.me) { fx.shakeCam(0.5); focusLines(fx, p.x, p.y, p.z, { size: 6 }); } shoot(fx, p, dst, ms, { c: '#ff5a2a', s: 2.6 * Math.sqrt(S), w: 0.6, spin: 40, ease: (u) => u ** 2.2, onHit: hit }); for (let k = 0; k < 4; k++) hoop(fx, p.clone().add(dir(yaw, 0.4 + k * 0.9)), yaw, { r: 1.7 - k * 0.25, c: '#ff4a22', delay: k * 40, life: 0.5 }); dust(fx, src.rx, src.rz, { r: 1, n: 12, sp: 5 }); break; }
-    case 'gift1': { const p = muzzle(src); splat(fx, p.x, p.y, p.z, 0.4, { n: 5 }); shoot(fx, p, dst, ms, { c: '#7bd92c', s: 1.9, w: 0.32, onHit: hit, tick: (q) => { if (Math.random() < 0.7) fx.particle({ map: TEX.bubble(), x: q.x + rnd(0.15), y: q.y + rnd(0.15), z: q.z + rnd(0.15), vy: 0.6, s: 0.28, s1: 0.1, life: 0.5, normal: true }); if (Math.random() < 0.5) burst(fx, q.x, q.y, q.z, '#7ed63a', 1, 0.4, 0.16, 0.4, 0); } }); break; }
+    case 'baer1': case 'baer4': bearArrow(fx, d, src, dst, ms); break;
     default: { const p = muzzle(src); shoot(fx, p, dst, ms, { c: d.icon.c, onHit: hit }); }
   }
 }
@@ -475,7 +388,6 @@ export function magicHit(fx, d, src, dst, n = 0) {
     case 'scharf1': if (d.look === 'schnell') { fx.particle({ map: TEX.star4(), x: t.x + rnd(0.3), y: t.y + rnd(0.3), z: t.z, s: 0.7, s1: 2, life: 0.16, tint: '#ffd45a' }); cut(fx, t.x, t.y + (n - 1) * 0.25, t.z, { ang: 0.5 - n * 0.5, len: 2.4, w: 0.22, c: '#ffcf4a', life: 0.2 }); } else { sign(fx, 'ziel', t, 0.9, { c: '#ffd45a', life: 0.4, from: 0.4, to: 1.5 }); for (const a of [0, Math.PI / 2]) cut(fx, t.x, t.y, t.z, { ang: a, len: 6, w: 0.55, c: '#ffb81a', life: 0.32 }); { const y = Math.atan2(p.x - src.rx, p.z - src.rz); for (let k = 0; k < 2; k++) hoop(fx, t.clone().add(dir(y, 0.5 + k * 0.7)), y, { r: 1.6 - k * 0.5, delay: k * 50, life: 0.45, move: 1 }); } ring(fx, p.x, p.z, '#ffc83a', 0.3, 2.2, 0.35); fx.sparks(t.x, t.y, t.z, '#ffe28a', 14, 8); fx.shakeCam(0.2); } snd(fx, 'hit', 0.5, p.x, p.z); break;
     case 'scharf3': { const c = new THREE.Sprite(new THREE.SpriteMaterial({ map: X.claw(), color: '#ffcf5a', transparent: true, depthTest: false })); c.position.copy(t); c.renderOrder = 22; add(fx, c, 0.35, (k) => { c.scale.setScalar(1.6 + out3(k * 3) * 1.2); c.material.opacity = 1 - k * k; }); feathers(fx, p.x, p.y, p.z, { n: 9, r: 0.9, c: '#ffd890' }); sign(fx, 'ziel', () => (dst.dead ? V(0, -50, 0) : chest(dst)), 1.35, { c: '#ff9a2a', life: 1.1, from: 2, to: 0.85, spin: 3 }); mark(fx, 'ziel', p.x, p.z, 1.5, { c: '#ff9a2a', life: 2.4, spin: 1.5, follow: dst }); icon(fx, dst, TEX.eye(), { c: '#ffffff', size: 1.15, life: 2 }); snd(fx, 'bell', 0.4, p.x, p.z); break; }
     case 'scharf4': { const q = V(p.x, p.y + h * 0.82, p.z); bang(fx, q.x, q.y, q.z, { c: '#ff4a2a', size: 4 }); focusLines(fx, q.x, q.y, q.z, { size: 8 }); cut(fx, q.x, q.y, q.z, { ang: 0.12, len: 11, w: 0.8, c: '#ff3a2a', life: 0.4 }); sign(fx, 'ziel', q, 1.1, { c: '#ff3a2a', life: 0.45, from: 0.6, to: 2.2 }); fx.sparks(q.x, q.y, q.z, '#ffe066', 24, 10); fx.flash(q.x, q.y, q.z, '#ff8a4a', 5, 0.3); ring(fx, p.x, p.z, '#ff7a3a', 0.4, 3, 0.35); fx.shakeCam(0.8); lift(dst, 0.7, 300); snd(fx, 'crit', 0.9, p.x, p.z); break; }
-    case 'gift1': splat(fx, t.x, t.y, t.z, d.splash ? 1.5 : 1, { n: 16 }); skull(fx, V(p.x, p.y + h + 0.3, p.z), 0.42, 0.7); rise(fx, p.x, p.y + 0.4, p.z, TEX.bubble(), { n: 7, r: 1.2, size: 0.4, vy: 1.3, life: 0.9, delay: 30 }); snd(fx, 'wet', 0.5, p.x, p.z); break;
   }
 }
 
@@ -503,17 +415,6 @@ export function magicBurst(fx, m) {
       pillar(fx, m.x, m.z, r * 0.42, 3.6 + r, { life: 0.85 }); ['#ff5a14', '#ffd45a'].forEach((c, i) => helix(fx, V(m.x, y, m.z), V(m.x + 0.01, y + (4 + r), m.z), { r0: r * 0.6, r1: r * 0.6 * 0.55, turns: 1.8, w: 0.13 - i * 0.04, c, ms: 320, life: 0.6, phase: i * 3.14 })); mark(fx, 'sonne', m.x, m.z, r, { c: '#ff7a1a', life: 0.8, spin: 3 });
       for (let k = 0; k < count(fx, 6); k++) { const a = k / 6 * TAU + rnd(0.4), b = group(comet(0.13, 0.55, FIRE)), e = ground(fx, m.x + Math.cos(a) * r * 1.4, m.z + Math.sin(a) * r * 1.4); flight(fx, V(m.x, y + 1.2, m.z), e, b, 380 + k * 20, { arc: 2.2, onHit: () => licks(fx, e.x, e.z, 0.2, 2, { h: 0.8 }) }); }
       fx.flash(m.x, y + 1.5, m.z, '#ff9a2a', 5, 0.35); fx.scorch(m.x, m.z, r * 0.7, '#1a0a04', 2.5); fx.shakeCam(0.5); snd(fx, 'boom', 0.8, m.x, m.z); return true;
-    case 'ausbruch': {   // Blasen schwellen an, dann ein Pilz aus Gift; platzen mehrere zugleich, trägt nur der erste den großen Pilz
-      const now = performance.now(), solo = !(now - (fx.pilz || -1e9) < 150); if (solo) fx.pilz = now; else { splat(fx, m.x, y + 0.9, m.z, r * 0.6, { n: 14 }); cloud(fx, V(m.x, y + 0.9, m.z), { n: 4, r: r * 0.3, h: 0.5, pal: ['#5a2a9a', '#86dc38', '#e2ff9a'], tint: '#b070e8', life: 0.9, size: r * 0.24, dome: true, drift: 1, grow: 0.2 }); return true; }
-      const col = flow(new THREE.CylinderGeometry(0.5, 0.95, 1, 18, 1, true).translate(0, 0.5, 0), toon(TOXIC, { rep: [7, 3], vel: [0.2, -2.4], cut: 0.12, fade: [-0.3, 0.2, 0] })); col.position.set(m.x, y, m.z); add(fx, col, 0.8, (k) => { col.scale.set(r * 0.4, (2 + r * 0.7) * out3(k * 3), r * 0.4); melt(col, 0.12 + Math.max(0, k - 0.4) * 1.5); });
-      later(90, () => cloud(fx, V(m.x, y + 2.1 + r * 0.6, m.z), { n: 9, r: r * 0.62, h: 0.8, pal: ['#5a2a9a', '#86dc38', '#e2ff9a'], tint: '#b070e8', life: 1.1, size: r * 0.4, dome: true, drift: 1, grow: 0.2 })); splat(fx, m.x, y + 0.9, m.z, r * 0.8, { n: 26 }); skull(fx, V(m.x, y + 3 + r * 0.6, m.z), 0.5 + r * 0.14, 1);
-      for (let k = 0; k < 6; k++) later(k * 40, () => { const a = k * 1.05, b = mesh(new THREE.SphereGeometry(1, 12, 9), lum('#a8f05a', 0.4, { transparent: true, opacity: 0.8 }), m.x + Math.cos(a) * r * 0.7, y + 0.3, m.z + Math.sin(a) * r * 0.7); add(fx, b, 0.36, (q) => { b.scale.setScalar(0.1 + q * 0.45); b.visible = q < 0.92; }); later(340, () => burst(fx, b.position.x, y + 0.4, b.position.z, '#b8ff6a', 5, 3, 0.25, 0.35)); });
-      shock(fx, m.x, m.z, '#7bd92c', r, 2, 80); fx.shakeCam(0.5); snd(fx, 'wet', 0.8, m.x, m.z); return true;
-    }
-    case 'schnapp':   // Dornenranken schlagen als Käfig zusammen
-      fx.zones?.get(m.id)?.(); for (let k = 0; k < 9; k++) vine(fx, m.x, m.z, k / 9 * TAU + rnd(0.1), { r: r * (0.62 + (k % 2) * 0.3), h: 2.2 + (k % 3) * 0.5, delay: (k % 3) * 35, life: 1.75 }); jaws(fx, m.x, m.z); mark(fx, 'gift', m.x, m.z, r, { c: '#8a48dc', life: 1.5, spin: 1.4 }); splat(fx, m.x, y + 0.4, m.z, r * 0.5, { n: 18 }); shock(fx, m.x, m.z, '#b8ff6a', r, 2, 70); dust(fx, m.x, m.z, { r: 1.2, n: 12, sp: 5 }); fx.shakeCam(0.5); snd(fx, 'metal', 0.8, m.x, m.z); return true;
-    case 'gift': splat(fx, m.x, y + 0.7, m.z, m.r * 0.5, { n: 24 }); skull(fx, V(m.x, y + 2.2, m.z), 0.8, 1); shock(fx, m.x, m.z, '#7bd92c', m.r, 2, 110); rise(fx, m.x, y + 0.3, m.z, TEX.bubble(), { n: 14, r: m.r * 0.7, size: 0.55, vy: 1.8, life: 1, delay: 12 }); return true;
-    case 'blitz': strike(fx, m.x, m.z, { w: 0.1, h: 6.5, size: 1, arcs: 3 }); snd(fx, 'thunder', 0.3, m.x, m.z); return true;
   }
   return false;
 }
@@ -525,17 +426,7 @@ export function frozen(fx, e, life) {
   let broke = false;
   add(fx, g, life + 0.05, (k, dt, d) => { g.position.set(e.rx, e.ry || 0, e.rz); g.scale.setScalar(Math.max(0.01, out3(d.t / 0.14))); if (!broke && (d.t >= life || e.dead)) { broke = true; g.visible = false; shards(fx, e.rx, (e.ry || 0) + h * 0.5, e.rz, { n: 16, sp: 5, size: 0.16, r: w }); snd(fx, 'ice', 0.4, e.rx, e.rz); } });
 }
-// Fangeisen, das zuschnappt (open = liegt gespannt am Boden)
-function trapModel() {
-  const g = new THREE.Group(), steel = new THREE.MeshLambertMaterial({ color: '#8a94a0', emissive: '#2a3038', flatShading: true }), wood = lum('#6a9a3a', 0.25), H2 = [];
-  for (const s of [1, -1]) { const h = new THREE.Group(); h.add(mesh(new THREE.TorusGeometry(0.85, 0.07, 6, 18, Math.PI), steel, 0, 0, 0, 0, 0, 0)); for (let k = 0; k < 7; k++) { const a = (k + 0.5) / 7 * Math.PI; h.add(mesh(new THREE.ConeGeometry(0.075, 0.34, 5), steel, Math.cos(a) * 0.85, Math.sin(a) * 0.85, 0.17 * s, s * Math.PI / 2)); } g.add(h); H2.push([h, s]); }
-  g.add(mesh(new THREE.CylinderGeometry(0.28, 0.32, 0.09, 10), wood, 0, 0.05)); for (let k = 0; k < 5; k++) { const a = k / 5 * TAU; g.add(mesh(new THREE.TorusGeometry(0.42, 0.045, 5, 12, 2.2), wood, Math.cos(a) * 0.85, 0.03, Math.sin(a) * 0.85, Math.PI / 2, 0, a)); }
-  g.userData.close = (u) => { for (const [h, s] of H2) h.rotation.x = s * (1.5 - 1.25 * u); }; g.userData.close(0);
-  return g;
-}
-function jaws(fx, x, z) { const t = trapModel(); t.position.copy(ground(fx, x, z, 0.08)); t.scale.setScalar(1.5); add(fx, t, 1.6, (k, dt, d) => { t.userData.close(Math.min(1, d.t / 0.07)); if (k > 0.85) t.scale.setScalar(1.5 * Math.max(0.01, (1 - k) / 0.15)); }); }
-
-// Boden, der eine Weile weiterwirkt; fx.zones hält das vorzeitige Ende (Falle ausgelöst)
+// Boden, der eine Weile weiterwirkt; fx.zones hält das vorzeitige Ende
 export function magicZone(fx, m, far) {
   const y = H(fx, m.x, m.z), life = m.ms / 1000, r = m.r, at = V(m.x, y + 0.09, m.z); let off = false;
   const zone = (o, f) => { add(fx, o, life, (k, dt, d) => { o.visible = !off; if (!off && k < 1) f(Math.min(1, d.t / 0.4) * Math.min(1, (1 - k) * life / 0.5), d.t, dt); }); return o; };
@@ -550,7 +441,6 @@ export function magicZone(fx, m, far) {
       cloud(fx, V(m.x, y + (m.boss ? 0.15 : 0.35), m.z), { n: m.boss ? 11 : 17, r: r * 0.92, h: m.boss ? 0.45 : 1.1, pal: ['#4f9a24', '#8fe03e', '#dcff9a'], tint: '#a868e0', op: m.boss ? 0.2 : 0.42,   /* beim Boss flacher, damit man sich und den Rand sieht */ life, size: 1, dome: true, drift: 0.22 });
       each(0.16, (x, h, z) => { fx.particle({ map: TEX.bubble(), x, y: h + 0.2, z, vy: 1.3, s: 0.42, s1: 0.2, life: 1, normal: true }); if (Math.random() < 0.1) skull(fx, V(x, h + 1.2, z), 0.32, 1); }); break;
     }
-    case 'falle': { const t = trapModel(); t.position.copy(at); zone(t, (o, s) => { t.scale.setScalar(1.15 * Math.max(0.01, o)); t.position.y = at.y + Math.sin(s * 3) * 0.015; }); mark(fx, 'gift', m.x, m.z, r * 0.9, { c: '#8a48dc', life: 1.2, a: 0.6 }); break; }
     case 'bann': {
       const a = disc(r, HOLY, { rep: [12, 4], vel: [0.06, -0.2], cut: 0.6 }), w = wall(r * 0.98, 1.7, HOLY, { rep: [30, 1.6], vel: [0.1, -0.7], cut: 0.5, op: 0.6 }), g = group(a, w); g.position.copy(at); zone(g, (o) => { melt(a, 0.6 + (1 - o) * 0.5); melt(w, 0.5 + (1 - o) * 0.6); }); mark(fx, 'licht', m.x, m.z, r, { c: '#ffc93a', life, spin: 0.35, grow: 0.3 });
       each(0.2, (x, h, z) => fx.particle({ map: TEX.star4(), tint: '#ffe07a', x, y: h + 0.2, z, vy: 1.8, s: 0.5, s1: 0.1, life: 1 }));
@@ -567,7 +457,7 @@ export function magicZone(fx, m, far) {
   if (m.id) { fx.zones ||= new Map(); fx.zones.set(m.id, () => { off = true; fx.zones.delete(m.id); }); later(m.ms + 200, () => fx.zones.delete(m.id)); }
   return true;
 }
-// Sprung auf das nächste Ziel: Blitz beim Magier, Wasser beim Heiler
+// Sprung auf das nächste Ziel: Kettenblitz der Ausrüstung, Wasser beim Heiler
 export function magicChain(fx, a, b, id) {
   if (id?.startsWith('quell')) { stream(fx, () => chest(a), () => chest(b), { ms: 200, r: 0.3 }); later(200, () => { const p = chest(b); drops(fx, p.x, p.y, p.z, 9, 3, 3); }); return; }
   zap(fx, () => [chest(a), chest(b)], null, { w: 0.09, life: 0.4, seg: 10, jag: 0.8, flicks: 5, forks: 3 }); if (b.k) crawl(fx, b, 4, 380); const p = chest(b); mark(fx, 'blitz', b.rx, b.rz, 1.1, { c: '#b98aff', life: 0.5, spin: 5, grow: 0.05 }); fx.sparks(p.x, p.y, p.z, YEL, 8, 6);

@@ -23,6 +23,8 @@ function engaged(mob) {
   }
   return out;
 }
+// wer einstecken kann: Spieler und Bären (Mechaniken zählen und treffen nur Spieler)
+const front = (mob) => [...mob.threat.keys()].map((id) => mob.inst.who(id)).filter((p) => p && !p.dead);
 
 function shout(mob, text) {
   mob.inst.near(mob, { t: 'shout', id: mob.id, msg: text }, 80);
@@ -82,7 +84,7 @@ function half(m, bs, now, text) {
 const groupSize = (m) => Math.max(1, engaged(m).length);
 const tankOf = (m) => {
   let tank = null, best = -1;
-  for (const p of engaged(m)) { const v = m.tauntUntil > G.now && m.tauntBy === p.id ? Infinity : m.threat.get(p.id) || 0; if (v > best) { best = v; tank = p; } }
+  for (const p of front(m)) { const v = m.tauntUntil > G.now && m.tauntBy === p.id ? Infinity : m.threat.get(p.id) || 0; if (v > best) { best = v; tank = p; } }
   return tank;
 };
 // Zufälliger Spieler, wenn möglich nicht der Tank
@@ -375,7 +377,7 @@ function soak(m, n, R, r, delay, mult) {
 export function walkerTick(inst, m, now, dt) {
   if (m.tauntUntil > now) return false;
   let block = null, bd = 2.6;
-  for (const p of inst.players.values()) { if (p.dead) continue; const d = Math.hypot(p.x - m.x, p.z - m.z); if (d < bd) { bd = d; block = p; } }
+  for (const p of [...inst.players.values(), ...inst.bears.values()]) { if (p.dead) continue; const d = Math.hypot(p.x - m.x, p.z - m.z); if (d < bd) { bd = d; block = p; } }
   m.threat.clear();
   if (block) { m.threat.set(block.id, 1); return false; }
   const g = m.goal;

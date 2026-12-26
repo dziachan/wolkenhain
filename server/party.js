@@ -21,7 +21,7 @@ export function partyInfo(party) {
     m: party.members.map((m) => ({
       id: m.id, name: m.name, cls: m.c.cls, lvl: m.c.level,
       hp: Math.round(m.hp), mhp: m.s.maxHp, mp: Math.round(m.mp), mmp: m.s.maxMp,
-      map: m.inst ? m.inst.mapId : '', dead: m.dead ? 1 : 0,
+      bear: m.bear?.inst ? [Math.round(m.bear.hp), m.bear.s.maxHp, m.bear.id] : undefined, map: m.inst ? m.inst.mapId : '', dead: m.dead ? 1 : 0,
       // für die große Karte: Ort, Blickrichtung und Instanz (zwei Gruppenmitglieder können in verschiedenen Dungeons derselben Art sein)
       x: Math.round(m.x * 10) / 10, z: Math.round(m.z * 10) / 10, f: Math.round((m.f || 0) * 100) / 100, iid: m.inst ? m.inst.id : 0,
     })),

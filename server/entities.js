@@ -57,7 +57,7 @@ export class Player {
     this.returnWeapons();
     this.c.talents ||= {};
     // Weg-Fertigkeiten abgleichen: Unbekanntes (auch der frühere Hauptskill) gibt seine Punkte zurück, Fehlendes kommt dazu
-    if (this.c.build && PATHS[this.c.build.path]?.cls !== this.c.cls) this.c.build = null;
+    if (this.c.build && PATHS[this.c.build.path]?.cls !== this.c.cls) { this.pathGone = ['gift', 'blitz'].includes(this.c.build.path); this.c.build = null; }
     delete this.c.autoMain;
     for (const it of [...this.c.inv, ...Object.values(this.c.equip), ...(this.c.returnWeapons || [])]) evenItem(it);
     syncKit(this.c);
@@ -116,7 +116,7 @@ export class Player {
   full() {
     return {
       id: this.id, k: 'p', name: this.name, cls: this.c.cls, lvl: this.c.level, par: this.c.paragon || 0, look: this.look(), title: this.c.title || '',
-      x: this.x, z: this.z, f: this.f, hp: this.hp, mhp: this.s.maxHp, st: this.state(),
+      x: this.x, z: this.z, f: this.f, hp: this.hp, mhp: this.s.maxHp, st: this.state(), stk: this.stock || 0,
       pt: this.party ? this.party.id : 0, v: this.version,
     };
   }

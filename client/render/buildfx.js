@@ -2,6 +2,7 @@
 // d = fertige Definition aus shared/data/paths.js (id, look, icon, radius, range, waves, ult …), einmal je Einsatz aufgerufen.
 import { TEX, snd, later, pos, headOf, icon, orbit, bang, dust } from './skillfx.js';
 import { meleeVfx, spirit } from './meleefx.js';
+import { soulServer } from './soulfx.js';
 import { graveCross, iceFree } from './bossfx.js';
 import { chargeVfx, magicVfx, magicBurst, magicZone, magicChain, frozen, autoShot, blessing, sealShield } from './magicfx.js';
 
@@ -34,13 +35,14 @@ export function dashTrail(fx, e, x, z, ms) {
 // Zusatzeffekte vom Server (fx-Nachrichten)
 export function buildFx(fx, m) {
   const e = m.id && fx.game.ents.get(m.id);
+  if (m.x === undefined || !far(fx, m.x, m.z)) { if (soulServer(fx, m, e)) return true; }
   switch (m.fx) {
     case 'zone': magicZone(fx, m, m.boss ? () => false : far); return true;
     case 'zoneoff': fx.zones?.get(m.id)?.(); return true;
     case 'kreuz': graveCross(fx, m); return true;
     case 'eisfrei': if (e) iceFree(fx, e); if (e === fx.game.me) fx.game.iced = false; return true;
     case 'eisgrab': if (e) { snd(fx, 'spell'); fx.shout(e, 'Eingefroren!', 'skill'); } if (e === fx.game.me) fx.game.freeze(m.ms); return true;
-    case 'blitz': case 'gift': case 'schnapp': case 'zuenden': case 'ausbruch': return far(fx, m.x, m.z) || magicBurst(fx, m);
+    case 'zuenden': return far(fx, m.x, m.z) || magicBurst(fx, m);
     case 'segen': if (e && !far(fx, e.rx, e.rz)) blessing(fx, m.x, m.z, e); return true;
     case 'siegelschild': if (e && !far(fx, e.rx, e.rz)) sealShield(fx, e); return true;
     case 'frozen': if (e) frozen(fx, e, m.ms / 1000); return true;

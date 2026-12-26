@@ -3,7 +3,8 @@ import { CLASSES } from '../shared/data/classes.js';
 import { immune, lightBonus } from './wege.js';
 import { G, notice, sysMsg, sendAll } from './game.js';
 import { Drop } from './entities.js';
-import { push, defOf, execKit, stanceHit, spreadDots, guardOf, thornsOf, nodeNews, procKit, empowered, vulnOf, dashTo } from './builds.js';
+import { push, defOf, execKit, stanceHit, spreadDots, guardOf, thornsOf, nodeNews, procKit, empowered, vulnOf, dashTo, hurtStock, setStock } from './builds.js';
+import { bearOf, bearFail, damageBear } from './bears.js';
 import { KIT } from '../shared/data/paths.js';
 import { mitigate, missChance, levelDiffXp, xpToNext, XP_RATE } from '../shared/formulas.js';
 import { SKILLS, skillValues } from '../shared/data/skills.js';
@@ -58,7 +59,18 @@ export function addThreat(mob, p, v) {
   if (mob.dead || p.dead) return;
   const had = mob.threat.size > 0;
   mob.threat.set(p.id, (mob.threat.get(p.id) || 0) + v);
+  // der Hüter gehört immer zum Kampf seines Bären, auch wenn er noch nichts getan hat
+  if (p.kind === 'b' && !p.owner.dead && !mob.threat.has(p.owner.id)) mob.threat.set(p.owner.id, 1);
   if (!had) onAggro(mob, p);
+}
+// Spott: das Monster greift sec Sekunden nur who an (Spieler oder Bär), danach liegt who in der Bedrohung vorn
+export function taunt(mob, who, sec) {
+  if (mob.dead || who.dead || mob.def.static) return;
+  let top = 0;
+  for (const v of mob.threat.values()) top = Math.max(top, v);
+  mob.tauntBy = who.id;
+  mob.tauntUntil = G.now + sec * 1000;
+  addThreat(mob, who, Math.max(50, top * 1.25 - (mob.threat.get(who.id) || 0)));
 }
 
 function onAggro(mob, p) {
@@ -89,8 +101,9 @@ export function damageMob(p, mob, amount, o = {}) {
   const v = Math.max(1, Math.round(amount));
   mob.hp -= v;
   if (!mob.tag) mob.tag = p.tagKey();
-  addThreat(mob, p, v * p.s.threatMul * (o.threat || 1));
-  inst.near(mob, { t: 'h', s: p.id, d: mob.id, v, c: o.crit ? 1 : 0, k: o.skill, b: o.big ? 1 : undefined, sd: o.side ? 1 : undefined, dot: o.dot ? 1 : 0, hp: Math.max(0, mob.hp), mhp: mob.maxHp });
+  addThreat(mob, o.by || p, v * (o.by ? 1 : p.s.threatMul) * (o.threat || 1));
+  inst.near(mob, { t: 'h', s: p.id, d: mob.id, v, c: o.crit ? 1 : 0, k: o.skill, b: o.big ? 1 : undefined, sd: o.side ? 1 : undefined, dot: o.dot ? 1 : 0, by: o.by?.id, hp: Math.max(0, mob.hp), mhp: mob.maxHp });
+  if (!o.by && p.bear?.pet.feed) { const b = bearOf(p); if (b && !b.dead) b.hp = Math.min(b.s.maxHp, b.hp + v * b.pet.feed); }   // Blutsbund
   if (!o.proc && !o.dot) procs(p, mob, v, o, fx);
   // Wucht: schwere Treffer werfen normale Monster zurück und bringen sie kurz aus dem Tritt
   const heavy = v / mob.maxHp;
@@ -130,6 +143,7 @@ function procs(p, mob, v, o, fx) {
 
 export function damagePlayer(src, p, amount, o = {}) {
   if (p.dead || !p.inst || src.cineUntil > G.now) return;
+  if (p.kind === 'b') return damageBear(src, p, amount, o);
   const inst = p.inst;
   const now = G.now;
   if (!o.unavoidable && rnd() < Math.min(0.25, 0.03 + p.s.dex * 0.002)) {
@@ -137,6 +151,8 @@ export function damagePlayer(src, p, amount, o = {}) {
     return;
   }
   let d = o.raw ? amount : mitigate(amount * (0.9 + rnd() * 0.2), p.s.def) * (1 - p.s.dmgTaken) * (1 - guardOf(p));
+  const bond = p.bear?.pet.bond && !o.raw ? bearOf(p) : null;
+  if (bond && !bond.dead) { damageBear(src, bond, d * bond.pet.bond, { raw: 1, bond: 1 }); d *= 1 - bond.pet.bond; }   // Blutsbund
   d = Math.max(1, Math.round(d));
   let ab = 0;
   if (p.shield > 0) {
@@ -157,6 +173,7 @@ export function damagePlayer(src, p, amount, o = {}) {
   inst.near(p, { t: 'h', s: src.id, d: p.id, v: d, ab, hp: Math.max(0, p.hp), mhp: p.s.maxHp });
   if (src.kind === 'm' && d > 0) {
     const th = thornsOf(p);
+    hurtStock(p);
     if (th && !src.dead) damageMob(p, src, d * th + p.s.atk * 0.3 * th, { proc: 1, skill: 'thorns' });
     procKit(p, 'hurt');
   }
@@ -186,6 +203,7 @@ export function killPlayer(p, by) {
   p.sit = false;
   p.shield = 0;
   p.buffs = [];
+  setStock(p, 0);
   p.recalc();
   for (const m of p.inst.mobs.values()) {
     m.threat.delete(p.id);
@@ -483,6 +501,8 @@ export function partyNear(p, radius) {
   const list = p.party ? p.party.members.filter((m) => m.inst === p.inst && dist(m, p) <= radius) : [p];
   return list;
 }
+// dazu die Bären der Gruppe: für alles, was heilt oder schützt
+export const alliesNear = (p, radius) => partyNear(p, radius).flatMap((q) => { const b = bearOf(q); return b && !b.dead ? [q, b] : [q]; });
 
 export function useSkill(p, id, tid, x, z) {
   if (p.ice) return fail(p, 'Du bist eingefroren!');
@@ -506,7 +526,8 @@ export function useSkill(p, id, tid, x, z) {
     const range = def.type === 'melee' ? p.s.range + 1.0 + target.radius : def.range + 1 + target.radius;
     if (dist(p, target) > range) return fail(p, 'Zu weit entfernt');
   } else if (def.type === 'ally') {
-    target = (tid && inst.players.get(tid)) || p;
+    target = (tid && inst.who(tid)) || p;
+    if (def.dead && target.kind === 'b') return fail(p, 'Brumm steht von selbst wieder auf');
     if (def.dead) {
       if (!target.dead) return fail(p, 'Ziel ist nicht gefallen');
     } else if (target.dead) target = p;
@@ -552,6 +573,9 @@ function useKit(p, def, tid, x, z) {
   if ((p.cd[id] || 0) > now) return fail(p, 'Noch nicht bereit');
   if (p.gcdUntil > now || p.casting) return false;
   if (p.mp < p.s.maxMp * def.mp) return fail(p, 'Nicht genug Mana');
+  const no = def.bear && bearFail(p, def.bear);
+  if (no) return fail(p, no);
+  p.ally = def.wardOne ? tid : null;
   const T = kitTarget(p, def, tid, x, z, 1.6);
   if (typeof T === 'string') return fail(p, T);
   p.sit = false;
@@ -591,7 +615,7 @@ export function finishCast(p) {
       return;
     }
   } else if (def.type === 'ally') {
-    target = inst.players.get(c.tid) || p;
+    target = inst.who(c.tid) || p;
     if (def.dead ? !target.dead : target.dead) { inst.near(p, { t: 'castx', s: p.id }); return; }
   }
   const vals = skillValues(def, c.lv);
@@ -639,11 +663,7 @@ export function execSkill(p, def, lv, target, x, z) {
     }
     case 'target': {
       if (vals.taunt) {
-        let top = 0;
-        for (const v of target.threat.values()) top = Math.max(top, v);
-        target.tauntBy = p.id;
-        target.tauntUntil = now + vals.taunt * 1000;
-        addThreat(target, p, Math.max(50, top * 1.25 - (target.threat.get(p.id) || 0)));
+        taunt(target, p, vals.taunt);
         p.combatUntil = now + 6000;
         break;
       }
@@ -721,10 +741,10 @@ export function execSkill(p, def, lv, target, x, z) {
       break;
     }
     case 'party': {
-      for (const m of partyNear(p, def.radius)) {
+      for (const m of alliesNear(p, def.radius)) {
         if (m.dead) continue;
         if (vals.heal) healPlayer(p, m, (p.s.matk + scBonus) * vals.heal + p.s.heal * 2, def.id);
-        if (vals.buff) addBuff(m, def.id, vals.buff, vals.buff.dur);
+        if (vals.buff && m.kind === 'p') addBuff(m, def.id, vals.buff, vals.buff.dur);
       }
       break;
     }

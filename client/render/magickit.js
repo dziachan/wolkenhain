@@ -149,26 +149,6 @@ export function cloud(fx, at, { n = 11, r = 2.4, h = 0.9, pal = ['#3a2f66', '#6a
   return (v) => { mat.uniforms.lit.value = v; };
 }
 
-// ------------------------------------------------------------------ Schlange: Körper aus Kugeln entlang path(u, t), u = 0 Kopf … 1 Schwanz
-export function snake(fx, path, { n = 34, r = 0.16, c = '#6fc832', belly = '#d8ff8a', band = '#2f7d22', life = 1.2, end = null } = {}) {
-  const body = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 10, 8), lum('#ffffff', 0), n), col = new THREE.Color(), M = new THREE.Matrix4(), q = new THREE.Quaternion(), S = V();
-  body.material.emissive.set(c); body.material.emissiveIntensity = 0.28; body.frustumCulled = false;
-  for (let i = 0; i < n; i++) body.setColorAt(i, col.set(i % 5 < 2 ? band : c));
-  const head = new THREE.Group(), skin = lum(c, 0.3), pale = lum(belly, 0.3), dark = new THREE.MeshBasicMaterial({ color: '#2a0a3a' }), white = new THREE.MeshBasicMaterial({ color: '#ffffff' }), eye = new THREE.MeshBasicMaterial({ color: '#ffd21a' });
-  const top = mesh(new THREE.SphereGeometry(1, 14, 10), skin, 0, 0.35, 0.5, -0.25); top.scale.set(1.3, 0.62, 1.7);
-  const jaw = mesh(new THREE.SphereGeometry(1, 12, 8), pale, 0, -0.45, 0.5, 0.45); jaw.scale.set(1.1, 0.4, 1.45);
-  const maw = mesh(new THREE.SphereGeometry(1, 10, 8), dark, 0, -0.02, 0.35); maw.scale.set(1, 0.5, 1.2);
-  head.add(top, jaw, maw);
-  for (const s of [-1, 1]) { head.add(mesh(new THREE.ConeGeometry(0.16, 0.85, 6), white, s * 0.55, -0.12, 1.75, Math.PI)); head.add(mesh(new THREE.SphereGeometry(0.3, 8, 6), eye, s * 0.95, 0.75, 0.9)); head.add(mesh(new THREE.SphereGeometry(0.14, 6, 5), dark, s * 1.13, 0.8, 1.08)); }
-  const g = group(body, head), a = V(), b = V();
-  add(fx, g, life, (k, dt, d) => {
-    if (k >= 1) return end?.();
-    for (let i = 0; i < n; i++) { const u = i / (n - 1), w = r * (u < 0.12 ? 0.75 + u * 2.1 : Math.max(0.08, 1.02 - (u - 0.12) * 1.05)); body.setMatrixAt(i, M.compose(path(u, d.t), q, S.setScalar(w))); }
-    body.instanceMatrix.needsUpdate = true;
-    a.copy(path(0, d.t)); b.copy(path(0.05, d.t)); head.position.copy(a); head.lookAt(a.x * 2 - b.x, a.y * 2 - b.y, a.z * 2 - b.z); head.scale.setScalar(r * 0.95);
-  });
-}
-
 // ------------------------------------------------------------------ Bodensiegel (weiß gezeichnet, wird eingefärbt)
 const ringed = (x, rs, w = 6) => { for (const [i, r] of rs.entries()) { x.lineWidth = i % 2 ? w * 0.5 : w; x.beginPath(); x.arc(0, 0, r, 0, 7); x.stroke(); } };
 const seal = (key, draw) => () => ctex('s_' + key, 512, 512, (x) => { x.translate(256, 256); x.strokeStyle = x.fillStyle = '#ffffff'; x.lineCap = x.lineJoin = 'round'; x.lineWidth = 6; draw(x); });
@@ -179,6 +159,10 @@ export const SEAL = {
   blitz: seal('blitz', (x) => { ringed(x, [240, 222], 9); times(x, 3, () => { x.beginPath(); x.moveTo(0, 218); x.lineTo(-189, -109); x.stroke(); }); times(x, 6, () => { x.beginPath(); x.moveTo(14, 60); x.lineTo(-20, 132); x.lineTo(2, 128); x.lineTo(-14, 200); x.lineTo(30, 116); x.lineTo(6, 120); x.closePath(); x.fill(); }); }),
   ziel: seal('ziel', (x) => { ringed(x, [236, 150, 70], 12); times(x, 4, () => { x.lineWidth = 14; x.beginPath(); x.moveTo(0, 250); x.lineTo(0, 176); x.stroke(); x.beginPath(); x.moveTo(0, 104); x.lineTo(0, 44); x.stroke(); }); times(x, 24, () => { x.lineWidth = 5; x.beginPath(); x.moveTo(0, 236); x.lineTo(0, 216); x.stroke(); }); }),
   gift: seal('gift', (x) => { ringed(x, [242, 224], 10); times(x, 8, () => { x.beginPath(); x.moveTo(0, 216); x.bezierCurveTo(60, 190, -50, 160, 0, 132); x.lineWidth = 12; x.stroke(); x.beginPath(); x.arc(0, 130, 11, 0, 7); x.fill(); }); x.beginPath(); x.arc(0, -14, 74, 0, 7); x.fill(); x.fillRect(-42, 30, 84, 56); x.globalCompositeOperation = 'destination-out'; for (const s of [-1, 1]) { x.beginPath(); x.ellipse(s * 30, -8, 20, 24, 0, 0, 7); x.fill(); } x.beginPath(); x.moveTo(0, 18); x.lineTo(10, 38); x.lineTo(-10, 38); x.fill(); for (const s of [-22, 0, 22]) x.fillRect(s - 3, 58, 6, 30); }),
+  // Schädel über gekreuzten Knochen, außen Rippen
+  toten: seal('toten', (x) => { ringed(x, [244, 228, 150], 9); times(x, 16, (k) => { x.lineWidth = 9; x.beginPath(); x.moveTo(0, 160); x.quadraticCurveTo(k % 2 ? 26 : -26, 190, 0, 220); x.stroke(); }); for (const s of [-1, 1]) { x.save(); x.rotate(s * 0.8); x.lineWidth = 20; x.beginPath(); x.moveTo(0, -118); x.lineTo(0, 118); x.stroke(); for (const e of [-1, 1]) for (const q of [-1, 1]) { x.beginPath(); x.arc(q * 13, e * 122, 15, 0, 7); x.fill(); } x.restore(); } x.globalCompositeOperation = 'destination-out'; x.beginPath(); x.arc(0, -4, 78, 0, 7); x.fill(); x.globalCompositeOperation = 'source-over'; x.beginPath(); x.arc(0, -14, 64, 0, 7); x.fill(); x.fillRect(-34, 26, 68, 42); x.globalCompositeOperation = 'destination-out'; for (const s of [-1, 1]) { x.beginPath(); x.ellipse(s * 27, -8, 17, 22, s * 0.25, 0, 7); x.fill(); x.fillRect(s * 14 - 2, 44, 5, 24); } x.fillRect(-2, 44, 5, 24); x.beginPath(); x.moveTo(0, 14); x.lineTo(9, 32); x.lineTo(-9, 32); x.closePath(); x.fill(); x.globalCompositeOperation = 'source-over'; }),
+  // Bärentatze mit Krallen in einem Blätterkranz
+  tatze: seal('tatze', (x) => { ringed(x, [244, 230], 9); times(x, 18, (k) => { x.beginPath(); x.moveTo(-14, 206); x.quadraticCurveTo(k % 2 ? 26 : 4, 190, 20, 168); x.quadraticCurveTo(-18, 172, -14, 206); x.fill(); }); x.beginPath(); x.moveTo(0, -4); x.bezierCurveTo(64, -4, 92, 62, 66, 98); x.bezierCurveTo(44, 126, 24, 96, 0, 98); x.bezierCurveTo(-24, 96, -44, 126, -66, 98); x.bezierCurveTo(-92, 62, -64, -4, 0, -4); x.fill(); for (const [px, py, a] of [[-86, -14, -0.5], [-34, -58, -0.16], [34, -58, 0.16], [86, -14, 0.5]]) { x.save(); x.translate(px, py); x.rotate(a); x.beginPath(); x.ellipse(0, 0, 23, 33, 0, 0, 7); x.fill(); x.beginPath(); x.moveTo(-11, -42); x.quadraticCurveTo(2, -62, 4, -84); x.quadraticCurveTo(16, -60, 11, -42); x.closePath(); x.fill(); x.restore(); } }),
   pfeil: seal('pfeil', (x) => { ringed(x, [238, 222, 96], 9); times(x, 12, (k) => { const r = k % 2 ? 176 : 212; x.lineWidth = 7; x.beginPath(); x.moveTo(0, 104); x.lineTo(0, r - 18); x.stroke(); x.beginPath(); x.moveTo(0, r); x.lineTo(16, r - 34); x.lineTo(-16, r - 34); x.closePath(); x.fill(); }); times(x, 6, () => { x.beginPath(); x.moveTo(0, 10); x.quadraticCurveTo(34, 50, 0, 88); x.quadraticCurveTo(-34, 50, 0, 10); x.stroke(); }); }),
   licht: seal('licht', (x) => { ringed(x, [246, 230, 190, 180, 84], 8); times(x, 8, () => { x.beginPath(); x.moveTo(0, 180); x.lineTo(127, -127); x.lineWidth = 4; x.stroke(); }); times(x, 12, (k) => { x.lineWidth = 7; x.beginPath(); x.moveTo(0, 200); x.lineTo(0, 222); x.moveTo(-8, 214); x.lineTo(8, 214); x.stroke(); }); x.lineWidth = 9; x.beginPath(); x.moveTo(0, -56); x.lineTo(0, 52); x.moveTo(-26, 54); x.lineTo(26, 54); x.moveTo(-48, -34); x.lineTo(48, -34); x.stroke(); for (const s of [-1, 1]) { x.lineWidth = 5; x.beginPath(); x.moveTo(s * 48, -34); x.lineTo(s * 48 - 22, 10); x.lineTo(s * 48 + 22, 10); x.closePath(); x.stroke(); x.beginPath(); x.arc(s * 48, 10, 22, 0, Math.PI); x.fill(); } }),
   lotus: seal('lotus', (x) => { ringed(x, [244, 232], 7); for (const [n, a, b, w] of [[12, 96, 224, 34], [8, 46, 150, 30]]) times(x, n, () => { x.lineWidth = 7; x.beginPath(); x.moveTo(0, a); x.bezierCurveTo(w * 1.4, a + 40, w, b - 34, 0, b); x.bezierCurveTo(-w, b - 34, -w * 1.4, a + 40, 0, a); x.stroke(); x.globalAlpha = 0.28; x.fill(); x.globalAlpha = 1; }); x.beginPath(); x.arc(0, 0, 34, 0, 7); x.fill(); }),

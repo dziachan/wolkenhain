@@ -9,7 +9,7 @@ export function pickEntity(camera, entities, me, mx, my) {
   let mob = null, other = null;
   let mobDistance = Infinity, otherDistance = Infinity;
   for (const e of entities) {
-    if (e === me || (e.k === 'm' && e.dead)) continue;
+    if (e === me || (e.k === 'm' && e.dead) || (e.k === 'b' && !['priester', 'magier'].includes(me?.cls))) continue;
     const y = e.ry || 0, h = e.headY();
     const feet = toScreen(camera, e.rx, y + 0.1, e.rz);
     const head = toScreen(camera, e.rx, y + h, e.rz);

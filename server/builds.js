@@ -2,10 +2,11 @@
 import { G, notice } from './game.js';
 import { mitigate } from '../shared/formulas.js';
 import { SKILLS } from '../shared/data/skills.js';
-import { PATHS, KIT, PATH_LEVEL, FORM_LEVEL, MOD_LEVEL, MASTER_LEVEL, pathChangeCost, pathCode, hitAt, kitDef, kitFor, kitKnown, kitMul } from '../shared/data/paths.js';
+import { PATHS, KIT, PATH_LEVEL, FORM_LEVEL, MOD_LEVEL, MASTER_LEVEL, pathChangeCost, pathCode, hitAt, kitDef, kitFor, kitKnown, kitMul, pathOf, pathPick, stockMax } from '../shared/data/paths.js';
 import { moveWithCollision } from '../shared/path.js';
 import { GCD } from '../shared/constants.js';
-import { physDamage, magicDamage, tickDamage, damageMob, healPlayer, partyNear, addBuff } from './combat.js';
+import { physDamage, magicDamage, tickDamage, damageMob, healPlayer, partyNear, alliesNear, addBuff, taunt } from './combat.js';
+import { bearDo } from './bears.js';
 
 const rnd = Math.random;
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -57,6 +58,7 @@ export function buildAction(p, m) {
   p.dirtyMe = true;
 }
 export function resetKit(p) {
+  setStock(p, 0);
   p.autoN = 0; p.charge = null; p.empower = null; p.procAt = 0;
   p.buffs = p.buffs.filter((b) => !KIT[b.id]);
 }
@@ -119,6 +121,24 @@ export function dashTo(p, ang, len, ms = 170) {
   p.inst.near(p, { t: 'dash', id: p.id, x: p.x, z: p.z, ms });
 }
 
+// ------------------------------------------------------------------ Vorrat: Felsplatten (Erderschütterer) und Seelen (Totenbeschwörer)
+// Reiner Bonus: ohne Vorrat geht jede Fertigkeit genauso. Alle sehen ihn um die Figur kreisen.
+export function setStock(p, n) {
+  n = Math.max(0, Math.min(stockMax(p.c), n));
+  if ((p.stock || 0) === n) return;
+  p.stock = n; p.stockAt = G.now;
+  p.inst?.near(p, { t: 'stock', id: p.id, n });
+}
+export const gain = (p, n = 1) => { setStock(p, (p.stock || 0) + n); p.stockAt = G.now; };
+export function hurtStock(p) {   // jeder eingesteckte Treffer wird zur Felsplatte
+  if (pathOf(p.c)?.stock?.k !== 'platten' || p.stockHurt > G.now) return;
+  p.stockHurt = G.now + 600;
+  gain(p);
+}
+export function stockTick(p, now) {   // nach dem Kampf bröckelt der Vorrat langsam ab
+  if (p.stock && p.combatUntil + 6000 < now && p.stockAt + 1500 < now) setStock(p, p.stock - 1);
+}
+
 // Zustände auf dem Ziel. Der Spieler bekommt sie gemeldet, damit seine Leiste reagieren kann.
 const tell = (p, m, k, n, ms) => p.send({ t: 'mk', id: m.id, k, n, ms: Math.round(ms) });
 const dotOf = (p, m, tag) => m.dots.find((x) => x.src === p && x.tag === tag);
@@ -162,14 +182,15 @@ function addDot(p, d, m, n = 1) {
   D.n = Math.max(D.n, Math.min(d.stacks || 1, D.n + n));
   D.one = Math.max(D.one, one); D.dmg = D.one * D.n;
   D.dur = d.dotDur; D.until = now + d.dotDur * 1000;
-  D.leech = d.dotLeech; D.spread = d.spread; D.cap = d.stacks || 1;
+  D.leech = d.dotLeech; D.spread = d.spread; D.drain = d.dotDrain; D.skill = d.id; D.cap = d.stacks || 1;
   tell(p, m, d.tag, D.n, d.dotDur * 1000);
 }
-// Seuche: beim Tod springt das Gift über (aus killMob)
+// Welkfluch: beim Tod springt er über und die Seele geht an den Totenbeschwörer (aus killMob)
 export function spreadDots(mob) {
   for (const D of mob.dots || []) {
-    if (!D.spread || !D.src.inst) continue;
-    mob.inst.near(mob, { t: 'fx', fx: 'gift', x: mob.x, z: mob.z, r: D.spread });
+    if (!D.spread || D.src.inst !== mob.inst) continue;
+    gain(D.src);
+    mob.inst.near(mob, { t: 'fx', fx: 'fluch', id: D.src.id, x: mob.x, z: mob.z, r: D.spread });
     for (const m of mob.inst.mobsNear(mob.x, mob.z, D.spread)) {
       if (m === mob || m.dead) continue;
       m.dots = m.dots.filter((x) => !(x.src === D.src && x.k === D.k && x.n < D.n));
@@ -184,16 +205,17 @@ function hit(p, d, m, mult, o = {}) {
   if (m.dead) return 0;
   const base = d.magic ? p.s.matk : p.s.atk;
   mult *= scale(p, d, base);
+  if (d.taunt) taunt(m, p, d.taunt);
   let bonus = 0;
   for (const [k, v] of Object.entries(d.vs || {})) if (has(p, m, k)) bonus += v;
   if (d.eat && !o.side2) {
     const n = stacksOf(p, m, d.eat);
     if (n) {
       bonus += n * d.eatX;
-      const D = dotOf(p, m, d.eat), keep = d.eatKeep || 0;
-      if (D) { if (keep) { D.n = Math.min(D.n, keep); D.dmg = D.one * D.n; } else m.dots = m.dots.filter((x) => x !== D); }
+      const D = dotOf(p, m, d.eat);
+      if (D) m.dots = m.dots.filter((x) => x !== D);
       else m.marks = m.marks.filter((x) => x.src !== p || x.k !== d.eat);
-      tell(p, m, d.eat, D && keep ? D.n : 0, keep ? D?.until - G.now : 0);
+      tell(p, m, d.eat, 0, 0);
     }
   }
   mult *= 1 + bonus;
@@ -218,8 +240,8 @@ function hit(p, d, m, mult, o = {}) {
   return r.d;
 }
 
-// Lebende Gruppenmitglieder (und der Spieler selbst) im Umkreis eines Punktes
-const standing = (p, x, z, r) => partyNear(p, 40).filter((q) => !q.dead && Math.hypot(q.x - x, q.z - z) <= r);
+// Lebende Gruppenmitglieder samt Bären (und der Spieler selbst) im Umkreis eines Punktes
+const standing = (p, x, z, r) => alliesNear(p, 40).filter((q) => !q.dead && Math.hypot(q.x - x, q.z - z) <= r);
 function empower(q, id, x, ms) {
   const b = q.buffs.find((o) => o.id === id && o.until > G.now);
   if (!b || b.mods.atkPct !== x) return addBuff(q, id, { atkPct: x }, ms / 1000);
@@ -228,7 +250,7 @@ function empower(q, id, x, ms) {
 // Licht fließt vom getroffenen Gegner zu allen, die nah bei ihm stehen; höchstens 12 % des Lebens je Einsatz
 function bless(p, d, sum, spots) {
   if (!d.bless || sum <= 0) return;
-  for (const q of partyNear(p, 40)) {
+  for (const q of alliesNear(p, 40)) {
     if (q.dead || q.hp >= q.s.maxHp) continue;
     const s = spots.find((m) => dist(m, q) <= d.blessR);
     if (!s) continue;
@@ -237,12 +259,22 @@ function bless(p, d, sum, spots) {
   }
 }
 
-// Boden, auf dem etwas weiterwirkt: Feuer, Giftwolke, Bannkreis, Quelle
+// Gestohlenes Leben fließt vom Gegner zu den am stärksten Verletzten
+function drain(p, m, v, n, id) {
+  for (const q of wounded(p, n)) {
+    if (q.hp >= q.s.maxHp) continue;
+    p.inst.near(q, { t: 'fx', fx: 'seele', id: q.id, x: Math.round(m.x * 10) / 10, z: Math.round(m.z * 10) / 10 });
+    healPlayer(p, q, Math.min(v * (n > 1 ? 0.6 : 1), q.s.maxHp * 0.25), id);
+  }
+}
+export function drainDot(D, m) { if (!D.src.dead) drain(D.src, m, D.dmg * D.drain, 1, D.skill); }
+
+// Boden, auf dem etwas weiterwirkt: Feuer, Bannkreis, Quelle
 function groundZone(p, d, x, z) {
   const inst = p.inst, Z = d.zone;
   inst.near({ x, z }, { t: 'fx', fx: 'zone', k: d.look, x, z, r: Z.r, ms: Z.dur * 1000 });
   // Kampfzone: solange jemand aus der Gruppe darin steht, schlägt er härter zu (jede halbe Sekunde aufgefrischt)
-  if (Z.power) for (let k = 0; k < Z.dur * 2; k++) inst.later(k * 500, () => { if (p.inst === inst) for (const q of standing(p, x, z, Z.r + 0.3)) empower(q, d.id, Z.power, 900); });
+  if (Z.power) for (let k = 0; k < Z.dur * 2; k++) inst.later(k * 500, () => { if (p.inst === inst) for (const q of standing(p, x, z, Z.r + 0.3)) if (q.kind === 'p') empower(q, d.id, Z.power, 900); });
   for (let k = 1; k <= Z.dur; k++) inst.later(k * 1000, () => {
     if (p.inst !== inst) return;
     const base = d.magic ? p.s.matk : p.s.atk, f = scale(p, d, base);
@@ -250,7 +282,7 @@ function groundZone(p, d, x, z) {
       tickDamage(p, m, mitigate(base * Z.f * f, m.defv * (d.magic ? 0.5 : 1)), { skill: d.id });
       if (m.dead) continue;
       if (Z.slow) chill(p, m, Z.slow, 1.5); else if (d.slow) chill(p, m, d.slow, 1.5);
-      if (Z.dots || d.look === 'teppich') addDot(p, Z.dots ? d : { ...d, dot: 0.1, dotDur: 6, stacks: d.stacks || 3, tag: 'brand' }, m);
+      if (d.look === 'teppich') addDot(p, { ...d, dot: 0.1, dotDur: 6, stacks: d.stacks || 3, tag: 'brand' }, m);
     }
     if (Z.heal) for (const q of standing(p, x, z, Z.r + 0.5)) if (q.hp < q.s.maxHp) healPlayer(p, q, base * Z.heal * f + p.s.heal * 0.5, d.id);
   });
@@ -270,22 +302,34 @@ function splashHit(p, d, m, mult) {
 }
 function groupHit(p, d, list, mult, x, z) {
   // Ziehen und Umhauen: je mehr getroffen werden, desto härter. Wege für viele Gegner (one) bündeln alles, wenn nur einer da steht.
-  const k = list.length === 1 && d.one ? 1 + d.one : 1 + Math.min(d.crowd ? 0.9 : 0.4, (0.06 + (d.crowd || 0)) * Math.max(0, list.length - 1));
+  const k = list.length === 1 && d.one ? 1 + d.one : 1 + Math.min(0.4, 0.06 * Math.max(0, list.length - 1));
   const first = list.find((m) => m.id === (p.aim ?? p.target)) || list[0];
   let sum = 0;
   for (const m of list) sum += hit(p, d, m, mult * k, { x, z, side: m === first ? 0 : 1 });
   return sum;
 }
 // Verbündete mit der größten Wunde zuerst
-const wounded = (p, n) => partyNear(p, 16).filter((q) => !q.dead).sort((a, b) => a.hp / a.s.maxHp - b.hp / b.s.maxHp).slice(0, n);
-function care(p, d) {
+const wounded = (p, n) => alliesNear(p, 18).filter((q) => !q.dead).sort((a, b) => a.hp / a.s.maxHp - b.hp / b.s.maxHp).slice(0, n);
+// Wen schützt der Knochenpanzer? Das gewählte Ziel, sonst den, auf den die meisten Gegner losgehen, sonst den Schwächsten
+function shieldFor(p) {
+  const list = alliesNear(p, 18).filter((q) => !q.dead), pick = list.find((q) => q.id === p.ally);
+  if (pick) return pick;
+  const n = new Map();
+  for (const m of p.inst.mobs.values()) if (!m.dead && m.threat.size) { const id = m.tauntUntil > G.now ? m.tauntBy : m.focus; n.set(id, (n.get(id) || 0) + (m.def.boss ? 5 : 1)); }
+  return list.sort((a, b) => (n.get(b.id) || 0) - (n.get(a.id) || 0) || a.hp / a.s.maxHp - b.hp / b.s.maxHp)[0];
+}
+function care(p, d, more = 1) {
   const base = p.s.matk, k = scale(p, d, base);
   if (d.healPct) healPlayer(p, p, p.s.maxHp * d.healPct, d.id);
-  if (d.miracle) for (const q of partyNear(p, 18)) if (!q.dead) healPlayer(p, q, q.s.maxHp * d.miracle, d.id);
-  if (d.wardAll) for (const q of partyNear(p, 18)) if (!q.dead) ward(q, d.wardAll * kitMul(p.c.skills[d.id]), 0.4);
+  if (d.miracle) for (const q of alliesNear(p, 18)) if (!q.dead) healPlayer(p, q, q.s.maxHp * d.miracle, d.id);
+  if (d.wardAll) for (const q of alliesNear(p, 18)) if (!q.dead) ward(q, d.wardAll * kitMul(p.c.skills[d.id]), 0.4);
+  if (d.wardOne) {
+    const q = shieldFor(p);
+    if (q) { ward(q, d.wardOne * kitMul(p.c.skills[d.id]), 0.4); p.inst.near(q, { t: 'fx', fx: 'knochen', id: q.id }); }
+  }
   if (!d.care) return;
   for (const q of wounded(p, d.careN)) {
-    const v = base * d.care * k + p.s.heal * 2;
+    const v = (base * d.care * k + p.s.heal * 2) * more;
     if (q.hp < q.s.maxHp) healPlayer(p, q, v, d.id);
     if (d.careWard) ward(q, d.careWard);
     if (d.regen) for (let s = 1; s <= 4; s++) p.inst.later(s * 1000, () => { if (!q.dead && q.inst === p.inst && q.hp < q.s.maxHp) healPlayer(p, q, v * d.regen / 4, d.id); });
@@ -315,7 +359,19 @@ export function execKit(p, d, target, x, z) {
   if (d.dump) { const spent = Math.floor(p.mp * d.dump); p.mp -= spent; mult += spent * d.dumpF; }
   if (d.dmg && p.charge?.until > now) { mult *= 1 + p.charge.x; p.charge = null; p.send({ t: 'charge', ms: 0 }); }
   if (d.ward) ward(p, d.ward);
-  care(p, d);
+  let more = 1;
+  if (d.spend) {   // Vorrat entladen
+    const n = p.stock || 0, S = d.spend;
+    if (n) {
+      mult *= 1 + n * (S.dmg || 0); more += n * (S.care || 0);
+      if (S.heal) healPlayer(p, p, p.s.maxHp * S.heal * n, d.id);
+      setStock(p, Math.min(n, S.keep || 0));
+    }
+  }
+  if (d.gain) gain(p, d.gain);
+  care(p, d, more);
+  if (d.bear) bearDo(p, d, target, boost);
+  if (d.share) for (const q of wounded(p, 1)) if (q.hp < q.s.maxHp) healPlayer(p, q, q.s.maxHp * d.share, d.id);
   p.dirtyMe = true;
   const ok = () => p.inst === inst && !p.dead;
 
@@ -362,22 +418,19 @@ export function execKit(p, d, target, x, z) {
             from = m; f *= 0.9;
           }
         }
+        if (d.drain && sum) drain(p, target, sum * d.drain, d.drainN || 1, d.id);
         bless(p, d, sum, [target]);
         if (sealed) for (const q of standing(p, p.x, p.z, 18)) { ward(q, d.sealWard * kitMul(p.c.skills[d.id])); inst.near(q, { t: 'fx', fx: 'siegelschild', id: q.id }); }
       });
       break;
     case 'aoeSelf': {
       const px = p.x, pz = p.z;
-      if (d.back) dashTo(p, ang + Math.PI, d.back, 150);
       const first = d.at || 130;
       for (let w = 0; w < (d.waves || 1); w++) inst.later(first + w * (d.waveMs || 400), () => {
         if (!ok()) return;
-        const cx = d.back ? px : p.x, cz = d.back ? pz : p.z;
+        const cx = p.x, cz = p.z;
         if (d.pull && w) for (const m of inst.mobsNear(cx, cz, d.pull)) push(m, cx, cz, -d.pull);
-        let list = inst.mobsNear(cx, cz, d.radius);
-        if (d.pick) list = list.sort(() => rnd() - 0.5).slice(0, d.pick);
-        if (d.look === 'gewitter') for (const m of list) inst.near(m, { t: 'fx', fx: 'blitz', x: m.x, z: m.z });
-        groupHit(p, d, list, mult, cx, cz);
+        groupHit(p, d, inst.mobsNear(cx, cz, d.radius), mult, cx, cz);
         if (w === 0 && d.zone) groundZone(p, d, px, pz);
       });
       if (d.pull) for (const m of inst.mobsNear(p.x, p.z, d.pull)) push(m, p.x, p.z, -d.pull);
@@ -386,22 +439,12 @@ export function execKit(p, d, target, x, z) {
     case 'ground':
       for (let w = 0; w < (d.waves || 1); w++) inst.later(hitAt(d) + w * (d.waveMs || 400), () => {
         if (!ok()) return;
-        groupHit(p, d, inst.mobsNear(x, z, d.radius), mult, x, z);
+        const sum = groupHit(p, d, inst.mobsNear(x, z, d.radius), mult, x, z);
+        if (d.tide && sum) for (const q of alliesNear(p, 24)) if (!q.dead && q.hp < q.s.maxHp) { inst.near(q, { t: 'fx', fx: 'seele', id: q.id, x, z }); healPlayer(p, q, q.s.maxHp * d.tide, d.id); }
         if (w === 0 && d.zone) groundZone(p, d, x, z);
         if (d.blessAll) for (const q of standing(p, x, z, d.radius + 0.5)) { inst.near(q, { t: 'fx', fx: 'segen', id: q.id, x, z }); if (q.hp < q.s.maxHp) healPlayer(p, q, q.s.maxHp * d.blessAll, d.id); }
       });
       break;
-    case 'trap': {
-      inst.near({ x, z }, { t: 'fx', fx: 'zone', k: d.look, x, z, r: d.radius * 0.5, ms: 10000, id: `${p.id}:${now}` });
-      let done = false;
-      for (let k = 1; k <= 40; k++) inst.later(hitAt(d) + k * 240, () => {
-        if (done || !ok() || !inst.mobsNear(x, z, 1.5).length) return;
-        done = true;
-        inst.near({ x, z }, { t: 'fx', fx: 'schnapp', x, z, r: d.radius, id: `${p.id}:${now}` });
-        groupHit(p, d, inst.mobsNear(x, z, d.radius), mult, x, z);
-      });
-      break;
-    }
     case 'burst':   // alles mit dem passenden Zustand im Umkreis platzt
       inst.later(hitAt(d), () => {
         if (!ok()) return;
@@ -470,6 +513,7 @@ export function stanceHit(p, m, r) {
   return { ...r, d: v, big };
 }
 // Schadensminderung und Dornen aus laufenden Weg-Fertigkeiten
-export const guardOf = (p) => Math.min(0.6, p.buffs.reduce((a, b) => a + (b.kit?.buff.guard || 0), 0));
-export const thornsOf = (p) => p.buffs.reduce((a, b) => a + (b.kit?.buff.thorns || 0), 0);
+const stockGuard = (p) => (p.stock || 0) * (pathOf(p.c)?.stock?.guard || 0);
+export const guardOf = (p) => Math.min(0.6, stockGuard(p) + p.buffs.reduce((a, b) => a + (b.kit?.buff.guard || 0), 0));
+export const thornsOf = (p) => p.buffs.reduce((a, b) => a + (b.kit?.buff.thorns || 0), 0) + (p.stock ? p.stock * pathPick(p.c).reduce((a, o) => a + (o.thorns || 0), 0) : 0);
 export { kitDef };

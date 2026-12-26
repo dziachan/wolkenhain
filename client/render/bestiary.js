@@ -5,6 +5,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { GRAD, outlineMat } from './toon.js';
 
 const url = new URL('../../assets/models/monster/bestiarium.glb', import.meta.url);
+const bearUrl = new URL('../../assets/models/monster/baer.glb', import.meta.url);   // Brumm, der Bär des Bärenhüters
 const paint = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: GRAD });
 paint.__keep = true;
 const recipes = new Map();
@@ -13,7 +14,11 @@ let loading;
 export const hasSculpt = id => recipes.has(id);
 
 export function loadBestiary() {
-  return loading ||= new GLTFLoader().loadAsync(url.href).then(({ scene }) => {
+  loadGlb(bearUrl).catch((err) => console.warn('Ersatzmodell für den Bären', err));
+  return loading ||= loadGlb(url).then(() => [...recipes.keys()].filter((id) => id !== 'baer').length);
+}
+function loadGlb(from) {
+  return new GLTFLoader().loadAsync(from.href).then(({ scene }) => {
     scene.traverse(o => {
       if (!o.isMesh) return;
       const [id, role] = o.name.split('__');
@@ -23,7 +28,6 @@ export function loadBestiary() {
       if (!recipes.has(id)) recipes.set(id, { gait, height, parts: [] });
       recipes.get(id).parts.push({ role, anchor, source: o });
     });
-    return recipes.size;
   });
 }
 

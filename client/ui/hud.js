@@ -11,7 +11,7 @@ import { itemStats, computeStats, estimateDps } from '../../shared/formulas.js';
 import { zoneAt, TOWN } from '../../shared/maps.js';
 import { itemIcon, skillIcon } from '../render/icons.js';
 import { renderPath, kitIcon, kitTip, pathOpen } from './buildtab.js';
-import { KIT, kitWants, pathCode, pathsFor } from '../../shared/data/paths.js';
+import { KIT, PATHS, STOCKS, kitWants, pathCode, pathsFor, stockMax } from '../../shared/data/paths.js';
 import { renderChibi, renderPortrait } from '../render/chibi.js';
 import { avatarsReady, renderAvatarImage, renderWeaponIcon, renderMountIcon } from '../render/avatar.js';
 import { SETS, SET_OF, SET_COLOR, setCounts, bonusText } from '../../shared/data/sets.js';
@@ -175,6 +175,8 @@ export class HUD {
     // Gruppe
     this.pframes = h('div', 'party-frames');
     R.appendChild(this.pframes);
+    this.stockEl = h('div', 'stock hidden');
+    R.appendChild(this.stockEl);
     // Zauberleiste
     this.castbar = h('div', 'castbar panel hidden', `<div class="cn"></div><div class="bar"><i class="f"></i></div>`);
     R.appendChild(this.castbar);
@@ -504,6 +506,7 @@ export class HUD {
     let name = '';
     if (e.k === 'm') name = `${e.def.boss ? '★ ' : e.def.elite ? '◆ ' : ''}${esc(e.name)} <small>Lv ${e.lvl}</small>`;
     else if (e.k === 'p') name = `${esc(e.name)} <small>Lv ${e.lvl} ${CLASSES[e.cls]?.name || ''}</small>`;
+    else if (e.k === 'b') name = `${esc(e.name)} <small>Bär von ${esc(e.von || '')}</small>`;
     else if (e.k === 'n') name = `${esc(e.name)} <small>${esc(e.title || '')}</small>`;
     const tn = fr.querySelector('.tname');
     if (tn.dataset.v !== name) { tn.innerHTML = emo(name); tn.dataset.v = name; }
@@ -620,15 +623,36 @@ export class HUD {
   closeCtx() { if (this.ctx) { this.ctx.remove(); this.ctx = null; } }
 
   // ================================================================ Gruppe
+  // Eigener Bär: Rahmen über der Gruppe, wird laufend nachgeführt
+  frameBear() {
+    let b = null;
+    for (const e of this.g.ents.values()) if (e.k === 'b' && e.own === this.g.myId) b = e;
+    if (!b !== !this.bearEl) { this.bearEl?.remove(); this.bearEl = null; if (b) { this.bearEl = h('div', 'pmember panel bear', `<div>${gi('pfote')} <b class="bn"></b> <small></small></div><div class="bar hp"><i class="f"></i><b></b></div>`); this.pframes.prepend(this.bearEl); } }
+    if (!b) return;
+    const E = this.bearEl; E.classList.toggle('dead', b.dead); E.classList.toggle('ur', b.ur);
+    const put = (q, t) => { const x = E.querySelector(q); if (x.textContent !== t) x.textContent = t; };
+    put('.bn', b.name); put('small', b.dead ? 'ruht sich aus' : b.ur ? `Urbär ${Math.ceil((b.urUntil - performance.now()) / 1000)} s` : 'dein Bär'); put('.bar > b', b.dead ? 'schläft' : `${fmt(Math.max(0, b.hp))} / ${fmt(b.mhp)}`);
+    E.querySelector('.f').style.width = `${Math.max(0, b.hp / b.mhp * 100)}%`; E.classList.toggle('low', !b.dead && b.hp / b.mhp < 0.35);
+  }
+  // Vorrat (Felsplatten, Seelen) als kleine Punkte über der Leiste
+  frameStock() {
+    const me = this.g.me, c = this.me, P = c?.build && PATHS[c.build.path], S = P?.stock, max = S ? stockMax({ cls: c.cls, level: c.lvl, build: c.build }) : 0, n = me?.stk || 0, key = S ? `${S.k}${n}/${max}` : '';
+    if (key === this.stockKey) return;
+    this.stockKey = key; this.stockEl.classList.toggle('hidden', !S); if (!S) return;
+    this.stockEl.style.setProperty('--c', STOCKS[S.k].c); this.stockEl.classList.toggle('full', n >= max);
+    this.stockEl.innerHTML = `<small>${STOCKS[S.k].name}</small>` + Array.from({ length: max }, (_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('');
+  }
   setParty(p) {
     this.partyData = p;
     this.pframes.innerHTML = '';
+    if (this.bearEl) this.pframes.appendChild(this.bearEl);
     if (p) for (const m of p.m) {
       if (m.id === this.g.myId) continue;
       const f = h('div', 'pmember panel' + (m.dead ? ' dead' : '') + (m.map !== this.g.map?.id ? ' away' : ''));
       f.innerHTML = `<div>${m.id === p.leader ? `<span class="crown">${gi('krone')}</span> ` : ''}${esc(m.name)} <small>Lv${m.lvl} ${CLASSES[m.cls]?.name || ''}</small></div>
         <div class="bar hp"><i class="f" style="width:${(m.hp / m.mhp) * 100}%"></i><b>${m.dead ? 'Gefallen' : fmt(m.hp) + ' / ' + fmt(m.mhp)}</b></div>
-        <div class="bar mp thin"><i class="f" style="width:${(m.mp / Math.max(1, m.mmp)) * 100}%"></i></div>`;
+        <div class="bar mp thin"><i class="f" style="width:${(m.mp / Math.max(1, m.mmp)) * 100}%"></i></div>${m.bear ? `<div class="bar bear thin" title="Brumm"><i class="f" style="width:${m.bear[0] / m.bear[1] * 100}%"></i></div>` : ''}`;
+      f.querySelector('.bar.bear')?.addEventListener('click', (ev) => { const e = this.g.ents.get(m.bear[2]); if (e) { ev.stopPropagation(); this.g.setTarget(e); } });
       f.addEventListener('click', () => { const e = this.g.ents.get(m.id); if (e) this.g.setTarget(e); });
       f.addEventListener('contextmenu', (e) => { e.preventDefault(); const ent = this.g.ents.get(m.id) || { id: m.id, name: m.name, lvl: m.lvl }; this.ctxMenu(ent, e.clientX, e.clientY); });
       if (this.targetEnt && this.targetEnt.id === m.id) f.classList.add('sel');
@@ -1910,6 +1934,7 @@ export class HUD {
         if (nd?.kind === 'gather') { if (this.gatherActive?.has(nd.gather)) dot(e.rx, e.rz, '#7dff6a', 3); }
         else dot(e.rx, e.rz, this.npcMarks?.[e.npc] ? '#ffe066' : nd?.kind === 'portal' ? '#c08cff' : '#5ad8ff', this.npcMarks?.[e.npc] ? 4.2 : 3.4);
       }
+      else if (e.k === 'b') dot(e.rx, e.rz, e.own === g.myId ? '#ffb04a' : '#c89a6a', 2.6);
       else if (e.k === 'p' && e !== g.me) dot(e.rx, e.rz, g.party && g.party.m.some((m) => m.id === e.id) ? '#5aff8a' : '#ffffff', 3);
       else if (e.k === 'c') dot(e.rx, e.rz, '#ffd45a', 4);
     }
@@ -1974,6 +1999,8 @@ export class HUD {
     this.frameTarget();
     this.frameCooldowns(now);
     this.frameBuffs(now);
+    this.frameBear();
+    this.frameStock();
     this.miniT = (this.miniT || 0) + dt;
     if (this.miniT > 0.1) {
       this.miniT = 0;

@@ -10,6 +10,9 @@ import { FX } from './render/fx.js';
 import { loadAvatars, makeAvatar } from './render/avatar.js';
 import { ITEMS } from '../shared/data/items.js';
 import { KIT, kitDef, hitAt } from '../shared/data/paths.js';
+import { BearEnt } from './render/bear.js';
+import { loadBestiary } from './render/bestiary.js';
+import { Stock } from './render/soulfx.js';
 import { SKILLS } from '../shared/data/skills.js';
 const s3d = new Scene3D(document.getElementById('g'));
 s3d.setMood('overworld');
@@ -18,16 +21,17 @@ ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; s3d.scene.add(gro
 const fxLayer = document.createElement('div'); fxLayer.className = 'labels fx'; document.body.appendChild(fxLayer);
 const game = { s3d, heightAt: () => 0, fxLayer, ents: new Map(), me: null, sound: { play() {} } };
 const fx = new FX(game);
-await loadAvatars();
+game.fx = fx; game.labelLayer = fxLayer;
+await loadAvatars(); await loadBestiary();
 const mk = (look, x, z, f) => { const av = makeAvatar(look); s3d.scene.add(av.root); av.root.position.set(x, 0, z); av.root.rotation.y = f; av.setBase('idle'); return { avatar: av, look, rx: x, ry: 0, rz: z, f, k: 'p', headY: () => 2.2, play() {}, group: av.root }; };
 const base = { hs: 1, hc: '#3a2a20', ec: '#4a7ad0', sk: '#f2d2b8', g: 'm' };
-let src = null, now = performance.now(), jobs = [];
+let bear = null, src = null, now = performance.now(), jobs = [];
 const dst = mk({ ...base, hc: '#c03030', cls: 'magier', body: ITEMS.leinenhemd?.look }, 0, 0, 0);
 s3d.scene.remove(dst.avatar.root);
 const step = (dt) => {
   now += dt * 1000;
   for (const j of jobs.filter((j) => j.t <= now)) { jobs.splice(jobs.indexOf(j), 1); j.f(); }
-  src.avatar.update(dt); dst.avatar.update(dt); fx.update(dt);
+  src.avatar.update(dt); dst.avatar.update(dt); src.stock?.update(dt); if (bear) { bear.group.position.y = 0; bear.update(dt, now); } fx.update(dt);
 };
 // was der Server zusätzlich meldet: Bodenzonen, platzende Zustände, einzelne Blitze
 const server = (def) => {
@@ -36,9 +40,11 @@ const server = (def) => {
   game.ents.set('src', src);
   if (def.bless || def.blessAll) send(H, { fx: 'segen', id: 'src', x: dst.rx, z });
   if (def.sealWard) send(H, { fx: 'siegelschild', id: 'src' });
-  if (def.type === 'trap') { send(0, { fx: 'zone', k: def.look, x, z, r: def.radius * 0.5, ms: 10000, id: 'f' }); send(H + 700, { fx: 'schnapp', x, z, r: def.radius, id: 'f' }); }
+  if (def.wardOne) send(H, { fx: 'knochen', id: 'src' });
+  if (def.look === 'fluch') send(H + 700, { fx: 'fluch', id: 'src', x, z, r: 4 });
+  if (def.tide) for (let w = 0; w < def.waves; w++) for (let k = 0; k < 2; k++) send(H + w * def.waveMs, { fx: 'seele', id: 'src', x: x + (w % 3) - 1, z: k * 3 - 1.5 });
+  if (bear) { const b = def.bear?.do; if (b === 'fass' || b === 'pranke') send(H, { fx: 'baersprung', id: 'b', x: x - 1.6, z, ms: 420 }); if (b === 'pranke') send(H + 420, { fx: 'baerpranke', id: 'b', x: x - 1.6, z, r: 3 }); if (b === 'ruf') send(H, { fx: 'baerruf', id: 'b', x: bear.rx, z: bear.rz, r: 6 }); if (b === 'ur') send(H, { fx: 'urbaer', id: 'b', x: bear.rx, z: bear.rz, r: 6, ms: 8000 }); }
   if (def.type === 'burst') send(H, { fx: def.look, x, z, r: 2.4 });
-  if (def.look === 'gewitter') for (let w = 0; w < def.waves; w++) send(H + w * def.waveMs, { fx: 'blitz', x: x + (w % 3) - 1, z: (w % 2) * 2 - 1 });
   if (def.chain) for (let k = 0; k < 3; k++) window.setTimeout(() => fx.chainBolt({ k: 'm', rx: x + k * 2, ry: 0, rz: k % 2 * 2, headY: () => 2 }, { k: 'm', rx: x + k * 2 + 2, ry: 0, rz: (k + 1) % 2 * 2, headY: () => 2 }, def.id), H + 60);
 };
 // id, Waffe, Zeitpunkte in ms (negativ = während der Zauberzeit), o: { fx: Effekte zeigen, dist, ziel: Abstand des Gegners, code: Ausbau }
@@ -48,7 +54,9 @@ window.strip = async (id, cls, weapon, times, o = {}) => {
   if (src) s3d.scene.remove(src.avatar.root);
   fx.zones?.clear(); fx.clear(); jobs = [];
   src = mk({ ...base, cls, weapon: ITEMS[weapon]?.look, body: ITEMS[o.body || 'kampfanzug']?.look }, 0, 0, Math.PI / 2);
-  game.me = src;
+  game.me = src; game.ents.clear(); bear?.dispose(); bear = null;
+  if (o.fx && def.bear) { bear = new BearEnt(game, { k: 'b', id: 'b', own: 'src', name: 'Brumm', lvl: 30, x: 1.2, z: 1.6, f: Math.PI / 2, hp: 100, mhp: 100 }); game.ents.set('b', bear); src.id = 'src'; }
+  if (o.stk) { src.stk = o.stk; src.stock = new Stock(src); src.stock.set(o.stk, cls === 'faust'); }
   const far = def.type === 'line' || def.type === 'cone' ? 4 : 2.2;
   dst.rx = o.ziel ?? far; dst.avatar.root.position.x = dst.rx; dst.avatar.root.rotation.y = -Math.PI / 2;
   if (o.fx) s3d.scene.add(dst.avatar.root); else s3d.scene.remove(dst.avatar.root);

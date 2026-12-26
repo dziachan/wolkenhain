@@ -24,8 +24,8 @@ function height(x, z) {
 
 export const AHNEN = {   // Ahnensteine: je Klasse eine geborgte Gestalt
   krieger: { name: 'Ahne der Krieger', c: '#ff8a5a', path: 'klingentanz', gear: ['drachenschlaechter', 'ritterruestung', 'eisenhelm'], stats: { str: 34, vit: 24, dex: 10, int: 0 }, line: 'Mein Schwert ist dein Schwert. Mitten hinein!' },
-  faust: { name: 'Ahne der Fäuste', c: '#ffb03a', path: 'beben', gear: ['drachenfaeuste', 'meistergi'], stats: { str: 34, vit: 24, dex: 10, int: 0 }, line: 'Die Erde bebt, wenn du es willst. Schlag zu!' },
-  magier: { name: 'Ahnin der Magie', c: '#8f9cff', path: 'blitz', gear: ['sternenstab', 'sternenrobe', 'zaubererhut'], stats: { str: 0, vit: 24, dex: 10, int: 34 }, line: 'Der Sturm gehört niemandem. Heute Nacht gehört er dir.' },
+  faust: { name: 'Ahne der Fäuste', c: '#ffb03a', path: 'sturm', gear: ['drachenfaeuste', 'meistergi'], stats: { str: 34, vit: 24, dex: 10, int: 0 }, line: 'Sei schneller als der Sturm. Schlag zu!' },
+  magier: { name: 'Ahnin der Magie', c: '#8f9cff', path: 'feuer', gear: ['sternenstab', 'sternenrobe', 'zaubererhut'], stats: { str: 0, vit: 24, dex: 10, int: 34 }, line: 'Der Regen löscht dieses Feuer nicht. Heute Nacht gehört es dir.' },
   waldlaeufer: { name: 'Ahnin der Jagd', c: '#8fe06a', path: 'pfeilsturm', gear: ['sturmbogen', 'waldmantel', 'federhut'], stats: { str: 0, vit: 24, dex: 44, int: 0 }, line: 'Lass Pfeile regnen, dichter als dieser Regen.' },
   priester: { name: 'Ahne des Lichts', c: '#ffe98a', path: 'richter', gear: ['sonnenzepter', 'lichtornat', 'heiligenreif'], stats: { str: 0, vit: 28, dex: 0, int: 40 }, line: 'Auch in der schwärzesten Nacht trägst du das Licht.' },
 };

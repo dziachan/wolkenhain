@@ -3,7 +3,7 @@
 //   – genau die zwei vorgesehenen Mechaniken, nie zwei gleichzeitig, genug Ruhe dazwischen
 //   – wer die Regeln befolgt, gewinnt (allein, zu zweit, zu fünft); ohne Ausweichen verliert die Gruppe oder bezahlt fast ein volles Leben je Spieler (dumm)
 //   – Tor schließt, geht nach dem Sieg auf, Truhe fällt
-// Aufruf: node tools/boss-sim.mjs [dungeon …] [n=5] [runden=2] [hp=1.5] [schwer] [dumm] [weg, z. B. feuer: wer allein kämpft] [v]   (v = jeden Kampf ausführlich)
+// Aufruf: node tools/boss-sim.mjs [dungeon …] [n=5] [runden=2] [hp=1.5] [schwer] [dumm] [weg, z. B. feuer: wer allein kämpft] [tank=baer] [heiler=toten] [v]   (v = jeden Kampf ausführlich)
 import assert from 'node:assert/strict';
 let NOW = 1_800_000_000_000;
 Date.now = () => NOW;
@@ -30,6 +30,8 @@ const LEVEL = { wurzelhoehle: 13, korallentempel: 17, gruft: 22, frostzitadelle:
 // Fähigkeiten, an denen man die zwei Mechaniken eines Bosses erkennt
 const MECH = { wurzelhoehle: ['wolken', 'schild'], korallentempel: ['stern', 'flut'], gruft: ['kreuz', 'marsch'], frostzitadelle: ['sturm', 'eis'] };
 const TEAMS = { 1: ['sturm'], 2: ['waechter', 'feuer'], 5: ['waechter', 'quell', 'feuer', 'scharf', 'sturm'] };
+const word = (k) => arg.find((x) => x.startsWith(k + '='))?.slice(k.length + 1);
+for (const n of [2, 5]) { if (word('tank')) TEAMS[n][0] = word('tank'); if (word('heiler') && n === 5) TEAMS[n][1] = word('heiler'); }   // z. B. tank=baer heiler=toten
 const alone = arg.find((a) => PATHS[a]);
 if (alone) TEAMS[1] = [alone];   // Weg für den Einzelkampf
 let serial = 0;
@@ -50,7 +52,7 @@ function join(path, level) {
   c.gold = 1e6;
   c.level = level; c.cls = level >= 15 ? P.cls : 'vagabund';
   if (level >= 15) send({ t: 'build', a: 'path', id: path });
-  const main = level < 15 ? 'str' : c.cls === 'waldlaeufer' ? 'dex' : ['magier', 'priester'].includes(c.cls) ? 'int' : 'str', vit = path === 'waechter' ? 0.5 : 0.3, pts = (level - 1) * 2;
+  const main = level < 15 ? 'str' : c.cls === 'waldlaeufer' ? 'dex' : ['magier', 'priester'].includes(c.cls) ? 'int' : 'str', vit = ['waechter', 'beben'].includes(path) ? 0.5 : 0.3, pts = (level - 1) * 2;
   c.stats = { str: 5, vit: 5 + Math.round(pts * vit), dex: 5, int: 5 }; c.stats[main] += pts - Math.round(pts * vit);
   for (const s of Object.values(SKILLS)) if ((!s.cls || s.cls === c.cls) && s.req <= level && !s.passive) c.skills[s.id] ||= 3;
   // Verstärkungspunkte wie ein echter Spieler reihum auf die Weg-Fertigkeiten verteilen
@@ -59,7 +61,7 @@ function join(path, level) {
   gear(c, main);
   c.inv[0] = { id: level >= 20 ? 'trank_gross' : 'trank', n: 20 };
   p.recalc(); p.hp = p.s.maxHp; p.mp = p.s.maxMp;
-  return { name, ev, send, sock, p, path, tank: path === 'waechter', heal: path === 'quell', chat: (msg) => send({ t: 'chat', msg }), see: new Map(), potAt: 0, deaths: 0 };
+  return { name, ev, send, sock, p, path, tank: ['waechter', 'beben'].includes(path), heal: path === 'quell', chat: (msg) => send({ t: 'chat', msg }), see: new Map(), potAt: 0, deaths: 0 };
 }
 
 // ---------------------------------------------------------------- Verhalten der simulierten Spieler
@@ -124,7 +126,7 @@ function play(b, inst, boss, mates, stupid) {
   }
   if (p.hp < p.s.maxHp * 0.45 && NOW > b.potAt) { b.potAt = NOW + 12000; b.send({ t: 'use', slot: p.c.inv.findIndex((s) => s?.id?.startsWith('trank')) }); }
   if (here && moving) return;
-  if (b.tank && !((p.cd.k_spott || 0) > NOW) && d(boss) < 9) return b.send({ t: 'skill', k: 'k_spott', id: boss.id });
+  if (b.path === 'waechter' && !((p.cd.k_spott || 0) > NOW) && d(boss) < 9) return b.send({ t: 'skill', k: 'k_spott', id: boss.id });
   if (b.heal) {
     const low = mates.filter((m) => !m.p.dead).sort((a, q) => a.p.hp / a.p.s.maxHp - q.p.hp / q.p.s.maxHp)[0];
     if (low.p.hp < low.p.s.maxHp * 0.75 && !((p.cd.p_heilung || 0) > NOW)) return b.send({ t: 'skill', k: 'p_heilung', id: low.p.id });
@@ -152,6 +154,7 @@ function fight(id, n, { stupid = false, hard = false, tier = 1, level = LEVEL[id
   let last = '', idle = 9e9, low = 1, sealed = false;
   while (!boss.dead && bots.some((b) => !b.p.dead) && NOW - t0 < 900000) tick(100, () => {
     for (const b of bots) play(b, inst, boss, bots, stupid);
+    for (const b of bots) for (const o of inst.bears.values()) if (o.owner === b.p) { const B = b.bear ||= { falls: 0, low: 1, was: false }; if (o.dead && !B.was) B.falls++; B.was = o.dead; if (!o.dead) B.low = Math.min(B.low, o.hp / (o.s?.maxHp || o.maxHp)); }
     if (!inst.map.doors.some((g, i) => g.seal && inst.map.doorOpen.has(i))) sealed = true;
     // Welche Mechaniken laufen gerade?
     const act = new Set(), mine = inst.telegraphs.filter((t) => t.src === boss && !(t.sh === 'c' && t.r === 3.2));
@@ -169,7 +172,7 @@ function fight(id, n, { stupid = false, hard = false, tier = 1, level = LEVEL[id
   // Woher kam der Schaden? (Anteil am Leben, Summe über den Kampf)
   const G1 = (hard ? 1.15 : 1) * (0.85 + 0.15 * n);
   const hurt = (b) => { const o = { Mechanik: 0, Schläge: 0, Helfer: 0 }; for (const e of b.ev) if (e.t === 'h' && e.d === b.p.id && e.v) { const f = e.v / b.p.s.maxHp; o[e.s !== boss.id ? 'Helfer' : [0.03, 0.04, 0.14, 0.2, 0.4, 0.5].some((q) => Math.abs(f - Math.min(0.9, q * G1)) < 0.003) ? 'Mechanik' : 'Schläge'] += f * 100; } S.pain = (S.pain || 0) + o.Mechanik / n; return Object.entries(o).filter((x) => x[1] >= 1).map((x) => x[0] + ' ' + Math.round(x[1]) + ' %').join(' + ') || '0'; };
-  S.dmg = bots.map((b) => { return b.path + ' (' + hurt(b) + ')' + (b.p.dead ? '†' : ''); });
+  S.dmg = bots.map((b) => { const B = b.bear; return b.path + ' (' + hurt(b) + ')' + (b.p.dead ? '†' : '') + (B ? ` [Bär ${B.falls}× gefallen, tiefster Stand ${Math.round(B.low * 100)} %]` : ''); });
   S.sealed = sealed;
   if (S.win) { tick(4000); S.open = inst.map.doors.every((_, i) => inst.map.doorOpen.has(i)); S.chest = inst.chests.size; }
   const ev = bots[0].ev;

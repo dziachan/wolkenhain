@@ -244,7 +244,7 @@ mob('golemherz', 'Uralter Golem', 25, 'golem', '#6a675e', '#ff7a3a', { ...RARE, 
 // ---------- Elite-Gegner (Stufe 30): je Klasse einer, trägt ihre beste Waffe. Totenkopf auf der Karte (M). Greifen nicht von selbst an.
 // place = Ortsangabe für „Fundort“ im Tooltip und auf der Karte
 const ELITE = { rare: true, skull: true, aggro: false, respawn: 300, xpMul: 26, atkMul: 2.3, hpMul: 95, defMul: 1.3, gold: [500, 800] };
-mob('aldric', 'Aldric, Hüter des Drachengrabs', 30, 'boneking', '#d8c9a0', '#2a8f7a', { ...ELITE, scale: 2.4, speed: 4, range: 2.6, interval: 2.0, glow: '#6fffd2', place: 'am Drachengrab in den Kieselhügeln', wants: 'krieger',
+mob('aldric', 'Aldric, Hüter des Drachengrabs', 30, 'boneking', '#d8c9a0', '#2a8f7a', { ...ELITE, scale: 2.4, speed: 4, range: 2.6, interval: 2.0, glow: '#6fffd2', place: 'am Drachengrab im Goldhain', wants: 'krieger',
   drops: [['grabesschwur', 0.07], ['titanenspalter', 0.07]] });
 mob('grollmar', 'Grollmar, der wandernde Berg', 30, 'golem', '#c9803a', '#ffb648', { ...ELITE, scale: 2.5, speed: 3.2, range: 2.8, interval: 2.3, atkMul: 2.6, glow: '#ffa53a', place: 'bei den Kristallnadeln in den Kieselhügeln', wants: 'faust',
   drops: [['grollfaeuste', 0.12]] });
@@ -280,7 +280,7 @@ mob('sternkaefer', 'Sternkäfer', 13, 'beetle', '#2f3a7a', '#fff3a0', { ...NIGHT
 mob('nachtmahr', 'Nachtmahr', 19, 'wolf', '#2a1f3a', '#c08cff', { ...NIGHT, aggro: true, glow: '#c08cff', speed: 4.8, leap: true,
   drops: [['mondstaub', 0.45], ['trank_gross', 0.1]] });
 // welches Nachtwesen in welchem Gebiet
-export const NIGHT_MOBS = { meadow: 'mondpuschel', forest: 'irrwisch', hills: 'sternkaefer', moor: 'nachtmahr' };
+export const NIGHT_MOBS = { meadow: 'mondpuschel', forest: 'irrwisch', hills: 'sternkaefer', moor: 'nachtmahr', autumn: 'mondpuschel', coast: 'mondpuschel', frost: 'nachtmahr' };
 
 export const CHAMP_CHANCE = 0.025;   // seltener, seit man pro Stufe mehr Monster besiegt
 

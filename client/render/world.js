@@ -1,7 +1,9 @@
 // Baut die 3D-Darstellung einer Karte: Boden, Wasser, Requisiten, Gras, Licht, Partikel.
 import * as THREE from 'three';
-import { mulberry32, fbm } from '../../shared/rng.js';
-import { distToPaths, TOWN, LAKE, PATHS, WORLD, pavedAt, zoneAt, zoneWeights } from '../../shared/maps.js';
+import { mulberry32, fbm, valueNoise } from '../../shared/rng.js';
+import { distToPaths, TOWN, LAKE, PATHS, WORLD, REGIONS, pavedAt, zoneAt, zoneWeights, seaAt, pondAt, PIER } from '../../shared/maps.js';
+import { GRASS, GRASS_AMOUNT } from './biomes.js';
+import { buildGround, buildSea, buildPonds, buildMist, buildPlants, dressLandmark, waterLight } from './land.js';
 import * as P from './props.js';
 import { STREETS } from '../../shared/town.js';
 import { furnishTown, townLife } from './town.js';
@@ -88,7 +90,7 @@ export function glowSprite(color, size, opacity = 0.9) {
   return s;
 }
 
-function grassTexture() {
+function grassTexture([low, mid, tip, light, wide]) {
   const c = makeCanvas(64, 64);
   const ctx = c.getContext('2d');
   const r = mulberry32(3);
@@ -96,14 +98,14 @@ function grassTexture() {
   for (let k = 0; k < 12; k++) {
     const x = 6 + r() * 52, top = 6 + r() * 20;
     const g = ctx.createLinearGradient(0, 64, 0, top);
-    g.addColorStop(0, '#5a8442');
-    g.addColorStop(0.55, '#8fae5a');
-    g.addColorStop(1, k % 4 === 0 ? '#e0d890' : '#c8d488');
+    g.addColorStop(0, low);
+    g.addColorStop(0.55, mid);
+    g.addColorStop(1, k % 4 === 0 ? light : tip);
     ctx.fillStyle = g;
     ctx.beginPath();
-    ctx.moveTo(x - 4, 64);
+    ctx.moveTo(x - wide, 64);
     ctx.quadraticCurveTo(x + (r() - 0.5) * 10, 34, x + (r() - 0.5) * 18, top);
-    ctx.quadraticCurveTo(x + 3, 40, x + 4, 64);
+    ctx.quadraticCurveTo(x + wide * 0.75, 40, x + wide, 64);
     ctx.fill();
   }
   return c;
@@ -261,7 +263,7 @@ export class WorldView {
     this.lights = [];
     this.flames = [];
     this.propMat = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toonGradient() });
-    const h = map.heightAt.bind(map);
+    const h = map.groundAt || map.heightAt.bind(map);
     if (map.sky || map.theme==='overworld') {
       if(!map.sky) this.buildOverworld(h);
       buildAir(this);
@@ -392,7 +394,7 @@ export class WorldView {
       q.setFromEuler(e);
       const sc = o.s || 1;
       s.set(sc, sc, sc);
-      p.set(o.x, this.map.heightAt(o.x, o.z) + yOff + (o.y || 0), o.z);
+      p.set(o.x, (this.map.theme === 'overworld' ? this.map.groundAt : this.map.heightAt)(o.x, o.z) + yOff + (o.y || 0), o.z);
       m.compose(p, q, s);
       mesh.setMatrixAt(j, m);
       if (colorVar) {
@@ -413,12 +415,6 @@ export class WorldView {
     const map = this.map;
     this.s3d.setMood('overworld');
     // Boden
-    const geo = new THREE.PlaneGeometry(WORLD, WORLD, 256, 256);
-    geo.rotateX(-Math.PI / 2);
-    geo.translate(WORLD / 2, 0, WORLD / 2);
-    const pos = geo.attributes.position;
-    for (let i = 0; i < pos.count; i++) pos.setY(i, h(pos.getX(i), pos.getZ(i)));
-    geo.computeVertexNormals();
     const groundTex = canvasTex(paintOverworldGround(map));
     const grain = this.groundGrain = canvasTex(groundDetail(), true);
     grain.colorSpace = THREE.NoColorSpace;
@@ -426,20 +422,14 @@ export class WorldView {
     surface.onBeforeCompile = shader => {
       shader.uniforms.grain = { value: grain };
       shader.fragmentShader = 'uniform sampler2D grain;\n' + shader.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
-        diffuseColor.rgb *= .38 + texture2D(grain, vMapUv * 40.).r * 1.24;`);
+        diffuseColor.rgb *= .38 + texture2D(grain, vMapUv * 56.).r * 1.24;`);
     };
-    const ground = new THREE.Mesh(geo, surface);
-    ground.receiveShadow = true;
-    ground.userData.noSee = true;
-    this.group.add(ground);
-    // Die Fernfläche muss unter dem tiefsten Tal liegen, auch unter dem Seeboden.
-    const outer = new THREE.Mesh(new THREE.PlaneGeometry(900, 900), new THREE.MeshLambertMaterial({ color: '#5a9a48' }));
-    outer.rotation.x = -Math.PI / 2;
-    outer.position.set(WORLD / 2, -6, WORLD / 2);
-    outer.userData.noSee = true;
-    outer.renderOrder = -1;
-    this.group.add(outer);
+    buildGround(this, h, surface);
+    waterLight(this);
     buildLake(this, map.water, h);
+    buildSea(this, h);
+    buildPonds(this, h);
+    buildMist(this, h);
 
     // Requisiten nach Typ gruppieren
     const byType = {};
@@ -448,21 +438,22 @@ export class WorldView {
       tree: P.treeGeo, pine: P.pineGeo, blossom: P.blossomGeo, deadtree: P.deadTreeGeo, rock: P.rockGeo, bush: P.bushGeo,
       bigshroom: P.bigShroomGeo, reed: P.reedGeo, fence: P.fenceGeo, lamp: P.lampGeo, barrel: P.barrelGeo, crate: P.crateGeo,
       bench: P.benchGeo, anvil: P.anvilGeo, flowerbed: P.flowerbedGeo, stall: P.stallGeo, sign: P.signGeo, ruin: P.ruinGeo, pot: P.potGeo,
-      glowshroom: null, crystal: null,
+      glowshroom: null, crystal: null, bones: P.bonesGeo, coral: P.coralGeo, icespike: P.iceSpikeGeo, snowdrift: P.snowdriftGeo,
     };
+    buildPlants(this, byType);
     for (const [key, items] of Object.entries(byType)) {
       const t = items[0].t, v = items[0].v ?? 0;
-      if (geoFor[t]) this.addInstanced(items, geoFor[t](v), { shadow: !['bush', 'reed', 'flowerbed', 'fence'].includes(t), colorVar: ['tree', 'pine', 'bush', 'blossom'].includes(t) ? 0.16 : 0 });
+      if (geoFor[t]) this.addInstanced(items, geoFor[t](v), { shadow: !['bush', 'reed', 'flowerbed', 'fence', 'bones', 'snowdrift'].includes(t), colorVar: ['tree', 'pine', 'bush', 'blossom'].includes(t) ? 0.16 : 0 });
     }
     // Sehenswürdigkeiten mit leuchtenden und bewegten Teilen
     for (const d of map.decor.filter((o) => o.lm)) {
-      const y0 = d.t === 'jetty' ? map.water.y + .05 : h(d.x, d.z);
+      const y0 = d.t === 'jetty' ? map.water.y + .05 : d.t === 'pier' ? PIER.y - 0.2 : h(d.x, d.z);
       const g = new THREE.Group();
       g.position.set(d.x, y0, d.z);
       g.rotation.y = d.rot || 0;
-      const geo = P.landmarkGeo(d.t);
-      if (geo) { const m = new THREE.Mesh(geo, this.propMat); m.castShadow = m.receiveShadow = true; g.add(m); }
       const glow = (col, size, x, y, z, op = 0.8, flame = false) => { const sp = glowSprite(col, size, op); sp.position.set(x, y, z); g.add(sp); if (flame) this.flames.push(sp); return sp; };
+      const geo = dressLandmark(this, d, g, glow) || P.landmarkGeo(d.t);
+      if (geo) { const m = new THREE.Mesh(geo, this.propMat); m.castShadow = m.receiveShadow = true; g.add(m); }
       if (d.t === 'crystalSpire') {
         const cm = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: '#3a8ac8', emissiveIntensity: 0.9 });
         const m = new THREE.Mesh(P.crystalSpireGeo(), cm); m.castShadow = true; g.add(m);
@@ -596,30 +587,41 @@ export class WorldView {
 
     // Gras & Blumen (nur Optik)
     const rnd = mulberry32(777);
-    const grass = [], flowers = [[], [], [], []];
-    for (let k = 0; k < 46000; k++) {
-      const x = 6 + rnd() * (WORLD - 12), z = 6 + rnd() * (WORLD - 12);
+    const grass = {}, flowers = [[], [], [], []];
+    for (const k of REGIONS) grass[k] = [];
+    for (let k = 0; k < 92000; k++) {
+      const x = 6 + rnd() * (WORLD - 12), z = 6 + rnd() * (WORLD - 12), r = rnd(), r2 = rnd();
       if ((Math.abs(x - TOWN.x) < 32 && Math.abs(z - TOWN.z) < 32 && pavedAt(x, z)) || Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r + 1) continue;
       if ((this.map.houses || []).some((hs) => Math.hypot(hs.x - x, hs.z - z) < Math.hypot(hs.w, hs.d) / 2 + 0.3)) continue;
-      if (Math.hypot(x - TOWN.x, z - TOWN.z) < 24 && rnd() < 0.6) continue;
-      if (distToPaths(x, z) < 2.2) continue;
-      const zw = zoneWeights(x, z);
-      if (zw.hills > 0.6 && rnd() < 0.6) continue;
-      const r = rnd();
-      if (r < 0.82) grass.push({ x, z, r: rnd() * 6.28, s: 0.6 + rnd() * 0.7, y: -0.05 });
-      else if (zw.meadow > 0.5 || (zw.forest > 0.5 && r > 0.97)) flowers[Math.floor(rnd() * 4)].push({ x, z, r: rnd() * 6.28, s: 0.5 + rnd() * 0.35, y: -0.03 });
+      if (Math.hypot(x - TOWN.x, z - TOWN.z) < 24 && r2 < 0.6) continue;
+      if (distToPaths(x, z) < 2.2 || pondAt(x, z, 0.5)) continue;
+      // Im Übergang mischen sich die Gräser beider Regionen
+      const zw = zoneWeights(x, z); let q = rnd(), zone = 'meadow';
+      for (const n of REGIONS) { if (q < zw[n]) { zone = n; break; } q -= zw[n]; }
+      const [amount, size] = GRASS_AMOUNT[zone];
+      if (r2 > amount || (zone === 'coast' && (seaAt(x, z) > -17 || valueNoise(x / 7, z / 7, 18) < 0.45))) continue;
+      // Goldhain: hohes Korn auf zusammenhängenden Feldern
+      const corn = zone === 'autumn' && valueNoise(x / 15, z / 15, 88) > 0.5;
+      if (r < 0.82 || corn) grass[zone].push({ x, z, r: rnd() * 6.28, s: (corn ? 1.15 + rnd() * 0.5 : 0.6 + rnd() * 0.7) * size, y: -0.05 });
+      else if (zone === 'meadow' || (zone === 'forest' && r > 0.94) || (zone === 'autumn' && r > 0.95)) flowers[zone === 'forest' ? 3 : zone === 'autumn' ? 1 : Math.floor(rnd() * 4)].push({ x, z, r: rnd() * 6.28, s: 0.5 + rnd() * 0.35, y: -0.03 });
     }
     // Blüteninseln an Feld- und Waldrändern, gelber Ginster im Gebirge,
     // blassviolette Blüten neben dem Schilf. Bei geringer Qualität mit dem Gras ausblendbar.
-    for (let i = 0; i < 840; i++) {
+    for (let i = 0; i < 1500; i++) {
       const x = rnd() * WORLD, z = rnd() * WORLD;
       const zone = zoneAt(x, z);
-      if (zone === 'town' || !this.map.walkable(x, z) || distToPaths(x, z) < 3.1) continue;
+      if (zone === 'town' || zone === 'frost' || zone === 'coast' || (zone !== 'meadow' && i % 3) || !this.map.walkable(x, z) || distToPaths(x, z) < 3.1 || pondAt(x, z, 1)) continue;
       const color = { forest: 3, hills: 1, moor: 2 }[zone] ?? Math.floor(rnd() * 4);
       for (let j = 0; j < 8; j++) {
         const a = j * 2.4, d = Math.sqrt(j) * .38;
         flowers[color].push({ x: x + d * Math.cos(a), z: z + d * Math.sin(a), r: a, s: .48 + rnd() * .48, y: -.022 });
       }
+    }
+    // Blumenfelder der Sonnenwiesen: weite Teppiche in einer Farbe
+    for (let k = 0; k < 34000; k++) {
+      const x = 8 + rnd() * 330, z = 190 + rnd() * 150, f = valueNoise(x / 12, z / 12, 301);
+      if (f < 0.62 || rnd() > (f - 0.55) * 4 || zoneAt(x, z) !== 'meadow' || !this.map.walkable(x, z) || distToPaths(x, z) < 3 || Math.hypot(x - TOWN.x, z - TOWN.z) < 34) continue;
+      flowers[Math.floor(valueNoise(x / 34, z / 34, 77) * 3.99)].push({ x, z, r: rnd() * 6.28, s: 0.75 + rnd() * 0.5, y: -0.03 });
     }
     // Kleine Gruppen entlang der Straßenränder, mit freier Fahrbahn.
     for (const path of PATHS) for (let j = 1; j < path.length; j++) {
@@ -629,18 +631,20 @@ export class WorldView {
         const d = (rnd() < .5 ? -1 : 1) * (3.3 + rnd() * 1.3);
         const x = x0 + (dx * k - dz * d) / len, z = z0 + (dz * k + dx * d) / len;
         const zone = zoneAt(x, z);
-        if (zone === 'town' || !this.map.walkable(x, z)) continue;
+        if (zone === 'town' || zone === 'frost' || zone === 'hills' || !this.map.walkable(x, z) || seaAt(x, z) > -14) continue;
         const color = { forest: 3, hills: 1, moor: 2 }[zone] ?? (rnd() < .5 ? 2 : 0);
         for (let i = 0; i < 12; i++) {
           const a = i * 2.4, r = .34 * Math.sqrt(i);
-          (i % 3 ? flowers[color] : grass).push({ x: x + Math.cos(a) * r, z: z + Math.sin(a) * r, r: a, s: .59 + rnd() * .52, y: -.022 });
+          (i % 3 && zone !== 'coast' && zone !== 'moor' ? flowers[color] : grass[zone]).push({ x: x + Math.cos(a) * r, z: z + Math.sin(a) * r, r: a, s: .59 + rnd() * .52, y: -.022 });
         }
       }
     }
-    const gm = windMaterial(canvasTex(grassTexture()));
-    this.windMats.push(gm);
-    const gmesh = this.addInstanced(grass, crossQuad(0.9, 0.7), { mat: gm, shadow: false, colorVar: 0.35 });
-    this.grassMeshes = [...gmesh];
+    this.grassMeshes = [];
+    for (const k of REGIONS) {
+      const gm = windMaterial(canvasTex(grassTexture(GRASS[k])));
+      this.windMats.push(gm);
+      this.grassMeshes.push(...this.addInstanced(grass[k], crossQuad(0.9, 0.7), { mat: gm, shadow: false, colorVar: 0.35 }));
+    }
     ['#ffffff', '#ffe066', '#ff9ac0', '#c8a0ff'].forEach((col, i) => {
       const fm = windMaterial(canvasTex(flowerTexture(col)));
       this.windMats.push(fm);
@@ -1252,8 +1256,8 @@ export class WorldView {
       if (zone && this.particleZone !== zone) {
         this.particleZone = zone;
         const mat = this.points.material;
-        mat.color.set({ town: '#ffb2ce', meadow: '#ffe389', forest: '#bdff83', hills: '#98eaff', moor: '#96ffea' }[zone]);
-        mat.size = zone === 'town' ? .4 : zone === 'moor' ? .44 : .275;
+        mat.color.set({ town: '#ffb2ce', meadow: '#ffe389', forest: '#9dffa8', hills: '#ffb46a', moor: '#96ffea', autumn: '#ffb03a', coast: '#e8ffff', frost: '#ffffff' }[zone]);
+        mat.size = zone === 'town' ? .4 : zone === 'moor' || zone === 'forest' ? .44 : .275;
       }
       this.pdata.forEach((p, i) => {
         if (zone === 'moor' || zone === 'forest') { p.y += dt * .34; p.x += Math.sin(t * 1.2 + p.s) * dt * .4; }

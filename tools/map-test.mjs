@@ -28,11 +28,11 @@ for (const [n, weg] of [['Lena', 'scharf'], ['Tom', 'waechter'], ['Ida', 'richte
   await send({ t: 'party', a: 'invite', name: b.name }); await sleep(300); b.send({ t: 'party', a: 'accept', fid: b.lastInvite.fid }); bots.push(b);
 }
 const [near, far, deep, sky] = bots;
-near.chat('/tp 170 240'); far.chat('/tp 255 70'); deep.chat('/dungeon gruft'); await lift((m) => sky.send(m), (c) => sky.chat(c)); await sleep(2600);
+near.chat('/tp 170 240'); far.chat('/tp 120 70'); deep.chat('/dungeon gruft'); await lift((m) => sky.send(m), (c) => sky.chat(c)); await sleep(2600);
 const party = await J(() => window.__game.party.m);
 assert.equal(party.length, 5);
 const of = (b) => party.find((m) => m.name === b.name);
-assert.ok(Math.hypot(of(far).x - 255, of(far).z - 70) < 6, 'fernes Mitglied hat keinen Ort'); assert.equal(of(deep).map, 'gruft');
+assert.ok(Math.hypot(of(far).x - 120, of(far).z - 70) < 6, 'fernes Mitglied hat keinen Ort'); assert.equal(of(deep).map, 'gruft');
 assert.equal(await J((id) => window.__game.ents.has(id), of(far).id), false, 'das ferne Mitglied sollte außer Sicht sein');
 
 if (teil !== 'dungeon') {
@@ -40,7 +40,7 @@ assert.equal(of(sky).map, 'himmel');
 await page.keyboard.press('m'); await sleep(900);
 assert.ok(await page.isVisible('.map-window'), 'M öffnet keine Karte'); await shot('welt');
 const place = (m) => J((m) => window.__game.hud.worldMap.place(m), m);
-assert.ok(!(await place(of(far))).away); assert.ok(Math.abs((await place(of(far))).x - 255) < 6);
+assert.ok(!(await place(of(far))).away); assert.ok(Math.abs((await place(of(far))).x - 120) < 6);
 const door = await place(of(deep)); assert.ok(door.away && Math.abs(door.x - 160) < 3 && door.z < 50, "Dungeon-Mitglied steht nicht am Eingang");
 const list = await page.textContent('.map-group'); for (const s of ['Nebelmoor', 'Gruft von Nachtfels', '5 von 5']) assert.ok(list.includes(s), `„${s}“ fehlt in der Liste: ${list}`);
 

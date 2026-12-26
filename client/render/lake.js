@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { mulberry32 } from '../../shared/rng.js';
 import { lakePlantsGeo } from './props.js';
+import { waterLight } from './land.js';
 
 export function buildLake(world, water, height) {
   const { x, y, z, r } = water;
@@ -13,7 +14,7 @@ export function buildLake(world, water, height) {
   geo.setAttribute('depth', new THREE.BufferAttribute(depth, 1));
   const time = { value: 0 };
   const mat = new THREE.ShaderMaterial({
-    uniforms: { t: time }, transparent: true, depthWrite: false,
+    uniforms: { ...waterLight(world), t: time }, transparent: true, depthWrite: false,
     vertexShader: `
       uniform float t;
       attribute float depth;
@@ -30,7 +31,7 @@ export function buildLake(world, water, height) {
     fragmentShader: `
       varying vec2 p;
       varying float d;
-      uniform float t;
+      uniform float t; uniform float uLight; uniform vec3 uFogC; uniform vec2 uFog;
       float hash(vec2 v) {
         vec3 h = fract(v.xyx * vec3(0.1031,0.1030,0.0973));
         h += dot(h,h.yzx + 33.33);
@@ -69,6 +70,7 @@ export function buildLake(world, water, height) {
         vec2 star = (fract(p/2.5)-.2-.60*vec2(hash(cell),hash(cell+7.)))*2.5;
         float pulse = smoothstep(.83,1.,sin(t*2.4+hash(cell+12.)*42.));
         c += vec3(.98,1.,.86)*pulse*(1.-smoothstep(.22,.235,length(star)))*stripe(star.x*star.y,.0015);
+        c = mix(c * uLight, uFogC, smoothstep(uFog.x, uFog.y, 1. / gl_FragCoord.w));
         gl_FragColor = vec4(c, mix(.52,.98,smoothstep(-.02,.36,d)));
         #include <colorspace_fragment>
       }`,

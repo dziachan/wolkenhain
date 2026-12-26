@@ -1,10 +1,10 @@
 // Gemalte Canvas-Texturen: Boden, Wände, Häuser, Effekte.
 import { mulberry32, fbm, valueNoise, smoothstep } from '../../shared/rng.js';
 import { PADDOCK } from '../../shared/town.js';
-import { PATHS, TOWN, LAKE, WORLD, zoneWeights } from '../../shared/maps.js';
+import { PATHS, TOWN, LAKE, WORLD, REGIONS, zoneWeights, seaAt, pondAt } from '../../shared/maps.js';
 import { shade, mix, makeCanvas, circ, ell, fill, rrect, rgrad, vgrad } from './paint.js';
 
-const GS = 2560;              // Kantenlänge der Bodentextur in Pixeln
+const GS = 3584;              // Kantenlänge der Bodentextur in Pixeln
 const PX = GS / WORLD;        // Pixel pro Welteinheit
 
 // ------------------------------------------------------------ Oberwelt-Boden
@@ -13,39 +13,48 @@ export function paintOverworldGround(map) {
   const c = makeCanvas(S, S);
   const ctx = c.getContext('2d');
   // 1) Grundfarben in niedriger Auflösung, weich hochskaliert
-  const LR = 560;
+  const LR = 672;
   const low = makeCanvas(LR, LR);
   const lctx = low.getContext('2d');
   const img = lctx.createImageData(LR, LR);
-  // gedämpfte, gemalte Töne (Salbeigrün, Ocker, Moos) statt Neon
-  const meadow = [112, 158, 78], meadowL = [164, 178, 96], forest = [74, 118, 62], forestD = [50, 88, 54];
-  const hillG = [150, 160, 98], rock = [176, 164, 138], moor = [92, 108, 88], moorD = [66, 84, 80], moorP = [108, 100, 116];
-  const sand = [222, 200, 150], lakebed = [74, 132, 140];
-  const ochre = [196, 170, 92], earth = [128, 112, 72];
+  const mix3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+  // Jede Region malt ihren eigenen Boden: n1 = grobe Flecken, n2 = feine, patch = weite Flächen
+  const PAINT = {
+    meadow: (n1, n2, patch) => mix3(mix3([106, 164, 74], [160, 188, 92], smoothstep(0.35, 0.75, n1)), [204, 184, 96], smoothstep(0.58, 0.72, patch) * 0.45),
+    autumn: (n1, n2, patch) => mix3(mix3([164, 142, 76], [204, 176, 98], smoothstep(0.35, 0.7, n1)), [166, 106, 62], smoothstep(0.52, 0.7, patch) * 0.55),
+    forest: (n1, n2, patch) => mix3(mix3([34, 58, 50], [54, 88, 60], smoothstep(0.35, 0.7, n1)), mix3([74, 62, 52], [92, 122, 62], n2), smoothstep(0.5, 0.66, patch) * 0.65),
+    hills: (n1, n2, patch) => mix3(mix3([180, 106, 74], [214, 150, 106], smoothstep(0.35, 0.68, n1)), [222, 184, 136], smoothstep(0.54, 0.7, patch) * 0.8),
+    moor: (n1, n2, patch) => mix3(mix3([58, 66, 50], [86, 92, 60], smoothstep(0.35, 0.7, n1)), mix3([66, 54, 46], [98, 78, 104], n2), smoothstep(0.5, 0.64, patch) * 0.7),
+    frost: (n1, n2, patch) => mix3(mix3([186, 206, 234], [220, 232, 246], smoothstep(0.32, 0.62, n1)), [160, 184, 216], smoothstep(0.56, 0.72, patch) * 0.6),
+    coast: (n1, n2, patch) => mix3([216, 196, 154], [228, 212, 176], smoothstep(0.35, 0.7, n1)),
+  };
+  const sand = [220, 200, 158], lakebed = [74, 132, 140];
   for (let j = 0; j < LR; j++)
     for (let i = 0; i < LR; i++) {
       const x = (i + 0.5) * (WORLD / LR), z = (j + 0.5) * (WORLD / LR);
-      const w = zoneWeights(x, z);
-      const n1 = fbm(x / 9, z / 9, 21, 3), n2 = valueNoise(x / 3.5, z / 3.5, 33);
-      const mix3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+      const w = zoneWeights(x, z), n1 = fbm(x / 9, z / 9, 21, 3), n2 = valueNoise(x / 3.5, z / 3.5, 33), patch = fbm(x / 16, z / 16, 57, 3);
       let col = [0, 0, 0];
-      const add = (cc, k) => { col[0] += cc[0] * k; col[1] += cc[1] * k; col[2] += cc[2] * k; };
-      // Wiese mit Flecken aus gelbem Gras und dunklerem Klee
-      const patch = fbm(x / 16, z / 16, 57, 3);
-      add(mix3(mix3(meadow, meadowL, smoothstep(0.35, 0.75, n1)), ochre, smoothstep(0.58, 0.72, patch) * 0.55), w.meadow);
-      add(mix3([0, 0, 0], earth, 0), 0);
-      add(mix3(mix3(forestD, forest, smoothstep(0.3, 0.7, n1)), earth, smoothstep(0.62, 0.75, fbm(x / 6, z / 6, 61, 2)) * 0.45), w.forest);
-      add(mix3(hillG, rock, smoothstep(0.5, 0.68, fbm(x / 7, z / 7, 44, 3))), w.hills);
-      add(mix3(mix3(moorD, moor, n1), moorP, smoothstep(0.6, 0.8, n2) * 0.6), w.moor);
+      // Übergänge verzahnen sich in Zungen statt gleichmäßig zu verlaufen
+      let sum = 0; const e = {};
+      for (const k of REGIONS) if (w[k] > 0.02) sum += e[k] = Math.pow(w[k], 2.2) * (0.35 + valueNoise(x / 4.5, z / 4.5, k.length * 13 + 5) * 1.6);
+      for (const k in e) { const c = PAINT[k](n1, n2, patch); for (let q = 0; q < 3; q++) col[q] += c[q] * e[k] / sum; }
+      const sea = seaAt(x, z);
+      if (sea > -60) {
+        // Dünengras, trockener Sand, nasser Saum, Meeresgrund
+        col = mix3(col, [158, 180, 98], w.coast * smoothstep(-20, -30, sea + (n1 - 0.5) * 24) * smoothstep(0.4, 0.6, valueNoise(x / 7, z / 7, 18)) * 0.8);
+        col = mix3(col, sand, smoothstep(-26, -14, sea));
+        col = mix3(col, [186, 158, 116], smoothstep(-3.4, -1.2, sea));
+        col = mix3(col, [120, 190, 176], smoothstep(1, 7, sea)); col = mix3(col, [38, 104, 136], smoothstep(8, 26, sea));
+      } else if (w.coast > 0.2) col = mix3(col, [158, 180, 98], w.coast * smoothstep(0.35, 0.6, patch) * 0.85);
+      const pond = pondAt(x, z, 4);
+      if (pond) { const dp = Math.hypot(pond.x - x, pond.z - z) - pond.r; col = pond.ice ? mix3(col, [150, 196, 226], smoothstep(1.5, -1, dp)) : mix3(col, dp < 0 ? [34, 42, 34] : [58, 50, 40], smoothstep(4, 0.5, dp)); }
       const dl = Math.hypot(x - LAKE.x, z - LAKE.z);
       if (dl < LAKE.r + 5) {
         const t = smoothstep(LAKE.r + 5, LAKE.r + 1.5, dl);
         col = mix3(col, sand, t);
         if (dl < LAKE.r) col = mix3(col, lakebed, smoothstep(LAKE.r, LAKE.r - 3, dl));
       }
-      const edge = Math.min(x, z, WORLD - x, WORLD - z);
-      if (edge < 10) col = mix3(col, [70, 120, 60], smoothstep(10, 4, edge) * 0.5);
-      const v = (n2 - 0.5) * 14;
+      const v = (n2 - 0.5) * 12;
       const k = (j * LR + i) * 4;
       img.data[k] = col[0] + v; img.data[k + 1] = col[1] + v; img.data[k + 2] = col[2] + v * 0.6; img.data[k + 3] = 255;
     }
@@ -57,69 +66,60 @@ export function paintOverworldGround(map) {
   const rnd = mulberry32(99);
   const P = (v) => v * PX;
 
-  // 2) Grasbüschel, Blumen, Kleeblätter, Laub, Steinchen
-  for (let k = 0; k < 62000; k++) {
-    const x = rnd() * WORLD, z = rnd() * WORLD;
-    const w = zoneWeights(x, z);
-    const r = rnd();
-    const px = P(x), pz = P(z);
-    if (Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r + 2) continue;
-    if (w.meadow + w.forest > 0.5) {
-      if (r < 0.55) {
-        ctx.strokeStyle = rnd() < 0.5 ? 'rgba(58,96,44,0.19)' : 'rgba(196,206,128,0.24)';
-        ctx.lineWidth = 1.4;
-        ctx.beginPath();
-        for (let b = 0; b < 3; b++) { ctx.moveTo(px + b * 2 - 2, pz); ctx.lineTo(px + b * 2 - 3 + rnd() * 2, pz - 4 - rnd() * 4); }
-        ctx.stroke();
-      } else if (r < 0.72 && w.forest > 0.5) {
-        ell(ctx, px, pz, 3, 1.8, rnd() * 3); fill(ctx, rnd() < 0.5 ? 'rgba(200,140,60,0.32)' : 'rgba(120,90,40,0.5)');
-      } else if (r < 0.75) {
-        for (let p = 0; p < 3; p++) { circ(ctx, px + (p - 1) * 2.4, pz + (p === 1 ? -2 : 0), 2); fill(ctx, 'rgba(70,150,50,0.6)'); }
-      }
-    } else if (w.hills > 0.5) {
-      if (r < 0.4) { ell(ctx, px, pz, 1.5 + rnd() * 2.5, 1 + rnd() * 1.5, rnd() * 3); fill(ctx, rnd() < 0.5 ? 'rgba(150,140,120,0.7)' : 'rgba(215,205,180,0.7)'); }
-      else if (r < 0.6) { ctx.strokeStyle = 'rgba(110,150,60,0.5)'; ctx.lineWidth = 1.3; ctx.beginPath(); ctx.moveTo(px, pz); ctx.lineTo(px + 1, pz - 5); ctx.moveTo(px + 2, pz); ctx.lineTo(px + 3.5, pz - 4); ctx.stroke(); }
-    } else if (w.moor > 0.5) {
-      if (r < 0.04) { ell(ctx, px, pz, 8 + rnd() * 14, 4 + rnd() * 7, rnd() * 3); fill(ctx, 'rgba(50,80,90,0.45)'); }
-      else if (r < 0.4) { ctx.strokeStyle = 'rgba(40,70,60,0.5)'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(px, pz); ctx.lineTo(px - 1, pz - 5); ctx.moveTo(px + 2, pz); ctx.lineTo(px + 2, pz - 6); ctx.stroke(); }
-      else if (r < 0.45) { circ(ctx, px, pz, 1.2); fill(ctx, 'rgba(180,140,255,0.6)'); }
-    }
+  // 2) Kleine Pinselspuren, jede Region mit eigenen: Grasbüschel, Laub, Risse, Wellen im Sand, Schneeverwehungen
+  const stroke = (color, width, pts) => { ctx.strokeStyle = color; ctx.lineWidth = width; ctx.beginPath(); pts.forEach(([a, b], i) => (i ? ctx.lineTo(a, b) : ctx.moveTo(a, b))); ctx.stroke(); };
+  ctx.lineCap = 'round';
+  for (let k = 0; k < 105000; k++) {
+    const x = rnd() * WORLD, z = rnd() * WORLD, r = rnd(), r2 = rnd(), r3 = rnd(), px = P(x), pz = P(z), sea = seaAt(x, z);
+    if (sea > -2 || Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r + 2 || pondAt(x, z, 1)) continue;
+    const w = zoneWeights(x, z); let zone = 'meadow', q = r3;
+    for (const n of REGIONS) { if (q < w[n]) { zone = n; break; } q -= w[n]; }
+    const tuft = (a, b) => { ctx.strokeStyle = r2 < 0.5 ? a : b; ctx.lineWidth = 1.4; ctx.beginPath(); for (let i = 0; i < 4; i++) { const o = i * 2.6 - 4 + rnd() * 2, y = pz + rnd() * 3; ctx.moveTo(px + o, y); ctx.lineTo(px + o * 1.7 + rnd() * 2, y - 4 - rnd() * 6); } ctx.stroke(); };
+    if (zone === 'meadow') {
+      if (r < 0.55) tuft('rgba(58,96,44,0.19)', 'rgba(206,220,128,0.26)');
+      else if (r < 0.6) for (let p = 0; p < 3; p++) { circ(ctx, px + (p - 1) * 2.4, pz + (p === 1 ? -2 : 0), 2); fill(ctx, 'rgba(70,150,50,0.6)'); }
+    } else if (zone === 'autumn') {
+      if (r < 0.4) tuft('rgba(140,84,30,0.3)', 'rgba(255,226,140,0.35)');
+      else if (r < 0.85) { ell(ctx, px, pz, 2 + r2 * 2.2, 1.4 + r2, r3 * 3); fill(ctx, ['rgba(206,92,48,0.5)', 'rgba(236,178,74,0.55)', 'rgba(146,66,44,0.42)', 'rgba(244,216,120,0.5)'][k % 4]); }
+    } else if (zone === 'forest') {
+      if (r < 0.35) tuft('rgba(16,36,32,0.4)', 'rgba(110,168,110,0.25)');
+      else if (r < 0.55) { ell(ctx, px, pz, 3, 1.8, r3 * 3); fill(ctx, r2 < 0.5 ? 'rgba(120,86,56,0.4)' : 'rgba(72,52,42,0.5)'); }
+      else if (r < 0.62) { ell(ctx, px, pz, 7 + r2 * 12, 4 + r3 * 7, r2 * 3); fill(ctx, 'rgba(96,142,70,0.2)'); }
+      else if (r < 0.65) stroke('rgba(40,28,28,0.45)', 2.5, [[px, pz], [px + 8 + r2 * 10, pz + r3 * 8 - 4], [px + 20 + r2 * 14, pz + r3 * 20 - 10]]);
+    } else if (zone === 'hills') {
+      if (r < 0.22) { ell(ctx, px, pz, 1.5 + r2 * 2.5, 1 + r3 * 1.5, r2 * 3); fill(ctx, r3 < 0.5 ? 'rgba(134,62,40,0.55)' : 'rgba(250,206,150,0.6)'); }
+      else if (r < 0.3) { let a = r2 * 6.28, x0 = px, z0 = pz; const pts = [[x0, z0]]; for (let i = 0; i < 4; i++) { a += (rnd() - 0.5) * 1.8; x0 += Math.cos(a) * (5 + r3 * 7); z0 += Math.sin(a) * (5 + r3 * 7); pts.push([x0, z0]); } stroke('rgba(116,48,34,0.4)', 1.4, pts); }
+      else if (r < 0.42) stroke(r2 < 0.5 ? 'rgba(255,220,164,0.25)' : 'rgba(168,76,46,0.22)', 3 + r3 * 4, [[px, pz], [px + 26 + r2 * 30, pz + r3 * 6 - 3]]);
+    } else if (zone === 'moor') {
+      if (r < 0.06) { ell(ctx, px, pz, 8 + r2 * 14, 4 + r3 * 7, r2 * 3); fill(ctx, 'rgba(26,38,36,0.45)'); }
+      else if (r < 0.38) tuft('rgba(26,36,28,0.5)', 'rgba(150,152,84,0.32)');
+      else if (r < 0.43) { circ(ctx, px, pz, 1.2); fill(ctx, 'rgba(180,140,255,0.6)'); }
+    } else if (zone === 'frost') {
+      if (r < 0.2) { ell(ctx, px, pz, 10 + r2 * 22, 3 + r3 * 5, 0.3 + r2 * 0.4); fill(ctx, r3 < 0.55 ? 'rgba(248,252,255,0.35)' : 'rgba(136,166,208,0.2)'); }
+      else if (r < 0.27) { circ(ctx, px, pz, 1 + r2); fill(ctx, '#ffffff'); }
+      else if (r < 0.285) { ell(ctx, px, pz, 3 + r2 * 4, 2 + r3 * 2, r2 * 3); fill(ctx, 'rgba(112,130,164,0.55)'); }
+    } else if (sea > -30 && r < 0.2) stroke(r2 < 0.5 ? 'rgba(255,244,212,0.4)' : 'rgba(186,152,100,0.28)', 1.8, [[px, pz], [px + 9, pz + 2.5], [px + 18, pz + 0.5], [px + 28, pz + 3]]);
+    else if (r < 0.32) { circ(ctx, px, pz, 0.8 + r2 * 1.2); fill(ctx, r3 < 0.6 ? 'rgba(168,136,92,0.4)' : 'rgba(255,250,238,0.8)'); }
+    else if (sea < -24 && r < 0.6) tuft('rgba(98,136,66,0.3)', 'rgba(232,232,160,0.35)');
   }
 
-  // 3) Wege
-  const strokePaths = (width, color) => {
-    ctx.strokeStyle = color;
-    ctx.lineWidth = P(width);
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    for (const path of PATHS) {
-      ctx.beginPath();
-      path.forEach(([x, z], i) => {
-        // leicht geschwungen
-        if (i === 0) ctx.moveTo(P(x), P(z));
-        else {
-          const [px0, pz0] = path[i - 1];
-          const mx = (px0 + x) / 2 + (valueNoise(x, z, 5) - 0.5) * 3, mz = (pz0 + z) / 2 + (valueNoise(z, x, 6) - 0.5) * 3;
-          ctx.quadraticCurveTo(P(mx), P(mz), P(x), P(z));
-        }
-      });
-      ctx.stroke();
+  // 3) Wege in der Farbe der Region: gestampfte Erde, Sand, roter Staub, ausgetretener Schnee, Knüppeldamm
+  const ROAD = { meadow: [[190, 158, 110], [214, 186, 140]], coast: [[202, 170, 120], [224, 196, 148]], autumn: [[150, 116, 78], [186, 154, 108]], forest: [[78, 66, 56], [104, 88, 70]], hills: [[166, 84, 56], [240, 182, 124]], moor: [[62, 52, 44], [98, 82, 62]], frost: [[140, 160, 194], [176, 194, 220]] };
+  const spots = [];
+  for (const path of PATHS) path.forEach(([x, z], i) => {
+    if (!i) return;
+    const [x0, z0] = path[i - 1], mx = (x0 + x) / 2 + (valueNoise(x, z, 5) - 0.5) * 3, mz = (z0 + z) / 2 + (valueNoise(z, x, 6) - 0.5) * 3, n = Math.ceil(Math.hypot(x - x0, z - z0) * 1.6);
+    for (let k = 0; k <= n; k++) {
+      const t = k / n, u = 1 - t, a = u * u * x0 + 2 * u * t * mx + t * t * x, b = u * u * z0 + 2 * u * t * mz + t * t * z, w = zoneWeights(a, b), c = [[0, 0, 0], [0, 0, 0]];
+      for (const r of REGIONS) for (const q of [0, 1]) for (let i = 0; i < 3; i++) c[q][i] += w[r] * ROAD[r][q][i];
+      spots.push({ x: a, z: b, c: c.map((v) => v.map(Math.round).join(',')), dir: Math.atan2(z - z0, x - x0), moor: w.moor > 0.6, k });
     }
-  };
-  strokePaths(6.6, 'rgba(120,110,70,0.28)');
-  strokePaths(5.4, 'rgba(176,148,96,0.55)');
-  strokePaths(4.6, '#c9ab7c');
-  strokePaths(3.2, '#d6ba8c');
-  for (const path of PATHS)
-    for (let i = 0; i < path.length - 1; i++) {
-      const [x1, z1] = path[i], [x2, z2] = path[i + 1];
-      const L = Math.hypot(x2 - x1, z2 - z1);
-      for (let k = 0; k < L * 1.4; k++) {
-        const t = rnd();
-        const x = x1 + (x2 - x1) * t + (rnd() - 0.5) * 4, z = z1 + (z2 - z1) * t + (rnd() - 0.5) * 4;
-        ell(ctx, P(x), P(z), 1.2 + rnd() * 2, 1 + rnd(), rnd() * 3); fill(ctx, rnd() < 0.5 ? 'rgba(150,118,74,0.6)' : 'rgba(234,218,184,0.65)');
-      }
-    }
+  });
+  for (const [r, q, a] of [[3, 0, 0.05], [2.6, 0, 0.12], [2.2, 1, 0.35], [1.7, 1, 0.6]]) for (const s of spots) { circ(ctx, P(s.x), P(s.z), P(r * (0.94 + valueNoise(s.x, s.z, 9) * 0.14))); fill(ctx, `rgba(${s.c[q]},${a})`); }
+  for (const s of spots) {
+    if (s.moor && s.k % 2 === 0) { ctx.save(); ctx.translate(P(s.x), P(s.z)); ctx.rotate(s.dir); rrect(ctx, -3.6, -P(1.9), 7.2, P(3.8), 2); fill(ctx, ['#7a6248', '#6a543e', '#86704e'][s.k % 3]); ctx.restore(); continue; }
+    for (let k = 0; k < 2; k++) { ell(ctx, P(s.x + (rnd() - 0.5) * 4), P(s.z + (rnd() - 0.5) * 4), 1.2 + rnd() * 2, 1 + rnd(), rnd() * 3); fill(ctx, rnd() < 0.5 ? `rgba(${s.c[0]},0.7)` : 'rgba(255,244,220,0.4)'); }
+  }
 
   // 4) Stadtplatz mit Pflastersteinen
   const tx = P(TOWN.x), tz = P(TOWN.z);

@@ -1,7 +1,7 @@
 // Große Karte (Taste M): gezeichnete Übersicht der Welt, der Inseln und der Dungeons.
 // Zeigt dich, deine Gruppe (auch in anderen Karten: dann am Eingang), Aufträge, Orte und Eingänge.
 // Der Untergrund entsteht einmal je Karte aus denselben Daten wie die 3D-Welt, alles Bewegliche liegt darüber.
-import { getMap, instDef, zoneWeights, zoneAt, pavedAt, PATHS, ZONES, TOWN, LAKE, DUNGEONS } from '../../shared/maps.js';
+import { getMap, instDef, REGIONS, PONDS, seaAt, zoneWeights, zoneAt, pavedAt, PATHS, ZONES, TOWN, LAKE, DUNGEONS } from '../../shared/maps.js';
 import { findPath } from '../../shared/path.js';
 import { NPCS } from '../../shared/data/npcs.js';
 import { MOBS } from '../../shared/data/mobs.js';
@@ -31,19 +31,29 @@ const STAMP = {
   fountain: (c) => { blob(c, 0, 0, 6, '#d8d2c4', INK, 1); blob(c, 0, 0, 4, '#69c8f0', '', 0); blob(c, 0, -1, 1.4, '#fff', '', 0); },
   stall: (c) => { poly(c, [[-5, 0], [-5, -5], [5, -5], [5, 0]], '#c98a4c', INK, 0.8); poly(c, [[-6.5, -4], [-5, -8.5], [5, -8.5], [6.5, -4]], '#fff3dc', INK, 0.8); },
 };
-const SIZE = { tree: 0.86, pine: 0.8, blossom: 0.9, deadtree: 0.8, rock: 0.62, bigshroom: 0.95, crystal: 0.95 };
+const crown = (col, dark) => (c) => { c.fillStyle = '#6a4a30'; c.fillRect(-1, -4, 2, 4); blob(c, 0, -7.5, 4.6, dark, INK, 0.8); blob(c, -0.8, -8.6, 3.2, col, '', 0); };
+const cone = (col, cap) => (c) => { c.fillStyle = '#5a4236'; c.fillRect(-0.8, -3, 1.6, 3); poly(c, [[-4.4, -2.4], [0, -13], [4.4, -2.4]], col, INK, 0.8); if (cap) poly(c, [[-2.3, -7.5], [0, -13], [2.3, -7.5], [0, -6.4]], cap, '', 0); };
+Object.assign(STAMP, {
+  maple: crown('#f6a13a', '#d0602a'), birch: crown('#fbdc62', '#e0a838'), ancient: (c) => { c.scale(1.5, 1.5); crown('#4a9074', '#235448')(c); }, darkpine: cone('#2f6a5a'), willow: crown('#8a9460', '#5a6446'),
+  snowpine: cone('#5c8c90', '#ffffff'), icepeak: (c) => { c.scale(2, 2); poly(c, [[-7, 0], [0, -13], [7, 0]], '#8ea2c4', INK, 0.6); poly(c, [[-3, -7.5], [0, -13], [3, -7.5], [1, -6], [-1, -8]], '#ffffff', '', 0); }, icecrystal: (c) => poly(c, [[-2, 0], [-2.4, -5], [0, -9], [2.4, -5], [2, 0]], '#bfe8ff'),
+  mesa: (c) => { c.scale(1.4, 1.4); poly(c, [[-6, 0], [-4.8, -7], [4.8, -7], [6, 0]], '#cc6a44', INK, 0.8); c.fillStyle = '#eeb47a'; c.fillRect(-5.2, -4.8, 10.4, 1.4); c.fillRect(-4.8, -7, 9.6, 1.2); }, cactus: (c) => { c.strokeStyle = '#4c8c58'; c.lineWidth = 1.8; c.lineCap = 'round'; c.beginPath(); c.moveTo(0, 0); c.lineTo(0, -8); c.moveTo(0, -3); c.lineTo(3, -3); c.lineTo(3, -6); c.moveTo(0, -4); c.lineTo(-3, -4); c.lineTo(-3, -6.5); c.stroke(); },
+  palm: (c) => { c.strokeStyle = '#9a7046'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(0, 0); c.quadraticCurveTo(0.5, -5, 2, -8); c.stroke(); c.strokeStyle = '#3f9a56'; c.lineWidth = 1.7; for (const a of [-2.9, -2.2, -1.3, -0.6, 0.1]) { c.beginPath(); c.moveTo(2, -8); c.quadraticCurveTo(2 + Math.cos(a) * 4, -9 + Math.sin(a) * 3, 2 + Math.cos(a) * 6, -6.5 + Math.sin(a) * 2); c.stroke(); } },
+  haybale: (c) => blob(c, 0, -2, 2.6, '#e8c25a', INK, 0.7), grave: (c) => { c.fillStyle = '#8c9298'; c.fillRect(-1.4, -5, 2.8, 5); c.fillRect(-2.8, -4, 5.6, 1.4); }, redrock: (c) => poly(c, [[-4, 0], [-3, -4], [1, -5.5], [4.5, -2], [4, 0]], '#c86a44'),
+});
+const SIZE = { redrock: 0.5, ancient: 0.8, tree: 0.86, pine: 0.8, blossom: 0.9, deadtree: 0.8, rock: 0.62, bigshroom: 0.95, crystal: 0.95 };
 
 // ------------------------------------------------------------------ Untergrund
 const PX = 6;   // Bildpunkte je Meter in der Vorlage
 function paintWorld(map) {
   const { w, h } = map, [g, gc] = cnv(w, h), img = gc.createImageData(w, h), H = new Float32Array(w * h);
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) H[j * w + i] = map.heightAt(i + 0.5, j + 0.5);
-  const COL = { meadow: [168, 214, 112], forest: [112, 176, 96], hills: [214, 194, 138], moor: [146, 150, 146] };
+  const COL = { meadow: [168, 214, 112], forest: [74, 128, 104], hills: [226, 146, 100], moor: [128, 132, 104], autumn: [238, 190, 96], coast: [244, 226, 176], frost: [236, 244, 253] };
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
-    const z = zoneWeights(i + 0.5, j + 0.5), sum = z.moor + z.forest + z.hills + z.meadow || 1; let c = [0, 0, 0];
-    for (const k in COL) c = c.map((v, q) => v + COL[k][q] * z[k] / sum);
+    const z = zoneWeights(i + 0.5, j + 0.5), sea = seaAt(i + 0.5, j + 0.5); let c = [0, 0, 0];
+    for (const k of REGIONS) c = c.map((v, q) => v + COL[k][q] * z[k]);
+    if (sea > 0) c = mix([126, 214, 226], [54, 146, 200], Math.min(1, sea / 26)); else if (sea > -2) c = [255, 250, 232];
     if (pavedAt(i + 0.5, j + 0.5)) c = [226, 208, 166]; else if (Math.hypot(i - TOWN.x, j - TOWN.z) < 31) c = mix(c, [190, 220, 130], 0.7);
-    const a = H[j * w + i], b = H[Math.max(0, j - 2) * w + Math.max(0, i - 2)], light = 1 + Math.max(-0.2, Math.min(0.16, (a - b) * 0.085)) + (hash(i, j) - 0.5) * 0.035;
+    const a = H[j * w + i], b = H[Math.max(0, j - 2) * w + Math.max(0, i - 2)], light = sea > 0 ? 1 : 1 + Math.max(-0.2, Math.min(0.16, (a - b) * 0.085)) + (hash(i, j) - 0.5) * 0.035;
     img.data.set([c[0] * light, c[1] * light, c[2] * light, 255], (j * w + i) * 4);
   }
   gc.putImageData(img, 0, 0);
@@ -54,8 +64,9 @@ function paintWorld(map) {
   for (const [col, wd] of [['rgba(110,74,40,.55)', 5], ['#ecd3a0', 3.8]]) { x.strokeStyle = col; x.lineWidth = wd; PATHS.forEach(line); }
   for (const [r, col] of [[LAKE.r + 2.2, '#f3dfac'], [LAKE.r + 0.6, '#5fbfe6'], [LAKE.r - 4, '#46a6d8']]) blob(x, LAKE.x, LAKE.z, r, col, 'rgba(60,50,30,.5)', r > LAKE.r + 1 ? 0.5 : 0);
   x.strokeStyle = 'rgba(255,255,255,.75)'; x.lineWidth = 0.6; for (const [a, b] of [[-6, -5], [5, 2], [-3, 7], [6, -8]]) { x.beginPath(); x.moveTo(LAKE.x + a - 2, LAKE.z + b); x.quadraticCurveTo(LAKE.x + a, LAKE.z + b - 1.4, LAKE.x + a + 2, LAKE.z + b); x.stroke(); }
+  for (const p of PONDS) blob(x, p.x, p.z, p.r, p.ice ? '#a9dcf4' : '#4e6460', p.ice ? 'rgba(255,255,255,.9)' : 'rgba(40,44,36,.5)', 0.8);
   // Kulisse von hinten nach vorn stempeln; der Wald wird ausgedünnt, damit man die Karte noch lesen kann
-  const list = map.decor.filter((d) => STAMP[d.t] && (d.t !== 'tree' && d.t !== 'pine' && d.t !== 'deadtree' && d.t !== 'rock' || hash(d.x, d.z) < (d.t === 'rock' ? 0.45 : 0.8))).sort((a, b) => a.z - b.z);
+  const list = map.decor.filter((d) => STAMP[d.t] && (d.t !== 'tree' && d.t !== 'pine' && d.t !== 'deadtree' && d.t !== 'rock' && d.t !== 'redrock' && d.t !== 'palm' && d.t !== 'snowpine' || hash(d.x, d.z) < (d.t === 'rock' || d.t === 'redrock' ? 0.4 : 0.75))).sort((a, b) => a.z - b.z);
   const cache = {}, U = 4;
   list.forEach((d) => {
     const key = d.t + (d.roof || ''), s = 0.36 * (SIZE[d.t] || 1) * (0.85 + hash(d.z, d.x) * 0.35);
@@ -109,7 +120,7 @@ const PAINT = new Map();
 const picture = (map) => { if (!PAINT.has(map.id)) PAINT.set(map.id, map.id === 'welt' ? paintWorld(map) : paintArea(map)); return PAINT.get(map.id); };
 
 // ------------------------------------------------------------------ Fenster
-const LABELS = [['forest', 62, 142], ['hills', 262, 206], ['moor', 92, 56], ['meadow', 92, 262]];
+const LABELS = [['forest', 66, 186], ['hills', 372, 184], ['moor', 66, 58], ['meadow', 76, 268], ['autumn', 166, 158], ['coast', 262, 384], ['frost', 330, 40]];
 // Totenkopf für Elite-Gegner, auch in der kleinen Karte
 export function skull(c, x, y, r) {
   c.save(); c.translate(x, y); c.scale(r / 10, r / 10); c.lineJoin = 'round';

@@ -99,6 +99,8 @@ export const TELEPORTS = [
   { id: 'wald', name: 'Flüsterwald · Wurzelhöhle', map: 'welt', x: 48, z: 116 },
   { id: 'huegel', name: 'Kieselhügel', map: 'welt', x: 240, z: 179 },
   { id: 'moor', name: 'Nebelmoor · Gruft', map: 'welt', x: 160, z: 40 },
+  { id: 'kueste', name: 'Perlenküste · Korallentempel', map: 'welt', x: 330, z: 341 },
+  { id: 'frost', name: 'Frostgipfel · Frostzitadelle', map: 'welt', x: 396, z: 76 },
 ];
 
 // Aufträge in Wolkenhain und den umliegenden Gebieten.
@@ -183,17 +185,17 @@ export const QUESTS = {
   q_gruft: { name: 'Der Knochenkönig', lvl: 18, kill: 'knochenkoenig', n: 1, after: 'q_moorweg', xp: 6000, gold: 900, items: [['trank_gross', 5], ['funkelstein', 4]],
     text: 'Unter Nachtfels erwacht der Knochenkönig Varkh. Das schafft niemand allein!' },
   q_tempel: { name: 'Die Gezeitenkönigin', lvl: 14, kill: 'nerissa', n: 1, after: 'q_hoehle', xp: 3200, gold: 520, items: [['trank', 6], ['funkelstein', 3]],
-    text: 'Fischer am Glitzersee sehen nachts ein türkises Leuchten unter dem Wasser. Dort liegt ein versunkener Tempel – und seine Königin duldet keine Gäste. Geh nicht allein!' },
+    text: 'Fischer an der Perlenküste sehen nachts ein türkises Leuchten unter dem Wasser. Dort liegt ein versunkener Tempel – und seine Königin duldet keine Gäste. Geh nicht allein!' },
   q_frost: { name: 'Der Frostkönig', lvl: 25, kill: 'glazius', n: 1, after: 'q_gruft', xp: 12000, gold: 1600, items: [['trank_gross', 6], ['funkelstein', 5]],
-    text: 'Im Nordosten, wo die Kieselhügel ins Gebirge gehen, steht eine Festung aus ewigem Eis. Frostkönig Glazius lässt die Hügel erfrieren. Stellt eine starke Gruppe zusammen!' },
+    text: 'Hoch oben in den Frostgipfeln, ganz im Nordosten, steht eine Festung aus ewigem Eis. Frostkönig Glazius lässt die Hügel erfrieren. Stellt eine starke Gruppe zusammen!' },
   // ---- Ab Stufe 24: Pass, Frost und Himmel ----
   q_pass: { name: 'Steine auf dem Pass', lvl: 24, giver: 'wache', kill: 'steingolem', n: 12, xp: 7600, gold: 980, items: [['trank_gross', 5]],
     text: 'Am Nordpass wandern die Felsen. Zwölf Steingolems weniger, und die Karawanen kommen wieder durch.' },
   q_decken: { name: 'Decken für den Winter', lvl: 24, giver: 'hanni', type: 'bring', item: 'schattenfell', n: 10, xp: 7000, gold: 940, items: [['funkelstein', 3]],
     text: 'Die Tiere frieren, seit der Nordwind dreht. Zehn Schattenfelle, und jedes Pferd bekommt eine Decke.',
     done: 'Riecht ein bisschen nach Moor. Aber warm! Danke dir von uns allen.' },
-  q_atem: { name: 'Atem aus Eis', lvl: 25, giver: 'elara', type: 'explore', at: { x: 298, z: 108, r: 9 }, where: 'das Tor der Frostzitadelle im Nordosten der Kieselhügel', xp: 7800, gold: 900, items: [['mana', 6]],
-    text: 'In den Kieselhügeln schneit es im Sommer. Folge der Kälte nach Nordosten und sag mir, woher sie kommt.',
+  q_atem: { name: 'Atem aus Eis', lvl: 25, giver: 'elara', type: 'explore', at: { x: 392, z: 67, r: 10 }, where: 'das Tor der Frostzitadelle in den Frostgipfeln', xp: 7800, gold: 900, items: [['mana', 6]],
+    text: 'Der Schnee der Frostgipfel kriecht jeden Tag weiter ins Tal. Folge der Straße nach Nordosten und sag mir, woher sie kommt.',
     done: 'Eine ganze Festung aus Eis … Dann ist Glazius wirklich zurück.' },
   q_rudel: { name: 'Weiße Wölfe', lvl: 25, giver: 'wache', after: 'q_atem', kill: 'frostwolf', n: 8, xp: 9000, gold: 1100, items: [['trank_gross', 6]],
     text: 'Aus der Zitadelle kommen nachts Wölfe mit Augen wie Laternen. Jagt acht Frostwölfe, bevor sie die Höfe erreichen.' },
@@ -218,7 +220,7 @@ export const QUESTS = {
   q_grab: { name: 'Wer wacht am Drachengrab?', lvl: 28, giver: 'elara', type: 'explore', at: { x: 212, z: 130, r: 11 }, where: 'die Ostseite des Drachengrabs', xp: 10200, gold: 1300, items: [['schutzrolle', 1]],
     text: 'Am Drachengrab geht nachts jemand auf und ab, der seit dreihundert Jahren tot ist. Schau aus der Ferne, wer es ist.',
     done: 'Aldric … Er hat geschworen, das Grab zu hüten. Niemand hat ihm gesagt, dass er aufhören darf.' },
-  q_grollen: { name: 'Der Berg grollt', lvl: 29, giver: 'bruno', type: 'explore', at: { x: 300, z: 186, r: 11 }, where: 'die Kristallnadeln im Osten der Kieselhügel', xp: 10800, gold: 1400, items: [['funkelstein', 5]],
+  q_grollen: { name: 'Der Berg grollt', lvl: 29, giver: 'bruno', type: 'explore', at: { x: 300, z: 186, r: 11 }, where: 'die Kristallnadeln in den Kieselhügeln', xp: 10800, gold: 1400, items: [['funkelstein', 5]],
     text: 'Meine Ambosse zittern, wenn im Osten der Boden bebt. Irgendwas Großes läuft bei den Kristallnadeln herum. Sieh nach!',
     done: 'Ein Berg, der läuft?! Mit dem würde ich gern mal ein Wort reden. Oder du.' },
   q_sterne: { name: 'Sternenschauer', map: 'himmel', giver: 'avia', lvl: 29, after: 'q_nachtlicht', kill: 'sterngeist', n: 14, xp: 13500, gold: 1600, items: [['schutzrolle', 1], ['funkelstein', 3]],
@@ -282,7 +284,7 @@ export const QUESTS = {
     text: 'Mit fünf Geisteressenzen der Moorgeister kann ich Weglaternen für die Nebelnächte brauen.' },
   q_knochen: { name: 'Klappernde Patrouille', lvl: 18, giver: 'wache', kill: 'knochenwicht', n: 9, xp: 3300, gold: 500, items: [['trank_gross', 4]],
     text: 'Eine Patrouille aus Knochenwichten zieht durchs Moor. Halt sie auf, bevor sie den Pass erreicht.' },
-  q_hexenlicht: { name: 'Ein Haus ohne Schatten', lvl: 19, giver: 'lotte', after: 'q_nebel', type: 'explore', at: { x: 255, z: 60, r: 9 }, where: 'die Hütte der Moorhexe im Nordosten', xp: 3000, gold: 430, items: [['heimkehr', 3]],
+  q_hexenlicht: { name: 'Ein Haus ohne Schatten', lvl: 19, giver: 'lotte', after: 'q_nebel', type: 'explore', at: { x: 188, z: 40, r: 9 }, where: 'die Hütte der Moorhexe östlich der Gruft', xp: 3000, gold: 430, items: [['heimkehr', 3]],
     text: 'Eine meiner Laternen brennt am Haus der Moorhexe. Schau nach, ob das Licht noch grün ist.' },
   q_winter: { name: 'Ein Mantel aus Nacht', lvl: 20, giver: 'mira', type: 'bring', item: 'schattenfell', n: 5, xp: 4100, gold: 610, items: [['funkelstein', 3]],
     text: 'Die Wachen frieren auf dem Pass. Bring mir fünf Schattenfelle von Schattenwölfen.' },
@@ -293,7 +295,7 @@ export const QUESTS = {
   q_kerne: { name: 'Das Herz der Schmiede', lvl: 23, giver: 'bruno', type: 'bring', item: 'golemkern', n: 5, xp: 6200, gold: 860, items: [['funkelstein', 4]],
     text: 'Fünf Golemkerne von Steingolems halten die Esse einen ganzen Winter warm.' },
   q_herz: { name: 'Der erste Funke', lvl: 25, giver: 'bruno', after: 'q_kerne', kill: 'golemherz', n: 1, xp: 9800, gold: 1400, items: [['schutzrolle', 1], ['funkelstein', 3]],
-    text: 'Die Kerne schlagen im selben Takt. Sucht im Nordosten des Moors den Uralten Golem und legt ihn zur Ruhe.',
+    text: 'Die Kerne schlagen im selben Takt. Sucht am Rand der Frostgipfel den Uralten Golem und legt ihn zur Ruhe.',
     done: 'Hörst du das? Die Esse summt das Lied der Windsteine. Diese Schutzrolle gehört dir.' },
 };
 

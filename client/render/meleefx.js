@@ -174,7 +174,7 @@ export function airRing(fx, p, yaw, { r = 1.6, c = '#ffffff', life = 0.32, move 
 function turf(fx, x, z) {
   if (fx.game.map?.theme !== 'overworld') return '#a79c90';
   if (pavedAt(x, z)) return '#e0c99a';
-  return { forest: '#5f9448', hills: '#9aa85a', moor: '#6f8058' }[zoneAt(x, z)] || '#7fa552';
+  return { forest: '#5f9448', hills: '#c87a4c', moor: '#6f8058', autumn: '#c8963c', coast: '#e6cf98', frost: '#e4eefa' }[zoneAt(x, z)] || '#7fa552';
 }
 // Bodenplatten kippen nach außen auf und versinken wieder
 export function slabs(fx, x, z, { n = 9, r = 2.4, c = '#8f7350', h = 0.9, life = 1.3, dir = null, tilt = 0.75 } = {}) {

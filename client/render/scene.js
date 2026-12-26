@@ -50,9 +50,9 @@ export class Scene3D {
   initGrade() {
     this.rt = new THREE.WebGLRenderTarget(4, 4, { samples: Scene3D.MSAA[this.q], type: THREE.HalfFloatType });
     this.gradeMat = new THREE.ShaderMaterial({
-      uniforms: { tDiffuse: { value: this.rt.texture }, uRes: { value: new THREE.Vector2(1, 1) }, uSat: { value: 1.0 }, uDark: { value: 0 } },
+      uniforms: { tDiffuse: { value: this.rt.texture }, uRes: { value: new THREE.Vector2(1, 1) }, uSat: { value: 1.0 }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uDark: { value: 0 } },
       vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
-      fragmentShader: `uniform sampler2D tDiffuse; uniform vec2 uRes; uniform float uSat; uniform float uDark; varying vec2 vUv;
+      fragmentShader: `uniform sampler2D tDiffuse; uniform vec2 uRes; uniform float uSat; uniform vec3 uTint; uniform float uDark; varying vec2 vUv;
         float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
         void main(){
           vec3 lin = texture2D(tDiffuse, vUv).rgb;
@@ -60,6 +60,7 @@ export class Scene3D {
           vec3 c = pow(clamp(lin, 0.0, 1.0), vec3(1.0 / 2.2));
           float l = dot(c, vec3(0.299, 0.587, 0.114));
           c = mix(vec3(l), c, uSat);                                  // Sättigung (Oberwelt: kräftig, aber nicht grell)
+          c *= uTint;                                                 // Farbstimmung der Region
           c *= mix(vec3(1.05, 1.02, 0.96), vec3(1.0), uDark);         // warmes, helles Sonnenlicht
           c = mix(mix(vec3(0.05, 0.06, 0.07), vec3(0.03, 0.03, 0.06), uDark), vec3(1.0, 0.995, 0.97), c);   // weiche Tiefen, klare Lichter
           c = mix(c, c * c * (3.0 - 2.0 * c), 0.18 * (1.0 - uDark));   // etwas mehr Kontrast, wirkt frischer
@@ -89,6 +90,7 @@ export class Scene3D {
   setMood(kind) {
     const s = this.scene;
     this.mood = kind;
+    this.gradeMat?.uniforms.uTint.value.set(1, 1, 1); if (this.gradeMat) this.gradeMat.uniforms.uSat.value = 1;
     if (kind === 'overworld') {
       s.background = new THREE.Color('#bfe2f2');
       s.fog = new THREE.Fog('#e2eedc', 60, 150);

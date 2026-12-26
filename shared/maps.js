@@ -1,7 +1,10 @@
 // Karten: Oberwelt "Wolkenhain-Tal" und zwei Dungeons.
 // Deterministisch generiert — Server und Client erhalten exakt dasselbe Laufgitter.
-import { mulberry32, fbm, smoothstep, lerp, distToSegment, clamp } from './rng.js';
-import { buildTown, onStreet, NORTH_GATE } from './town.js';
+import { mulberry32, fbm, distToSegment, clamp } from './rng.js';
+import { WORLD, S, TOWN, CAVE, CRYPT, TEMPLE, FROST, LAKE, SEA_Y, PATHS, distToPaths, zoneAt, seaAt, overworldHeight, walkHeight, onPier, PIER } from './regions.js';
+import { plantWorld, closePockets } from './nature.js';
+export { WORLD, TOWN, CAVE, CRYPT, TEMPLE, FROST, LAKE, SEA_Y, PONDS, PATHS, ZONES, REGIONS, distToPaths, pavedAt, zoneAt, zoneWeights, seaAt, pondAt, PIER } from './regions.js';
+import { buildTown, NORTH_GATE } from './town.js';
 import { TRIALS } from './trials.js';
 import { WEGE, TIDE } from './wege.js';
 import { buildSky } from './sky.js';
@@ -92,97 +95,16 @@ export class GameMap {
 // =====================================================================
 // OBERWELT
 // =====================================================================
-// Weltgröße: Die Oberwelt ist 1,6-mal so groß wie früher (320 × 320). Gebiete, Wege, Lager und Orte werden
-// mitgestreckt – weite Felder zum Leveln –, die Stadt selbst behält ihre Größe.
-export const WORLD = 320;
-const K = WORLD / 200;
-const S = (v) => v * K;
-export const TOWN = { x: S(100), z: S(150) };
+// Regionen, Gelände und Straßen: shared/regions.js · Bewuchs: shared/nature.js
 const T = (x, z) => [x - 100 + TOWN.x, z - 150 + TOWN.z];   // Stadt-Koordinaten (altes Raster) -> Welt
-export const CAVE = [S(30), S(66)], CRYPT = [S(100), S(17)];
-// neue Dungeons (schon in Weltkoordinaten): versunkener Tempel am Glitzersee, Eisfestung am Gebirgsrand im Nordosten
-export const TEMPLE = [264, 262], FROST = [298, 100];
-export const LAKE = { x: S(151), z: S(170), r: 16 };
 export const RESPAWN = { x: TOWN.x, z: TOWN.z - 6 };
-
-export const PATHS = [
-  [[100, 150], [100, 128], [97, 110], [100, 90], [103, 70], [100, 50], [100, 30], [100, 24]],
-  [[100, 150], [82, 147], [66, 135], [53, 119], [43, 101], [35, 87], [30, 75]],
-  [[100, 150], [118, 147], [134, 137], [147, 124], [156, 110], [163, 94], [170, 76]],
-  [[100, 150], [100, 172], [97, 192]],
-  [[53, 119], [36, 124], [20, 120]],
-  [[100, 50], [72, 40], [50, 30]],
-  [[100, 50], [130, 36], [165, 30]],
-].map((path) => path.map(([x, z]) => [S(x), S(z)]));
-
-export const ZONES = {
-  town: { name: 'Wolkenhain', lvl: '' },
-  meadow: { name: 'Sonnenwiesen', lvl: 'Stufe 1–5' },
-  forest: { name: 'Flüsterwald', lvl: 'Stufe 5–10' },
-  hills: { name: 'Kieselhügel', lvl: 'Stufe 10–15' },
-  moor: { name: 'Nebelmoor', lvl: 'Stufe 15–24' },
-};
-
-export function distToPaths(x, z) {
-  let m = 1e9;
-  for (const p of PATHS)
-    for (let i = 0; i < p.length - 1; i++) {
-      const d = distToSegment(x, z, p[i][0], p[i][1], p[i + 1][0], p[i + 1][1]);
-      if (d < m) m = d;
-    }
-  return m;
-}
-
-export function pavedAt(x, z, path = distToPaths(x, z)) {
-  return onStreet(x - TOWN.x, z - TOWN.z) || (path < 2.8 && Math.hypot(x - TOWN.x, z - TOWN.z) < 29);
-}
-
-export function zoneAt(x, z) {
-  if (Math.hypot(x - TOWN.x, z - TOWN.z) < 25 || (Math.abs(x - TOWN.x) < 27 && z >= TOWN.z - 31 && z < TOWN.z + 24)) return 'town';
-  x /= K; z /= K;   // Gebietsgrenzen im alten Raster
-  const n = (fbm(x / 26, z / 26, 7, 3) - 0.5) * 26;
-  const wx = x + n, wz = z + n * 0.8;
-  if (wz < 52) return 'moor';
-  if (wx < 74 && wz < 130) return 'forest';
-  if (wx > 127 && wz < 130) return 'hills';
-  return 'meadow';
-}
-
-// Zonengewichte für weiche Übergänge am Boden (Client)
-export function zoneWeights(x, z) {
-  x /= K; z /= K;
-  const n = (fbm(x / 26, z / 26, 7, 3) - 0.5) * 26;
-  const wx = x + n, wz = z + n * 0.8;
-  const moor = 1 - smoothstep(44, 60, wz);
-  const forest = (1 - smoothstep(66, 82, wx)) * (1 - smoothstep(122, 138, wz)) * (1 - moor);
-  const hills = smoothstep(119, 135, wx) * (1 - smoothstep(122, 138, wz)) * (1 - moor);
-  const meadow = Math.max(0, 1 - moor - forest - hills);
-  return { moor, forest, hills, meadow };
-}
-
-function overworldHeight(x, z) {
-  const W = WORLD;
-  const zw = zoneWeights(x, z);
-  const amp = zw.meadow * 1.0 + zw.forest * 1.4 + zw.hills * 2.6 + zw.moor * 0.9;
-  let h = (fbm(x / (22 * K), z / (22 * K), 3, 4) - 0.45) * 2.8 * amp;
-  const d = Math.min(x, z, W - x, W - z);
-  if (d < 14) h += Math.pow(14 - d, 1.45) * 0.42;
-  const dt = Math.hypot(x - TOWN.x, z - TOWN.z);
-  h *= smoothstep(30, 36, dt);
-  const dp = distToPaths(x, z);
-  h *= lerp(0.45, 1, smoothstep(2, 7, dp));
-  const dl = Math.hypot(x - LAKE.x, z - LAKE.z);
-  if (dl < LAKE.r + 7) h = lerp(-1.7, h, smoothstep(LAKE.r - 3, LAKE.r + 5, dl));
-  // Die Nordkante steigt in zwei Stufen an. Breite Passstraßen an den Portalen.
-  h += 5*smoothstep(0, 17, 119-z) + 7*smoothstep(0, 19, 70-z);
-  return h;
-}
 
 function buildOverworld() {
   const W = WORLD, H = WORLD;
   const m = new GameMap('welt', 'Wolkenhain-Tal', W, H);
   m.theme = 'overworld';
-  m.heightAt = overworldHeight;
+  m.heightAt = walkHeight;
+  m.groundAt = overworldHeight;
   m.respawn = { ...RESPAWN };
   m.water = { x: LAKE.x, z: LAKE.z, r: LAKE.r + 2, y: -1.24 };
 
@@ -192,7 +114,7 @@ function buildOverworld() {
       const x = i + 0.5, z = j + 0.5;
       const d = Math.min(x, z, W - x, W - z);
       let ok = d > 6;
-      if (Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r - 0.5) ok = false;
+      if (Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r - 0.5 || (seaAt(x, z) > 2 && !onPier(x, z, 0.2))) ok = false;   // bis zu den Knien darf man ins Meer
       m.grid[j * W + i] = ok ? 1 : 0;
     }
 
@@ -242,6 +164,13 @@ function buildOverworld() {
     ['knochenwicht', 138, 50, 16, 11], ['knochenwicht', 192, 66, 15, 10],
     ['schattenwolf', 212, 32, 17, 11], ['schattenwolf', 258, 24, 15, 10], ['schattenwolf', 302, 22, 12, 7],
     ['steingolem', 292, 64, 16, 10], ['steingolem', 248, 66, 12, 7],
+    // Frostgipfel: das Gebirge im Osten
+    ['steingolem', 344, 92, 15, 9], ['steingolem', 424, 96, 14, 8], ['schattenwolf', 350, 32, 16, 10], ['schattenwolf', 420, 32, 15, 9],
+    // Kieselhügel: der große Canyon
+    ['kobold', 336, 190, 15, 10], ['kobold', 424, 200, 15, 9], ['funkenkaefer', 376, 146, 15, 10], ['funkenkaefer', 334, 146, 12, 7], ['steinkrabbe', 388, 192, 14, 9],
+    // Perlenküste: im Westen harmlos, am Ostufer hausen die großen Krabben
+    ['huepfpilz', 44, 356, 18, 11], ['blattling', 104, 362, 17, 11], ['huepfpilz', 208, 376, 16, 10], ['blattling', 270, 372, 17, 11],
+    ['blattling', 296, 316, 15, 9], ['steinkrabbe', 386, 330, 14, 9], ['steinkrabbe', 388, 280, 14, 9], ['steinkrabbe', 336, 262, 15, 10],
     // seltene Monster (je eines)
     ['flauschbart', 186, 312, 8, 1], ['altborke', 62, 140, 8, 1], ['graufang', 30, 190, 8, 1],
     ['kieselfuerst', 262, 176, 8, 1], ['irrlichtmutter', 70, 30, 8, 1], ['golemherz', 274, 44, 8, 1],
@@ -258,27 +187,26 @@ function buildOverworld() {
     [x, z] = awayFromGates(x, z, r);
     m.spawns.push({ mob, x, z, r, n }); SP.push([x, z, r]);
   }
-  // Lücken füllen: überall, wo weit und breit kein Lager ist, kommt eins hin (Monster passend zum Gebiet)
-  const ZONE_MOBS = { meadow: ['puschel', 'huepfpilz', 'blattling', 'hornhase'], forest: ['hornhase', 'wurzelwicht', 'waldwolf'],
-    hills: ['steinkrabbe', 'kobold', 'funkenkaefer'], moor: ['moorgeist', 'knochenwicht', 'schattenwolf', 'steingolem'] };
+  // Lücken füllen: überall, wo weit und breit kein Lager ist, kommt eins hin (dieselbe Art wie das nächste Lager der Region)
   const fr = mulberry32(9090);
   for (let gz = 20; gz < WORLD - 14; gz += 22)
     for (let gx = 20; gx < WORLD - 14; gx += 22) {
       const x = gx + (fr() - 0.5) * 10, z = gz + (fr() - 0.5) * 10;
       const zone = zoneAt(x, z);
-      if (!ZONE_MOBS[zone] || !m.walkable(x, z)) continue;
+      if (zone === 'town' || !m.walkable(x, z) || seaAt(x, z) > -12) continue;
       if (Math.hypot(x - TOWN.x, z - TOWN.z) < 48 || Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r + 10) continue;
       if (Math.hypot(x - TEMPLE[0], z - TEMPLE[1]) < 24 || Math.hypot(x - FROST[0], z - FROST[1]) < 24) continue;
       // Lücke gehört zum Revier des nächsten festen Lagers im selben Gebiet: so mischen sich die Arten nicht
       let near = null, nd = Infinity;
       for (const c of CAMPS) { if (c[4] < 2 || zoneAt(c[1], c[2]) !== zone) continue; const d = Math.hypot(c[1] - x, c[2] - z); if (d < nd) { nd = d; near = c; } }
-      if (!near || !ZONE_MOBS[zone].includes(near[0]) && zone !== 'meadow') continue;
+      if (!near) continue;
       const mob = near[0];
       if (m.spawns.some((sp) => Math.hypot(sp.x - x, sp.z - z) < sp.r + (sp.mob === mob ? 16 : 22))) continue;
       m.spawns.push({ mob, x, z, r: 13, n: 8 }); SP.push([x, z, 13]);
     }
   // ---- Elite-Gegner: jeder allein, abseits der Lager und der Tore ----
-  for (const [mob, x, z] of [['aldric', 212, 130], ['grollmar', 302, 186], ['azura', 140, 19], ['silkara', 104, 95], ['morwurz', 53, 200]]) {
+  const ELITES = [['aldric', 212, 130], ['grollmar', 302, 186], ['azura', 140, 19], ['silkara', 104, 95], ['morwurz', 53, 200]];
+  for (const [mob, x, z] of ELITES) {
     m.spawns.push({ mob, x, z, r: 2, n: 1 }); SP.push([x, z, 5]);
   }
   // ---- Sehenswürdigkeiten: jede Gegend hat etwas zu entdecken ----
@@ -288,9 +216,13 @@ function buildOverworld() {
     ['airship', 185, 215, 0.9, 4.2, 'Abgestürztes Luftschiff'], ['shrine', 35, 200, 1.57, 2.4, 'Vergessener Waldschrein'],
     ['mushgrove', 50, 190, 0, 2.6, 'Riesenpilzhain'], ['crystalSpire', 290, 180, 0.3, 3.4, 'Kristallnadeln'],
     ['goblinCamp', 268, 150, -0.5, 1.4, 'Koboldlager'], ['dragonBones', 200, 130, 0.7, 1.8, 'Drachengrab'],
-    ['ruinedTower', 130, 30, 0, 3.6, 'Eingestürzter Magierturm'], ['witchHut', 255, 60, 2.4, 2.6, 'Hütte der Moorhexe'],
+    ['ruinedTower', 130, 30, 0, 3.6, 'Eingestürzter Magierturm'], ['witchHut', 188, 40, 2.4, 2.6, 'Hütte der Moorhexe'],
+    ['greatMaple', 178, 169, 0.5, 2.6, 'Der Goldene Ahorn'], ['heartTree', 72, 158, 0, 3.6, 'Herz des Waldes'], ['chapel', 62, 71, 0.5, 4, 'Versunkene Kapelle'],
+    ['iceThrone', 356, 58, 0, 4.4, 'Thron des Winters'], ['rockArch', 310, 146, 1.48, 0, 'Das Felsentor'], ['lighthouse', 382, 372, 0, 2.8, 'Leuchtturm am Kap'],
+    ['wreck', 84, 388, 0.7, 4.6, 'Wrack der Morgenröte'], ['pier', PIER.x, PIER.z, 0, 0, 'Lange Landungsbrücke'],
     ['jetty', LAKE.x - LAKE.r - 1, LAKE.z, Math.PI / 2, 0, 'Fischersteg']]) {
     deco.push({ t, x, z, rot, lm: name });
+    if (t === 'rockArch') for (const s of [-1, 1]) m.block(x + Math.cos(rot) * 6 * s, z - Math.sin(rot) * 6 * s, 1.8);
     if (blk) { if (t === 'stoneCircle' || t === 'goblinCamp' || t === 'dragonBones') { for (let k = 0; k < 8; k++) { const a = (k / 8) * Math.PI * 2; m.block(x + Math.cos(a) * 5, z + Math.sin(a) * 5, 0.9); } } else m.block(x, z, blk); }
     m.landmarks.push({ t, x, z, name });
   }
@@ -298,50 +230,15 @@ function buildOverworld() {
   const keepClear = (x, z) => {
     if (Math.abs(x - TOWN.x) < 20 && Math.abs(z - TOWN.z - NORTH_GATE) < 3) return true;
     if (distToPaths(x, z) < 3.4) return true;
-    if (m.landmarks.some((l) => Math.hypot(l.x - x, l.z - z) < (l.t === 'giantTree' ? 12 : 9))) return true;
+    if (m.landmarks.some((l) => Math.hypot(l.x - x, l.z - z) < (l.t === 'giantTree' || l.t === 'greatMaple' ? 12 : 9))) return true;
+    if (ELITES.some(([, ex, ez]) => Math.hypot(ex - x, ez - z) < 6)) return true;   // Elite-Gegner brauchen Platz zum Kämpfen
     if (Math.hypot(x - TOWN.x, z - TOWN.z) < 30) return true;
     if (Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r + 3) return true;
     if (Math.hypot(x - CAVE[0], z - CAVE[1] - 4) < 9 || Math.hypot(x - CRYPT[0], z - CRYPT[1] - 3) < 11) return true;
     if (Math.hypot(x - TEMPLE[0], z - TEMPLE[1] - 3) < 11 || Math.hypot(x - FROST[0], z - FROST[1] - 3) < 12) return true;
     return false;
   };
-  for (let gz = 2; gz < H - 2; gz += 3.2)
-    for (let gx = 2; gx < W - 2; gx += 3.2) {
-      const x = gx + rnd() * 2.6, z = gz + rnd() * 2.6;
-      const edge = Math.min(x, z, W - x, W - z);
-      const r1 = rnd(), r2 = rnd(), r3 = rnd();
-      if (edge < 9) {
-        // dichter Randwald (nur Optik, Rand ist ohnehin gesperrt)
-        if (r1 < 0.75) deco.push({ t: zoneAt(x, z) === 'moor' ? 'deadtree' : r2 < 0.5 ? 'pine' : 'tree', x, z, s: 1.1 + r3 * 0.7, r: r2 * 6.28, v: Math.floor(r3 * 3) });
-        continue;
-      }
-      if (keepClear(x, z)) continue;
-      const zone = zoneAt(x, z);
-      let inSpawn = false;
-      for (const [sx, sz, sr] of SP) if (Math.hypot(x - sx, z - sz) < sr * 0.8) inSpawn = true;
-      const dens = inSpawn ? 0.35 : 1;
-      const v = Math.floor(r3 * 3);
-      if (zone === 'forest') {
-        if (r1 < 0.42 * dens) add({ t: r2 < 0.45 ? 'pine' : 'tree', x, z, s: 0.9 + r3 * 0.6, r: r2 * 6.28, v, block: 0.7 });
-        else if (r1 < 0.47 * dens) add({ t: 'bigshroom', x, z, s: 0.8 + r3 * 0.6, r: r2 * 6.28, v, block: 0.8 });
-        else if (r1 < 0.53 * dens) add({ t: 'rock', x, z, s: 0.6 + r3 * 0.7, r: r2 * 6.28, v, block: 0.8 });
-        else if (r1 < 0.62) deco.push({ t: 'bush', x, z, s: 0.7 + r3 * 0.5, r: r2 * 6.28, v });
-      } else if (zone === 'meadow') {
-        if (r1 < 0.055 * dens) add({ t: r2 < .17 ? 'blossom' : 'tree', x, z, s: 1 + r3 * 0.5, r: r2 * 6.28, v, block: 0.7 });
-        else if (r1 < 0.085 * dens) add({ t: 'rock', x, z, s: 0.5 + r3 * 0.6, r: r2 * 6.28, v, block: 0.7 });
-        else if (r1 < 0.14) deco.push({ t: 'bush', x, z, s: 0.6 + r3 * 0.5, r: r2 * 6.28, v });
-      } else if (zone === 'hills') {
-        if (r1 < 0.05 * dens) add({ t: 'pine', x, z, s: 0.9 + r3 * 0.5, r: r2 * 6.28, v, block: 0.7 });
-        else if (r1 < 0.2 * dens) add({ t: 'rock', x, z, s: 0.7 + r3 * 1.1, r: r2 * 6.28, v, block: 0.9 + r3 * 0.6 });
-        else if (r1 < 0.23 * dens) add({ t: 'crystal', x, z, s: 0.7 + r3 * 0.6, r: r2 * 6.28, v, block: 0.7 });
-        else if (r1 < 0.27) deco.push({ t: 'bush', x, z, s: 0.5 + r3 * 0.4, r: r2 * 6.28, v });
-      } else if (zone === 'moor') {
-        if (r1 < 0.12 * dens) add({ t: 'deadtree', x, z, s: 0.9 + r3 * 0.6, r: r2 * 6.28, v, block: 0.6 });
-        else if (r1 < 0.18 * dens) add({ t: 'rock', x, z, s: 0.6 + r3 * 0.7, r: r2 * 6.28, v, block: 0.8 });
-        else if (r1 < 0.22) deco.push({ t: 'reed', x, z, s: 0.7 + r3 * 0.5, r: r2 * 6.28, v });
-        else if (r1 < 0.24) deco.push({ t: 'glowshroom', x, z, s: 0.6 + r3 * 0.5, r: r2 * 6.28, v });
-      }
-    }
+  plantWorld(m, SP, keepClear);
 
   // Die Ausfallstraßen laufen durch die vier Tore.
   m.gates = PATHS.slice(0, 4).map(([, [x, z]], index) => {
@@ -364,6 +261,7 @@ function buildOverworld() {
     { npc: 'frostportal', x: FROST[0], z: FROST[1] + 4.8, f: 0 },
   ];
   for (const n of m.npcs) if (!n.npc.endsWith('portal')) m.block(n.x, n.z, n.npc === 'kristall' ? 1.2 : 0.4);
+  closePockets(m, RESPAWN.x, RESPAWN.z);
   // Sammelstellen für Aufträge: fest verteilt (gleicher Zufall auf Server und Client)
   const gr = mulberry32(4242);
   const taken = [];

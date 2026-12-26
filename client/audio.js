@@ -336,7 +336,7 @@ export class Sound {
     const path = distToPaths(x, z);
     const paved = pavedAt(x, z, path);
     const surface = paved || zone === 'cave' || zone === 'crypt' ? 'stone' : path < 2.2 ? 'dirt'
-      : zone === 'moor' ? 'wet' : zone === 'forest' ? 'leaves' : zone === 'hills' ? 'gravel' : 'grass';
+      : zone === 'moor' ? 'wet' : zone === 'forest' || zone === 'autumn' ? 'leaves' : zone === 'coast' ? 'dirt' : zone === 'hills' || zone === 'frost' ? 'gravel' : 'grass';
     // Nie dieselbe Aufnahme zweimal direkt hintereinander.
     this.stepIndex = ((this.stepIndex ?? 0) + 1 + Math.floor(Math.random() * 3)) % 4;
     const slot = STEP_SURFACE[surface] * 4 + this.stepIndex;
@@ -357,6 +357,9 @@ export class Sound {
     if (sky && this.weather === 'regen' && step % 2 === 0) { play('wet', .16, Math.random() * .2, .8 + Math.random() * .4); if (step % 6 === 0) play('drop', .1, .1, 1.3); }
     if (sky && (this.weather === 'wind' || this.weather === 'schnee') && step % 8 === 4) play('wind', .4, 0, .55 + Math.random() * .2);
     if (sky && this.night && step % 6 === 1) for (let i = 0; i < 3; i++) play('bird', .05, i * .07, 2.6 + Math.random() * .3);
+    // Brandung rollt an der Küste an und zieht sich zurück, im Gebirge heult der Wind
+    if (this.theme === 'coast' && step % 14 === 0) { play('wind', .34, 0, 1.5); play('wet', .13, .9, .42); }
+    if (this.theme === 'frost' && step % 10 === 4) play('wind', .3, 0, .5 + Math.random() * .25);
     if (step % 24 !== 3) return;
     if (sky && this.night && this.theme !== 'town') return;   // nachts keine Vogelrufe
     const r = .9 + Math.random() * .24;
@@ -366,6 +369,9 @@ export class Sound {
       case 'forest': play('bird', .21, 0, .6 * r); play('bird', .18, .35, .48 * r); play('leaves', .36, 1.4, .45); break;
       case 'hills': play('wind', .48, .1, .7); play('bird', .16, .54, .4 * r); break;
       case 'moor': for (let i = 0; i < 5; i++) play('bird', .1, i * .11, 1.62 * r); play('wet', .25, 1.3, .55); break;
+      case 'autumn': play('leaves', .4, 0, .6 * r); play('bird', .15, .8, .8 * r); break;
+      case 'coast': for (let i = 0; i < 3; i++) play('bird', .13, i * .34, (.52 - i * .05) * r); break;
+      case 'frost': play('ice', .1, .2, 1.5 * r); break;
       case 'cave': play('drop', .34, 0, r); play('drop', .16, .31, r); play('drop', .2, .88, .75 * r); break;
       case 'crypt': play('horn', .18, 0, .42); play('metal', .15, 1, .45); break;
     }
@@ -391,7 +397,7 @@ export class Sound {
     this.player ||= new Music(this.ctx, this.channels.music);
     this.player.setOff(!this.musicOn);
     const own = 'boss_' + this.boss;
-    const day = ['meadow', 'forest', 'hills', 'town'].includes(this.theme);
+    const day = ['meadow', 'forest', 'hills', 'town', 'autumn', 'coast', 'frost'].includes(this.theme);
     this.player.play(this.boss ? (MUSIK[own] ? own : 'boss') : this.night && day ? 'night' : this.theme, fade);
     if (!this.ambTimer) {
       let step = 0;

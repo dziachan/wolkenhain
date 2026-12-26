@@ -3,8 +3,9 @@
 // Uhr und Wetter kommen aus shared/worldtime.js – alle Spieler sehen dieselbe Tageszeit und dasselbe Wetter.
 import * as THREE from 'three';
 import { dayTime, daylight, weatherAt, weatherRegion, WEATHER, clockText } from '../../shared/worldtime.js';
-import { zoneAt, FROST } from '../../shared/maps.js';
-import { glowTex } from './world.js';
+import { zoneAt, zoneWeights, REGIONS } from '../../shared/maps.js';
+import { glowTex, SEE } from './world.js';
+import { AIR } from './biomes.js';
 
 const C = (h) => new THREE.Color(h);
 const DAY = { bg: C('#bfe2f2'), fog: C('#e2eedc'), hemi: C('#fff8e6'), ground: C('#a6b27a'), hi: 2.05, sun: C('#fff2d4'), si: 2.5 };
@@ -63,6 +64,17 @@ export class Ambient {
     this.flies = flakes(Math.round(90 * q), '#d8ff7a', 0.34);
     this.flies.mesh.material.blending = THREE.AdditiveBlending;
     this.lastHud = 0;
+    this.air = { sky: C('#bfe2f2'), fog: C('#e2eedc'), sunC: C('#fff2d4'), haze: 0, hemi: 1, sun: 1, sat: 1, see: 3, tint: new THREE.Vector3(1, 1, 1), w: {} };
+  }
+
+  // Luft der Region: am Übergang mischen sich beide Stimmungen, dazu folgt sie der Figur etwas verzögert
+  breathe(dt, x, z) {
+    const w = zoneWeights(x, z), A = this.air, k = this.airOn ? Math.min(1, dt * 1.6) : 1, sum = (f) => { let v = 0; for (const r of REGIONS) v += w[r] * f(AIR[r]); return v; };
+    this.airOn = true;
+    for (const c of ['sky', 'fog', 'sunC']) for (const q of ['r', 'g', 'b']) A[c][q] += (sum((a) => a[c][q]) - A[c][q]) * k;
+    for (const q of ['haze', 'hemi', 'sun', 'sat', 'see']) A[q] += (sum((a) => a[q]) - A[q]) * k;
+    ['x', 'y', 'z'].forEach((q, i) => { A.tint[q] += (sum((a) => a.tint[i]) - A.tint[q]) * k; });
+    for (const r of REGIONS) A.w[r] = (A.w[r] || 0) + (w[r] - (A.w[r] || 0)) * k;
   }
 
   update(dt, t, focus) {
@@ -70,26 +82,38 @@ export class Ambient {
     const tday = F ? F.t : dayTime(now), dl = daylight(tday);
     this.night = 1 - dl;
     const zone = F ? 'forest' : zoneAt(focus.x, focus.z);
-    const region = weatherRegion(zone, focus.x, focus.z, FROST);
+    const region = weatherRegion(zone);
     const wNow = F ? F.w : this.g.forceWeather || weatherAt(region, now);
     this.weather = wNow;
     // Wetter weich ein- und ausblenden
     for (const k of Object.keys(this.w)) this.w[k] += ((wNow === k ? 1 : F?.wind && k === 'wind' ? F.wind * 0.6 : 0) - this.w[k]) * Math.min(1, dt * (F?.speed || 0.35));
     const { regen, nebel, wind, schnee } = this.w;
 
+    const air = F ? null : this.air, land = air?.w || {};
+    if (air) this.breathe(dt, focus.x, focus.z);
+
     // ---- Licht und Himmel
     const s = this.s3d, sc = s.scene;
     const dusk = 4 * dl * (1 - dl) * 0.75;
     const lerpP = (key) => mixInto(tmp, NIGHT[key], DAY[key], dl).lerp(DUSK[key], dusk);
-    sc.background.copy(lerpP('bg')).lerp(GREY, regen * 0.45).lerp(SNOWFOG, schnee * 0.35);
+    const day = dl * (1 - dusk * 0.5);   // nachts bleibt nur ein Hauch der Regionsfarbe
+    const own = (out, key, c) => { lerpP(key); return air ? out.copy(tmp).lerp(tmp2.copy(c).multiplyScalar(0.18 + 0.82 * dl), 0.25 + 0.7 * day) : out.copy(tmp); };
+    own(sc.background, 'bg', air?.sky).lerp(GREY, regen * 0.45).lerp(SNOWFOG, schnee * 0.35);
+    own(sc.fog.color, 'fog', air?.fog);
     const mist = mixInto(tmp2, FOGNIGHT, FOGDAY, dl);
-    sc.fog.color.copy(lerpP('fog')).lerp(GREY, regen * 0.5).lerp(mist, nebel * 0.8).lerp(SNOWFOG, schnee * 0.45);
-    setFogRange(sc.fog, this.world.q || s.q, s.dist, this.night, this.w);
+    sc.fog.color.lerp(GREY, regen * 0.5).lerp(mist, nebel * 0.8).lerp(SNOWFOG, schnee * 0.45);
+    setFogRange(sc.fog, this.world.q || s.q, s.dist, this.night, air ? { ...this.w, nebel: Math.max(nebel, Math.min(air.haze, 1 - regen - schnee)) } : this.w);
     s.hemi.color.copy(lerpP('hemi'));
     s.hemi.groundColor.copy(lerpP('ground'));
     s.hemi.intensity = (NIGHT.hi + (DAY.hi - NIGHT.hi) * dl + (DUSK.hi - DAY.hi) * dusk * dl) * (1 - regen * 0.28 - nebel * 0.10) + schnee * 0.25;
     s.sun.color.copy(lerpP('sun'));
     s.sun.intensity = (NIGHT.si + (DAY.si - NIGHT.si) * dl) * (1 - regen * 0.55 - nebel * 0.35 - schnee * 0.2);
+    if (air) {
+      s.sun.color.lerp(air.sunC, 0.7 * day);
+      s.hemi.intensity *= 1 + (air.hemi - 1) * (0.25 + 0.75 * dl); s.sun.intensity *= 1 + (air.sun - 1) * (0.25 + 0.75 * dl);
+      SEE.uSeeR.value = air.see;
+      if (s.gradeMat) { s.gradeMat.uniforms.uSat.value = 1 + (air.sat - 1) * (0.4 + 0.6 * dl); s.gradeMat.uniforms.uTint.value.set(1, 1, 1).lerp(air.tint, 0.4 + 0.6 * dl); }
+    }
     if (s.gradeMat) s.gradeMat.uniforms.uDark.value = this.night * 0.5 + regen * 0.12;
     // Sonne (tagsüber) und Mond (nachts) wandern über den Himmel: morgens lange Schatten nach Westen, abends nach Osten
     const arc = dl > 0.5 ? (tday - 0.2) / 0.62 : ((tday + 0.38) % 1) / 0.62;
@@ -117,9 +141,10 @@ export class Ambient {
       });
       this.rainMesh.geometry.attributes.position.needsUpdate = true;
     }
-    this.moveFlakes(this.snow, schnee, dt, t, fx, fy, fz, (p) => { p.y -= dt * 1.9; p.x += (Math.sin(t * 0.8 + p.s) * 0.6 + wind * 2) * dt; p.z += Math.cos(t * 0.6 + p.s) * 0.3 * dt; }, 14);
-    this.moveFlakes(this.leaves, wind * (zone === 'moor' ? 0.3 : 1), dt, t, fx, fy, fz, (p) => { p.x += (6 + Math.sin(t + p.s) * 2) * dt; p.y += Math.sin(t * 2 + p.s) * 0.8 * dt - 0.3 * dt; p.z += Math.cos(t * 1.3 + p.s) * dt; }, 10);
-    const fliesOn = this.night * (zone === 'forest' || zone === 'meadow' || zone === 'moor' ? 1 : 0.3) * (1 - regen * 0.8);
+    this.moveFlakes(this.snow, Math.max(schnee, (land.frost || 0) * 0.45), dt, t, fx, fy, fz, (p) => { p.y -= dt * 1.9; p.x += (Math.sin(t * 0.8 + p.s) * 0.6 + wind * 2) * dt; p.z += Math.cos(t * 0.6 + p.s) * 0.3 * dt; }, 14);
+    this.leaves.mesh.material.color.set('#e8d890').lerp(tmp.set('#ff7a2a'), land.autumn || 0).lerp(tmp.set('#ffb070'), (land.hills || 0) * 0.8);
+    this.moveFlakes(this.leaves, Math.max(wind * (zone === 'moor' ? 0.3 : zone === 'frost' ? 0 : 1), (land.autumn || 0) * 0.9, (land.hills || 0) * 0.3), dt, t, fx, fy, fz, (p) => { p.x += (6 + Math.sin(t + p.s) * 2) * dt; p.y += Math.sin(t * 2 + p.s) * 0.8 * dt - 0.3 * dt; p.z += Math.cos(t * 1.3 + p.s) * dt; }, 10);
+    const fliesOn = this.night * (zone === 'forest' || zone === 'meadow' || zone === 'moor' || zone === 'autumn' ? 1 : zone === 'frost' ? 0 : 0.3) * (1 - regen * 0.8);
     this.moveFlakes(this.flies, fliesOn, dt, t, fx, fy, fz, (p) => { p.x += Math.sin(t * 0.9 + p.s * 3) * 0.6 * dt; p.z += Math.cos(t * 0.7 + p.s * 2) * 0.6 * dt; p.y = 0.6 + Math.sin(t * 1.3 + p.s) * 0.8 + (p.s % 1.5); }, 5);
     if (this.flies.mesh.visible) this.flies.mesh.material.size = 0.3 + Math.sin(t * 6) * 0.06;
 
@@ -147,5 +172,5 @@ export class Ambient {
     F.mesh.geometry.attributes.position.needsUpdate = true;
   }
   // Grundzustand (Dungeons, Himmelsinseln): Wetter-Teilchen aus
-  dispose() { this.g.hud.setClock?.(''); this.g.sound.weather = null; this.g.sound.night = false; }
+  dispose() { SEE.uSeeR.value = 3; this.g.hud.setClock?.(''); this.g.sound.weather = null; this.g.sound.night = false; }
 }

@@ -46,7 +46,7 @@ Port ändern: `PORT=9000 npm start`
   **Wegpfeile** unter der Minikarte oder in **F10** blendet die Pfeile und die Kartenroute ein und aus.
   Der Browser merkt sich die Auswahl. Ein Klick auf das Ziel startet den Lauf, WASD unterbricht ihn.
 - Jede Waffe ist für eine Klasse bestimmt. Im Inventar zeigt **✓** tragbare Ausrüstung, **↑** eine fehlende Stufe und **×** eine andere Klasse.
-- **Oberwelt** „Wolkenhain-Tal“: Stadt, Sonnenwiesen (1–5), Flüsterwald (5–10), Kieselhügel (10–15), Nebelmoor (15–24)
+- **Oberwelt** „Wolkenhain-Tal“: Stadt, Sonnenwiesen (1–5), Perlenküste (2–14), Goldhain und Flüsterwald (5–10), Kieselhügel (10–15), Nebelmoor (15–24), Frostgipfel (19–24)
 - **Dungeons** (eigene Instanz pro Gruppe):
   - Wurzelhöhle (ab Stufe 8, empfohlen 10–14), Endboss: Pilzkönig Morchel
   - Gruft von Nachtfels (ab Stufe 17, empfohlen 18–24), Endboss: Knochenkönig Varkh

@@ -8,7 +8,7 @@ import { MOUNTS } from '../../shared/data/mounts.js';
 import { MOBS } from '../../shared/data/mobs.js';
 import { RARITY, STAT_NAMES, SLOT_NAMES, EQUIP_SLOTS, HOTBAR_SIZE, INVENTORY_SIZE, CLASS_LEVEL, PARTY_SHARE_RANGE, PARTY_XP_PERCENT } from '../../shared/constants.js';
 import { itemStats, computeStats, estimateDps } from '../../shared/formulas.js';
-import { zoneAt, TOWN } from '../../shared/maps.js';
+import { zoneAt, seaAt, pondAt, TOWN } from '../../shared/maps.js';
 import { glyphIcon, itemIcon, skillIcon } from '../render/icons.js';
 import { renderPath, kitIcon, kitTip, pathOpen } from './buildtab.js';
 import { KIT, PATHS, STOCKS, kitWants, pathCode, pathsFor, stockMax } from '../../shared/data/paths.js';
@@ -1883,7 +1883,7 @@ export class HUD {
     c.width = map.w; c.height = map.h;
     const ctx = c.getContext('2d');
     const img = ctx.createImageData(map.w, map.h);
-    const ZC = { town: [222, 205, 160], meadow: [128, 206, 92], forest: [70, 150, 70], hills: [176, 170, 130], moor: [110, 120, 110] };
+    const ZC = { town: [222, 205, 160], meadow: [128, 206, 92], forest: [44, 104, 86], hills: [214, 130, 88], moor: [96, 104, 80], autumn: [232, 178, 76], coast: [240, 220, 166], frost: [226, 238, 252] };
     for (let j = 0; j < map.h; j++)
       for (let i = 0; i < map.w; i++) {
         const k = (j * map.w + i) * 4;
@@ -1898,7 +1898,10 @@ export class HUD {
         else if (map.isDungeon) col = walk ? (map.theme === 'cave' ? [120, 100, 130] : [110, 100, 140]) : [30, 22, 38];
         else {
           col = ZC[zoneAt(i + 0.5, j + 0.5)] || [120, 200, 90];
-          if (!walk) col = col.map((v) => v * 0.62);
+          const pond = pondAt(i + 0.5, j + 0.5);
+          if (pond) col = pond.ice ? [160, 206, 236] : [58, 78, 72];
+          if (seaAt(i + 0.5, j + 0.5) > 0) col = [70, 178, 222];
+          else if (!walk) col = col.map((v) => v * 0.62);
           if (map.water && Math.hypot(i - map.water.x, j - map.water.z) < map.water.r - 1.5) col = [90, 180, 240];
         }
         img.data[k] = col[0]; img.data[k + 1] = col[1]; img.data[k + 2] = col[2]; img.data[k + 3] = 255;

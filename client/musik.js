@@ -16,5 +16,8 @@ export const MUSIK = {
   "boss_knochenkoenig": 64.39,
   "boss_glazius": 64.478,
   "boss": 41.053,
-  "start": 70.909
+  "start": 70.909,
+  "autumn": 113.333,
+  "coast": 94.286,
+  "frost": 101.053
 };

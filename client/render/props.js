@@ -62,13 +62,13 @@ const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
 const sph = (r, ws = 10, hs = 8) => new THREE.SphereGeometry(r, ws, hs);
 
 // Dieselben Bauteile und Farbverläufe für Häuser und städtische Sonderbauten.
-export { part, merge, box, cyl, ico, beam, potParts, archGeo };
+export { part, merge, box, cyl, ico, cone, sph, beam, potParts, archGeo };
 
 // ------------------------------------------------------------ Natur
 const TREE_GREENS = [['#88bc56', '#296258'], ['#acbe5c', '#377653'], ['#60ab63', '#20544e']];
-export function treeGeo(v = 0) {
+export function treeGeo(v = 0, pal = TREE_GREENS[v % 3]) {
   // runder Anime-Baum: geschwungener Stamm mit Wurzeln, Krone aus weichen Laubbällen
-  const [c, d] = TREE_GREENS[v % 3];
+  const [c, d] = pal;
   const leaf = (r, x, y, z, k) => part(ico(r, 2), c, { x, y, z, sy: .86, jitter: .14, seed: k + v, dark: d, smooth: true, grad: 0.32 });
   return merge([
     part(cyl(0.2, 0.36, 2.0, 9), '#8a5a32', { y: 1.0, dark: '#5a3a1e', rz: 0.04 }),

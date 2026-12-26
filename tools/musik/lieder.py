@@ -189,6 +189,61 @@ def ice():   # Frostzitadelle: Spieluhr im Sturm, e-Moll
     s.arp(ce, a1, [None, None, None, 7, None, None, None, 6], .5, 64, 40, 4); s.bass(dr, b, [(0, .5, 0), (2.5, .5, 0)], 36, 74); s.bass(dr, b2, [(0, .5, 0), (1.5, .5, 0), (2.5, .5, 0), (3.5, .5, 7)], 36, 84)
     return s
 
+@lied
+def autumn():   # Goldhain: Erntewalzer im Laub, F-Dur
+    s = Song(108, 3, seed=21)
+    git = s.tr('git', 'gitarre', 44, 84, 70); vi = s.tr('vi', 'violine', 58, 82, 85); kl = s.tr('kl', 'klarinette', 78, 84, 75); st = s.tr('st', 'streicher', 64, 62, 85); pz = s.tr('pz', 'pizz', 58, 84); vc = s.tr('vc', 'cello', 46, 78, 80); ce = s.tr('ce', 'celesta', 92, 48, 100); dr = s.tr('dr', 'drums', 64, 46, 50)
+    A = 'F C/E Dm Bb F Gm C C F C/E Dm Bb Gm C F F'; B = 'Dm Am Bb F Gm Dm C C7 Dm Am Bb F Gm C F F'
+    a0 = s.prog(0, 'F C/E Dm Bb'); a1 = s.prog(12, A); a2 = s.prog(60, A); b = s.prog(108, B); a3 = s.prog(156, A)
+    m = 'c5:2 a5 | g5:2 e5 | f5:1.5 g5:.5 a5 | f5:2 d5 | c5 f5 a5 | bb5:2 g5 | g5:1.5 f5:.5 e5 | c5:3 | c5:2 a5 | c6:2 g5 | a5:1.5 g5:.5 f5 | d5:2 f5 | d5 g5 bb5 | g5:2 e5 | f5:3 | r:3'
+    n = 'a4:2 d5 | c5:2 e5 | d5 f5 bb5 | a5:3 | g5:1.5 a5:.5 bb5 | a5:2 f5 | e5 g5 c6 | bb5:3 | a5:2 f5 | e5:2 c5 | f5 d5 bb4 | c5:3 | d5 g5 bb5 | e5:2 g5 | f5:3 | r:3'
+    pat = [0, 3, 4, 5, 4, 3]
+    for p in (a0, a1, a2, a3): s.arp(git, p, pat, .5, 48, 60)
+    s.arp(git, b, [0, 4, 3, 5, 4, 3], .5, 48, 52)
+    s.mel(kl, 12, m, 82); s.mel(vi, 60, m, 84); s.mel(kl, 60, 'a4:3 | g4:3 | a4:3 | bb4:3 | a4:3 | d5:3 | e5:3 | g4:3 | a4:3 | c5:3 | a4:3 | f4:3 | bb4:3 | g4:3 | a4:3 | r:3', 62)
+    s.mel(vc, 108, n, 90, -12); s.mel(vi, 156, m, 86); s.mel(kl, 156, m, 60, -12)
+    for p, v in ((a2, 46), (b, 54), (a3, 54)): s.pad(st, p, 53, 4, v)
+    for p in (a1, a2, b, a3): s.bass(pz, p, [(0, .9, 0), (2, .7, 7)], 36, 74)
+    s.arp(ce, a0, [5, None, 7, None, 6, None], .5, 65, 42); s.arp(ce, b, [None, None, 7, None, 5, None], .5, 65, 40)
+    s.drums(dr, 60, 48, {70: 'o...o.o.o...', 54: '........o...'})
+    return s
+
+@lied
+def coast():   # Perlenküste: leicht und salzig, A-Dur mit Marimba, Gitarre und Panflöte
+    s = Song(112, seed=22)
+    ma = s.tr('ma', 'marimba', 40, 80, 65); git = s.tr('git', 'gitarre', 84, 74, 60); fl = s.tr('fl', 'pan', 72, 90, 90); st = s.tr('st', 'streicher', 64, 58, 90); kl = s.tr('kl', 'floete', 50, 78, 85); bs = s.tr('bs', 'bass', 60, 92, 40); hf = s.tr('hf', 'harfe', 92, 64, 100); dr = s.tr('dr', 'drums', 64, 58, 45)
+    A = 'A E/G# F#m D A E D E'; B = 'D E C#m F#m Bm E A A7'; C = 'D E F#m C#m D Bm E E7'
+    a0 = s.prog(0, 'A D A D'); a1 = s.prog(16, A); a2 = s.prog(48, A); b = s.prog(80, B); c = s.prog(112, C); a3 = s.prog(144, A)
+    m = 'e5:1.5 c#5:.5 e5 a5 | g#5:1.5 f#5:.5 e5:2 | c#5:1.5 e5:.5 a5 c#6 | a5:1.5 f#5:.5 d5:2 | e5:1.5 c#5:.5 e5 a5 | b5:1.5 a5:.5 g#5 e5 | f#5 a5 f#5 d5 | e5:3 r'
+    n = 'f#5:1.5 a5:.5 d6:2 | b5:1.5 g#5:.5 e5:2 | e5:1.5 g#5:.5 c#6:2 | a5:3 f#5 | d5:1.5 f#5:.5 b5 a5 | g#5:1.5 b5:.5 e6:2 | c#6:3 b5 | a5:2 r:2'
+    o = 'a5:2 f#5:2 | g#5:2 b5:2 | c#6:2 a5:2 | g#5:4 | f#5:2 a5:2 | d6:2 b5:2 | b5:3 g#5 | e5:4'
+    syn = [0, None, 3, 4, None, 3, 5, None]
+    for p in (a0, a1, a2, b, a3): s.arp(ma, p, syn, .5, 57, 62, 1.1)
+    for p in (a1, a2, b, c, a3): s.stab(git, p, [(.5, .4), (1.5, .4), (2.5, .4), (3.5, .4)], 57, 3, 46)
+    s.mel(fl, 16, m, 84); s.mel(fl, 48, m, 86); s.mel(kl, 48, 'a4:4 | b4:4 | a4:4 | f#4:4 | a4:4 | g#4:4 | a4:4 | b4:4', 62, 12); s.mel(kl, 80, n, 86); s.mel(kl, 112, o, 82); s.mel(fl, 144, m, 88)
+    for p, v in ((a2, 44), (b, 50), (c, 58), (a3, 48)): s.pad(st, p, 56, 4, v)
+    for p in (a1, a2, b, a3): s.bass(bs, p, [(0, 1.4, 0), (1.5, .5, 7), (2.5, .5, 7), (3, .9, 12)], 33, 72)
+    s.bass(bs, c, [(0, 2, 0), (2, 2, 7)], 33, 66); s.arp(hf, c, [0, 1, 2, 3, 4, 5, 6, 7], .5, 52, 54, 3)
+    s.drums(dr, 48, 16, {70: 'o.oxo.oxo.oxo.ox', 75: 'x.....x.....x...'}); s.drums(dr, 144, 8, {70: 'o.oxo.oxo.oxo.ox', 75: 'x.....x.....x...'}); s.drums(dr, 112, 8, {70: 'o...o...o...o...'})
+    return s
+
+@lied
+def frost():   # Frostgipfel: weiter Himmel über dem Schnee, h-Moll, Klavier, Chor und fernes Horn
+    s = Song(76, seed=23)
+    kl = s.tr('kl', 'klavier', 58, 82, 105); st = s.tr('st', 'streicher2', 64, 72, 110); ch = s.tr('ch', 'stimmen', 64, 54, 120); hn = s.tr('hn', 'horn', 44, 88, 110); gl = s.tr('gl', 'glocken', 90, 44, 120); vc = s.tr('vc', 'cello', 54, 82, 100); kb = s.tr('kb', 'kontrabass', 60, 80, 80); fl = s.tr('fl', 'floete', 80, 76, 110)
+    A = 'Bm G D A Bm G Em F#m'; B = 'G A F#m Bm G D Em A'
+    a1 = s.prog(0, A); a2 = s.prog(32, A); b = s.prog(64, B); a3 = s.prog(96, A)
+    m = 'f#5:3 b5 | d6:1.5 c#6:.5 b5:2 | a5:3 f#5 | e5:4 | f#5:2 b5 d6 | g5:3 b5 | e5:1.5 f#5:.5 g5 b5 | a5:4'
+    n = 'd4:2 g4:2 | a4:3 c#5 | c#5:2 a4:2 | b4:4 | d5:2 b4:2 | a4:2 f#4:2 | g4:1.5 a4:.5 b4 e5 | c#5:4'
+    for p, v in ((a1, 54), (a2, 58), (a3, 56)): s.arp(kl, p, [0, 2, 4, 5, 4, 2, 3, 2], .5, 50, v, 3)
+    s.arp(kl, b, [0, 1, 2, 3, 4, 5, 6, 7], .5, 47, 54, 3)
+    s.mel(kl, 0, m, 72); s.mel(fl, 32, m, 78); s.mel(vc, 32, 'b3:4 | b3:4 | a3:4 | e3:4 | b3:4 | g3:4 | g3:4 | a3:4', 66); s.mel(hn, 64, n, 92); s.mel(fl, 64, 'b5:4 | c#6:4 | a5:4 | f#5:4 | g5:4 | a5:4 | b5:4 | e5:4', 58); s.mel(st, 96, m, 80); s.mel(hn, 96, 'b3:4 | d4:4 | f#4:4 | e4:4 | f#4:4 | g4:4 | g4:4 | c#4:4', 74)
+    for p, v in ((a1, 30), (a2, 46), (b, 56), (a3, 50)): s.pad(st, p, 54, 4, v)
+    s.pad(ch, b, 59, 3, 50); s.pad(ch, a3, 59, 3, 46)
+    for p in (a2, b, a3): s.bass(kb, p, [(0, 4, 0)], 31, 66)
+    s.arp(gl, a1, [7, None, None, None, 5, None, None, None], .5, 66, 38, 4); s.arp(gl, a3, [None, None, 7, None, None, None, 6, None], .5, 66, 38, 4)
+    return s
+
 # ------------------------------------------------------------------ Kämpfe
 def kampf(s, prs, ost, taiko=True, kit=None):
     lo = s.tr('lo', 'streicher', 50, 92, 60); kb = s.tr('kb', 'kontrabass', 60, 100, 50)

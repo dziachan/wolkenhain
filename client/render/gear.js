@@ -1,6 +1,7 @@
 // Ausrüstung der 3D-Figur: Frisuren, Hüte, Rüstungen, Stiefel, Armschienen, Waffen, Schild.
 // Blender-Modelle und ergänzende Grundformen im Toon-Look. Maße in Modell-Metern in der Ruhepose (Figur blickt nach +Z).
 // Teile für den Kopf hängen am Kopf-Knochen und werden mit ihm (Chibi-Kopf ×1,45) skaliert.
+import { dye } from './dyes.js';
 import * as THREE from 'three';
 import { GRAD, outlineMat, part, geo, shadeHex } from './toon.js';
 import { buildOrnateWeapon } from './weapons.js';
@@ -517,9 +518,9 @@ export function buildBoots(F, cls, body) {
     const cuff = model.Cuff && (ARMOR[body?.cut]?.Cuff || ARMOR.sock.Cuff);
     for (const side of ['Left', 'Right']) {
       const right = side === 'Right';
-      out[side + 'Leg'].push(tailored(model.Leg, { c, c2 }, right));
-      out[side + 'Foot'].push(tailored(model.Foot, { c, c2 }, right));
-      if (cuff) out[side + 'Leg'].push(tailored(cuff, { c, c2 }, right));
+      out[side + 'Leg'].push(tailored(model.Leg, { c, c2, dye: F.dye }, right));
+      out[side + 'Foot'].push(tailored(model.Foot, { c, c2, dye: F.dye }, right));
+      if (cuff) out[side + 'Leg'].push(tailored(cuff, { c, c2, dye: body?.dye }, right));
     }
     return out;
   }
@@ -540,14 +541,17 @@ export function buildBoots(F, cls, body) {
 // Blender-Bauteile in der A-Pose. Ein Grundschnitt kann mehrere Gegenstandsfarben tragen.
 const fabric = Object.assign(new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: GRAD }), { __keep: true });
 function tailored(src, look, mirror = false) {
-  const { c, c2 } = look;
-  const g = geo('cloth:' + src.uuid + c + c2, () => {
+  const { c, c2, dye: name } = look;
+  const g = geo('cloth:' + src.uuid + c + c2 + (name || ''), () => {
     const geom = new THREE.BufferGeometry().copy(src);
     const colors = geom.getAttribute('color');
-    const main = new THREE.Color(c), trim = new THREE.Color(c2);
-    // Nur die beiden Masken umfärben. Metall, Leder und Steine behalten ihre Farben.
+    const main = new THREE.Color(c), trim = new THREE.Color(c2), fixed = new THREE.Color();
+    // Nur die beiden Masken umfärben. Metall, Leder und Steine behalten ihre Farben, außer bei den Ur-Sets (dyes.js).
     for (let i = 0; i < colors.count; i++) {
-      if (colors.getZ(i) !== 0) continue;
+      if (colors.getZ(i) !== 0) {
+        if (name) { dye(name, fixed.fromBufferAttribute(colors, i)); colors.setXYZ(i, fixed.r, fixed.g, fixed.b); }
+        continue;
+      }
       const r = colors.getX(i), t = colors.getY(i);
       const color = r ? main : trim, k = r || t;
       colors.setXYZ(i, k * color.r, k * color.g, k * color.b);
@@ -585,7 +589,7 @@ export function buildArmor(B, out, cls) {
   const S1 = out.Spine1, S2 = out.Spine2, H = out.Hips;
   const model = { ...ARMOR?.[B.s], ...ARMOR?.[B.cut] };
   if (model?.Spine1) {
-    const look = { c, c2 };
+    const look = { c, c2, dye: B.dye };
     S1.push(tailored(model.Spine1, look));
     // Flügel, hohe Kragen und geknotete Kordeln behalten ihre Form bei Kopf- und Armbewegungen.
     for (const [part, target] of [[model.Wings, S2], [model.Collar, S2], [model.Belt, H]]) {
@@ -1329,7 +1333,7 @@ export function buildShield(body) {
   const c = body?.c || '#dde4ec', c2 = body?.c2 || '#2e5fa8';
   const shield = ARMOR?.[body?.cut]?.Shield;
   const g = shield ? new THREE.Group() : basicShield(c2, c);
-  if (shield) g.add(tailored(shield, { c, c2 }));
+  if (shield) g.add(tailored(shield, { c, c2, dye: body.dye }));
   const glove = gripGlove(body) || sphere('#683528', V(0, 0, 0), 0.066);
   glove.scale.x *= -1;
   g.add(glove);

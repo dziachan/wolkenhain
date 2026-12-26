@@ -175,13 +175,29 @@ function setAura(setId) {
   const ring = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.5), new THREE.MeshBasicMaterial({ map: runeTex(), color: col, transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false }));
   ring.rotation.x = -Math.PI / 2; ring.position.y = 0.02;
   g.add(ring);
+  // Ur-Sets leuchten kräftiger: zweiter, gegenläufiger Kreis, Lichtschein am Boden, mehr und größere Funken
+  const ur = setId.startsWith('ur_'), n = ur ? 18 : 10;
+  let outer = null;
+  if (ur) {
+    outer = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 2.1), ring.material.clone());
+    outer.rotation.x = -Math.PI / 2; outer.position.y = 0.03;
+    const pool = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 2.3), new THREE.MeshBasicMaterial({ map: glowTex(), color: col, transparent: true, opacity: 0.6, depthWrite: false }));
+    pool.rotation.x = -Math.PI / 2; pool.position.y = 0.015;
+    // deckend statt nur aufhellend: auch auf hellem Pflaster am Tag gut zu sehen
+    outer.material.blending = ring.material.blending = THREE.NormalBlending;
+    outer.userData.unframed = pool.userData.unframed = true;   // sonst rückt die Kamera im Charakterbild weiter weg
+    g.add(outer, pool);
+  }
   const sparks = [];
-  for (let i = 0; i < 10; i++) { const sp = glowSpr(col, 0.07, 0.9); sp.userData.ph = i / 10; g.add(sp); sparks.push(sp); }
-  return { group: g, ring, sparks, set: true };
+  for (let i = 0; i < n; i++) { const sp = glowSpr(col, ur ? 0.1 : 0.07, 0.9); sp.userData.ph = i / n; g.add(sp); sparks.push(sp); }
+  // Nach Wegen und Plätzen (renderOrder 1 und 2, world.js) zeichnen, sonst übermalen sie das Leuchten
+  for (const o of g.children) o.renderOrder = 3;
+  return { group: g, ring, outer, sparks, set: true };
 }
 function animateSetAura(fx, t) {
   fx.ring.rotation.z = t * 0.6;
   fx.ring.material.opacity = 0.55 + Math.sin(t * 2.2) * 0.2;
+  if (fx.outer) { fx.outer.rotation.z = -t * 0.35; fx.outer.material.opacity = 0.75 - Math.sin(t * 2.2) * 0.2; }
   for (const sp of fx.sparks) {
     const k = (t * 0.45 + sp.userData.ph) % 1, a = sp.userData.ph * Math.PI * 2 + t * 0.5;
     sp.position.set(Math.cos(a) * 0.55, k * 1.9, Math.sin(a) * 0.55);
@@ -1035,7 +1051,7 @@ function frameEquipment(cam, av) {
   const sy = Math.tan(cam.fov * Math.PI / 360) * 0.92, sx = sy * cam.aspect;
   let left = -0.8, right = 0.8, low = -0.08, high = 2.92;
   av.root.traverse((o) => {
-    if (!o.isMesh || o.geometry.isInstancedBufferGeometry || o.isSkinnedMesh || o.material.side === THREE.BackSide) return;
+    if (!o.isMesh || o.geometry.isInstancedBufferGeometry || o.isSkinnedMesh || o.material.side === THREE.BackSide || o.userData.unframed) return;
     const pos = o.geometry.attributes.position;
     for (let i = 0; i < pos.count; i++) {
       v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld);

@@ -72,7 +72,7 @@ export const BONUS_NAMES = {
 };
 export const bonusText = (b) => Object.entries(b).map(([k, v]) => (BONUS_NAMES[k] ? BONUS_NAMES[k](v) : EFFECTS[k] ? effectText(k, v) : `${k} +${v}`)).join(', ');
 // Farbe der Set-Aura (komplettes Set)
-export const SET_AURA = { puschel: '#ffe066', wolf: '#bfd0e8', sporen: '#c08cff', kiesel: '#ff8a4a', irrlicht: '#7fe0d0', sturm: '#7fd4ff', koralle: '#7fffe0', nachtfels: '#b06aff', frost: '#bfe8ff', himmel: '#ffe9a0', ur_sporen: '#e0a0ff', ur_koralle: '#5affd8', ur_nachtfels: '#c070ff', ur_frost: '#8fd8ff' };
+export const SET_AURA = { puschel: '#ffe066', wolf: '#bfd0e8', sporen: '#c08cff', kiesel: '#ff8a4a', irrlicht: '#7fe0d0', sturm: '#7fd4ff', koralle: '#7fffe0', nachtfels: '#b06aff', frost: '#bfe8ff', himmel: '#ffe9a0', ur_sporen: '#7dff3a', ur_koralle: '#7fb0ff', ur_nachtfels: '#ff4a2a', ur_frost: '#b86aff' };
 // Welches Set ist komplett angelegt?
 export function completeSet(equip) {
   const n = setCounts(equip);

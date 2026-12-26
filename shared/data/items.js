@@ -170,10 +170,16 @@ A('himmelssiegel', 'ring', 'Himmelssiegel', 30, { aspd: 8, int: 8 }, { c: '#8fd4
 // Ur-Sets: dieselben vier Dungeon-Sets für Stufe 30, nur aus der schweren Version des jeweiligen Dungeons
 export const UR = { sporen: ['myzelhut', 'sporenmantel', 'wurzelstiefel', 'pilzring'], koralle: ['korallenkrone', 'gezeitenpanzer', 'perlensohlen', 'perlenring'], nachtfels: ['knochenkrone', 'schattenmantel', 'schattenstiefel', 'seelenring'], frost: ['eiskrone', 'frostpanzer', 'froststiefel', 'frostsiegel'] };
 const UR_RING = { pilzring: { crit: 8, dex: 8 }, perlenring: { crit: 8, int: 8 }, seelenring: { aspd: 8, str: 8 }, frostsiegel: { aspd: 10, str: 8 } };
-const UR_CAPE = { sporenmantel: '#4a2a72', gezeitenpanzer: '#0f5a72', schattenmantel: '#1c1430', frostpanzer: '#2f62b8' };
-for (const list of Object.values(UR)) for (const id of list) {
+// Eigene Farben je Ur-Set (Kopf, Körper, Füße, Ring). dye färbt Korallen, Pilze, Knochen und Eis um (client/render/dyes.js).
+const UR_LOOK = {
+  sporen: [{ c: '#3fc81f', c2: '#f0ffb0' }, { c: '#20242a', c2: '#7be03a', u: '#14181a', cape: '#10241a' }, { c: '#1c2622', c2: '#7be03a' }, { c: '#7be03a' }],
+  koralle: [{ c: '#1a3fae', c2: '#cfe0ff' }, { c: '#1a3fae', c2: '#cfe0ff', u: '#0c1a4a', cape: '#0d1f66' }, { c: '#1a3fae', c2: '#cfe0ff' }, { c: '#cfe0ff' }],
+  nachtfels: [{ c: '#ffc23a', c2: '#ff3a22' }, { c: '#8e0f1e', c2: '#ff4a2a', u: '#1c0c10', cape: '#6a0a16' }, { c: '#8e0f1e', c2: '#ffc23a' }, { c: '#ff3a22' }],
+  frost: [{ c: '#232a78', c2: '#c08cff' }, { c: '#232a78', c2: '#c08cff', u: '#120f38', cape: '#2a1a78' }, { c: '#232a78', c2: '#c08cff' }, { c: '#c08cff' }],
+};
+for (const [set, list] of Object.entries(UR)) for (const [i, id] of list.entries()) {
   const d = I[id];
-  A('ur_' + id, d.slot, 'Ur-' + d.name, 30, UR_RING[id] || [d.art[0], 1.08], { ...d.look, c2: '#ffcf5a', ...(UR_CAPE[id] ? { cape: UR_CAPE[id] } : {}) }, 9000, { desc: SETD });
+  A('ur_' + id, d.slot, 'Ur-' + d.name, 30, UR_RING[id] || [d.art[0], 1.08], { ...d.look, ...UR_LOOK[set][i], dye: 'ur_' + set }, 9000, { desc: SETD });
 }
 
 // ---------- Legendäre Unikate (nur von seltenen Monstern, Champions und Bossen) ----------

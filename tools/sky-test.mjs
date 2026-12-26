@@ -68,7 +68,7 @@ for (const id of b.c.mounts) {
   assert.equal(b.look().mount, null);
   assert.equal(b.s.speed, PLAYER_SPEED);
 }
-b.c.mount = 'hase'; // Schlüssel des Frostdrachen in alten Spielständen
+b.c.mount = 'hase'; // Schlüssel aus alten Spielständen, heute der Flauschhase
 send(b,'mount');
 send(b,'mv',{x:61,z:101});
 assert.equal(b.x,61);

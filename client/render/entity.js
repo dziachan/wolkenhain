@@ -204,9 +204,9 @@ export class SpriteEnt extends Ent {
       this.mount = new Mount(id);
       this.group.add(this.mount.root);
       this.mount.bob.add(av.root);
-      av.root.position.set(0, riderY(this.mount.seatY), -0.05);
+      av.root.position.set(0, riderY(this.mount.ride), 0);
       av.root.rotation.y = 0;
-      av.ride = true;
+      av.ride = this.mount.ride;
       this.shadow.scale.setScalar(1.6);
     } else {
       this.group.add(av.root);

@@ -12,14 +12,15 @@ try {
   page.on('pageerror', e => errors.push(e.message));
   await page.goto(`http://localhost:${Number(process.argv[2] || 8091)}/client/?lokal`);
   const test = g => page.evaluate(async g => {
-    const { loadAvatars, makeAvatar, renderWeaponIcon, renderMountIcon } = await import('./render/avatar.js');
+    const { loadAvatars, makeAvatar, riderY, renderWeaponIcon, renderMountIcon } = await import('./render/avatar.js');
     const { ITEMS, canUseItem } = await import('../shared/data/items.js');
     const { Box3, Vector3, Scene } = await import('three');
     const { Game } = await import('./game.js');
     const { PlayerEnt } = await import('./render/entity.js');
     const { ST_CAST } = await import('../shared/constants.js');
     const { MOUNTS } = await import('../shared/data/mounts.js');
-    const { Mount } = await import('./render/mount.js');
+    const { Mount, loadMounts } = await import('./render/mount.js');
+    await loadMounts();
     const { COSTUMES } = await import('../shared/data/costumes.js');
     const { SETS } = await import('../shared/data/sets.js');
     const { clips } = await loadAvatars();
@@ -140,22 +141,43 @@ try {
       runner.dispose();
     }
     const mountModels = new Set();
-    for (const [id, def] of Object.entries(MOUNTS)) {
+    for (const id of Object.keys(MOUNTS)) {
       const mount = new Mount(id), second = new Mount(id);
-      mountModels.add(mount.head.geometry);
-      check(mount.head !== second.head && mount.head.geometry === second.head.geometry, id + ' unabhängige Gelenke');
+      mountModels.add(mount.rig.mesh.geometry);
+      check(mount.rig.bones.head !== second.rig.bones.head && mount.rig.mesh.geometry === second.rig.mesh.geometry, id + ' unabhängige Gelenke');
       second.dispose();
       const icon = renderMountIcon(id);
       const pixels = icon.getContext('2d').getImageData(0, 0, icon.width, icon.height).data;
       check(pixels.some((v, i) => i % 4 === 3 && v > 0), id + ' Stallvorschau');
-      check(mount.legs.length === 4 && mount.joints.every(Boolean), id + ' Reitmodell');
+      const D = mount.D;
+      check([D.chest, ...D.front, D.neck, D.head, ...(D.ears || []), ...D.tail].every(n => mount.rig.bones[n]), id + ' Reitmodell');
+      const rider = makeAvatar({ g: 'm', cls: 'krieger', weapon: weapons[0].look, body: bodies[0].look });
+      rider.root.position.set(0, riderY(mount.ride), 0);
+      mount.bob.add(rider.root); rider.ride = mount.ride; rider.setBase('idle');
+      const at = n => rider.bones['mixamorig' + n].getWorldPosition(new Vector3());
+      const sit = (moving) => {
+        mount.update(1 / 30, moving); rider.update(1 / 30); mount.root.updateMatrixWorld(true);
+        const seat = mount.bob.getWorldPosition(new Vector3()), hip = at('LeftUpLeg').add(at('RightUpLeg')).multiplyScalar(.5);
+        check(hip.distanceTo(seat) < .3, id + ' Hüfte auf dem Rücken ' + hip.distanceTo(seat).toFixed(2));
+        for (const [i, side] of ['Right', 'Left'].entries()) {
+          const foot = at(side + 'Foot'), hand = mount.bob.worldToLocal(at(side + 'Hand')).distanceTo(mount.ride.grip[i]);
+          check(foot.y > .1 && Math.abs(foot.x) > .4, id + ' Fuß an der Flanke ' + foot.toArray().map(v => v.toFixed(2)));
+          check(hand < .16, id + ' Hand im Fell ' + hand.toFixed(2));
+        }
+      };
+      for (let i = 0; i < 20; i++) sit(false);
+      for (let i = 0; i < 40; i++) sit(true);
+      check(rider.weapon.userData.hand, id + ' Waffe auf dem Rücken');
+      rider.ride = false; rider.update(.1);
+      check(!rider.weapon.userData.hand && rider.weapon.parent === rider.bones.mixamorigRightHand, id + ' Waffe wieder in der Hand');
+      rider.dispose?.(); rider.root.removeFromParent();
       mount.move = 1;
       let contacts = 0;
       for (let i = 0; i < 121; i++) {
-        mount.update(Math.PI / (30 * mount.gspeed), true);
+        mount.update(mount.rig.run.getClip().duration / mount.D.tempo / 60, true);
         if (mount.footfall) contacts++;
       }
-      check(contacts === (def.model === 'drache' ? 2 : 4), id + ' Landungen');
+      check(contacts === 4, id + ' Landungen');
       mount.update(.1, false);
       check(!mount.footfall, id + ' Stand');
       mount.dispose();

@@ -8,7 +8,7 @@ oben rechts **Add file → Upload files** und die Dateien hineinziehen.
 | `spieler/` | Spielerfiguren mit Rig und Animationen, z. B. `vagabund_m.glb`, `krieger_w.glb` |
 | `waffen/` | Waffen ohne Rig, Griffpunkt im Nullpunkt, z. B. `holzknueppel.glb`, `drachenzahn.glb` |
 | `ausruestung/` | Hüte, Helme, Schilde ohne Rig, z. B. `eisenhelm.glb`, `schild.glb` |
-| `monster/` | `bestiarium.glb` enthält alle Monster und Bosse mit Gelenken und Vertexfarben. [Blender-Export](../../tools/blender/bestiary.py). `brumm.glb` ist Brumm, der Bär des Bärenhüters. Modell aus Meshy, verkleinert mit [optimize-baer.mjs](../../tools/optimize-baer.mjs) |
+| `monster/` | `bestiarium.glb` enthält alle Monster und Bosse mit Gelenken und Vertexfarben. [Blender-Export](../../tools/blender/bestiary.py). `brumm.glb` ist Brumm, der Bär des Bärenhüters. Modell aus Meshy, verkleinert mit [optimize-tier.mjs](../../tools/optimize-tier.mjs) |
 | `npcs/` | NPCs mit Spieler-Rig, z. B. `schmied_bruno.glb` |
 
 Dateinamen bitte klein, ohne Umlaute und Leerzeichen (`ae`, `oe`, `ue`, `ss`, Unterstrich statt Leerzeichen).
@@ -64,3 +64,7 @@ CHROMIUM=/usr/bin/chromium node tools/gear-test.mjs 8091
 
 Der Test prüft die Anbindung am Skelett, Waffenwechsel, Symbole und Hutkombinationen.
 Für die Sichtprüfung zusätzlich im Spiel von vorne und hinten laufen und mit jeder Waffenart angreifen.
+
+## reittiere/
+
+`lamm.glb`, `hase.glb`, `wolf.glb`: Modelle des Nutzers aus Meshy (Lamm, Flufftail, Crimson Spirit Wolf) mit Laufanimation, verkleinert mit `tools/optimize-tier.mjs`. Netz und Farben sind unverändert.

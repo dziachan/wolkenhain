@@ -1,7 +1,7 @@
-// Brumm: macht aus dem Meshy-Export des Bären die schlanke Spielversion (ohne Normal-/Rauheits-Texturen, WebP 1024 px).
-// Nur Laufen steckt im Modell; Stehen, Hiebe, Brüllen, Sprung und Schlaf bewegt client/render/brumm.js über die Knochen.
+// Tiere aus Meshy (Brumm und die Reittiere): macht aus dem Export die schlanke Spielversion (ohne Normal-/Rauheits-Texturen, WebP 1024 px).
+// Nur Laufen steckt in den Modellen; alles andere bewegen client/render/brumm.js und mount.js über die Knochen (rig.js).
 // Aufruf: npm i --no-save @gltf-transform/core @gltf-transform/extensions @gltf-transform/functions sharp
-//        node tools/optimize-baer.mjs <eingabe.glb> assets/models/monster/brumm.glb
+//        node tools/optimize-tier.mjs <eingabe.glb> assets/models/reittiere/<name>.glb
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { prune, dedup, resample, textureCompress, quantize } from '@gltf-transform/functions';

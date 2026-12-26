@@ -3,7 +3,7 @@
 // Alle Maße unten sind in Modell-Metern in der Ruhepose (Figur 1,9 m, schaut nach +Z).
 import * as THREE from 'three';
 import { loadFigures, figureFor, figureMaterial } from './figures.js';
-import { Mount } from './mount.js';
+import { Mount, mountsReady } from './mount.js';
 import { weaponGlow, bodyAura, animateAura } from './refinement.js';
 import { SET_AURA } from '../../shared/data/sets.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -246,12 +246,80 @@ function clothColor(B) {
 }
 
 // ------------------------------------------------------------------ Reitpose
-// Beine gespreizt und angewinkelt (lokale Knochen-Drehung relativ zur Ruhelage); Oberkörper bleibt animiert.
-export const RIDE = {
-  LeftUpLeg: [-1.3, 0, -0.6], RightUpLeg: [-1.3, 0, 0.6],
-  LeftLeg: [1.3, 0, 0], RightLeg: [1.3, 0, 0],
-  LeftFoot: [-0.3, 0, 0], RightFoot: [-0.3, 0, 0],
-};
+// Die Beine legen sich an das jeweilige Tier: Aus Hüfte und Knöchelziel (ride in mount.js) ergibt sich das Knie (zwei Knochen, fester Abstand).
+// Hüfte und Beine kippen mit dem Rücken des Tiers, der Oberkörper gleicht das Schaukeln aus, die Hände greifen ins Nackenfell, die Waffe hängt auf dem Rücken.
+const RIDE_LIMBS = [['UpLeg', 'Leg', 'Foot'], ['Arm', 'ForeArm', 'Hand']];
+const FWD = new THREE.Vector3(0, 0, 1), BACK = new THREE.Vector3(0, 0, -1), UP = new THREE.Vector3(0, 1, 0), _inv = new THREE.Matrix4();
+// Drehung, die eine Richtung samt Seitenbezug auf eine andere legt
+const basisOf = (dir, ref) => { const y = dir.clone().normalize(), z = ref.clone().addScaledVector(y, -ref.dot(y)).normalize(); return new THREE.Matrix4().makeBasis(new THREE.Vector3().crossVectors(y, z), y, z); };
+const turnTo = (d0, r0, d1, r1) => new THREE.Quaternion().setFromRotationMatrix(basisOf(d1, r1).multiply(basisOf(d0, r0).transpose()));
+const jointAt = (b) => new THREE.Vector3().setFromMatrixPosition(b.matrixWorld).applyMatrix4(_inv);
+// Gliedmaßen in Ruhehaltung einmal vermessen (Lage und Drehung der Gelenke im Raum der Figur)
+function rideRest(av) {
+  const keep = Object.values(av.bones).map((b) => [b, b.quaternion.clone()]), out = {};
+  for (const [b] of keep) if (base.restQ[b.name]) b.quaternion.copy(base.restQ[b.name]);
+  av.root.updateWorldMatrix(true, true); _inv.copy(av.root.matrixWorld).invert();
+  for (const limb of RIDE_LIMBS) for (const side of ['Left', 'Right']) {
+    const [p0, p1, p2] = limb.map((n) => jointAt(av.bones[B_(side + n)])), rot = limb.map((n) => boneRotation(av.bones[B_(side + n)], av.root).clone());
+    out[side + limb[0]] = { s: Math.sign(p0.x), d1: p1.clone().sub(p0), d2: p2.clone().sub(p1), rot };
+  }
+  for (const [b, q] of keep) b.quaternion.copy(q);
+  return out;
+}
+// Zwei Knochen auf ein Ziel ausrichten: pole = wohin Knie oder Ellbogen zeigt, end = Drehung von Fuß oder Hand
+function reachLimb(av, R, bones, target, pole, ref, end) {
+  const [up, lo, tip] = bones, H = jointAt(up), l1 = R.d1.length(), l2 = R.d2.length();
+  const D = target.clone().sub(H), d = Math.min(D.length(), (l1 + l2) * 0.992); D.normalize();
+  pole.addScaledVector(D, -pole.dot(D)).normalize();
+  const a = (l1 * l1 - l2 * l2 + d * d) / (2 * d), K = D.clone().multiplyScalar(a).addScaledVector(pole, Math.sqrt(Math.max(0, l1 * l1 - a * a)));
+  const w1 = turnTo(R.d1, ref, K, pole).multiply(R.rot[0]), w2 = turnTo(R.d2, ref, D.multiplyScalar(d).sub(K), pole).multiply(R.rot[1]), w3 = end.multiply(R.rot[2]);
+  up.quaternion.copy(boneRotation(up.parent, av.root)).invert().multiply(w1);
+  lo.quaternion.copy(w1).invert().multiply(w2);
+  tip.quaternion.copy(w2).invert().multiply(w3);
+}
+// Der Schild kommt über die Waffe, der Handschuh bleibt an der Hand
+function stowShield(av, on) {
+  const S = av.shield, glove = S.children.at(-1), hand = av.bones[B_('LeftHand')];
+  if (on) { S.userData.back = true; S.userData.glove = glove; hand.attach(glove); av.attached.push(glove); av.bones[B_('Spine2')].add(S); S.position.set(0, 0.02, av.cape ? -0.36 : -0.29); S.quaternion.setFromAxisAngle(UP, Math.PI); }
+  else { const g = S.userData.glove; S.userData.back = false; hand.add(S); S.position.copy(GRIP_L.pos); S.add(g); g.position.set(0, 0, 0); g.quaternion.identity(); g.scale.set(-Math.abs(g.scale.y), Math.abs(g.scale.y), Math.abs(g.scale.z)); }
+}
+function ridePose(av, P) {
+  const R = av.rideRest ||= rideRest(av), k = 1 / AVATAR_SCALE, seat = base.restHipY - P.lift * k, bone = (n) => av.bones[B_(n)];
+  const hips = bone('Hips'), spine = bone('Spine'), swing = av.root.parent?.rotation.x || 0;
+  hips.position.y = base.restHipY; hips.quaternion.copy(base.restQ[hips.name]);
+  // Oberkörper bleibt aufrecht und leicht vorgebeugt, der Blick geht geradeaus
+  const lean = P.lean - swing * 0.8, bend = (b, x) => { const q = boneRotation(b.parent, av.root).clone(); b.quaternion.premultiply(q.clone().invert().multiply(new THREE.Quaternion().setFromAxisAngle(_axis.set(1, 0, 0), x)).multiply(q)); };
+  bend(spine, lean * 0.6); bend(bone('Spine1'), lean * 0.4); bend(bone('Head'), -P.lean * 0.8);
+  av.root.updateWorldMatrix(true, true); _inv.copy(av.root.matrixWorld).invert();
+  for (const side of ['Left', 'Right']) {
+    const leg = R[side + 'UpLeg'], arm = R[side + 'Arm'], s = leg.s;
+    reachLimb(av, leg, RIDE_LIMBS[0].map((n) => bone(side + n)), new THREE.Vector3(s * P.x * k, seat - P.y * k, P.z * k), new THREE.Vector3(s * P.out, 0.25, 1), FWD,
+      new THREE.Quaternion().setFromEuler(new THREE.Euler(0.1, s * 0.35, 0, 'YXZ')));
+    if (av.shot) continue;
+    reachLimb(av, arm, RIDE_LIMBS[1].map((n) => bone(side + n)), new THREE.Vector3(0, seat, 0).addScaledVector(P.grip[s > 0 ? 1 : 0], k), new THREE.Vector3(s * 0.9, -0.6, -0.5), BACK,
+      turnTo(arm.d2, UP, new THREE.Vector3(-s * 0.25, -0.3, 1), UP));
+  }
+}
+// Waffe schräg auf den Rücken: Schwerter mit dem Griff nach oben, alles andere mit dem Kopf nach oben. Lange Waffen liegen flacher, damit unten nichts ins Tier ragt
+function stow(av, W) {
+  W.userData.hand = W.parent; W.userData.grip = [W.position.clone(), W.quaternion.clone()];
+  const box = new THREE.Box3(), part = new THREE.Box3(), inv = new THREE.Matrix4();
+  W.updateWorldMatrix(true, true); inv.copy(W.matrixWorld).invert();
+  const glove = W.userData.glove;
+  if (glove) { W.userData.gloveAt = [glove.position.clone(), glove.quaternion.clone(), glove.scale.clone()]; W.parent.attach(glove); }
+  W.traverse((o) => { if (o.isMesh && o.geometry.attributes.position && !o.geometry.isInstancedBufferGeometry) { o.geometry.computeBoundingBox(); box.union(part.copy(o.geometry.boundingBox).applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld))); } });
+  const k = W.scale.y, low = box.min.y * k, high = box.max.y * k, down = av.wtype === 'sword' || av.wtype === 'club';
+  const rise = Math.min(0.82, 0.52 / ((high - low) / 2)), dir = new THREE.Vector3(-Math.sqrt(1 - rise * rise), rise, 0); if (down) dir.negate();
+  av.bones[B_('Spine2')].add(W);
+  W.quaternion.setFromRotationMatrix(basisOf(dir, BACK));
+  W.position.set(0, 0.06, av.cape ? -0.3 : -0.23).addScaledVector(dir, -(low + high) / 2);
+}
+function unstow(W) {
+  const { hand, grip } = W.userData;
+  hand.add(W); W.position.copy(grip[0]); W.quaternion.copy(grip[1]); W.userData.hand = null;
+  const { glove, gloveAt } = W.userData;
+  if (glove) { W.add(glove); glove.position.copy(gloveAt[0]); glove.quaternion.copy(gloveAt[1]); glove.scale.copy(gloveAt[2]); }
+}
 const _wrist = new THREE.Vector3(0, -1, 0), _axis = new THREE.Vector3();
 const _q = new THREE.Quaternion(), _e = new THREE.Euler();
 
@@ -595,6 +663,7 @@ export class Avatar {
       if (glove) {
         glove.scale.setScalar(1 / W.scale.x);
         W.add(glove);
+        W.userData.glove = glove; this.attached.push(glove);   // beim Reiten bleibt er an der Hand
         if (this.wtype === 'greatsword') {
           // Die Stützhand kann sich bei einer Schlagkombination vom Griff lösen.
           const second = gripGlove(L.body);
@@ -669,6 +738,7 @@ export class Avatar {
   baseSpeed(key, speed) { return key === 'run' || key === 'sprint' ? speed : key === 'sit' ? 0 : 1; }
   // Dauerzustand je nach Waffe: Großschwert und Fäuste haben eigene Haltung, Schwerter laufen mit Waffe
   baseClip(key) {
+    if (this.ride) return key;
     const w = this.wtype;
     const pick = (k) => (base.clips[k] ? k : key);
     if (key === 'idle') return w === 'greatsword' ? pick('gsIdle') : w === 'knuckle' ? pick('punchIdle') : key;
@@ -706,10 +776,10 @@ export class Avatar {
   }
 
   updateGrip() {
-    if (this.shield) {
+    if (this.shield && !this.shield.userData.back) {
       this.shield.quaternion.copy(boneRotation(this.shield.parent, this.root)).invert().multiply(shieldFacing);
     }
-    if (!this.weapon) return;
+    if (!this.weapon || this.weapon.userData.hand) return;   // auf dem Rücken
     if (this.secondFist) {
       // Den Schaft der Panzerfaust auf den Unterarm ausrichten, auch bei gebeugtem Handgelenk.
       for (const fist of [this.weapon, this.secondFist]) {
@@ -785,15 +855,14 @@ export class Avatar {
         t => from > to ? t > from || t <= to : t > from && t <= to);
     }
     if (this.ride) {
-      for (const [bn, r] of Object.entries(RIDE)) {
-        const b = this.bones[B_(bn)];
-        if (b) b.quaternion.copy(base.restQ[B_(bn)]).multiply(_q.setFromEuler(_e.set(r[0], r[1], r[2])));
-      }
-      const hips = this.bones[B_('Hips')];
-      if (hips) hips.position.y = base.restHipY;
+      ridePose(this, this.ride);
     }
     if (this.shot?.legs && this.baseKey === 'run' && !this.ride) this.runLegs(dt);
     this.drawn = 0;
+    const W = this.wtype === 'knuckle' ? null : this.weapon;
+    if (W && !!this.ride !== !!W.userData.hand) this.ride ? stow(this, W) : unstow(W);
+    if (this.shield && !!this.ride !== !!this.shield.userData.back) stowShield(this, !!this.ride);
+    if (this.rode !== !!this.ride) { this.rode = !!this.ride; if (!this.shot && this.cur) this._applyBase(0.15); }   // im Sattel keine Kampfhaltung
     this.updateGrip();
     if (this.weapon?.userData.string) {
       const action = this.acts.bow;
@@ -889,7 +958,8 @@ export class Avatar {
 }
 
 // Höhe der Figur-Wurzel, damit die Hüfte auf dem Sattel sitzt
-export function riderY(seatY) { return seatY - (base ? base.restHipY : 0.91) * AVATAR_SCALE + 0.06; }
+// Höhe der Figur im Sitz: das Hüftgelenk liegt um lift über dem Fell
+export const riderY = (ride) => ride.lift - (base ? base.restHipY : 0.91) * AVATAR_SCALE;
 
 export function makeAvatar(look) { return base ? new Avatar(look) : null; }
 
@@ -926,6 +996,7 @@ export function renderWeaponIcon(W, size = 96) {
 const mountIcons = new Map();
 export function renderMountIcon(id) {
   if (!mountIcons.has(id)) {
+    if (!mountsReady()) return document.createElement('canvas');   // noch nicht geladen: beim nächsten Öffnen
     const m = new Mount(id);
     m.t = 0;
     m.update(0, false);
@@ -987,7 +1058,7 @@ export function renderAvatarImage(look, w, h, opts = {}) {
   if (opts.avatar) av.setLook(look);
   S.scene.add(av.root);
   av.root.rotation.y = opts.yaw ?? 0.35;
-  if (!opts.avatar) { av.ride = !!opts.ride; av.setBase(opts.anim || 'idle'); av.update(opts.t ?? 0.6); }
+  if (!opts.avatar) { av.setBase(opts.anim || 'idle'); av.update(opts.t ?? 0.6); }
   const portrait = opts.mode === 'portrait';
   S.cam.aspect = w / h;
   const ty = opts.ty ?? (portrait ? 1.74 * AVATAR_SCALE : 1.2 * AVATAR_SCALE);

@@ -306,7 +306,7 @@ export function townLife(world) {
       const x = cx + Math.sin(phase) * 2.92, z = cz - Math.cos(phase) * 2.46;
       animal.root.position.set(x, world.map.heightAt(x, z), z);
       animal.root.rotation.y = Math.atan2(2.92 * Math.cos(phase), 2.46 * Math.sin(phase));
-      animal.update(dt * .57, pace > .15);
+      animal.update(dt, pace > .15, .5, .5);
     });
   }
 

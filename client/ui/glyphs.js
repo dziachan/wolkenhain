@@ -64,8 +64,8 @@ const G = {
   wind: L(O, 'M3 12h15q5 0 5-4t-4-4-4 3M3 18h20q6 0 6 5t-5 5-4-4M3 24h10', 5) + L('#d8f0fa', 'M3 12h15q5 0 5-4t-4-4-4 3M3 18h20q6 0 6 5t-5 5-4-4M3 24h10', 2.2),
   schnee: L('#3a80c0', 'M16 2v28M4 9l24 14M28 9L4 23', 5) + L('#e8f8ff', 'M16 2v28M4 9l24 14M28 9L4 23M12 4l4 4 4-4M12 28l4-4 4 4', 2.2),
   schaf: C('#fff', 9, 15, 5.5) + C('#fff', 23, 15, 5.5) + C('#fff', 16, 9, 6.5) + P('#ffd9b0', 'M9 14q7-4 14 0 0 14-7 15-7-1-7-15z') + C(O, 13, 19, 1.5, 'n') + C(O, 19, 19, 1.5, 'n') + L(O, 'M14 24.500l2 1.500 2-1.500', 1.6),
-  wolf: P('#8a9ab8', 'M4 3l8 6h8l8-6-1 14-7 9-4 4-4-4-7-9z') + P('#e8eef8', 'M8 18l8-3 8 3-5 7-3 4-3-4z', 1.4) + C('#5ae0ff', 11, 15, 1.8, 1) + C('#5ae0ff', 21, 15, 1.8, 1) + P(O, 'M14 24h4l-2 3z', 'n'),
-  drache: P('#9ae2ff', 'M5 4l6 6 5-8 5 8 6-6-2 14-4 7-5 5-5-5-4-7z') + P('#e0f8ff', 'M11 19l5-2 5 2-2 6-3 3-3-3z', 1.4) + C('#2a60c0', 11.5, 15, 1.9, 1) + C('#2a60c0', 20.5, 15, 1.9, 1) + C(O, 14.5, 23, .9, 'n') + C(O, 17.5, 23, .9, 'n'),
+  wolf: P('#f4f0ea', 'M4 3l8 6h8l8-6-1 14-7 9-4 4-4-4-7-9z') + P('#e8eef8', 'M8 18l8-3 8 3-5 7-3 4-3-4z', 1.4) + P('#c8322e', 'M4 3l6 5-5 3zM28 3l-6 5 5 3zM15 6h2l-1 6z', 'n') + C('#a02a2a', 11, 15, 1.8, 1) + C('#a02a2a', 21, 15, 1.8, 1) + P(O, 'M14 24h4l-2 3z', 'n'),
+  hase: P('#c79a72', 'M11 14Q4 5 8 1q5 2 6 11zM21 14q7-9 3-13-5 2-6 11z') + P('#f2b8a0', 'M11 10Q8 6 9 4q2 2 3 6zM21 10q3-4 2-6-2 2-3 6z', 'n') + C('#c79a72', 16, 20, 9.5) + P('#fff6e6', 'M9 22q3-3 7-3t7 3q-2 7-7 7t-7-7z', 'n') + C(O, 12, 19, 1.6, 'n') + C(O, 20, 19, 1.6, 'n') + P('#e88a8a', 'M14.500 22h3l-1.500 2z', 'n'),
   blitz: P('#ffd73a', 'M19 1L5 18h9l-3 13 16-18h-9z') + L(W, 'M17 6l-6 8', 2),
   ruf: P('#e8504a', 'M12 3h8l-2 17h-4z') + C('#e8504a', 16, 26, 3.4),
   geschenk: P('#e8504a', 'M5 14h22v15H5z') + P('#ff7a6a', 'M3 9h26v6H3z') + P('#ffcf4a', 'M13.500 9h5v20h-5z', 1.5) + L(O, 'M16 9q-8 0-7-5 5-2 7 5 2-7 7-5 1 5-7 5', 2.4),
@@ -76,7 +76,7 @@ const E = {
   '🎒': 'bag', '🧍': 'figur', '✨': 'buch', '📜': 'rolle', '👥': 'gruppe', '🗺': 'karte', '💬': 'rede', '🐴': 'pferd', '🐾': 'pfote', '🏆': 'pokal', '❔': 'frage', '👗': 'kleid', '✕': 'x', '🤝': 'tausch', '⭐': 'stern', '★': 'stern',
   '✉': 'brief', '🎯': 'ziel', '🚪': 'tuer', '♛': 'krone', '👑': 'krone', '💰': 'gold', '✔': 'haken', '✓': 'haken', '⚔': 'schwerter', '🧪': 'trank', '📦': 'kiste', '🗑': 'eimer', '⚒': 'hammer', '🛒': 'laden', '🧹': 'besen', '💎': 'kristall',
   '💥': 'knall', '💀': 'schaedel', '🥇': 'gold1', '🥈': 'silber2', '🥉': 'bronze3', '🔒': 'schloss', '🌿': 'kraut', '🧭': 'kompass', '⚠': 'achtung', '⏳': 'uhr', '🔥': 'flamme', '🛡': 'schild', '✊': 'faust', '👊': 'faust', '🏹': 'bogen', '➶': 'bogen',
-  '✚': 'kreuz', '✦': 'funke', '◆': 'raute', '➤': 'pfeil', '☁': 'wolke', '🌫': 'nebel', '🌧': 'regen', '🌐': 'erde', '☀': 'sonne', '🌙': 'mond', '💨': 'wind', '🍃': 'wind', '❄': 'schnee', '🐑': 'schaf', '🐺': 'wolf', '🐉': 'drache', '⚡': 'blitz', '❗': 'ruf', '🎁': 'geschenk', '🟢': 'an', '🌱': 'spross', '⚙': 'zahnrad',
+  '✚': 'kreuz', '✦': 'funke', '◆': 'raute', '➤': 'pfeil', '☁': 'wolke', '🌫': 'nebel', '🌧': 'regen', '🌐': 'erde', '☀': 'sonne', '🌙': 'mond', '💨': 'wind', '🍃': 'wind', '❄': 'schnee', '🐑': 'schaf', '🐺': 'wolf', '🐇': 'hase', '⚡': 'blitz', '❗': 'ruf', '🎁': 'geschenk', '🟢': 'an', '🌱': 'spross', '⚙': 'zahnrad',
 };
 const RX = new RegExp('(' + Object.keys(E).join('|') + ')\uFE0F?', 'gu');
 const TEST = new RegExp(RX.source, 'u');

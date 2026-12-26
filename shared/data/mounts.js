@@ -5,7 +5,7 @@ export const MOUNT_PRICE = 4000;     // jedes weitere Reittier
 
 // Die Schlüssel bleiben für bestehende Online- und Einzelspieler-Spielstände erhalten.
 export const MOUNTS = {
-  schaf: { model: 'lamm', name: 'Wolkenlamm', icon: '🐑', desc: 'Mit weichem Lockenfell und wippenden Schlappohren.' },
-  fuchs: { model: 'wolf', name: 'Runenwolf', icon: '🐺', desc: 'Mondhelle Runen leuchten in seinem silbergrauen Fell.' },
-  hase: { model: 'drache', name: 'Frostdrache', icon: '🐉', desc: 'Mit Eiskrone und schimmernden Schwingen galoppiert er über die Weiten von Wolkenhain.' },
+  schaf: { model: 'lamm', name: 'Wolkenlamm', icon: '🐑', desc: 'Weiche Locken, wippende Ohren und immer gut gelaunt.' },
+  fuchs: { model: 'wolf', name: 'Geisterwolf', icon: '🐺', desc: 'Schneeweißes Fell mit blutroten Zeichen. Schnell, stolz und treu.' },
+  hase: { model: 'hase', name: 'Flauschhase', icon: '🐇', desc: 'Riesige Ohren, flauschiger Stummelschwanz und kräftige Sprünge.' },
 };

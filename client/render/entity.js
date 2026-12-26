@@ -141,7 +141,7 @@ export class Ent {
     const now = performance.now();
     if (!kind && anim === 'attack' && this.action?.lock > now) { this.action.until = Math.max(this.action.until, now + 60); return; }
     this.action = { anim, kind, until: now + dur }; this.animT = 0;
-    if (kind?.kit && !kind.charge) this.action.lock = now + (kind.kit.at || (kind.kit.delay || 0) * 1000 || 400) + Math.max((kind.kit.hits || 1) * (kind.kit.hitMs || 0), kind.kit.at && kind.kit.type !== 'aoeSelf' || ['klingentanz', 'beben'].includes(kind.kit.path) ? (kind.kit.waves || 1) * (kind.kit.waveMs || 0) : 0) + 220;
+    if (kind?.kit && !kind.charge) this.action.lock = now + (kind.kit.at || (kind.kit.delay || 0) * 1000 || 400) + Math.max((kind.kit.hits || 1) * (kind.kit.hitMs || 0), kind.kit.at && kind.kit.type !== 'aoeSelf' || ['klingentanz', 'beben'].includes(kind.kit.path) || kind.kit.take ? (kind.kit.waves || 1) * (kind.kit.waveMs || 0) : 0) + 220;
   }
   hurt() { this.hurtUntil = performance.now() + 160; }
   headY() { return 2.2; }

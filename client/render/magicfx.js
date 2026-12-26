@@ -333,9 +333,10 @@ export function magicVfx(fx, d, src, dst, x, z, { me, yaw }) {
       trail(fx, src, 'w', { from: 20, to: T + 60, c: '#4fd0dc', core: '#e8fffb', w: 0.3 });
       on(T - 110, () => { if (dst) { stream(fx, () => tip(), () => chest(dst), { ms: 130, r: 0.42, life: 0.36, keep: 0.34 }); later(130, () => { const p = chest(dst); drops(fx, p.x, p.y, p.z, 14, 4, 4); lotus(fx, { rx: dst.rx, rz: dst.rz, ry: dst.ry || 0 }, 0.95, { life: 0.9 }); fx.flash(p.x, p.y, p.z, '#8affd0', 3, 0.25); ring(fx, dst.rx, dst.rz, '#5fd6e0', 0.2, d.splash || 1.5, 0.35); }); } });
       on(T, () => { for (const a of (d.careN > 1 ? alliesNear(fx, src, 14).slice(0, d.careN) : [src])) { heal(fx, a, { n: 5 }); if (a !== src) stream(fx, () => tip(), () => chest(a), { ms: 200, r: 0.2, pal: ['#7dffa0', '#d8ffe4'] }); if (d.careWard) bubble(fx, a, 1.1, 0.9); } }); break;
-    case 'quell2':
+    case 'quell2':   // Wasser aufschöpfen und fortschicken; die Woge selbst springt nach der Meldung vom Server (hopfx.js)
       trail(fx, src, 'w', { from: 60, to: T + 40, c: '#4fd0dc', core: '#e8fffb', w: 0.45, keep: 0.26 }); trail(fx, src, 'lh', { from: 60, to: T + 40, c: '#7dffc0', core: '#ffffff', w: 0.3, keep: 0.26 });
-      on(T, () => { const px = src.rx, pz = src.rz; wave(fx, px, pz, R * 1.08, { h: 1.7, ms: 640 }); wave(fx, px, pz, R * 0.8, { h: 1, ms: 560, delay: 140 }); drops(fx, px, y0 + 0.8, pz, 26, 7, 6); mark(fx, 'lotus', px, pz, R * 0.9, { c: '#8affd0', life: 1.1, spin: 0.6, grow: 0.45 }); for (let k = 0; k < 10; k++) later(120 + k * 22, () => { const a = k / 10 * TAU; drops(fx, px + Math.cos(a) * R * 0.7, y0 + 0.9, pz + Math.sin(a) * R * 0.7, 3, 2.4, 4); }); for (const a of alliesNear(fx, src, R + 4)) later(160, () => heal(fx, a, { n: 7, c: '#8affd0' })); fx.shakeCam(0.25); }); break;
+      on(T * 0.4, () => { for (let k = 0; k < 6; k++) { const a = k / 6 * TAU; drops(fx, src.rx + Math.cos(a) * 1.1, y0 + 0.2, src.rz + Math.sin(a) * 1.1, 3, 1, 4); } });
+      on(T, () => { const p = tip(); drops(fx, p.x, p.y, p.z, 14, 4, 5); ring(fx, src.rx, src.rz, '#5fd6e0', 0.3, 1.8, 0.35); fx.shakeCam(0.15); }); break;
     case 'quell3':
       on(120, () => { mark(fx, 'lotus', src.rx, src.rz, 2.4, { c: '#ffd870', life: 1.4, spin: 0.8, follow: src }); });
       on(430, () => { for (const a of alliesNear(fx, src, 18)) { bubble(fx, a, big(d) ? 1.75 : 1.5, 2.2, true); wings(fx, a, { c: '#fff6d8', life: 2, size: a === src ? 2.9 : 2.2 }); feathers(fx, a.rx, (a.ry || 0) + 0.4, a.rz, { n: a === src ? 14 : 8, r: 1.3, c: '#fffbe8' }); icon(fx, a, TEX.shield(), { c: '#d8fff4', size: 0.95, life: 1.5 }); ring(fx, a.rx, a.rz, '#ffe07a', 0.4, 2.2, 0.5); } fx.flash(src.rx, y0 + 1.2, src.rz, '#fff0c0', 5, 0.4); }); break;
@@ -480,3 +481,4 @@ export function autoShot(fx, src, dst, kind, ms) {
     tracer(fx, o, c, bow ? 0.13 : 0.2, ms / 1000, 0.1);
   });
 }
+export { stream, wave, drops, heal };

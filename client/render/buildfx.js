@@ -3,6 +3,7 @@
 import { TEX, snd, later, pos, headOf, icon, orbit, bang, dust } from './skillfx.js';
 import { meleeVfx, spirit } from './meleefx.js';
 import { soulServer } from './soulfx.js';
+import { hopFx } from './hopfx.js';
 import { graveCross, iceFree } from './bossfx.js';
 import { chargeVfx, magicVfx, magicBurst, magicZone, magicChain, frozen, autoShot, blessing, sealShield } from './magicfx.js';
 
@@ -37,6 +38,7 @@ export function buildFx(fx, m) {
   const e = m.id && fx.game.ents.get(m.id);
   if (m.x === undefined || !far(fx, m.x, m.z)) { if (soulServer(fx, m, e)) return true; }
   switch (m.fx) {
+    case 'hop': if (e && !far(fx, e.rx, e.rz)) hopFx(fx, m); return true;
     case 'zone': magicZone(fx, m, m.boss ? () => false : far); return true;
     case 'zoneoff': fx.zones?.get(m.id)?.(); return true;
     case 'kreuz': graveCross(fx, m); return true;

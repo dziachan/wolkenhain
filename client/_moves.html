@@ -38,6 +38,13 @@ const server = (def) => {
   const H = hitAt(def), x = def.type === 'aoeSelf' && def.look === 'bann' ? src.rx : dst.rx, z = 0, send = (ms, m) => window.setTimeout(() => fx.buildFx(m), ms);
   if (def.zone) send(H, { fx: 'zone', k: def.look, x, z, r: def.zone.r, ms: def.zone.dur * 1000 });
   game.ents.set('src', src);
+  if (def.take || def.hop) {   // mehrere Gegner und ein Verbündeter im Bild
+    const foe = (id, a, b) => game.ents.set(id, { k: 'm', id, rx: a, ry: 0, rz: b, headY: () => 1.8 }); dst.id = 'dst'; foe('m1', 2.6, 0); foe('m2', 1.2, 3); foe('m3', 0.6, -3.2);
+    const box = (a, b) => { const q = new THREE.Mesh(new THREE.CapsuleGeometry(0.4, 0.7, 4, 10), new THREE.MeshLambertMaterial({ color: '#7a5aa0' })); q.position.set(a, 0.8, b); s3d.scene.add(q); window.setTimeout(() => s3d.scene.remove(q), 4500); }; box(1.2, 3); box(0.6, -3.2);
+    game.ents.set('dst', dst); src.id = 'src'; src.play = (a, t, q) => src.avatar.attack(q);
+    if (def.take) { dst.rx = 3.2; dst.rz = -1.6; dst.avatar.root.position.set(3.2, 0, -1.6); foe('m1', 2.2, 1.2); box(2.2, 1.2); for (let w = 0; w < def.waves; w++) send(H + w * def.waveMs, { fx: 'sog', id: 'src', to: ['m1', 'm2', 'm3'], n: w + 1, of: def.waves, ms: def.waveMs }); send(H + def.waves * def.waveMs + 300, { fx: 'geben', id: 'src', to: ['src', 'dst'], n: 3 }); }
+    else send(H, { fx: 'hop', id: 'src', k: def.id, to: def.hop.do === 'welle' ? ['m2', 'dst', 'm3', 'src'] : ['m1', 'm2', 'm3'], ms: def.hop.ms });
+  }
   if (def.bless || def.blessAll) send(H, { fx: 'segen', id: 'src', x: dst.rx, z });
   if (def.sealWard) send(H, { fx: 'siegelschild', id: 'src' });
   if (def.wardOne) send(H, { fx: 'knochen', id: 'src' });

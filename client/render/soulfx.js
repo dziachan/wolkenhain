@@ -1,15 +1,15 @@
 // Effekte zweier Wege, die etwas Eigenes begleitet:
-//   Totenbeschwörer = grüne Seelen mit Gesichtern, Schädel, Rippen, Knochenhände · Bärenhüter = Pfeile und Brumm (Tatzen, Honig, Gebrüll)
+//   Totenbeschwörer = genommenes Leben fließt ROT zu ihm, geschenktes GRÜN zu den Verbündeten; dazu Schädel, Rippen, Knochenhände · Bärenhüter = Pfeile und Brumm (Tatzen, Honig, Gebrüll)
 // Dazu der Vorrat, der um die Figur kreist: Felsplatten beim Erderschütterer, Seelen beim Totenbeschwörer.
 import * as THREE from 'three';
 import { hitAt } from '../../shared/data/paths.js';
 import { TEX, V, later, snd, add, H, pos, headOf, rise, crack, dust, beam, alliesNear } from './skillfx.js';
 import { X, ring, shock, ribbon, trail, airRing, slabs, tornado, cut, lift, around } from './meleefx.js';
 import { arrowModel } from './weapons.js';
-import { TAU, rnd, inout, out3, count, SUN, ball, comet, wall, disc, lum, mesh, glow, group, bits, shards, cloud, mark, sign, muzzle, chest, flight, spark, hoop, helix } from './magickit.js';
+import { TAU, rnd, inout, out3, count, SUN, flow, toon, ball, comet, wall, disc, lum, mesh, glow, group, bits, shards, cloud, mark, sign, muzzle, chest, flight, spark, hoop, helix } from './magickit.js';
 
-export const SOUL = ['#0e7a5c', '#3fe39a', '#e6ffe8'], CURSE = ['#3a1466', '#8a48dc', '#e0b8ff'];
-const GREEN = '#4df0a0', PURPLE = '#a868f0', HONEY = '#ffb81e', FUR = '#b8743c';
+export const SOUL = ['#0e7a5c', '#3fe39a', '#e6ffe8'], CURSE = ['#3a1466', '#8a48dc', '#e0b8ff'], BLOOD = ['#8a0620', '#ff1f45', '#ff9aa4'], GIVE = ['#0e8a4c', '#45f08a', '#eaffe0'];
+const RED = '#ff3a5c', GREEN = '#4df0a0', PURPLE = '#a868f0', HONEY = '#ffb81e', FUR = '#b8743c';
 const melt = (m, v) => { m.material.uniforms.cut.value = v; };
 const ground = (fx, x, z, h = 0) => V(x, H(fx, x, z) + h, z);
 const dir = (a, l = 1, h = 0) => V(Math.sin(a) * l, h, Math.cos(a) * l);
@@ -61,6 +61,37 @@ function soulTo(fx, a, e, { ms = 420, s = 0.9, side = rnd(1.4), up = 0.9, pal = 
   flight(fx, a, e, o, ms, { ease: (u) => u * u * 0.55 + u * 0.45, path: (u, g) => { const p = a.clone().lerp(g, u), d = g.clone().sub(a).setY(0).normalize(), w = Math.sin(u * Math.PI); p.x += d.z * side * w; p.z -= d.x * side * w; p.y += w * up + Math.sin(u * 13) * 0.08; return p; }, onHit });
   ribbon(fx, () => (o.parent && o.visible ? [o.position.clone().add(V(0, 0.13, 0)), o.position.clone().add(V(0, -0.13, 0))] : null), { life: ms / 1000 + 0.1, keep: 0.2, c: pal[1], core: pal[2], a: 0.8 });
 }
+// Strom des Lebens zwischen zwei Punkten, die sich bewegen dürfen: ein gebogener Schlauch, durch den es zum Ziel hin fließt.
+// o.off = true lässt ihn abreißen. from/to liefern den aktuellen Punkt
+function vein(fx, from, to, { pal = BLOOD, w = 0.15, life = 0.6, grow = 0.14, bow = 0.8, side = rnd(0.9) } = {}) {
+  const N = 14, S = 7, geo = new THREE.CylinderGeometry(1, 1, 1, S, N, true), o = { off: false }, m = new THREE.Group(), core = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: pal === BLOOD ? '#ff6a7c' : pal[2], transparent: true, depthWrite: false, toneMapped: false }));
+  const hull = geo.clone(), skin = flow(hull, toon(pal, { rep: [2, 5], vel: [0.15, 3.2], cut: 0.2, op: 0.95 })); core.frustumCulled = skin.frustumCulled = false; core.renderOrder = 15; m.add(core, skin);
+  const A = geo.attributes.position, B = hull.attributes.position, P = V(), Q = V(), D = V(), s = V(), u = V(), up = V(0, 1, 0), mid = V(), at = (a, b, t, v) => v.set(0, 0, 0).addScaledVector(a, (1 - t) ** 2).addScaledVector(mid, 2 * t * (1 - t)).addScaledVector(b, t * t);
+  let gone = 0;
+  add(fx, m, life + 0.25, (k, dt, d) => {
+    if (o.off || d.t > life) gone = Math.min(1, gone + dt / 0.22);
+    if (gone >= 1) { m.visible = false; return; }
+    const a = from(), b = to(), L = a.distanceTo(b), head = Math.min(1, d.t / grow); mid.addVectors(a, b).multiplyScalar(0.5); D.subVectors(b, a).setY(0).normalize(); mid.x += D.z * side; mid.z -= D.x * side; mid.y += bow + L * 0.05;
+    for (let j = 0; j <= N; j++) {
+      const t = j / N * head; at(a, b, t, P); at(a, b, Math.min(1, t + 0.02), Q); D.subVectors(Q, P); if (D.lengthSq() < 1e-8) D.set(0, 0, 1); D.normalize(); s.crossVectors(D, up).normalize(); u.crossVectors(s, D);
+      const r = w * (1 - gone) * (0.75 + 0.35 * Math.sin(d.t * 17 - j * 1.1) + 0.5 * Math.exp(-60 * ((d.t * 1.9 + 1) % 1 - j / N) ** 2)), wob = Math.sin(d.t * 9 + j * 0.8) * 0.07 * Math.sin(j / N * Math.PI);
+      for (let i = 0; i <= S; i++) { const h = i / S * TAU, c = Math.cos(h), n = Math.sin(h), q = (N - j) * (S + 1) + i, x = P.x + s.x * wob, y = P.y + wob, z = P.z + s.z * wob; A.setXYZ(q, x + (s.x * c + u.x * n) * r * 0.42, y + (s.y * c + u.y * n) * r * 0.42, z + (s.z * c + u.z * n) * r * 0.42); B.setXYZ(q, x + (s.x * c + u.x * n) * r, y + (s.y * c + u.y * n) * r, z + (s.z * c + u.z * n) * r); }
+    }
+    A.needsUpdate = B.needsUpdate = true;
+  });
+  return o;
+}
+// Gesammeltes Leben: eine schlagende Kugel über dem Beschwörer, wächst mit jedem Zug und bleibt, bis er sie verschenkt
+const orbAt = (src) => (src.avatar ? pos(src).add(V(0, src.lift4 || 2.95, 0)) : chest(src).add(V(0, 1.4, 0)));
+function lifeOrb(fx, src, life) {
+  const g = group(ball(1, BLOOD, { rep: [6, 4], vel: [0.5, 1.1], cut: 0.16 }), mesh(new THREE.SphereGeometry(0.62, 16, 12), new THREE.MeshBasicMaterial({ color: '#ffe0dc', toneMapped: false })), glow(RED, 4)), o = { n: 0, s: 0.05, off: 0 };
+  src.lift4 = 4.5;
+  add(fx, g, life, (k, dt, d) => {
+    o.s += ((o.off ? 0 : 0.14 + o.n * 0.055) - o.s) * Math.min(1, dt * (o.off ? 14 : 8)); src.lift4 += ((o.hold ? 2.95 : 4.5) - src.lift4) * Math.min(1, dt * 5);
+    g.visible = !src.dead && o.s > 0.02 && k < 0.99; g.position.copy(orbAt(src)); g.scale.setScalar(o.s * (1 + 0.16 * Math.max(0, Math.sin(d.t * 8.5)) ** 6)); if (k >= 0.99 && src.orb === o) src.orb = null;
+  });
+  return o;
+}
 const lifted = (fx, e, n = 5) => { ring(fx, e.rx, e.rz, GREEN, 0.25, 1.35, 0.4); rise(fx, e.rx, (e.ry || 0) + 0.3, e.rz, TEX.plus(), { n, r: 0.65, size: 0.38, vy: 2 }); };
 const claws = (fx, p, { c = '#ffd8a0', s = 2.2, life = 0.36, rot = 0 } = {}) => { const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: X.claw(), color: c, transparent: true, depthTest: false, rotation: rot })); m.position.copy(p); m.renderOrder = 22; add(fx, m, life, (k) => { m.scale.setScalar(s * (0.6 + out3(k * 3) * 0.7)); m.material.opacity = 1 - k * k; }); };
 function arrow(fx, a, to, ms, { c = '#ffb04a', s = 1.9, w = 0.28, onHit, arc = 0, tick } = {}) { const o = flight(fx, a, to, group(arrowModel(c, s)), ms, { spin: 14, arc, onHit, tick }); ribbon(fx, () => (o.parent && o.visible ? [o.position.clone().add(V(0, w, 0)), o.position.clone().add(V(0, -w, 0))] : null), { life: ms / 1000 + 0.1, keep: 0.13, c, core: '#ffffff' }); }
@@ -71,15 +102,15 @@ export function soulVfx(fx, d, src, dst, x, z, { me, yaw }) {
   const T = hitAt(d), R = d.radius || 3, y0 = src.ry || 0, ty = H(fx, x, z), tip = (p = 'w') => muzzle(src, p), on = (ms, f) => later(ms, () => { if (!src.dead) f(); });
   switch (d.id) {
     // ---------------------------------------------------------------- Totenbeschwörer
-    case 'toten1':   // die freie Hand greift zu und reißt dem Ziel die Seele heraus
-      trail(fx, src, 'lh', { from: 20, to: T + 200, c: GREEN, core: '#e6ffe8', w: 0.26 });
-      on(T - 70, () => {
-        if (!dst) return; const p = chest(dst), n = d.drainN || 1;
-        sign(fx, 'toten', p, 1.15, { c: GREEN, life: 0.45, from: 1.6, to: 0.8, spin: 2 });
-        for (const q of [0, Math.PI]) helix(fx, p, tip('lh'), { r0: 0.45, r1: 0.06, turns: 2.6, w: 0.06, c: q ? '#e6ffe8' : GREEN, ms: 240, life: 0.4, phase: q });
-        for (let k = 0; k < 2 + n; k++) later(40 + k * 70, () => soulTo(fx, chest(dst).add(V(rnd(0.3), rnd(0.3), rnd(0.3))), { get rx() { return src.rx; }, get rz() { return src.rz; }, get ry() { return (src.ry || 0) + 0.2; }, headY: () => 2.4 }, { ms: 330, s: k ? 0.6 : 1.05, side: (k % 2 ? -1 : 1) * (0.5 + k * 0.35) }));
-        bits(fx, new THREE.SphereGeometry(1, 7, 5), lum(GREEN, 0.7), count(fx, 9), { life: 0.6, g: -3, spawn: () => ({ p: p.clone(), v: V(rnd(3), Math.random() * 2, rnd(3)), s: 0.05 + Math.random() * 0.05 }) });
-        fx.flash(p.x, p.y, p.z, GREEN, 3, 0.25); if (dst.m3) dst.m3.knock(src.rx - dst.rx, src.rz - dst.rz, 0.3);
+    case 'toten1':   // die freie Hand greift zu und reißt dem Ziel das Leben heraus: ein roter Strom, in dem die Seele mitgerissen wird
+      trail(fx, src, 'lh', { from: 20, to: T + 200, c: RED, core: '#ffe0e0', w: 0.26 });
+      on(T - 90, () => {
+        if (!dst) return; const p = chest(dst);
+        sign(fx, 'toten', p, 1.15, { c: RED, life: 0.45, from: 1.6, to: 0.8, spin: 2 });
+        for (let k = 0; k < 2; k++) vein(fx, () => (dst.dead ? p : chest(dst)), () => tip('lh'), { life: 0.4, w: k ? 0.09 : 0.17, side: k ? -0.9 : 0.6, bow: k ? 0.2 : 0.7 });
+        later(60, () => soulTo(fx, chest(dst), { get rx() { return src.rx; }, get rz() { return src.rz; }, get ry() { return (src.ry || 0) + 0.2; }, headY: () => 2.4 }, { ms: 330, s: 1, side: 0.6, pal: BLOOD }));
+        bits(fx, new THREE.SphereGeometry(1, 7, 5), lum(RED, 0.7), count(fx, 9), { life: 0.6, g: -3, spawn: () => ({ p: p.clone(), v: V(rnd(3), Math.random() * 2, rnd(3)), s: 0.05 + Math.random() * 0.05 }) });
+        fx.flash(p.x, p.y, p.z, RED, 3, 0.25); if (dst.m3) dst.m3.knock(src.rx - dst.rx, src.rz - dst.rz, 0.3);
       });
       return true;
     case 'toten2':   // ein Schädel fliegt los, beißt zu und platzt in violettem Rauch
@@ -99,17 +130,11 @@ export function soulVfx(fx, d, src, dst, x, z, { me, yaw }) {
       trail(fx, src, 'w', { from: 30, to: T, c: '#fff4d8', core: '#ffffff', w: 0.24 }); mark(fx, 'toten', src.rx, src.rz, 1.5, { c: '#f0e2b8', life: 0.9, spin: 2.4 });
       for (let k = 0; k < 5; k++) { const a = k / 5 * TAU, b = mesh(new THREE.CapsuleGeometry(0.05, 0.34, 3, 6), bone()); for (const s of [-1, 1]) for (const q of [-1, 1]) b.add(mesh(new THREE.SphereGeometry(0.065, 6, 5), b.material, q * 0.05, s * 0.21, 0)); add(fx, b, T / 1000 + 0.25, (u, dt, D) => { const h = out3(u * 1.4); b.position.set(src.rx + Math.cos(a + D.t * 5) * 0.95, y0 + h * 2.1, src.rz + Math.sin(a + D.t * 5) * 0.95); b.rotation.set(D.t * 9 + k, 0, D.t * 7); b.scale.setScalar(Math.max(0.01, inout(u, 0.2, 0.2))); }); }
       return true;
-    case 'toten4': {   // alle Seelen brechen heraus, kreisen nach außen und kehren als Leben zurück
-      const n = Math.max(4, (src.stk || 0) * 2 + 4); trail(fx, src, 'w', { from: T - 200, to: T + 120, w: 0.45, c: GREEN, core: '#e6ffe8' }); mark(fx, 'toten', src.rx, src.rz, R, { c: '#2fd890', life: 1.3, spin: 0.9, grow: 0.35 });
-      on(T, () => {
-        const px = src.rx, pz = src.rz, y = H(fx, px, pz); snd(fx, 'wind', 0.5, px, pz); if (me) { fx.screenFlash('#9affc8', 0.18, 300); fx.shakeCam(0.45); }
-        const w = wall(1, 1, SOUL, { rep: [30, 2.2], cut: 0.3 }); w.position.set(px, y, pz); add(fx, w, 0.75, (k) => { const r = 0.6 + (R - 0.6) * out3(k * 1.35); w.scale.set(r, 1.9 * Math.sin(Math.min(1, k * 1.1) * Math.PI) + 0.02, r); melt(w, 0.3 + Math.max(0, k - 0.5)); });
-        for (let i = 0; i < n; i++) { const g = ghost(0.8 + Math.random() * 0.5), a0 = i / n * TAU, h = 0.6 + (i % 3) * 0.55, L = 0.95; add(fx, g, L, (k) => { const r = 0.4 + (R - 0.6) * Math.sin(Math.min(1, k * 1.15) * Math.PI * 0.62), a = a0 + k * 3.4, q = V(px + Math.cos(a) * r, y + h + Math.sin(k * 9 + i) * 0.25, pz + Math.sin(a) * r); g.lookAt(q.x * 2 - g.position.x, q.y * 2 - g.position.y, q.z * 2 - g.position.z); if (k < 0.02) g.lookAt(px + Math.cos(a) * 9, y + h, pz + Math.sin(a) * 9); g.position.copy(q); g.scale.setScalar((0.8 + (i % 2) * 0.35) * Math.max(0.01, inout(k, 0.12, 0.3))); }); }
-        beam(fx, px, pz, { c: GREEN, w: 0.9, life: 0.55 }); fx.flash(px, y + 1.2, pz, GREEN, 8, 0.5);
-        later(330, () => { for (const e of alliesNear(fx, src, 18)) { const a = Math.random() * TAU; soulTo(fx, V(e.rx + Math.cos(a) * 3, (e.ry || 0) + 2.4, e.rz + Math.sin(a) * 3), e, { ms: 330, s: 0.75, onHit: () => lifted(fx, e, 7) }); } });
-      });
+    case 'toten4':   // er erhebt sich; Ströme und Kugel kommen Zug um Zug mit den Meldungen vom Server (sog, geben)
+      mark(fx, 'toten', src.rx, src.rz, 2, { c: RED, life: (T + d.waves * d.waveMs) / 1000 + 0.3, spin: 1.4, follow: src, grow: 0.2 }); trail(fx, src, 'w', { from: T - 260, to: T + 60, w: 0.35, c: RED, core: '#ffe0e0' });
+      for (let k = 0; k < 3; k++) on(T * 0.5 + k * 80, () => ring(fx, src.rx, src.rz, k % 2 ? '#ffd0d0' : RED, 3 - k * 0.5, 0.4, 0.4));
+      on(T - 60, () => { helix(fx, ground(fx, src.rx, src.rz), ground(fx, src.rx + 0.01, src.rz, 3.6), { r0: 1.3, r1: 0.35, turns: 2.4, w: 0.07, c: RED, ms: 300, life: 0.5 }); snd(fx, 'wind', 0.5, src.rx, src.rz); if (me) { fx.screenFlash('#ff5a6a', 0.14, 400); fx.shakeCam(0.3); } });
       return true;
-    }
     case 'toten5': {   // der Boden wird zum Grab: Hunderte Hände, dazwischen erhebt sich ein riesiger Schädel
       const W = d.waves || 6, ms = d.waveMs || 480, L = (T + W * ms) / 1000;
       mark(fx, 'toten', x, z, R, { c: '#2fd890', life: L + 0.5, spin: 0.35, grow: T / 1000 }); trail(fx, src, 'w', { from: T * 0.5, to: T + 100, w: 0.5, c: GREEN, core: '#e6ffe8' });
@@ -160,10 +185,34 @@ function honey(fx, b) {
 // ================================================================== Meldungen vom Server
 export function soulServer(fx, m, e) {
   switch (m.fx) {
-    case 'seele': if (e) soulTo(fx, ground(fx, m.x, m.z, 1.1), e, { onHit: () => lifted(fx, e) }); return true;
+    case 'seele': {   // geschenktes Leben: aus dem Beschwörer (oder der Erde) grün zum Verletzten
+      const s = m.s && fx.game.ents.get(m.s); if (!e) return true;
+      if (s === e) lifted(fx, e, 3); else if (s) { vein(fx, () => chest(s), () => chest(e), { pal: GIVE, life: 0.45, w: 0.11, bow: 1 }); later(180, () => lifted(fx, e)); } else soulTo(fx, ground(fx, m.x, m.z, 1.1), e, { pal: GIVE, onHit: () => lifted(fx, e) }); return true;
+    }
+    case 'sog': {   // ein Zug des Lebensentzugs: jeder Gegner hängt an einem roten Strom
+      if (!e) return true; const V4 = (e.veins ||= new Map()), t = performance.now(), last = m.n >= m.of;
+      if (!e.orb) e.orb = lifeOrb(fx, e, 14); e.orb.n = m.n; e.orb.hold = last;
+      for (const id of m.to) { const q = fx.game.ents.get(id); if (!q) continue; if (last) { V4.get(id)?.o && (V4.get(id).o.off = true); V4.delete(id); }
+        else if (!V4.has(id) || V4.get(id).until < t) { let p = chest(q); const L = (m.of - m.n) * m.ms / 1000; V4.set(id, { until: t + L * 1000, o: vein(fx, () => (q.dead ? p : (p = chest(q))), () => pos(e).add(V(0, 2.7, 0)), { life: L, w: 0.18, bow: 1 + Math.random() }) }); }
+        const p = chest(q); fx.sparks(p.x, p.y, p.z, '#ff7a8a', 4, 4); ring(fx, q.rx, q.rz, RED, 1.1, 0.2, 0.3); if (q.m3) q.m3.knock(e.rx - q.rx, e.rz - q.rz, 0.14); }
+      for (const [id, v] of V4) if (!m.to.includes(id)) { v.o.off = true; V4.delete(id); }
+      if (!m.to.length) { rise(fx, e.rx, (e.ry || 0) + 1, e.rz, TEX.star4(), { n: 7, r: 0.7, size: 0.5, vy: 3.4, c: RED }); }   // ohne Gegner: das eigene Leben
+      snd(fx, 'drop', 0.45, e.rx, e.rz); fx.flash(e.rx, (e.ry || 0) + 3, e.rz, RED, 2 + m.n * 0.5, 0.3); return true;
+    }
+    case 'geben': {   // die Kugel kippt ins Grüne und strömt in alle Verbündeten
+      if (!e) return true; for (const v of (e.veins || new Map()).values()) v.o.off = true; e.veins = null; if (e.orb) { e.orb.off = 1; e.orb = null; }
+      const o = orbAt(e), L = m.to.map((id) => fx.game.ents.get(id)).filter(Boolean); fx.game.sound?.main?.({ id: 'toten4g' }, e === fx.game.me ? 0.9 : 0.4);
+      e.play?.('attack', 420, { kit: { id: 'toten4g', at: 200, look: 'geben', type: 'self' } }); const b = ball(1, GIVE, { rep: [6, 4], vel: [0.5, -1.1], cut: 0.1 }); b.position.copy(o); add(fx, b, 0.6, (k) => { b.scale.setScalar(0.35 + Math.sin(Math.min(1, k * 1.6) * Math.PI) * 0.3); melt(b, 0.1 + Math.max(0, k - 0.4) * 1.6); });
+      later(170, () => {
+        fx.flash(o.x, o.y, o.z, '#7dff9a', 8, 0.5); if (e === fx.game.me) fx.screenFlash('#8affa8', 0.14, 300); mark(fx, 'lotus', e.rx, e.rz, 2.6, { c: '#6aff9a', life: 1, spin: 1, follow: e });
+        for (const q of L) { const w = 0.19 + (m.n || 0) * 0.012; for (let k = 0; k < (q === e ? 1 : 2); k++) vein(fx, () => orbAt(e), () => chest(q), { pal: GIVE, life: 0.7, w: k ? w * 0.55 : w, bow: q === e ? 0.2 : 1.2 + k * 0.5, side: k ? -1 : 0.8, grow: 0.2 });
+          later(200, () => { lifted(fx, q, 9); mark(fx, 'lotus', q.rx, q.rz, 1.4, { c: '#6aff9a', life: 0.9, spin: -1, follow: q }); rise(fx, q.rx, (q.ry || 0) + 0.4, q.rz, TEX.heart(), { n: 3, r: 0.6, size: 0.42, vy: 1.8 }); const p = chest(q); fx.flash(p.x, p.y, p.z, '#7dff9a', 4, 0.4); }); }
+      });
+      return true;
+    }
     case 'fluch': {   // ein Verfluchter stirbt: seine Seele löst sich, der Fluch springt weiter
       const y = H(fx, m.x, m.z); cloud(fx, V(m.x, y + 0.6, m.z), { n: 7, r: (m.r || 4) * 0.55, h: 0.4, pal: CURSE, tint: '#a04cf0', op: 0.55, life: 0.65, size: 0.7, dome: true, drift: 1.8, grow: 0.14 }); mark(fx, 'toten', m.x, m.z, m.r || 4, { c: PURPLE, life: 0.9, spin: -2 }); shock(fx, m.x, m.z, PURPLE, m.r || 4, 2, 90); snd(fx, 'wind', 0.4, m.x, m.z);
-      if (e) soulTo(fx, V(m.x, y + 1.2, m.z), e, { ms: 620, s: 1.3, up: 2, onHit: () => ring(fx, e.rx, e.rz, GREEN, 0.3, 1.6, 0.35) }); return true;
+      if (e) soulTo(fx, V(m.x, y + 1.2, m.z), e, { ms: 620, s: 1.3, up: 2, pal: BLOOD, onHit: () => ring(fx, e.rx, e.rz, RED, 0.3, 1.6, 0.35) }); return true;
     }
     case 'knochen': if (e) ribs(fx, e); return true;
     case 'baerda': if (e) { dust(fx, m.x, m.z, { r: 0.9, n: 9, sp: 3 }); ring(fx, m.x, m.z, HONEY, 0.3, 1.8, 0.4); } return true;
@@ -217,7 +266,7 @@ export class Stock {
     if (this.rock) {
       slabGeo ||= (() => { const g = new THREE.DodecahedronGeometry(0.42, 0).scale(0.95, 1.25, 0.34); g.__keep = true; return g; })();
       const m = new THREE.Mesh(slabGeo, new THREE.MeshLambertMaterial({ color: '#9a7a54', emissive: '#4a3218', emissiveIntensity: 0.5, flatShading: true })), v = mesh(new THREE.OctahedronGeometry(0.11), new THREE.MeshBasicMaterial({ color: '#ffb84a' }), 0, 0, 0.13); m.castShadow = true; v.scale.z = 0.5; o = group(m, v);
-    } else o = ghost(0.62);
+    } else o = ghost(0.62, BLOOD);
     o.userData = { s: 0.01, a: this.L.length ? this.L.at(-1).userData.a + 0.8 : this.t }; this.g.add(o); return o;
   }
   update(dt) {

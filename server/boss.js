@@ -194,7 +194,12 @@ function seelenmarsch(m, bs, now) {
     m.inst.near(s, { t: 'fx', fx: 'summon', x, z });
   }
   const end = now + 22000;
-  return (t) => list.some((s) => !s.dead) && t < end;
+  return (t) => {
+    const left = list.filter((s) => !s.dead);
+    if (left.length && t < end) return true;
+    for (const s of left) { s.dead = true; s.removeAt = t + 300; m.inst.near(s, { t: 'die', id: s.id }, 80); }   // Zeit um: der Rest zerfällt, damit nie zwei Mechaniken zusammenlaufen
+    return false;
+  };
 }
 // Glazius 1: schließt jemanden in Eis ein. Die anderen schlagen ihn frei, allein taut man von selbst auf.
 function eisgrab(m, bs, now) {

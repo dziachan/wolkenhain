@@ -58,7 +58,7 @@ export function buildAction(p, m) {
   p.dirtyMe = true;
 }
 export function resetKit(p) {
-  setStock(p, 0);
+  setStock(p, 0); dropLife(p);
   p.autoN = 0; p.charge = null; p.empower = null; p.procAt = 0;
   p.buffs = p.buffs.filter((b) => !KIT[b.id]);
 }
@@ -263,7 +263,7 @@ function bless(p, d, sum, spots) {
 function drain(p, m, v, n, id) {
   for (const q of wounded(p, n)) {
     if (q.hp >= q.s.maxHp) continue;
-    p.inst.near(q, { t: 'fx', fx: 'seele', id: q.id, x: Math.round(m.x * 10) / 10, z: Math.round(m.z * 10) / 10 });
+    p.inst.near(q, { t: 'fx', fx: 'seele', id: q.id, s: p.id, x: Math.round(m.x * 10) / 10, z: Math.round(m.z * 10) / 10 });
     healPlayer(p, q, Math.min(v * (n > 1 ? 0.6 : 1), q.s.maxHp * 0.25), id);
   }
 }
@@ -327,13 +327,92 @@ function care(p, d, more = 1) {
     const q = shieldFor(p);
     if (q) { ward(q, d.wardOne * kitMul(p.c.skills[d.id]), 0.4); p.inst.near(q, { t: 'fx', fx: 'knochen', id: q.id }); }
   }
-  if (!d.care) return;
+  if (!d.care || d.hop) return;
   for (const q of wounded(p, d.careN)) {
     const v = (base * d.care * k + p.s.heal * 2) * more;
     if (q.hp < q.s.maxHp) healPlayer(p, q, v, d.id);
     if (d.careWard) ward(q, d.careWard);
     if (d.regen) for (let s = 1; s <= 4; s++) p.inst.later(s * 1000, () => { if (!q.dead && q.inst === p.inst && q.hp < q.s.maxHp) healPlayer(p, q, v * d.regen / 4, d.id); });
   }
+}
+
+// ------------------------------------------------------------------ Leben nehmen und geben (Lebensentzug des Totenbeschwörers)
+// Erster Druck: jeder Zug sammelt Leben in p.leben. Zweiter Druck: alles strömt in die Gruppe. Wer nicht drückt, gibt am Ende gut die Hälfte.
+const SOLO = 0.03;   // ohne Gegner kostet jeder Zug so viel eigenes Leben
+function takeLife(p, d, boost) {
+  const inst = p.inst, W = d.waves, end = hitAt(d) + (W - 1) * d.waveMs, L = p.leben = { d, v: 0, n: 0, boost, until: G.now + end + d.hold };
+  p.gcdUntil = G.now + end + 150;
+  p.send({ t: 'leben', k: d.id, n: 0, of: W, ms: end + d.hold, gcd: end + 150 });
+  for (let w = 0; w < W; w++) inst.later(hitAt(d) + w * d.waveMs, () => {
+    if (p.leben !== L || p.inst !== inst || p.dead) return;
+    const list = inst.mobsNear(p.x, p.z, d.radius), base = p.s.matk;
+    if (list.length) groupHit(p, d, list, d.dmg * boost, p.x, p.z);
+    else if (p.hp > p.s.maxHp * 0.3) { p.hp -= p.s.maxHp * SOLO; p.dirtyMe = true; }
+    L.v += (base * d.take * scale(p, d, base) + p.s.heal * 0.35) * boost * (1 + 0.25 * Math.min(4, Math.max(0, list.length - 1)));
+    L.n++;
+    inst.near(p, { t: 'fx', fx: 'sog', id: p.id, to: list.slice(0, 10).map((m) => m.id), n: L.n, of: W, ms: d.waveMs });
+    p.send({ t: 'leben', k: d.id, n: L.n, of: W, ms: L.until - G.now });
+  });
+  inst.later(end + d.hold, () => { if (p.leben !== L) return; if (p.inst === inst) giveLife(p, 0.6); else dropLife(p); });   // inzwischen weg (Portal, abgemeldet): verfallen
+}
+export function giveLife(p, part = 1) {
+  const L = p.leben;
+  if (!L || p.dead || !p.inst || !L.n) return false;
+  const n = p.stock || 0, v = L.v * part * (1 + n * L.d.spend.care), list = alliesNear(p, 18).filter((q) => !q.dead);
+  dropLife(p); setStock(p, 0);
+  p.gcdUntil = G.now + 450; p.combatUntil = Math.max(p.combatUntil, p.target ? G.now + 6000 : 0);
+  p.inst.near(p, { t: 'fx', fx: 'geben', id: p.id, to: list.map((q) => q.id), n });
+  p.inst.later(320, () => {
+    for (const q of list) {
+      if (q.dead || q.inst !== p.inst) continue;
+      const over = v - (q.s.maxHp - q.hp);
+      if (q.hp < q.s.maxHp) healPlayer(p, q, v, L.d.id);
+      if (over > 0) ward(q, Math.min(0.08, over / q.s.maxHp), 0.3);
+    }
+  });
+  return true;
+}
+export function dropLife(p) { if (p.leben) { p.leben = null; p.send({ t: 'leben', k: '', ms: 0 }); } }
+
+// ------------------------------------------------------------------ Von einem zum nächsten: Schildwurf, Wirbelkick, Heilende Welle
+function hopLine(p, d, target) {
+  const H = d.hop, inst = p.inst, seen = new Set(), out = [];
+  const next = (from, r) => { const m = nearest(inst, from, r, seen); if (m) seen.add(m.id); return m; };
+  if (target && !target.dead) seen.add(target.id); else target = null;
+  if (H.do === 'welle') {   // Freund, Feind, Freund …; ohne Verletzte wenigstens über den Priester selbst
+    let q = wounded(p, H.n).filter((a) => a.hp < a.s.maxHp);
+    if (!q.length) q = [p];
+    let m = target || next(p, H.r);
+    for (let k = 0; k < Math.max(q.length, H.n); k++) { if (q[k]) out.push(q[k]); if (m) { out.push(m); m = next(m, H.r); } }
+    return out;
+  }
+  for (let m = target || next(p, d.range); m && out.length < H.n; m = next(m, H.r)) out.push(m);
+  if (H.do === 'kick' && out.length === 1) out.push(out[0]);   // allein: zwei Tritte auf der Stelle, damit er nie durch einen Boss hindurch in Gefahr gerät
+  return out;
+}
+function hop(p, d, target, mult) {
+  const inst = p.inst, H = d.hop, list = hopLine(p, d, target), foes = list.filter((e) => e.kind === 'm').length;
+  if (!list.length) return;
+  const alone = foes === 1 ? 1 : 1 + Math.min(0.4, 0.06 * (foes - 1));
+  inst.near(p, { t: 'fx', fx: 'hop', id: p.id, k: d.id, to: list.map((e) => e.id), ms: H.ms });
+  let n = 0;
+  list.forEach((e, i) => inst.later((i + (H.do === 'kick' ? 0 : 1)) * H.ms, () => {
+    if (p.inst !== inst || p.dead || e.dead) return;
+    if (e.kind !== 'm') {
+      const base = p.s.matk, v = base * d.care * scale(p, d, base) + p.s.heal * 2;
+      if (e.hp < e.s.maxHp) healPlayer(p, e, v, d.id);
+      if (d.regen) for (let s = 1; s <= 4; s++) inst.later(s * 1000, () => { if (!e.dead && e.inst === inst && e.hp < e.s.maxHp) healPlayer(p, e, v * d.regen / 4, d.id); });
+      return;
+    }
+    if (H.do === 'kick') { const l = dist(p, e) - 1 - e.radius; if (l > 0.3) dashTo(p, Math.atan2(e.x - p.x, e.z - p.z), l, H.ms - 20); }
+    hit(p, d, e, mult * alone, { side: i ? 1 : 0 }); n++;
+  }));
+  inst.later((list.length + 1) * H.ms, () => {
+    if (p.inst !== inst || p.dead) return;
+    if (H.ward && n) ward(p, H.ward * n);   // der Schild ist zurück
+    const e = list[0];
+    if (H.do === 'kick' && foes > 1 && !e.dead && dist(p, e) > 1.5 + e.radius) dashTo(p, Math.atan2(e.x - p.x, e.z - p.z), dist(p, e) - 1 - e.radius, H.ms);
+  });
 }
 
 // ------------------------------------------------------------------ Einsatz
@@ -360,7 +439,7 @@ export function execKit(p, d, target, x, z) {
   if (d.dmg && p.charge?.until > now) { mult *= 1 + p.charge.x; p.charge = null; p.send({ t: 'charge', ms: 0 }); }
   if (d.ward) ward(p, d.ward);
   let more = 1;
-  if (d.spend) {   // Vorrat entladen
+  if (d.spend && !d.take) {   // Vorrat entladen
     const n = p.stock || 0, S = d.spend;
     if (n) {
       mult *= 1 + n * (S.dmg || 0); more += n * (S.care || 0);
@@ -423,7 +502,9 @@ export function execKit(p, d, target, x, z) {
         if (sealed) for (const q of standing(p, p.x, p.z, 18)) { ward(q, d.sealWard * kitMul(p.c.skills[d.id])); inst.near(q, { t: 'fx', fx: 'siegelschild', id: q.id }); }
       });
       break;
+    case 'hop': inst.later(hitAt(d), () => { if (ok()) hop(p, d, target, mult); }); break;
     case 'aoeSelf': {
+      if (d.take) { takeLife(p, d, boost); break; }
       const px = p.x, pz = p.z;
       const first = d.at || 130;
       for (let w = 0; w < (d.waves || 1); w++) inst.later(first + w * (d.waveMs || 400), () => {

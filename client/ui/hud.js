@@ -9,7 +9,7 @@ import { MOBS } from '../../shared/data/mobs.js';
 import { RARITY, STAT_NAMES, SLOT_NAMES, EQUIP_SLOTS, HOTBAR_SIZE, INVENTORY_SIZE, CLASS_LEVEL, PARTY_SHARE_RANGE, PARTY_XP_PERCENT } from '../../shared/constants.js';
 import { itemStats, computeStats, estimateDps } from '../../shared/formulas.js';
 import { zoneAt, TOWN } from '../../shared/maps.js';
-import { itemIcon, skillIcon } from '../render/icons.js';
+import { glyphIcon, itemIcon, skillIcon } from '../render/icons.js';
 import { renderPath, kitIcon, kitTip, pathOpen } from './buildtab.js';
 import { KIT, PATHS, STOCKS, kitWants, pathCode, pathsFor, stockMax } from '../../shared/data/paths.js';
 import { renderChibi, renderPortrait } from '../render/chibi.js';
@@ -402,7 +402,7 @@ export class HUD {
       s.classList.toggle('empty', !v);
       s.classList.toggle('kit', !!KIT[v?.s]); s.classList.toggle('ulti', !!KIT[v?.s]?.ult);
       if (!v) return;
-      const cv = v.s ? canvasCopy(KIT[v.s] ? kitIcon(this.me, v.s) : skillIcon(v.s)) : canvasCopy(itemIcon(v.i));
+      const cv = v.s ? canvasCopy(s.classList.contains('give') ? glyphIcon('give', '#2fd873', 2) : KIT[v.s] ? kitIcon(this.me, v.s) : skillIcon(v.s)) : canvasCopy(itemIcon(v.i));
       s.insertBefore(cv, s.firstChild);
       if (v.i) { const c = h('span', 'cnt', cnt); s.appendChild(c); s.classList.toggle('none', !cnt); }
     });
@@ -436,7 +436,9 @@ export class HUD {
   frameCooldowns(now) {
     const hb = this.me?.hotbar || [];
     this.hslots.forEach((s, i) => {
-      const v = hb[i];
+      const v = hb[i], give = !!v?.s && this.life?.k === v.s && this.life.n > 0 && this.life.until > now;
+      if (s.classList.contains('give') !== give) { s.classList.toggle('give', give); s.dataset.sig = ''; this.renderHotbar(); }
+      if (give) { s.style.setProperty('--fuell', Math.round(this.life.n / this.life.of * 100) + '%'); s.querySelector('.cd')?.remove(); s.querySelector('.cdt')?.remove(); s.dataset.n = ''; return; }
       let k = v ? (v.s ? v.s : ITEMS[v.i]?.use?.hp || ITEMS[v.i]?.use?.mp ? 'potion' : null) : null;
       let until = k ? this.cdUntil[k] || 0 : 0;
       let dur = k ? this.cdDur[k] || 1 : 1;
@@ -543,6 +545,7 @@ export class HUD {
     const s = this.slotOf(k);
     if (s) { s.classList.remove('beat', 'ult'); void s.offsetWidth; s.classList.add('beat', 'ult'); }
   }
+  leben(l) { this.life = l; }
   charge(ms) { this.chargeUntil = performance.now() + ms; }
   castEnd(fail) {
     if (!this.castDur) return;

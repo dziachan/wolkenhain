@@ -3,7 +3,7 @@ import { CLASSES } from '../shared/data/classes.js';
 import { immune, lightBonus } from './wege.js';
 import { G, notice, sysMsg, sendAll } from './game.js';
 import { Drop } from './entities.js';
-import { push, defOf, execKit, stanceHit, spreadDots, guardOf, thornsOf, nodeNews, procKit, empowered, vulnOf, dashTo, hurtStock, setStock } from './builds.js';
+import { giveLife, dropLife, push, defOf, execKit, stanceHit, spreadDots, guardOf, thornsOf, nodeNews, procKit, empowered, vulnOf, dashTo, hurtStock, setStock } from './builds.js';
 import { bearOf, bearFail, damageBear } from './bears.js';
 import { KIT } from '../shared/data/paths.js';
 import { mitigate, missChance, levelDiffXp, xpToNext, XP_RATE } from '../shared/formulas.js';
@@ -203,7 +203,7 @@ export function killPlayer(p, by) {
   p.sit = false;
   p.shield = 0;
   p.buffs = [];
-  setStock(p, 0);
+  setStock(p, 0); dropLife(p);
   p.recalc();
   for (const m of p.inst.mobs.values()) {
     m.threat.delete(p.id);
@@ -570,6 +570,7 @@ function useKit(p, def, tid, x, z) {
   const now = G.now, id = def.id;
   if (!p.c.skills[id]) return fail(p, 'Fertigkeit noch nicht gelernt');
   if (p.dead) return false;
+  if (def.take && giveLife(p)) return true;   // zweiter Druck: das gesammelte Leben geben
   if ((p.cd[id] || 0) > now) return fail(p, 'Noch nicht bereit');
   if (p.gcdUntil > now || p.casting) return false;
   if (p.mp < p.s.maxMp * def.mp) return fail(p, 'Nicht genug Mana');

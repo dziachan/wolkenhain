@@ -239,6 +239,8 @@ export class Game {
     });
     on('sk', this.onSkill);
     on('cd', (m) => { this.cds[m.k] = performance.now() + m.ms; if (m.k !== 'potion') this.gcdUntil = performance.now() + Math.max(500, KIT[m.k] ? hitAt(KIT[m.k]) + 120 : 0); this.hud.cooldown(m.k, m.ms); });
+    // Lebensentzug: solange Leben gesammelt ist, gibt der zweite Druck es weiter
+    on('leben', (m) => { this.leben = m.ms > 0 ? { k: m.k, n: m.n, of: m.of, until: performance.now() + m.ms } : null; if (m.gcd) this.gcdUntil = performance.now() + m.gcd; else if (!m.ms) this.gcdUntil = Math.min(this.gcdUntil || 0, performance.now() + 450); this.hud.leben(this.leben); });
     on('mk', (m) => this.onMark(m));
     on('dash', (m) => this.onDash(m));
     // Eigenart ausgelöst: Fertigkeit ist sofort bereit und leuchtet
@@ -619,6 +621,7 @@ export class Game {
     const def = this.skillDef(id);
     if (!def || !this.isAlive() || !this.data) return;
     if ((this.data.skills[id] | 0) < 1) return this.hud.err('Fertigkeit noch nicht gelernt');
+    if (this.leben?.k === id && this.leben.n && this.leben.until > performance.now()) return this.send({ t: 'skill', k: id });   // zweiter Druck: geben
     const now = performance.now(), wait = Math.max(this.cds[id] || 0, this.gcdUntil || 0) - now;
     if (wait > 550) return this.hud.err('Noch nicht bereit');
     if (wait > 0 || this.me.castRune) return this.queueSkill(id, Math.max(wait, this.me.castRune ? 60 : 0) + 20);

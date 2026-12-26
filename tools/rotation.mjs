@@ -3,7 +3,10 @@
 import { KIT, kitFor, kitReach } from '../shared/data/paths.js';
 import { SKILLS } from '../shared/data/skills.js';
 export function pressSkills(p, now, skill, { rank = null, support = true } = {}) {
-  if (p.dead || p.casting || p.gcdUntil > now) return null;
+  if (p.dead) return null;
+  // Lebensentzug: geben, sobald jemand es dringend braucht oder alles gesammelt ist
+  if (p.leben?.n && (p.leben.n >= p.leben.d.waves || (p.party?.members || [p]).some((q) => !q.dead && q.hp < q.s.maxHp * 0.45))) { skill(p.leben.d.id, p.target); return p.leben?.d.id; }
+  if (p.casting || p.gcdUntil > now) return null;
   const m = p.inst.mobs.get(p.target);
   if (!m || m.dead) return null;
   const c = p.c, list = Object.keys(c.skills).filter((k) => KIT[k]).map((k) => kitFor(c, k)).filter(Boolean);
@@ -18,7 +21,7 @@ export function pressSkills(p, now, skill, { rank = null, support = true } = {})
     for (const [k, x] of Object.entries(s.vs || {})) if (state[k] ?? stack(k) > 0) v += x * 3;
     if (s.bear?.do === 'honig') v = p.bear && (p.bear.dead || p.bear.hp < p.bear.s.maxHp * 0.7) ? 8 : 0.3;
     if (s.bear && s.bear.do !== 'honig' && p.bear?.dead && !s.ult && !s.dmg) continue;
-    if (s.spend) v = (p.stock || 0) >= 3 ? 7 : 1;
+    if (s.take) v = 4.5; else if (s.spend) v = (p.stock || 0) >= 3 ? 7 : 1;
     if (rank) v = rank(s, v);
     if (v > bv) { bv = v; best = s.id; }
   }

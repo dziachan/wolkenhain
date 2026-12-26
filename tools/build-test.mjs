@@ -122,6 +122,26 @@ syncKit(old); assert.equal(old.skills.haupt, undefined); assert.equal(Object.key
   at(q, 160, 306); low(); cast(5); assert.ok(p.hp > p.s.maxHp * 0.55 && q.hp < q.s.maxHp * 0.5, 'Jüngster Tag heilt nur in der Fläche');
   p.party = q.party = null;
 }
+// Leben nehmen und geben (Lebensentzug), Springen von einem zum nächsten (Schildwurf, Wirbelkick, Heilende Welle)
+{
+  const ev3 = [], sock3 = { readyState: 1, send: (d) => ev3.push(JSON.parse(d)) };
+  core.message(sock3, JSON.stringify({ t: 'auth', name: 'Freundin', pass: 'test123' })); core.message(sock3, JSON.stringify({ t: 'create', look: {} }));
+  const q = sock3.player, c = p.c; if (q.inst !== inst) { q.inst.players.delete(q.id); q.inst = inst; inst.players.set(q.id, q); }
+  p.party = q.party = { members: [p, q], leader: p, id: 'probe2' };
+  const setup = (cls, path, mod = 0) => { p.combatUntil = 0; p.target = null; c.cls = cls; c.equip.weapon = { id: WEAPON[cls], r: 1, b: {} }; c.level = 29; c.gold = 1e6; c.build = null; c.skills = {}; c.stats = { str: 5, vit: 5, dex: 5, int: 60 }; send({ t: 'build', a: 'path', id: path }); send({ t: 'build', a: 'form', i: 0 }); send({ t: 'build', a: 'mod', i: mod }); p.recalc(); };
+  const foes = (n) => { for (const m of [...inst.mobs.values()]) inst.mobs.delete(m.id); return Array.from({ length: n }, (_, k) => { const m = new Mob('puppe', 160 + k * 1.6, 293, inst); m.maxHp = m.hp = 1e9; inst.addMob(m); return m; }); };
+  const press = (k, id) => { p.gcdUntil = 0; send({ t: 'skill', k, id }); }, place = () => { p.x = 160; p.z = 289; q.x = 163; q.z = 289; p.shield = q.shield = 0; p.cd = {}; p.casting = null; p.mp = p.s.maxMp; };
+  setup('magier', 'toten'); let L = foes(3); place(); q.hp = q.s.maxHp * 0.2; p.hp = p.s.maxHp * 0.5; ev = [];
+  press('toten4', L[0].id); step(3000); assert.ok(p.leben?.n === 6 && L.every((m) => m.hp < 1e9), 'sechs Züge an allen Gegnern'); assert.ok(q.hp < q.s.maxHp * 0.35, 'Nehmen allein heilt noch niemanden');
+  const h0 = q.hp; press('toten4'); step(500); assert.ok(!p.leben && q.hp > h0 * 1.5, 'zweiter Druck gibt der Gruppe das Leben'); assert.ok(ev.some((e) => e.fx === 'geben' && e.to.length === 2)); assert.ok(p.cd.toten4 > NOW, 'danach läuft die Abklingzeit');
+  place(); press('toten4', L[0].id); step(900); const n1 = p.leben.n; press('toten4'); assert.ok(n1 < 6 && !p.leben, 'früher loslassen geht'); const hp1 = L[0].hp; p.target = null; step(2500); assert.equal(L[0].hp, hp1, 'nach dem Geben zieht er nicht weiter');
+  foes(0); place(); p.hp = p.s.maxHp; press('toten4'); step(2700); assert.ok(p.hp < p.s.maxHp * 0.95 && p.leben, 'ohne Gegner kostet es eigenes Leben'); step(7000); assert.ok(!p.leben, 'nicht gedrückt: fließt von selbst');
+  place(); press('toten4'); step(1200); p.dead = true; press('toten4'); p.dead = false; p.inst.players.delete(p.id); p.inst = null; step(9000); p.inst = inst; inst.players.set(p.id, p); assert.ok(!p.leben, 'weg mitten im Zauber: kein Fehler');
+  setup('krieger', 'waechter'); L = foes(7); place(); ev = []; press('waechter2', L[0].id); step(1600); assert.equal(ev.find((e) => e.fx === 'hop').to.length, 5, 'Schildwurf trifft fünf'); assert.ok(p.shield > 0 && L[4].tauntBy === p.id, 'Schild kehrt zurück, Getroffene greifen an');
+  setup('faust', 'sturm'); L = foes(3); place(); p.z = 291.5; ev = []; press('sturm2', L[0].id); step(1200); assert.equal(ev.find((e) => e.fx === 'hop').to.length, 3, 'Wirbelkick trifft alle drei'); assert.ok(Math.hypot(p.x - L[0].x, p.z - L[0].z) < 3, 'und landet wieder beim Ziel');
+  setup('priester', 'quell'); L = foes(2); place(); q.hp = q.s.maxHp * 0.3; const h2 = q.hp; press('quell2', L[0].id); step(1500); assert.ok(q.hp > h2 * 1.2 && L.every((m) => m.hp < 1e9), 'Welle heilt Freunde und trifft Feinde');
+  p.party = q.party = null;
+}
 assert.equal(errors.length, 0, errors.slice(0, 2).join('\n'));
 console.log('Alle Wege geprüft.');
 process.exit(0);

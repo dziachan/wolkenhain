@@ -36,7 +36,7 @@ path('waechter', {
   play: 'Schildschlag gibt dir einen Schild, Vergeltung schlägt mit Schild viel härter zu.',
   kit: [
     { name: 'Schildschlag', type: 'melee', at: 200, cd: 5, dmg: 2.2, threat: 3, stun: 0.8, ward: 0.06, look: 'k_schildschlag', icon: 'shield', text: 'Betäubt kurz und legt einen Schutzschild um dich.' },
-    { name: 'Erdstoß', type: 'aoeSelf', at: 380, radius: 4.6, cd: 8, dmg: 1.7, slow: 0.4, slowDur: 3, threat: 3, look: 'k_erdstoss', icon: 'quake', text: 'Rammt den Schild in den Boden: alle ringsum werden verlangsamt und greifen dich an.' },
+    { name: 'Schildwurf', type: 'hop', at: 260, range: 9, cd: 8, dmg: 1.7, taunt: 2, slow: 0.4, slowDur: 3, threat: 3, hop: { do: 'schild', n: 5, r: 7, ms: 140, ward: 0.02 }, look: 'k_schildwurf', icon: 'shield', c: '#ffd45a', text: 'Dein Schild fliegt von Gegner zu Gegner (bis zu 5) und kehrt zurück. Getroffene werden langsamer und greifen 2 Sek. lang nur dich an. Jeder Getroffene stärkt deinen Schutzschild.' },
     { name: 'Dornenpanzer', type: 'self', cd: 16, buff: { dur: 6, guard: 0.3, thorns: 0.7 }, look: 'panzer', icon: 'barrier', text: 'Du nimmst weniger Schaden, und wer dich schlägt, verletzt sich selbst.' },
     { name: 'Vergeltung', type: 'cone', at: 340, range: 6.5, arc: 0.9, cd: 10, dmg: 2.5, vs: { schild: 0.9 }, threat: 2, look: 'vergeltung', icon: 'wave', text: 'Eine Druckwelle nach vorn. Hält dein Schutzschild noch, trifft sie fast doppelt so hart.' },
     { name: 'Titanenfall', type: 'aoeSelf', at: 720, radius: 6.5, cd: 50, dmg: 5, stun: 2, ward: 0.25, threat: 3, look: 'ult', icon: 'rock', text: 'Du erschütterst alles im Umkreis, betäubst und bekommst einen gewaltigen Schild.' },
@@ -46,8 +46,8 @@ path('waechter', {
     { name: 'Sturmramme', icon: 'dash', text: 'Schildschlag wird zum Ansturm: du rammst dein Ziel aus 9 m Entfernung und triffst alle daneben.', set: { 1: { type: 'dash', range: 9, splash: 2.8, splashF: 0.7, stun: 1.2 } } },
   ],
   mods: [
-    { name: 'Lebenspakt', icon: 'heart', text: 'Erdstoß und Vergeltung heilen dich um 12 % ihres Schadens.', set: { 2: { leech: 12 }, 4: { leech: 12 } } },
-    { name: 'Donnerschritt', icon: 'bolt', text: 'Erdstoß ist größer und trifft 40 % härter.', set: { 2: { radius: 6, dmgX: 1.4 } } },
+    { name: 'Lebenspakt', icon: 'heart', text: 'Schildwurf und Vergeltung heilen dich um 12 % ihres Schadens.', set: { 2: { leech: 12 }, 4: { leech: 12 } } },
+    { name: 'Querschläger', icon: 'chain', text: 'Schildwurf springt auf bis zu acht Gegner und trifft 40 % härter.', set: { 2: { hop: { n: 8 }, dmgX: 1.4 } } },
   ],
   master: { name: 'Unverrückbar', text: 'Titanenfall ist nach 35 statt 50 Sek. wieder bereit.', set: { 5: { cd: 35 } } },
   proc: { on: 'hurt', ch: 0.16, k: 1, text: 'Wirst du getroffen, ist Schildschlag manchmal sofort bereit.' },
@@ -149,7 +149,7 @@ path('sturm', {
   play: 'Sturmrausch an, Hundert Fäuste hinein, mit dem Sturmtritt zum nächsten Ziel.',
   kit: [
     { name: 'Sturmtritt', type: 'dash', at: 280, range: 8.5, cd: 6, dmg: 1.7, look: 'sprung', icon: 'dash', text: 'Du schießt auf dein Ziel zu und trittst es.' },
-    { name: 'Wirbelkick', type: 'aoeSelf', at: 240, radius: 3.9, cd: 7, dmg: 1.6, look: 'kick', icon: 'spin', c: '#c8f0ff', text: 'Ein Tritt im Kreis gegen alle ringsum.' },
+    { name: 'Wirbelkick', type: 'hop', at: 240, range: 5, cd: 7, dmg: 1.25, hop: { do: 'kick', n: 5, r: 6.5, ms: 130 }, look: 'kick', icon: 'spin', c: '#c8f0ff', text: 'Du wirbelst von Gegner zu Gegner, trittst bis zu fünf und landest wieder bei deinem Ziel. Steht es allein, trittst du es zweimal.' },
     { name: 'Sturmrausch', type: 'self', cd: 15, buff: { dur: 8, aspd: 0.32, crit: 10 }, look: 'f_rausch', icon: 'shout', text: '8 Sek. lang schlägst du 32 % schneller zu, +10 % Krit.' },
     { name: 'Hundert Fäuste', type: 'melee', at: 170, cd: 12, hits: 8, hitMs: 120, dmg: 0.48, look: 'hundert', icon: 'fist', text: 'Ein Hagel aus acht Schlägen in einer Sekunde. Jeder kann critten.' },
     { name: 'Sturmgeist', type: 'self', cd: 50, buff: { dur: 12, aspd: 0.3, twice: 1, autoSplash: 3, autoSplashF: 0.5 }, look: 'ult', icon: 'wings', text: '12 Sek. lang trifft jeder normale Schlag doppelt und verletzt alle daneben.' },
@@ -190,7 +190,7 @@ path('feuer', {
   proc: { on: 'cast', ch: 0.27, k: 1, text: 'Funkenflug: deine Zauber machen Feuerball manchmal sofort bereit, ohne Zauberzeit.' },
 });
 path('frost', {
-  cls: 'magier', name: 'Frost', role: 'Einfrieren und zerbrechen', icon: { k: 'frost', c: '#8fe0ff' }, sc: { int: 0.8, vit: 0.4 }, magic: true, pow: 1.24,
+  cls: 'magier', name: 'Frost', role: 'Einfrieren und zerbrechen', icon: { k: 'frost', c: '#8fe0ff' }, sc: { int: 0.8, vit: 0.4 }, magic: true, pow: 1.1,
   desc: 'Nichts erreicht dich. Du bremst, frierst ein und zerschlägst das Eis.',
   play: 'Frostnova friert ein, danach zerbrechen Eislanze und Zerschmettern das Eis.',
   kit: [
@@ -212,26 +212,26 @@ path('frost', {
   proc: { on: 'cast', ch: 0.27, k: 1, text: 'Eisige Finger: deine Zauber machen Eislanze manchmal sofort bereit, ohne Zauberzeit.' },
 });
 path('toten', {
-  cls: 'magier', name: 'Totenbeschwörer', role: 'Heilt mit gestohlenem Leben', icon: { k: 'skull', c: '#7dffb0' }, sc: { int: 1.0 }, magic: true, pow: 0.9,
+  cls: 'magier', name: 'Totenbeschwörer', role: 'Nimmt Leben, gibt Leben', icon: { k: 'skull', c: '#ff4a6a' }, sc: { int: 1.0 }, magic: true, pow: 0.78,
   stock: { k: 'seelen', max: 5 },
-  desc: 'Du saugst Gegnern das Leben aus und gibst es deiner Gruppe. Je länger der Kampf, desto mehr Seelen gehorchen dir.',
-  play: 'Seelensog und Welkfluch heilen von selbst den Schwächsten. Wird es eng, wirfst du alle Seelen in die Seelenflut.',
+  desc: 'Du entziehst Gegnern das Leben und schenkst es deinen Verbündeten. Wenig eigener Schaden, dafür stirbt neben dir so schnell niemand.',
+  play: 'Nehmen: Seelensog und Welkfluch sammeln Seelen. Mit Lebensentzug schwebst du empor und saugst alle ringsum aus. Geben: noch einmal drücken, und alles fließt in deine Gruppe.',
   kit: [
-    { name: 'Seelensog', type: 'target', at: 260, range: 12, cd: 3, dmg: 1.75, drain: 0.6, gain: 1, look: 'seelensog', icon: 'ghost', text: 'Reißt dem Ziel Leben aus dem Leib und gibt 60 % des Schadens als Leben dem am stärksten Verletzten deiner Gruppe. Bindet eine Seele an dich.' },
-    { name: 'Welkfluch', type: 'target', at: 320, range: 12, cd: 8, dmg: 0.7, splash: 3.2, splashF: 1, dot: 0.24, dotDur: 9, tag: 'fluch', dotDrain: 0.5, spread: 5, look: 'fluch', icon: 'skull', c: '#b07aff', text: 'Verflucht das Ziel und alle daneben. Der Fluch frisst 9 Sek. lang ihr Leben und heilt damit den Schwächsten. Stirbt ein Verfluchter, bekommst du seine Seele, und der Fluch springt weiter.' },
+    { name: 'Seelensog', type: 'target', at: 260, range: 12, cd: 3, dmg: 1.5, drain: 0.75, gain: 1, look: 'seelensog', icon: 'ghost', text: 'Reißt dem Ziel Leben aus dem Leib und gibt 75 % des Schadens dem am stärksten Verletzten deiner Gruppe. Bindet eine Seele an dich.' },
+    { name: 'Welkfluch', type: 'target', at: 320, range: 12, cd: 8, dmg: 0.7, splash: 3.2, splashF: 1, dot: 0.24, dotDur: 9, tag: 'fluch', dotDrain: 0.6, spread: 5, look: 'fluch', icon: 'skull', c: '#b07aff', text: 'Verflucht das Ziel und alle daneben. Der Fluch frisst 9 Sek. lang ihr Leben und heilt damit den Schwächsten. Stirbt ein Verfluchter, bekommst du seine Seele, und der Fluch springt weiter.' },
     { name: 'Knochenpanzer', type: 'self', at: 300, cd: 10, wardOne: 0.16, look: 'knochen', icon: 'bones', c: '#f0e8d0', text: 'Rippen aus Knochen schließen sich um einen Verbündeten und fangen den nächsten Schaden ab. Wählt dein Ziel oder den, der gerade am meisten einsteckt.' },
-    { name: 'Seelenflut', type: 'aoeSelf', at: 420, radius: 7, noTarget: true, cd: 12, dmg: 1.4, care: 0.7, careN: 9, spend: { care: 0.32 }, look: 'seelenflut', icon: 'wave', text: 'Alle Seelen brechen aus dir heraus: heilt die ganze Gruppe und verletzt Gegner ringsum. Jede Seele heilt 32 % mehr. Geht auch ohne Seelen und ohne Gegner.' },
-    { name: 'Heer der Toten', type: 'ground', range: 12, radius: 6.5, delay: 0.8, waves: 6, waveMs: 480, cd: 48, dmg: 1.05, slow: 0.5, slowDur: 1.5, tide: 0.06, gain: 5, look: 'ult', icon: 'hands', text: 'Hunderte Knochenhände greifen aus dem Boden. Mit jedem Griff heilen sie deine ganze Gruppe um 6 % des Lebens, und dein Seelenvorrat ist voll.' },
+    { name: 'Lebensentzug', type: 'aoeSelf', at: 420, radius: 8, waves: 6, waveMs: 400, noTarget: true, cd: 14, dmg: 0.32, take: 0.3, hold: 6000, spend: { care: 0.16 }, look: 'entzug', icon: 'siphon', text: 'NEHMEN: Du schwebst empor und saugst allen bis 8 m das Leben aus. GEBEN: Drück noch einmal, und das gesammelte Leben strömt in deine ganze Gruppe, je Seele 16 % mehr. Wer schon gesund ist, bekommt einen kleinen Schild. Wartest du zu lange, kommt nur gut die Hälfte an. Ohne Gegner nimmst du dein eigenes Leben.' },
+    { name: 'Heer der Toten', type: 'ground', range: 12, radius: 6.5, delay: 0.8, waves: 6, waveMs: 480, cd: 48, dmg: 0.95, slow: 0.5, slowDur: 1.5, tide: 0.06, gain: 5, look: 'ult', icon: 'hands', text: 'Hunderte Knochenhände greifen aus dem Boden. Mit jedem Griff heilen sie deine ganze Gruppe um 6 % des Lebens, und dein Seelenvorrat ist voll.' },
   ],
   forms: [
     { name: 'Seelenhirte', icon: 'heal', text: 'Seelensog heilt die drei am stärksten Verletzten, und du hältst bis zu 7 Seelen.', stock: 7, set: { 1: { drainN: 3 } } },
-    { name: 'Schnitter', icon: 'axe', text: 'Seelensog trifft Verfluchte 30 % härter, Welkfluch frisst 40 % mehr Leben.', set: { 1: { vs: { fluch: 0.3 } }, 2: { dotX: 1.4 } } },
+    { name: 'Schnitter', icon: 'axe', text: 'Seelensog trifft Verfluchte 25 % härter, Lebensentzug nimmt und gibt 25 % mehr.', set: { 1: { vs: { fluch: 0.25 } }, 4: { dmgX: 1.25, take: 0.375 } } },
   ],
   mods: [
     { name: 'Knochenwall', icon: 'wall', text: 'Knochenpanzer schützt zusätzlich die ganze Gruppe mit einem kleineren Schild.', set: { 3: { wardAll: 0.07 } } },
-    { name: 'Blutmond', icon: 'eye', text: '+14 % Krit auf alles. Kritischer Lebensraub heilt genauso viel mehr.', set: { '*': { critAdd: 14 } } },
+    { name: 'Blutmond', icon: 'eye', text: '+10 % Krit auf alles. Kritischer Lebensraub heilt genauso viel mehr.', set: { '*': { critAdd: 10 } } },
   ],
-  master: { name: 'Herr der Gräber', text: 'Heer der Toten ist nach 34, Seelenflut nach 9 Sek. wieder bereit.', set: { 5: { cd: 34 }, 4: { cd: 9 } } },
+  master: { name: 'Herr der Gräber', text: 'Heer der Toten ist nach 34, Lebensentzug nach 11 Sek. wieder bereit.', set: { 5: { cd: 34 }, 4: { cd: 11 } } },
   proc: { on: 'cast', ch: 0.27, k: 1, text: 'Deine Zauber machen Seelensog manchmal sofort bereit.' },
 });
 
@@ -306,7 +306,7 @@ path('pfeilsturm', {
 
 // ------------------------------------------------------------------ Priester
 path('richter', {
-  cls: 'priester', name: 'Lichtrichter', role: 'Heilt durch Angreifen', icon: { k: 'light', c: '#fff0a0' }, sc: { int: 1.0 }, magic: true, pow: 0.85,
+  cls: 'priester', name: 'Lichtrichter', role: 'Heilt durch Angreifen', icon: { k: 'light', c: '#fff0a0' }, sc: { int: 1.0 }, magic: true, pow: 0.75,
   desc: 'Du kämpfst mitten in deiner Gruppe: Jeder deiner Lichttreffer heilt alle, die nah am Gegner stehen.',
   play: 'Bannkreis um dich legen, im Kreis kämpfen, drei Siegel sammeln und mit dem Urteil die ganze Gruppe schützen.',
   kit: [
@@ -333,7 +333,7 @@ path('quell', {
   play: 'Strahl für einen, Welle für alle, Engelsschild vor dem großen Angriff.',
   kit: [
     { name: 'Lebensstrahl', type: 'target', at: 200, range: 12, cd: 3, dmg: 2.2, care: 1.2, careN: 1, noTarget: true, look: 'leben', icon: 'heal', text: 'Trifft einen Gegner und heilt zugleich den am stärksten Verletzten. Geht auch ohne Gegner.' },
-    { name: 'Heilende Welle', type: 'aoeSelf', at: 320, radius: 6, cd: 8, dmg: 1.3, care: 1.3, careN: 3, noTarget: true, look: 'welle', icon: 'wave', c: '#8affd0', text: 'Eine Welle, die Gegner verletzt und die drei am stärksten Verletzten heilt.' },
+    { name: 'Heilende Welle', type: 'hop', at: 320, range: 12, cd: 8, dmg: 1.3, care: 1.3, noTarget: true, hop: { do: 'welle', n: 3, r: 8, ms: 150 }, look: 'welle', icon: 'wave', c: '#8affd0', text: 'Eine Woge springt abwechselnd zu den drei am stärksten Verletzten und zu Gegnern: Freunde heilt sie, Feinde trifft sie. Geht auch ohne Gegner.' },
     { name: 'Engelsschild', type: 'self', cd: 15, wardAll: 0.14, look: 'p_segen', icon: 'wings', c: '#ffe07a', text: 'Ein Schutzschild für die ganze Gruppe.' },
     { name: 'Lebensquelle', type: 'ground', range: 11, radius: 4.5, delay: 0.45, cd: 15, dmg: 0.4, noTarget: true, zone: { dur: 7, r: 4.5, f: 0.24, heal: 0.4 }, look: 'quelle', icon: 'circle', text: '7 Sek. lang sprudelt eine Quelle: Verbündete darin heilen, Gegner nehmen Schaden.' },
     { name: 'Wunder', type: 'aoeSelf', at: 500, radius: 9, cd: 60, dmg: 4.5, miracle: 0.4, noTarget: true, look: 'ult', icon: 'revive', text: 'Heilt die ganze Gruppe sofort um 40 % des Lebens und verbrennt Gegner ringsum.' },
@@ -344,7 +344,7 @@ path('quell', {
   ],
   mods: [
     { name: 'Nachklang', icon: 'heart', text: 'Wer geheilt wurde, regeneriert noch 4 Sek. lang weiter.', set: { 1: { regen: 0.4 }, 2: { regen: 0.4 } } },
-    { name: 'Zornige Gnade', icon: 'light', text: '45 % mehr Schaden, damit du auch allein gut vorankommst.', set: { '*': { dmgX: 1.45 } } },
+    { name: 'Zornige Gnade', icon: 'light', text: '35 % mehr Schaden, damit du auch allein gut vorankommst.', set: { '*': { dmgX: 1.35 } } },
   ],
   master: { name: 'Unerschöpflich', text: 'Wunder ist nach 42, Engelsschild nach 11 Sek. wieder bereit.', set: { 5: { cd: 42 }, 3: { cd: 11 } } },
   proc: { on: 'cast', ch: 0.27, k: 2, text: 'Deine Zauber machen Heilende Welle manchmal sofort bereit.' },
@@ -418,7 +418,7 @@ export function kitDef(id, code) {
 export const pathOf = (c) => (pathCode(c) ? P[c.build.path] : null);
 export const pathPick = (c) => { const p = pathOf(c); return p ? [c.level >= FORM_LEVEL && p.forms[c.build.form], c.level >= MOD_LEVEL && p.mods[c.build.mod]].filter(Boolean) : []; };
 export const stockMax = (c) => { const p = pathOf(c); return p?.stock ? Math.max(p.stock.max, ...pathPick(c).map((o) => o.stock || 0)) : 0; };
-export const STOCKS = { platten: { name: 'Felsplatten', c: '#e0a050' }, seelen: { name: 'Seelen', c: '#7dffb0' } };
+export const STOCKS = { platten: { name: 'Felsplatten', c: '#e0a050' }, seelen: { name: 'Seelen', c: '#ff5a78' } };
 export const kitFor = (c, id) => { const code = pathCode(c); return code && K[id] ? kitDef(id, code) : null; };
 export const kitKnown = (c) => (pathCode(c) ? P[c.build.path].kit.filter((id) => c.level >= K[id].req) : []);
 
@@ -435,6 +435,8 @@ export function kitNumbers(d, lv) {
   if (d.drain) out.push(`heilt ${pc(d.drain)} des Schadens`);
   if (d.wardOne) out.push(`Schild ${pc(d.wardOne * m)} des Lebens`);
   if (d.spend) out.push(`je ${d.spend.care ? 'Seele' : 'Platte'} +${pc(d.spend.care || d.spend.dmg)}`);
+  if (d.take) out.push(`sammelt ${pc(d.take * m)} je Zug, bei mehr Gegnern bis doppelt so viel`);
+  if (d.hop) out.push(`bis zu ${d.hop.n} ${d.hop.do === 'welle' ? 'Verbündete und Gegner' : 'Gegner'}`);
   if (d.care) out.push(`heilt ${pc(d.care * m)}`);
   if (d.bless) out.push(`heilt ${pc(d.bless)} des Schadens bis ${de(d.blessR)} m`);
   if (d.zone?.power) out.push(`+${pc(d.zone.power)} Schaden im Kreis`);
@@ -447,7 +449,7 @@ export function kitNumbers(d, lv) {
   if (d.leech) out.push(`${d.leech} % Lebensraub`);
   return out.join(' · ');
 }
-const TYPES = { melee: () => 'Nahkampf', dash: (d) => `Sprung · ${d.range} m`, target: (d) => `Ziel · ${d.range} m`, line: (d) => `Linie · ${d.range} m`, cone: (d) => `Kegel · ${d.range} m`, aoeSelf: (d) => `Umkreis · ${de(d.radius)} m`, ground: (d) => `Gebiet · ${de(d.radius)} m`, burst: (d) => `Umkreis · ${d.range} m`, self: (d) => (d.bear ? 'Dein Bär' : d.wardOne ? 'Verbündeter' : 'Selbst') };
+const TYPES = { melee: () => 'Nahkampf', dash: (d) => `Sprung · ${d.range} m`, target: (d) => `Ziel · ${d.range} m`, line: (d) => `Linie · ${d.range} m`, cone: (d) => `Kegel · ${d.range} m`, hop: (d) => `Springt · ${d.range} m`, aoeSelf: (d) => `Umkreis · ${de(d.radius)} m`, ground: (d) => `Gebiet · ${de(d.radius)} m`, burst: (d) => `Umkreis · ${d.range} m`, self: (d) => (d.bear ? 'Dein Bär' : d.wardOne ? 'Verbündeter' : 'Selbst') };
 export const kitType = (d) => `${TYPES[d.type](d)} · ${d.cast ? de(d.cast) + ' s Zauber' : 'sofort'} · ${de(d.cd)} s Abklingzeit`;
 export const kitScale = (d) => Object.entries(d.sc).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${SC_NAMES[k]} ${'★'.repeat(v >= 0.9 ? 3 : v >= 0.6 ? 2 : 1)}`).join(' · ');
 // Auf welche Zustände wartet die Fertigkeit? (Leiste leuchtet, wenn das Ziel ihn hat)
@@ -455,7 +457,7 @@ export const kitWants = (d) => [...Object.keys(d.vs || {}).filter((k) => k !== '
 // Reichweite, bis zu der der Client herangeht (Server prüft mit etwas Spielraum)
 export function kitReach(d, weaponRange) {
   switch (d.type) {
-    case 'target': case 'ground': case 'dash': case 'burst': return d.range;
+    case 'target': case 'ground': case 'dash': case 'burst': case 'hop': return d.range;
     case 'cone': case 'line': return d.range * 0.88;
     case 'aoeSelf': return d.pull || d.radius * 0.8;
     default: return weaponRange;

@@ -351,8 +351,7 @@ export function meleeVfx(fx, d, src, dst, x, z, { me, yaw }) {
       return true;
     case 'sturm2':
       trail(fx, src, 'rf', { from: at - 60, to: at + 500, w: 0.75, c: '#3ac8ff', core: '#ffffff', keep: 0.26 });
-      later(at - 40, () => { tornado(fx, src, { r: R * 0.85, h: 3.2, c: '#9aeaff', life: 0.85, base: 0.6 }); ghosts(fx, src, '#9af0ff', 40, 380, 85, { a: 0.4 }); });
-      hit((p) => { ring(fx, p.x, p.z, '#5ae0ff', 0.6, R, 0.35); dust(fx, p.x, p.z, { r: 1.6, n: 7, sp: 6 }); fx.shakeCam(0.3); });
+      later(at - 40, () => { tornado(fx, src, { r: 1.5, h: 3, c: '#9aeaff', life: 0.8, base: 0.6 }); });
       return true;
     case 'sturm3':
       for (const [o, t] of [[0.7, 60], [-0.7, 140]]) later(t, () => spirit(fx, src, { c: '#6ae8ff', life: 0.55, a: 0.6, off: [o, 0, 0.15], live: true }));
@@ -380,9 +379,9 @@ export function meleeVfx(fx, d, src, dst, x, z, { me, yaw }) {
       if (d.type === 'dash') ghosts(fx, src, '#8fc0ff', 40, at, 45);
       hit(() => { const p = fwd(1); shieldWall(fx, p.x, p.z, yaw, { size: 2.3, move: 1.3, life: 0.34 }); airRing(fx, T, yaw, { r: 1.7, c: '#a8d0ff' }); fx.sparks(x, th, z, '#d8ecff', 14, 8); if (d.splash) ring(fx, x, z, c, 0.3, d.splash, 0.35); later(120, () => dome(fx, src, { r: 1.5, c: '#8fc0ff', life: 0.7 })); fx.shakeCam(0.4); });
       return true;
-    case 'waechter2':
-      later(at - 170, () => { for (let k = 0; k < 5; k++) { const a = k * 1.256; fx.particle({ map: TEX.star4(), tint: '#a8d8ff', x: s.x + Math.cos(a), y: y + 2.6, z: s.z + Math.sin(a), vy: -9, s: 0.8, s1: 0.3, life: 0.2 }); } });
-      hit((p) => { crack(fx, p.x, p.z, { r: R * 0.75, c: '#8fd0ff', life: 1.4 }); for (let k = 0; k < 8; k++) { const a = k * 0.785 + yaw; later(k % 2 * 50, () => shieldWall(fx, p.x + Math.sin(a) * 1.4, p.z + Math.cos(a) * 1.4, a, { size: 1.5, move: R - 1.6, life: 0.6, grow: 0.1 })); } ring(fx, p.x, p.z, '#8fc0ff', 0.5, R, 0.45); snd(fx, 'metal', 0.7, p.x, p.z); fx.shakeCam(0.6); });
+    case 'waechter2':   // Ausholen; den Flug zeichnet hopfx.js nach der Meldung vom Server
+      trail(fx, src, 'lh', { from: 40, to: at + 160, c: '#5a9cff', core: '#fff2c0', w: 0.5, keep: 0.2 });
+      later(at - 20, () => { const p = fwd(0.7, 1.2); airRing(fx, p, yaw, { r: 1.5, c: '#ffd45a' }); fx.sparks(p.x, p.y, p.z, '#ffe9a8', 8, 6); snd(fx, 'whoosh', 0.6, p.x, p.z); });
       return true;
     case 'waechter3':
       later(120, () => dome(fx, src, { r: 1.7, c: '#8fc0ff', life: 0.5 }));

@@ -7,6 +7,8 @@ import { ITEMS } from '../shared/data/items.js';
 import { loadAvatars, avatarsReady, makeAvatar, renderAvatarImage, HAIR_STYLES_3D } from './render/avatar.js';
 import { Sound } from './audio.js';
 import { emoNode } from './ui/glyphs.js';
+import { CLASSES } from '../shared/data/classes.js';
+import { PATHS } from '../shared/data/paths.js';
 
 emoNode(document.body);
 
@@ -26,8 +28,9 @@ const net = new Net();
 let game = null;
 let connecting = null;
 
+const SCREENS = ['login', 'chars', 'create', 'loading'];
 const show = (id) => {
-  for (const s of ['login', 'create', 'loading']) $(s).classList.toggle('hidden', s !== id);
+  for (const s of SCREENS) $(s).classList.toggle('hidden', s !== id);
 };
 
 $('l-name').value = localStorage.getItem('wh-name') || '';
@@ -54,7 +57,7 @@ if (LOCAL) {
     try {
       const { importSaves } = await import('./local.js');
       const n = importSaves(JSON.parse(await f.text()));
-      $('l-err').textContent = n ? `${n} Charakter geladen.` : 'Keine Spielstände in der Datei.';
+      $('l-err').textContent = n ? `${n} ${n === 1 ? 'Konto' : 'Konten'} geladen.` : 'Keine Spielstände in der Datei.';
     } catch { $('l-err').textContent = 'Datei konnte nicht gelesen werden.'; }
     $('l-file').value = '';
   };
@@ -63,31 +66,96 @@ if ($('l-name').value) $('l-pass').focus(); else $('l-name').focus();
 
 $('login-form').addEventListener('submit', async (e) => {
   e.preventDefault();
-  $('l-err').textContent = '';
   const name = $('l-name').value.trim(), pass = $('l-pass').value;
+  if (await login({ name, pass })) localStorage.setItem('wh-name', name);
+});
+
+async function login(cred) {
+  $('l-err').textContent = '';
   try {
     if (!net.open) { connecting = connecting || net.connect(); await connecting; }
   } catch {
     $('l-err').textContent = 'Spielserver nicht erreichbar. Bitte versuche es erneut.';
     connecting = null;
-    return;
+    return false;
   }
-  localStorage.setItem('wh-name', name);
-  net.send({ t: 'auth', name, pass });
-});
+  net.send({ t: 'auth', sel: 1, ...cred });
+  return true;
+}
+
+// Charakterwechsel: Der Server meldet die Figur ab und gibt eine einmal gültige Fahrkarte mit.
+// Neu laden räumt das ganze Spiel auf, danach geht es ohne Passwort direkt zur Auswahl.
+net.on('ticket', (m) => { sessionStorage.setItem('wh-ticket', m.id); location.reload(); });
+{
+  const ticket = sessionStorage.getItem('wh-ticket');
+  sessionStorage.removeItem('wh-ticket');
+  if (ticket) { show('loading'); login({ ticket }).then((ok) => { if (!ok) show('login'); }); }
+}
 
 net.on('autherr', (m) => { $('l-err').textContent = m.msg; show('login'); });
 
+net.on('charerr', (m) => { for (const id of ['c-err', 'ch-err']) $(id).textContent = m.msg; });
+
+// ---------------------------------------------------------------- Charakterauswahl
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+const button = (cls, text, fn) => { const b = el('button', cls, text); b.type = 'button'; b.onclick = fn; return b; };
+net.on('chars', async (m) => {
+  await waitAvatars(8000);
+  const { figureImg } = await import('./ui/hud.js');
+  const box = $('ch-list');
+  box.innerHTML = '';
+  $('ch-err').textContent = '';
+  $('ch-count').textContent = `${m.list.length} von ${m.max} Charakteren`;
+  for (const c of m.list) {
+    const card = el('div', 'char-card' + (c.last ? ' last' : ''));
+    const pic = el('div', 'cc-pic');
+    try { pic.append(figureImg(c.look, 130, 138)); } catch (e) { console.warn('Bild der Figur', e); }
+    card.append(pic, el('b', '', c.name),
+      el('small', '', `Stufe ${c.lvl}${c.par ? ` (+${c.par})` : ''} · ${CLASSES[c.cls]?.name || c.cls}${PATHS[c.path] ? ` · ${PATHS[c.path].name}` : ''}`));
+    const row = el('div', 'cc-row');
+    row.append(button('btn', 'Spielen', () => net.send({ t: 'play', name: c.name })), button('btn small red', 'Löschen', () => askDelete(card, c)));
+    card.append(row);
+    box.append(card);
+  }
+  if (m.list.length < m.max) {
+    const add = button('char-card char-new', '', () => openEditor(m.opts, '', true));
+    add.append(el('i', '', '+'), 'Neuer Charakter');
+    box.append(add);
+  }
+  show('chars');
+  (box.querySelector('.last .btn') || box.querySelector('button')).focus({ preventScroll: true });
+});
+$('ch-out').onclick = () => location.reload();
+
+function askDelete(card, c) {
+  const f = el('form'), input = el('input');
+  input.maxLength = 14; input.autocomplete = 'off'; input.setAttribute('aria-label', 'Name zur Bestätigung');
+  f.append(`${c.name} (Stufe ${c.lvl}) mit allen Gegenständen löschen? Gib zur Bestätigung den Namen ein.`, input);
+  const row = el('div', 'cc-row'), go = el('button', 'btn small red', 'Endgültig löschen');
+  go.disabled = true;
+  input.oninput = () => { go.disabled = input.value.trim().toLowerCase() !== c.name.toLowerCase(); };
+  row.append(go, button('btn small blue', 'Zurück', () => f.remove()));
+  f.append(row);
+  f.onsubmit = (e) => { e.preventDefault(); if (!go.disabled) net.send({ t: 'delchar', name: c.name, confirm: input.value.trim() }); };
+  card.append(f);
+  input.focus();
+}
+
 // ---------------------------------------------------------------- Charaktererstellung
 let look = null;
-net.on('needchar', async (m) => {
+net.on('needchar', (m) => openEditor(m.opts, m.name, false));
+$('c-back').onclick = () => net.send({ t: 'chars' });
+
+async function openEditor(o, name, back) {
   await waitAvatars(8000);
   show('create');
+  $('c-err').textContent = '';
+  $('c-back').classList.toggle('hidden', !back);
   const is3d = avatarsReady();
   // Mädchen/Junge gibt es beim 3D-Modell (noch) nicht
   $('c-g').closest('.opt').classList.toggle('hidden', is3d);   // ein Modell für alle
-  $('c-name').textContent = m.name;
-  const o = m.opts;
+  $('c-name').value = name || '';
+  if (!name) $('c-name').focus();
   look = { hs: Math.floor(Math.random() * 6), hc: pick(o.HAIR), ec: pick(o.EYES), sk: o.SKIN[Math.floor(Math.random() * 3)], g: Math.random() < 0.5 ? 'f' : 'm' };
   const build = (id, items, key, render) => {
     const box = $(id);
@@ -106,7 +174,7 @@ net.on('needchar', async (m) => {
   build('c-ec', o.EYES, 'ec', (b, v) => (b.style.background = v));
   build('c-sk', o.SKIN, 'sk', (b, v) => (b.style.background = v));
   previewLoop();
-});
+}
 function pick(a) { return a[Math.floor(Math.random() * a.length)]; }
 
 let previewRaf = 0;
@@ -164,7 +232,7 @@ function previewLoop3d() {
   previewRaf = requestAnimationFrame(step);
 }
 
-$('c-go').addEventListener('click', () => net.send({ t: 'create', look, prolog: !new URLSearchParams(location.search).has('stadt') }));
+$('c-go').addEventListener('click', () => net.send({ t: 'create', name: $('c-name').value.trim(), look, prolog: !new URLSearchParams(location.search).has('stadt') }));
 
 // ---------------------------------------------------------------- Spielstart
 net.on('ready', async (m) => {
@@ -183,7 +251,7 @@ net.on('ready', async (m) => {
 });
 net.on('welcome', (m) => {
   game.enterMap(m);
-  for (const s of ['login', 'create', 'loading']) $(s).classList.add('hidden');
+  for (const s of SCREENS) $(s).classList.add('hidden');
 });
 net.on('closed', () => {
   if (!game) { $('l-err').textContent = 'Verbindung getrennt.'; connecting = null; return; }

@@ -66,6 +66,7 @@ Browser-MMORPG im Chibi-Anime-Look (Mischung aus **NosTale** und **Ragnarok Onli
 |---|---|
 | `shared/` | Daten (`data/items, mobs, skills, classes, npcs`), Formeln, Kartengenerator (`maps.js`), Wegfindung. Wird von Server **und** Client geladen. |
 | `server/core.js` | Spielkern ohne Node-Abhängigkeit: Login, Nachrichten, Spielschleife. Bekommt ein `store`-Objekt. |
+| `server/chars.js` | Bis zu 6 Charaktere je Konto: `acc.char` ist der zuletzt gespielte, `acc.alts` sind die übrigen (alte Spielstände ohne `alts` bleiben gültig). Pro Konto ist immer nur einer online. Namen sind über alle Konten eindeutig (`store.ownerOf`), auch die gelöschter Figuren (`acc.gone`); die letzten drei gelöschten liegen in `acc.trash`. Der Client meldet sich mit `sel: 1` an und bekommt die Auswahl; ohne `sel` (Bots) geht es direkt ins Spiel. Der Wechsel im Spiel (`tochars`) lädt die Seite mit einer einmal gültigen Fahrkarte neu. |
 | `server/index.js`, `server/store.js` | Nur Node: HTTP, WebSocket, Spielstände als JSON in `data/` (nicht im Repo). |
 | `server/*.js` (Rest) | Spiellogik: `instance` (Karten und Dungeon-Instanzen), `combat`, `boss`, `handlers` (alle Client-Nachrichten und Chatbefehle), `party`, `inventory`, `entities`, `account` (Charakterdaten). |
 | `client/local.js` | Einzelspieler: startet `server/core.js` im Browser und speichert in `localStorage`; Spielstand-Export/-Import. |

@@ -22,10 +22,10 @@
     </div>
     <form id="login-form" class="panel login-panel" autocomplete="on">
       <div class="panel-title">Anmelden</div>
-      <label>Charaktername<input id="l-name" maxlength="14" autocomplete="username" required></label>
+      <label>Kontoname<input id="l-name" maxlength="14" autocomplete="username" required></label>
       <label>Passwort<input id="l-pass" type="password" autocomplete="current-password" required></label>
       <button class="btn big" type="submit">Spielen</button>
-      <div class="hint">Bei einem freien Namen legst du dein Konto erst mit „Abenteuer beginnen!“ an.</div>
+      <div class="hint">Dein Konto heißt wie dein erster Charakter. Ist der Name noch frei, legst du mit „Abenteuer beginnen!“ ein neues Konto an.</div>
       <div id="l-err" class="err"></div>
       <div id="l-local" class="local-box hidden">
         <a id="l-online" class="btn big online-btn" href="#">🌐 Online spielen – mit Freunden</a>
@@ -39,22 +39,39 @@
     </form>
   </div>
 
+  <div id="chars" class="screen hidden">
+    <div class="sky-clouds"><i></i><i></i><i></i><i></i><i></i></div>
+    <div class="panel chars-panel">
+      <div class="panel-title">Wähle deinen Charakter</div>
+      <div id="ch-list" class="chars-list"></div>
+      <div id="ch-err" class="err"></div>
+      <div class="chars-foot">
+        <button id="ch-out" class="btn blue" type="button">Abmelden</button>
+        <span id="ch-count" class="hint"></span>
+      </div>
+    </div>
+  </div>
+
   <div id="create" class="screen hidden">
     <div class="sky-clouds"><i></i><i></i><i></i><i></i><i></i></div>
     <div class="panel create-panel">
       <div class="panel-title">Erschaffe deinen Charakter</div>
       <div class="create-body">
         <div class="create-preview"><canvas id="c-preview" width="320" height="360"></canvas>
-          <div class="create-name" id="c-name"></div>
           <div class="hint">Du beginnst als <b>Vagabund</b>. Ab Stufe 15 wählst du deine Klasse.</div>
         </div>
         <div class="create-opts">
+          <label class="opt"><span>Name</span><input id="c-name" maxlength="14" autocomplete="off" spellcheck="false"></label>
           <div class="opt"><span>Typ</span><div id="c-g" class="choices"></div></div>
           <div class="opt"><span>Frisur</span><div id="c-hs" class="choices"></div></div>
           <div class="opt"><span>Haarfarbe</span><div id="c-hc" class="choices swatches"></div></div>
           <div class="opt"><span>Augenfarbe</span><div id="c-ec" class="choices swatches"></div></div>
           <div class="opt"><span>Hautton</span><div id="c-sk" class="choices swatches"></div></div>
-          <button id="c-go" class="btn big">Abenteuer beginnen!</button>
+          <div id="c-err" class="err"></div>
+          <div class="create-go">
+            <button id="c-back" class="btn blue" type="button">Zurück</button>
+            <button id="c-go" class="btn big">Abenteuer beginnen!</button>
+          </div>
         </div>
       </div>
     </div>

@@ -37,7 +37,7 @@ export function buildSettings(w, game) {
   const { sound, hud, s3d } = game;
   w.classList.add('settings-window');
   w.style.left = 'max(8px, 50% - 228px)';
-  w.style.top = 'max(8px, 50% - 264px)';
+  w.style.top = 'max(8px, 50% - 300px)';
   w.setAttribute('role', 'dialog');
   w.setAttribute('aria-label', 'Einstellungen');
   w.querySelector('.close').setAttribute('aria-label', 'Einstellungen schließen');
@@ -63,6 +63,8 @@ export function buildSettings(w, game) {
         ([key, title]) => `<button data-quality="${key}">${title}</button>`).join('')}
     </div>
     <div class="pref-options">${toggle('shake', 'Kamerawackeln')}${toggle('fps', 'FPS & Ping')}${toggle('questArrows', 'Wegpfeile')}</div>
+    <div class="pref-title"><h3>Konto</h3></div>
+    <div class="pref-account"><button class="btn small blue pref-chars">Charakter wechseln</button><small>Du verlässt dabei Gruppe und Dungeon.</small></div>
     <div class="pref-footer">
       <button class="pref-reset">Zurücksetzen</button>
       <button class="btn blue pref-done">Fertig</button>
@@ -90,6 +92,7 @@ export function buildSettings(w, game) {
     hud.setQuestArrows(true);
     game.chooseQuality('auto');
   };
+  body.querySelector('.pref-chars').onclick = (e) => { e.target.disabled = true; game.send({ t: 'tochars' }); };
   body.querySelector('.pref-done').onclick = () => hud.close('settings');
   sync();
   w.querySelector('.close').focus({ preventScroll: true });

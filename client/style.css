@@ -69,13 +69,38 @@ input:focus { border-color: var(--sky2); box-shadow: 0 0 0 3px #6cc4ff55; }
 .create-panel { width: 760px; padding: 0 18px 18px; z-index: 1; }
 .create-body { display: flex; gap: 18px; }
 .create-preview { width: 330px; background: radial-gradient(circle at 50% 70%, #b7f08f 0 34%, #8fd6ff 35% 100%); border: 3px solid var(--line2); border-radius: 12px; display: flex; flex-direction: column; align-items: center; padding-bottom: 10px; }
-.create-name { font-size: 20px; color: #fff; text-shadow: 0 2px 0 #2a6fb8, 0 0 6px #2a6fb8; margin: -8px 0 6px; }
 .create-opts { flex: 1; display: flex; flex-direction: column; gap: 12px; }
 .opt span { display: block; font-size: 14px; margin-bottom: 5px; }
 .choices { display: flex; flex-wrap: wrap; gap: 6px; }
 .choices button { font-family: var(--font); border: 2px solid var(--line2); background: #fff; border-radius: 9px; padding: 5px 10px; cursor: var(--cursor-action, pointer); color: var(--ink); font-size: 13px; }
 .choices button.sel { border-color: var(--sky2); background: #dff2ff; box-shadow: 0 0 0 2px #6cc4ff; }
 .swatches button { width: 30px; height: 30px; padding: 0; border-radius: 50%; }
+
+.create-go { display: flex; gap: 10px; }
+.create-go .btn.big { flex: 1; }
+.create-opts input { width: 100%; box-sizing: border-box; }
+.create-preview .hint { margin-top: auto; }
+
+/* ---------- Charakterauswahl ---------- */
+.chars-panel { width: min(760px, 100vw - 20px); box-sizing: border-box; padding: 0 16px 14px; z-index: 1; max-height: calc(100dvh - 16px); display: flex; flex-direction: column; }
+.chars-panel > .panel-title { margin: -3px -19px 12px; }
+.chars-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; overflow: auto; padding: 3px; }
+.char-card { position: relative; height: 262px; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; padding: 8px 10px 10px; border: 3px solid var(--line2); border-radius: 12px;
+  background: radial-gradient(ellipse 72px 16px at 50% 138px, #a5e07c 0 96%, #c9ecff 100%); font-family: var(--font); color: var(--ink); text-align: center; }
+.char-card.last { border-color: #f29a2a; box-shadow: 0 0 0 2px #ffcf5a; }
+.char-card .cc-pic { height: 138px; flex: none; display: flex; align-items: flex-end; justify-content: center; }
+.char-card b { font-size: 17px; font-weight: normal; }
+.char-card small { font-size: 12px; color: #6b4a2c; min-height: 16px; }
+.char-card .cc-row { display: flex; gap: 6px; margin-top: auto; width: 100%; }
+.char-card .cc-row .btn:first-child { flex: 1; }
+.char-card form { position: absolute; inset: 0; border-radius: 9px; background: var(--cream); padding: 14px 12px 10px; display: flex; flex-direction: column; gap: 10px; font-size: 13px; }
+.char-card form input { width: 100%; box-sizing: border-box; }
+.char-new { border-style: dashed; background: #fff8; justify-content: center; gap: 8px; font-size: 15px; cursor: var(--cursor-action, pointer); }
+.char-new:hover { background: #fff; }
+.char-new i { font-style: normal; font-size: 44px; line-height: 1; color: #f29a2a; }
+.chars-foot { display: flex; align-items: center; justify-content: space-between; }
+@media (max-width: 520px) { .chars-list { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; } .char-card { padding: 8px 6px; } .char-card .cc-row .btn { padding-left: 6px; padding-right: 6px; } .char-card form { padding: 8px; gap: 6px; font-size: 12px; } }
+@media (max-width: 720px) { .create-panel { width: calc(100vw - 20px); box-sizing: border-box; max-height: calc(100dvh - 16px); overflow: auto; } .create-body { flex-direction: column; } .create-preview { width: auto; } }
 
 .loading-text { font-size: 26px; color: #fff; text-shadow: 0 3px 0 #3a8ee6; }
 
@@ -644,6 +669,8 @@ input:focus { border-color: var(--sky2); box-shadow: 0 0 0 3px #6cc4ff55; }
 .settings-window .close { top: 6px; width: 26px; height: 26px; }
 .settings-window .wbody { max-height: calc(100dvh - 86px); overflow: auto; scrollbar-width: thin; padding: 0 3px 4px; font-size: 14px; }
 .settings-window button, .pref-toggle { cursor: var(--cursor-action, pointer); font-family: var(--font); }
+.pref-account { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.pref-account small { color: #8a6a4a; }
 .settings-window :focus-visible, .settings-open:focus-visible { outline: 2px solid #1368bd; outline-offset: 1px; }
 .pref-title, .pref-footer, .pref-options, .pref-background, .pref-toggle { display: flex; align-items: center; }
 .pref-title { gap: 12px; padding: 8px 0; }

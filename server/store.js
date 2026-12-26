@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { accNames } from './chars.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // DATA_DIR: dauerhafter Speicher beim Hoster (z. B. Railway-Volume unter /data)
@@ -33,6 +34,21 @@ export function saveAccount(acc) {
   const tmp = f + '.tmp';
   fs.writeFileSync(tmp, JSON.stringify(acc));
   fs.renameSync(tmp, f);
+  remember(acc);
+}
+
+// Name (klein) -> Kontoname. Wird beim ersten Zugriff aus allen Konten aufgebaut und beim Speichern ergänzt.
+let owners = null;
+function remember(acc) { if (owners) for (const n of accNames(acc)) owners.set(n.toLowerCase(), acc.name); }
+export function ownerOf(name) {
+  if (!owners) {
+    owners = new Map();
+    for (const f of fs.readdirSync(DIR)) {
+      if (!f.endsWith('.json')) continue;
+      try { remember(JSON.parse(fs.readFileSync(path.join(DIR, f), 'utf8'))); } catch (e) { console.error('Konto nicht lesbar', f, e.message); }
+    }
+  }
+  return owners.get(String(name).toLowerCase()) || null;
 }
 
 const BOARD = path.join(WORLD, 'bestenliste.json');

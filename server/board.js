@@ -19,6 +19,8 @@ export function update(p) {
   dirty = true;
 }
 
+export function remove(name) { if (delete data.players[name.toLowerCase()]) dirty = true; }
+
 export function top() {
   const all = Object.values(data.players);
   const pick = (key, n = 10) => [...all].sort((a, b) => key(b) - key(a)).slice(0, n);

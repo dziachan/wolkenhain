@@ -4,6 +4,7 @@
 import { createCore } from '../server/core.js';
 import { G } from '../server/game.js';
 import { applyRestore } from '../server/restore.js';
+import { accNames } from '../server/chars.js';
 
 const KEY = (name) => 'wh-acc:' + name.toLowerCase();
 
@@ -19,6 +20,16 @@ const store = {
   applyRestore,
   loadAccount(name) {
     try { return JSON.parse(localStorage.getItem(KEY(name))); } catch { return null; }
+  },
+  ownerOf(name) {
+    for (const acc of Object.values(exportSaves())) if (acc && accNames(acc).some((n) => n.toLowerCase() === name.toLowerCase())) return acc.name;
+    return null;
+  },
+  // Der Spielkern endet mit dem Neuladen der Seite, die Fahrkarte für den Charakterwechsel muss es überstehen.
+  tickets: {
+    set(id, v) { sessionStorage.setItem('wh-ticket:' + id, JSON.stringify(v)); },
+    get(id) { return JSON.parse(sessionStorage.getItem('wh-ticket:' + id) || 'null'); },
+    delete(id) { sessionStorage.removeItem('wh-ticket:' + id); },
   },
   saveAccount(acc) { localStorage.setItem(KEY(acc.name), JSON.stringify(acc)); },
   loadBoard() { try { return JSON.parse(localStorage.getItem('wh-local-board') || 'null'); } catch { return null; } },

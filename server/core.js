@@ -1,6 +1,6 @@
 // Spielkern ohne Node-Abhängigkeiten: Login, Charaktererstellung, Nachrichten, Spielschleife.
 // Läuft im Node-Server (server/index.js) und im Browser-Einzelspieler (client/local.js).
-// "store" liefert loadAccount, saveAccount, createAccount, checkPass.
+// "store" liefert loadAccount, saveAccount, createAccount, checkPass und ownerOf (Name einer Figur -> Kontoname).
 // Ein "sock" braucht nur readyState (1 = offen) und send(string).
 import { G, sendAll } from './game.js';
 import * as trade from './trade.js';
@@ -13,6 +13,7 @@ import { applyLevelUps } from './combat.js';
 import { handle, meData } from './handlers.js';
 import { sendParty, leave as leaveParty } from './party.js';
 import { validName, newChar, sanitizeLook, LOOK_OPTIONS } from './account.js';
+import { MAX_CHARS, allChars, findChar, onlineOf, activate, removeChar, charList } from './chars.js';
 import { startProlog } from './prolog.js';
 import { TICK_MS, SNAP_MS } from '../shared/constants.js';
 import { RESPAWN } from '../shared/maps.js';
@@ -71,38 +72,115 @@ export function createCore(store, { log = console.log } = {}) {
     log(`[-] ${p.name} — ${G.players.size} online`);
   }
 
+  // ---------------------------------------------------------------- Anmelden und Charakterauswahl
+  // Zu welchem Konto gehört dieser Name? (Kontoname oder Name einer Figur)
+  const ownerOf = (name) => store.ownerOf?.(name) || store.loadAccount(name)?.name || null;
+  const loadByName = (name) => store.loadAccount(name) || (store.ownerOf?.(name) ? store.loadAccount(store.ownerOf(name)) : null);
+
+  // Einmal gültige Fahrkarte für den Charakterwechsel: Der Client lädt neu, ohne das Passwort zu wiederholen.
+  const memTickets = new Map();
+  const tickets = store.tickets || memTickets;
+  function newTicket(acc) {
+    const now = Date.now();
+    for (const [k, v] of memTickets) if (v.until < now) memTickets.delete(k);
+    const id = [...crypto.getRandomValues(new Uint8Array(24))].map((v) => v.toString(16).padStart(2, '0')).join('');
+    tickets.set(id, { name: acc.name, until: now + 120000 });
+    return id;
+  }
+  function useTicket(id) {
+    const v = tickets.get(id);
+    tickets.delete(id);
+    return v && v.until > Date.now() ? store.loadAccount(v.name) : null;
+  }
+
+  function sendChars(sock) {
+    sock.send(JSON.stringify({ t: 'chars', list: charList(sock.acc), max: MAX_CHARS, opts: LOOK_OPTIONS }));
+  }
+
   function handleAuth(sock, m) {
     const err = (msg) => sock.send(JSON.stringify({ t: 'autherr', msg }));
+    const charErr = (msg) => sock.send(JSON.stringify({ t: 'charerr', msg }));
     if (m.t === 'auth') {
       sock.acc = null;
-      const name = String(m.name || '').trim();
-      const pass = String(m.pass || '');
-      if (!validName(name)) return err('Name: 3–14 Zeichen, Buchstaben/Zahlen, beginnt mit einem Buchstaben.');
-      if (pass.length < 3) return err('Passwort: mindestens 3 Zeichen.');
-      if (G.byName.has(name.toLowerCase())) return err('Dieser Charakter ist bereits eingeloggt.');
-      const saved = store.loadAccount(name);
-      if (saved && !store.checkPass(saved, pass)) return err('Falsches Passwort.');
+      let saved, name = '', pass = '';
+      if (m.ticket) {
+        saved = useTicket(String(m.ticket));
+        if (!saved) return err('Bitte melde dich neu an.');
+      } else {
+        name = String(m.name || '').trim();
+        pass = String(m.pass || '');
+        if (!validName(name)) return err('Name: 3–14 Zeichen, Buchstaben/Zahlen, beginnt mit einem Buchstaben.');
+        if (pass.length < 3) return err('Passwort: mindestens 3 Zeichen.');
+        saved = loadByName(name);
+        if (saved && !store.checkPass(saved, pass)) return err('Falsches Passwort.');
+      }
+      const on = saved && onlineOf(saved);
+      if (on) return err(`Dieses Konto spielt gerade mit ${on.name}.`);
       // Erst die fertige Figur belegt den Namen. Ein verlassener Editor legt kein Konto an.
       const acc = saved || store.createAccount(name, pass);
       sock.acc = acc;
       sock.newAccount = !saved;
-      if (!acc.char) return sock.send(JSON.stringify({ t: 'needchar', name: acc.name, opts: LOOK_OPTIONS }));
+      if (!saved || (!acc.char && !m.sel)) return sock.send(JSON.stringify({ t: 'needchar', name: acc.name, opts: LOOK_OPTIONS }));
+      if (m.sel) return sendChars(sock);
+      // Ohne Auswahl (Testprogramme): die genannte oder die zuletzt gespielte Figur
+      const named = findChar(acc, name);
+      if (named) activate(acc, named);
       return enterWorld(sock, acc);
     }
-    if (m.t === 'create' && sock.acc && !sock.acc.char) {
-      const acc = sock.acc;
+    if (!sock.acc) return;
+    if (!sock.newAccount) {
+      // Frisch laden: Seit der Auswahl kann das Konto in einem anderen Fenster gespielt haben.
+      const now = store.loadAccount(sock.acc.name);
+      if (!now) { sock.acc = null; return err('Bitte melde dich neu an.'); }
+      sock.acc = now;
+      const on = onlineOf(now);
+      if (on) return charErr(`Dieses Konto spielt gerade mit ${on.name}.`);
+    }
+    const acc = sock.acc;
+    if (m.t === 'chars' && !sock.newAccount) return sendChars(sock);
+    if (m.t === 'play') {
+      const c = findChar(acc, m.name);
+      if (!c) return charErr('Diesen Charakter gibt es nicht mehr.');
+      activate(acc, c);
+      return enterWorld(sock, acc);
+    }
+    if (m.t === 'delchar') {
+      const c = findChar(acc, m.name);
+      if (!c) return charErr('Diesen Charakter gibt es nicht mehr.');
+      if (String(m.confirm || '').trim().toLowerCase() !== c.name.toLowerCase()) return charErr('Der Name stimmt nicht überein.');
+      removeChar(acc, c);
+      store.saveAccount(acc);
+      board.remove(c.name);
+      return sendChars(sock);
+    }
+    if (m.t === 'create') {
       // Zwei Spieler können denselben freien Namen gleichzeitig im Editor haben.
-      const current = store.loadAccount(acc.name);
-      if (current?.char || (sock.newAccount && current) || G.byName.has(acc.name.toLowerCase())) {
+      if (sock.newAccount && ownerOf(acc.name)) {
         sock.acc = null;
         return err('Dieser Name wurde inzwischen vergeben. Bitte wähle einen anderen.');
       }
-      const created = { ...acc, char: newChar(acc.name, sanitizeLook(m.look)) };
-      if (m.prolog) created.char.prolog = 0;   // der Client schickt neue Figuren zuerst in die Sturmnacht
-      store.saveAccount(created);
-      sock.acc = created;
-      return enterWorld(sock, created);
+      if (allChars(acc).length >= MAX_CHARS) return charErr(`Mehr als ${MAX_CHARS} Charaktere passen nicht auf ein Konto.`);
+      const name = String(m.name ?? acc.name).trim();
+      if (!validName(name)) return charErr('Name: 3–14 Zeichen, Buchstaben/Zahlen, beginnt mit einem Buchstaben.');
+      const owner = ownerOf(name);
+      if (findChar(acc, name) || (owner && owner.toLowerCase() !== acc.name.toLowerCase())) return charErr('Dieser Name ist schon vergeben.');
+      const c = newChar(name, sanitizeLook(m.look));
+      c.born = Date.now();
+      if (m.prolog) c.prolog = 0;   // der Client schickt neue Figuren zuerst in die Sturmnacht
+      activate(acc, c);
+      store.saveAccount(acc);
+      sock.newAccount = false;
+      return enterWorld(sock, acc);
     }
+  }
+
+  // Zurück zur Auswahl: abmelden, speichern und eine Fahrkarte mitgeben
+  function toChars(sock) {
+    const acc = sock.player.acc;
+    logout(sock.player);
+    sock.player = null;
+    sock.acc = null;
+    sock.send(JSON.stringify({ t: 'ticket', id: newTicket(acc) }));
   }
 
   // Eine eingehende Nachricht (JSON-Text) von einem Socket verarbeiten.
@@ -112,7 +190,8 @@ export function createCore(store, { log = console.log } = {}) {
     if (!m || typeof m.t !== 'string') return;
     G.now = Date.now();
     try {
-      if (sock.player) handle(sock.player, m);
+      if (sock.player && m.t === 'tochars') toChars(sock);
+      else if (sock.player) handle(sock.player, m);
       else handleAuth(sock, m);
     } catch (e) {
       console.error('Fehler bei Nachricht', m.t, e);

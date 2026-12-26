@@ -91,6 +91,20 @@ assert.deepEqual(legacy.c.costume, whole('panda'));
 assert.deepEqual(restore(legacy.c).c.costume, whole('panda'));
 assert.deepEqual(restore({ ...char, costumes: ['elf'], costume: 'street' }).c.costume, whole(null));
 
+// Den Einzelkauf beim späteren Setkauf anrechnen, auch nach erneutem Laden.
+for (const id of ['countess', 'count', 'shinobi']) {
+  char.gold = COSTUMES[id].price;
+  buy(id, 'body');
+  assert.equal(char.gold, costumePrice(char.costumes, id));
+  buy(id);
+  assert.equal(char.gold, 0);
+  assert.deepEqual(restore(char).look(), { ...base, ...COSTUMES[id].look });
+  p.recalc();
+  assert.deepEqual(p.s, stats);
+  assert.deepEqual(p.c.equip, gear);
+  wear(null);
+}
+
 G.dev = false;
 handle(p, { t: 'devwear', outfit: 'snowboard' });
 assert.deepEqual(char.costume, whole(null));

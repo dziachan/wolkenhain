@@ -15,6 +15,12 @@ function outfit(name, price, cut, c, c2, hat, shoes, head, body, feet) {
 }
 
 export const COSTUMES = {
+  countess: outfit('Vampirgräfin', 1200, 'countess', '#831932', '#45152a', '#641528', '#70152c',
+    'Hornkapuze', 'Flügelkleid', 'Rubinstiefel'),
+  count: outfit('Vampirgraf', 1200, 'count', '#302936', '#b41b33', '#292330', '#30232e',
+    'Zylinder', 'Vampirfrack', 'Grafenstiefel'),
+  shinobi: outfit('Shinobi', 900, 'shinobi', '#aaa2b5', '#393454', '#464166', '#635042',
+    'Nackenband', 'Wickeljacke mit Seilgürtel', 'Shinobi-Sandalen'),
   street: outfit('Streetwear', 0, 'street', '#20253e', '#53e6dc', '#222741', '#26304c',
     'Streetwear-Cap', 'Streetwear-Hoodie', 'Streetwear-Sneaker'),
   elf: outfit('Weihnachtself', 450, 'elf', '#24765a', '#ffe8bc', '#db234b', '#a81f41',

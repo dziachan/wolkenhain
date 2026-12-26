@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 from forge import Mesh, save, clear, shade
+from masquerade import costumes as masquerade
 
 clear()
 MAIN, TRIM = (1,0,0), (0,1,0)
@@ -1111,5 +1112,7 @@ def regalia(ice):
 
 regalia(False)
 regalia(True)
+
+masquerade(rings, seam, badge, shin)
 
 save('ruestung')

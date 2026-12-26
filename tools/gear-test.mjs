@@ -302,10 +302,17 @@ try {
         check(geometry === parts.get(look[slot]), 'Kostümteile vertauscht ' + slot);
       }
     }
-    for (const weapon of [null, ITEMS.kurzschwert.look, ITEMS.wolkenreisser.look]) {
-      dress({ ...COSTUMES.snowboard.look, weapon });
-      step(.2);
-      check(onBone('LeftHand').length === 1 && onBone('RightHand').length === 1, 'Snowboardhandschuhe');
+    for (const id of ['snowboard', 'count', 'countess']) {
+      for (const weapon of [null, ITEMS.kurzschwert.look, ITEMS.wolkenreisser.look]) {
+        dress({ ...COSTUMES[id].look, weapon });
+        step(.2);
+        check(onBone('LeftHand').length === 1 && onBone('RightHand').length === 1, 'Handschuhe ' + id);
+      }
+    }
+    for (const id of ['countess', 'count', 'shinobi']) {
+      dress(COSTUMES[id].look);
+      check(onBone('Spine2').some(o => o.userData.rigid), 'Flügel oder Kragen ' + id);
+      check(onBone('Hips').some(o => o.userData.rigid) === (id === 'shinobi'), 'Seilgürtel ' + id);
     }
     const outfits = [...costumes];
     for (const set of Object.values(SETS)) {

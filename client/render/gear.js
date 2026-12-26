@@ -269,7 +269,7 @@ export function buildHair(hs, c, cover = 'none') {
 // Wie viel Haar der Hut verdeckt: full = alles oben weg, top = nur Stacheln weg, none = Haar bleibt
 export function hatCover(H) {
   if (!H) return 'none';
-  if (['street', 'hiphop', 'snowboard', 'panda', 'elf', 'helm', 'bonecrown', 'beanie', 'wizard', 'mushroom', 'cap', 'straw', 'feather'].includes(H.h)) return 'full';
+  if (['count', 'countess', 'street', 'hiphop', 'snowboard', 'panda', 'elf', 'helm', 'bonecrown', 'beanie', 'wizard', 'mushroom', 'cap', 'straw', 'feather'].includes(H.h)) return 'full';
   if (H.h === 'crown') return 'top';
   return 'none';
 }
@@ -494,7 +494,8 @@ function tailored(src, look, mirror = false) {
   return piece;
 }
 export function gripGlove(body) {
-  if (body?.cut === 'snowboard' && ARMOR?.snowboard?.Glove) return tailored(ARMOR.snowboard.Glove, body);
+  const glove = ARMOR?.[body?.cut]?.Glove;
+  if (glove) return tailored(glove, body);
   return ARMOR?.grip && tailored(ARMOR.grip.Glove, { c: DARK, c2: GOLD });
 }
 export function hasTailoredBoots() { return !!ARMOR?.boots; }
@@ -519,7 +520,14 @@ export function buildArmor(B, out, cls) {
   if (model?.Spine1) {
     const look = { c, c2 };
     S1.push(tailored(model.Spine1, look));
-    H.push(tailored(model.Hips, look));
+    // Flügel, hohe Kragen und geknotete Kordeln behalten ihre Form bei Kopf- und Armbewegungen.
+    for (const [part, target] of [[model.Wings, S2], [model.Collar, S2], [model.Belt, H]]) {
+      if (!part) continue;
+      const piece = tailored(part, look);
+      piece.userData.rigid = true;
+      target.push(piece);
+    }
+    if (!model.Belt) H.push(tailored(model.Hips, look));
     for (const side of ['Left', 'Right']) {
       const right = side === 'Right';
       for (const bone of ['Arm', 'ForeArm', 'UpLeg']) {

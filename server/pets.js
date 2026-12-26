@@ -71,7 +71,7 @@ export function petAction(p, m) {
 
 // Bei Stallmeisterin Hanni: Begleiter bekommen (der erste geschenkt)
 export function petBuy(p, id) {
-  const P = PETS[id];
+  const P = typeof id === 'string' && Object.hasOwn(PETS, id) && PETS[id];
   const c = p.c;
   c.pets ||= [];
   if (!P || p.c.level < PET_LEVEL || c.pets.includes(id)) return false;

@@ -3,6 +3,7 @@
 // "store" liefert loadAccount, saveAccount, createAccount, checkPass und ownerOf (Name einer Figur -> Kontoname).
 // Ein "sock" braucht nur readyState (1 = offen) und send(string).
 import { G, sendAll } from './game.js';
+import { Bucket, LoginGuard } from './guard.js';
 import * as trade from './trade.js';
 import * as friends from './friends.js';
 import * as board from './board.js';
@@ -98,6 +99,53 @@ export function createCore(store, { log = console.log } = {}) {
     sock.send(JSON.stringify({ t: 'chars', list: charList(sock.acc), max: MAX_CHARS, opts: LOOK_OPTIONS }));
   }
 
+  // Nach geprüftem Passwort oder gültiger Fahrkarte
+  function login(sock, m, name, saved, create) {
+    const err = (msg) => sock.send(JSON.stringify({ t: 'autherr', msg }));
+    const on = saved && onlineOf(saved);
+    if (on) return err(`Dieses Konto spielt gerade mit ${on.name}.`);
+    // Erst die fertige Figur belegt den Namen. Ein verlassener Editor legt kein Konto an.
+    const acc = saved || create();
+    sock.acc = acc;
+    sock.newAccount = !saved;
+    if (!saved || (!acc.char && !m.sel)) return sock.send(JSON.stringify({ t: 'needchar', name: acc.name, opts: LOOK_OPTIONS }));
+    if (m.sel) return sendChars(sock);
+    // Ohne Auswahl (Testprogramme): die genannte oder die zuletzt gespielte Figur
+    const named = findChar(acc, name);
+    if (named) activate(acc, named);
+    return enterWorld(sock, acc);
+  }
+
+  // Auf dem Server rechnet das Passwort nebenher (sonst stünde das Spiel für alle still) und Raten wird gebremst.
+  const guard = new LoginGuard();
+  async function authOnline(sock, m, name, pass, saved) {
+    const err = (msg) => sock.send(JSON.stringify({ t: 'autherr', msg }));
+    const late = (s) => err(`Zu viele Versuche. Bitte warte ${s > 90 ? Math.ceil(s / 60) + ' Minuten' : s + ' Sekunden'}.`);
+    const ip = sock.ip || '';
+    let fresh = null;
+    sock.busy = true;
+    if (saved) {
+      const g = G.dev ? { ok() {}, back() {} } : guard.start(ip, saved.name.toLowerCase());
+      if (g.wait) { sock.busy = false; return late(g.wait); }
+      const right = await store.checkPassAsync(saved, pass);
+      sock.busy = false;
+      if (right === null) { g.back(); return err('Gerade melden sich sehr viele an. Bitte versuche es gleich noch einmal.'); }
+      if (!right) return err('Falsches Passwort.');
+      g.ok();
+    } else {
+      const b = !G.dev && ip && guard.fresh.get(ip);
+      if (b && !b.take()) { sock.busy = false; return late(b.wait()); }
+      fresh = await store.createAccountAsync(name, pass);
+      sock.busy = false;
+      if (!fresh) return err('Gerade melden sich sehr viele an. Bitte versuche es gleich noch einmal.');
+    }
+    if (sock.readyState !== 1 || sock.player) return;
+    // Während des Rechnens kann das Konto gespielt oder der Name vergeben worden sein: frisch laden
+    const now = loadByName(name);
+    if (!now !== !saved || (now && (now.name !== saved.name || now.pass !== saved.pass))) return err('Bitte melde dich noch einmal an.');
+    login(sock, m, name, now, () => fresh);
+  }
+
   function handleAuth(sock, m) {
     const err = (msg) => sock.send(JSON.stringify({ t: 'autherr', msg }));
     const charErr = (msg) => sock.send(JSON.stringify({ t: 'charerr', msg }));
@@ -112,21 +160,18 @@ export function createCore(store, { log = console.log } = {}) {
         pass = String(m.pass || '');
         if (!validName(name)) return err('Name: 3–14 Zeichen, Buchstaben/Zahlen, beginnt mit einem Buchstaben.');
         if (pass.length < 3) return err('Passwort: mindestens 3 Zeichen.');
+        if (pass.length > 200) return err('Das Passwort ist zu lang.');
         saved = loadByName(name);
+        const weak = !saved && store.weakPass?.(name, pass);
+        if (weak) return err(weak);
+        if (store.checkPassAsync) return void authOnline(sock, m, name, pass, saved).catch((e) => {
+          sock.busy = false;
+          console.error('Fehler beim Anmelden', e);
+          err('Anmelden hat nicht geklappt. Bitte versuche es gleich noch einmal.');
+        });
         if (saved && !store.checkPass(saved, pass)) return err('Falsches Passwort.');
       }
-      const on = saved && onlineOf(saved);
-      if (on) return err(`Dieses Konto spielt gerade mit ${on.name}.`);
-      // Erst die fertige Figur belegt den Namen. Ein verlassener Editor legt kein Konto an.
-      const acc = saved || store.createAccount(name, pass);
-      sock.acc = acc;
-      sock.newAccount = !saved;
-      if (!saved || (!acc.char && !m.sel)) return sock.send(JSON.stringify({ t: 'needchar', name: acc.name, opts: LOOK_OPTIONS }));
-      if (m.sel) return sendChars(sock);
-      // Ohne Auswahl (Testprogramme): die genannte oder die zuletzt gespielte Figur
-      const named = findChar(acc, name);
-      if (named) activate(acc, named);
-      return enterWorld(sock, acc);
+      return login(sock, m, name, saved, () => store.createAccount(name, pass));
     }
     if (!sock.acc) return;
     if (!sock.newAccount) {
@@ -172,6 +217,11 @@ export function createCore(store, { log = console.log } = {}) {
       if (!validName(name)) return charErr('Name: 3–14 Zeichen, Buchstaben/Zahlen, beginnt mit einem Buchstaben.');
       const owner = ownerOf(name);
       if (findChar(acc, name) || (owner && owner.toLowerCase() !== acc.name.toLowerCase())) return charErr('Dieser Name ist schon vergeben.');
+      if (sock.newAccount && store.checkPassAsync && !G.dev) {
+        const own = sock.ip && guard.made.get(sock.ip);
+        if ((own && own.wait()) || !guard.madeAll.take()) return charErr('Gerade sind zu viele neue Konten entstanden. Bitte versuche es später noch einmal.');
+        if (own) own.take();
+      }
       const c = newChar(name, sanitizeLook(m.look));
       c.born = Date.now();
       if (m.prolog) c.prolog = 0;   // der Client schickt neue Figuren zuerst in die Sturmnacht
@@ -197,12 +247,19 @@ export function createCore(store, { log = console.log } = {}) {
     try { m = JSON.parse(data); } catch { return; }
     if (!m || typeof m.t !== 'string') return;
     G.now = Date.now();
+    if (sock.busy) return;   // das Passwort wird gerade geprüft
+    // Ein Spieler schickt höchstens etwa 15 Nachrichten je Sekunde. Wer dauerhaft flutet, fliegt raus.
+    if (!G.dev && store.checkPassAsync && !(sock.rate ||= new Bucket(150, 50)).take()) {
+      if ((sock.flood = (sock.flood || 0) + 1) > 1000) sock.terminate?.();
+      return;
+    }
     try {
       if (sock.player && m.t === 'tochars') toChars(sock);
       else if (sock.player) handle(sock.player, m);
       else handleAuth(sock, m);
     } catch (e) {
-      console.error('Fehler bei Nachricht', m.t, e);
+      console.error('Fehler bei Nachricht', m.t.slice(0, 20), e);
+      if (!sock.player && sock.readyState === 1) sock.send(JSON.stringify({ t: 'autherr', msg: 'Das hat nicht geklappt. Bitte versuche es gleich noch einmal.' }));
     }
   }
 
@@ -224,7 +281,9 @@ export function createCore(store, { log = console.log } = {}) {
     for (const p of G.players.values()) if (p.moving && now - p.lastMove > 350) p.moving = false;
     if (now - lastSnap >= SNAP_MS) {
       lastSnap = now;
-      for (const inst of G.instances.values()) if (inst.players.size) inst.snapshot(now);
+      for (const inst of G.instances.values()) if (inst.players.size) {
+        try { inst.snapshot(now); } catch (e) { console.error('Fehler beim Senden', inst.mapId, e); }
+      }
       for (const p of G.players.values()) if (p.dirtyMe) {
         p.returnWeapons();
         p.dirtyMe = false;
@@ -246,5 +305,5 @@ export function createCore(store, { log = console.log } = {}) {
     }
   }
 
-  return { message, close, tick, saveAll, start: () => setInterval(tick, TICK_MS) };
+  return { message, close, tick, saveAll, start: () => setInterval(() => { try { tick(); } catch (e) { console.error('Fehler im Spieltakt', e); } }, TICK_MS) };
 }

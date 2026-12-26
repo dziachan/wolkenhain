@@ -18,7 +18,7 @@ npm run dev        # mit Dev-Befehlen (/level, /item, /dungeon …)
 
 Dann im Browser `http://localhost:8080` öffnen. Freunde im selben WLAN nutzen die
 Netzwerk-Adresse, die der Server beim Start anzeigt (z. B. `http://192.168.x.x:8080`).
-Ein freier Name wird erst beim Klick auf „Abenteuer beginnen!“ mit dem gewählten Passwort gespeichert.
+Ein freier Name wird erst beim Klick auf „Abenteuer beginnen!“ mit dem gewählten Passwort gespeichert (online mindestens 8 Zeichen).
 
 Port ändern: `PORT=9000 npm start`
 

@@ -10,6 +10,7 @@ import { ITEMS, fitsClass } from '../shared/data/items.js';
 import { MOBS, CHAMPS } from '../shared/data/mobs.js';
 import { ST_SIT, ST_DEAD, ST_CAST, ST_COMBAT, PLAYER_SPEED, INVENTORY_SIZE } from '../shared/constants.js';
 import { completeSet, SET_OF } from '../shared/data/sets.js';
+import { PETS } from '../shared/data/companions.js';
 import { MOUNTS, MOUNT_SPEED } from '../shared/data/mounts.js';
 
 let NEXT_ID = 1;
@@ -64,6 +65,11 @@ export class Player {
     this.c.kills ||= {};
     this.c.ach ||= {};
     this.c.found ||= {};
+    // Nur Tiere, die es gibt
+    if (this.c.pets) this.c.pets = this.c.pets.filter((id) => Object.hasOwn(PETS, id));
+    if (this.c.pet && !Object.hasOwn(PETS, this.c.pet.id)) this.c.pet = null;
+    if (this.c.mounts) this.c.mounts = this.c.mounts.filter((id) => Object.hasOwn(MOUNTS, id));
+    if (this.c.mount && !Object.hasOwn(MOUNTS, this.c.mount)) this.c.mount = null;
     Object.assign(this.c, wardrobe(this.c.costumes, this.c.costume));
     this.rush = { n: 0, until: 0 };
     this.recalc();

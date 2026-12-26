@@ -294,6 +294,7 @@ net.on('closed', () => {
   if (!game) { $('l-err').textContent = 'Verbindung getrennt.'; connecting = null; return; }
   const d = document.createElement('div');
   d.className = 'screen';
-  d.innerHTML = '<div class="panel popup" style="position:relative;left:auto;top:auto;transform:none"><div class="panel-title">Verbindung getrennt</div><p>Die Verbindung zum Server wurde unterbrochen.</p><button class="btn big" onclick="location.reload()">Neu verbinden</button></div>';
+  d.innerHTML = '<div class="panel popup" style="position:relative;left:auto;top:auto;transform:none"><div class="panel-title">Verbindung getrennt</div><p>Die Verbindung zum Server wurde unterbrochen.</p><button class="btn big">Neu verbinden</button></div>';
+  d.querySelector('button').onclick = () => location.reload();
   document.body.appendChild(d);
 });

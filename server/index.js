@@ -1,5 +1,7 @@
 // Wolkenhain Online — Spielserver (HTTP für den Client + WebSocket für das Spiel).
 import http from 'node:http';
+import net from 'node:net';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -8,6 +10,7 @@ import { WebSocketServer } from 'ws';
 import { G } from './game.js';
 import { createCore } from './core.js';
 import * as store from './store.js';
+import { Buckets } from './guard.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = +process.env.PORT || 8080;
@@ -21,38 +24,67 @@ const ROUTES = [
   ['/shared/', path.join(ROOT, 'shared')],
   ['/server/', path.join(ROOT, 'server')],
 ];
-const server = http.createServer((req, res) => {
-  let url = decodeURIComponent((req.url || '/').split('?')[0]);
-  if (url === '/health') { res.writeHead(200, { 'Content-Type': 'text/plain' }); res.end(store.PERSISTENT ? 'ok' : 'ok · ACHTUNG: kein dauerhafter Speicher (Volume fehlt)'); return; }
-  if (url === '/' || url === '/index.html') { res.writeHead(302, { Location: '/client/' }); res.end(); return; }
+// Echte Adresse des Besuchers. Bei Railway steht der Vorserver dazwischen und trägt sie in X-Real-IP ein.
+// Ohne Angabe: leer, dann gelten nur die Grenzen je Konto und je Verbindung (sonst teilten sich alle eine Adresse).
+const HOSTED = !!process.env.RAILWAY_ENVIRONMENT;
+function ipOf(req) {
+  const ip = String((HOSTED ? req.headers['x-real-ip'] : req.socket.remoteAddress) || '').trim().replace(/^::ffff:/, '').slice(0, 45);
+  if (!net.isIP(ip)) return '';
+  if (!ip.includes(':')) return ip;
+  // Bei IPv6 gehört einem Anschluss ein ganzer /64-Block
+  const [l, r = ''] = ip.split('::'), left = l.split(':'), right = r ? r.split(':') : [];
+  const all = ip.includes('::') ? [...left.filter(Boolean), ...new Array(Math.max(0, 8 - left.filter(Boolean).length - right.length)).fill('0'), ...right] : left;
+  return all.slice(0, 4).map((h) => parseInt(h, 16).toString(16)).join(':') + '::/64';
+}
+const requests = new Buckets(2000, 40);
+
+const HEAD = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'SAMEORIGIN', 'Permissions-Policy': 'camera=(), microphone=(), geolocation=()', ...(HOSTED ? { 'Strict-Transport-Security': 'max-age=31536000' } : {}) };
+// Nur eigener Code darf laufen. Skripte, die direkt in einer Seite stehen, sind über ihre Prüfsumme erlaubt.
+function policy(html) {
+  const own = [...html.matchAll(/<script(?![^>]*\ssrc=)[^>]*>([\s\S]*?)<\/script>/g)].map((m) => `'sha256-${crypto.createHash('sha256').update(m[1]).digest('base64')}'`);
+  return `default-src 'self'; script-src 'self' ${own.join(' ')}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' data: blob: ws: wss:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'`;
+}
+const plain = (res, code, text) => { res.writeHead(code, { ...HEAD, 'Content-Type': 'text/plain; charset=utf-8' }); res.end(text); };
+
+function serve(req, res) {
+  let url;
+  try { url = decodeURIComponent((req.url || '/').split('?')[0]); } catch { return plain(res, 400, 'Ungültige Adresse'); }
+  if (url.includes('\0')) return plain(res, 400, 'Ungültige Adresse');
+  if (req.method !== 'GET' && req.method !== 'HEAD') return plain(res, 405, 'Nicht erlaubt');
+  if (url === '/health') return plain(res, 200, store.PERSISTENT ? 'ok' : 'ok · ACHTUNG: kein dauerhafter Speicher (Volume fehlt)');
+  const ip = ipOf(req);
+  if (ip && !G.dev && !requests.get(ip).take()) return plain(res, 429, 'Zu viele Anfragen');
+  if (url === '/' || url === '/index.html') { res.writeHead(302, { ...HEAD, Location: '/client/' }); res.end(); return; }
   if (url.endsWith('/')) url += 'index.html';
-  for (const [prefix, dir] of ROUTES) {
-    if (!url.startsWith(prefix)) continue;
-    const file = path.normalize(path.join(dir, url.slice(prefix.length)));
-    if (!file.startsWith(dir)) break;
-    if (file.endsWith('.mp3')) {   // Musik in Stücken: Safari spielt Audio nur mit Teilabrufen ab
-      fs.stat(file, (err, st) => {
-        if (err) { res.writeHead(404); res.end('Nicht gefunden'); return; }
-        const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
-        const a = m ? (m[1] ? +m[1] : Math.max(0, st.size - +m[2])) : 0, b = m && m[1] && m[2] ? Math.min(+m[2], st.size - 1) : st.size - 1;
-        const head = { 'Content-Type': MIME['.mp3'], 'Accept-Ranges': 'bytes', 'Cache-Control': 'public, max-age=86400' };
-        if (a > b) { res.writeHead(416, { 'Content-Range': `bytes */${st.size}` }); res.end(); return; }
-        res.writeHead(m ? 206 : 200, { ...head, 'Content-Length': b - a + 1, ...(m ? { 'Content-Range': `bytes ${a}-${b}/${st.size}` } : {}) });
-        const stream = fs.createReadStream(file, { start: a, end: b });
-        stream.on('error', () => res.destroy()); res.on('close', () => stream.destroy());
-        stream.pipe(res);
-      });
-      return;
-    }
-    fs.readFile(file, (err, data) => {
-      if (err) { res.writeHead(404); res.end('Nicht gefunden'); return; }
-      res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
-      res.end(data);
+  const route = ROUTES.find(([prefix]) => url.startsWith(prefix));
+  const file = route && path.normalize(path.join(route[1], url.slice(route[0].length)));
+  if (!file || !file.startsWith(route[1] + path.sep)) return plain(res, 404, 'Nicht gefunden');
+  const type = MIME[path.extname(file)] || 'application/octet-stream';
+  if (file.endsWith('.html')) {
+    fs.readFile(file, 'utf8', (err, html) => {
+      if (err) return plain(res, 404, 'Nicht gefunden');
+      res.writeHead(200, { ...HEAD, 'Content-Type': type, 'Cache-Control': 'no-cache', 'Content-Security-Policy': policy(html) });
+      res.end(html);
     });
     return;
   }
-  res.writeHead(404);
-  res.end('Nicht gefunden');
+  // Alles andere in Stücken: große Dateien liegen nie ganz im Speicher
+  fs.stat(file, (err, st) => {
+    if (err || !st.isFile()) return plain(res, 404, 'Nicht gefunden');
+    const music = file.endsWith('.mp3');   // Safari spielt Audio nur mit Teilabrufen ab
+    const m = music && /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
+    const a = m ? (m[1] ? +m[1] : Math.max(0, st.size - +m[2])) : 0, b = m && m[1] && m[2] ? Math.min(+m[2], st.size - 1) : st.size - 1;
+    const head = { ...HEAD, 'Content-Type': type, ...(music ? { 'Accept-Ranges': 'bytes', 'Cache-Control': 'public, max-age=86400' } : { 'Cache-Control': 'no-cache' }) };
+    if (m && a > b) { res.writeHead(416, { ...HEAD, 'Content-Range': `bytes */${st.size}` }); res.end(); return; }
+    res.writeHead(m ? 206 : 200, { ...head, 'Content-Length': b - a + 1, ...(m ? { 'Content-Range': `bytes ${a}-${b}/${st.size}` } : {}) });
+    if (req.method === 'HEAD' || st.size === 0) return res.end();
+    const stream = fs.createReadStream(file, { start: a, end: b });
+    stream.on('error', () => res.destroy()); res.on('close', () => stream.destroy());
+    stream.pipe(res);
+  });
+}
+const server = http.createServer((req, res) => {
+  try { serve(req, res); } catch (e) { console.error('Fehler bei Anfrage', e); if (!res.headersSent) plain(res, 500, 'Fehler'); else res.destroy(); }
 });
 
 // ------------------------------------------------------------ Spielwelt
@@ -60,12 +92,49 @@ G.dev = process.env.DEV === '1';
 const core = createCore(store);
 core.start();
 
-const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 8192 });
-wss.on('connection', (sock) => {
+const MAX_PER_IP = 20, MAX_ALL = 500;
+const open = new Map();   // Adresse -> offene Verbindungen
+const joins = new Buckets(60, 0.5);
+// Nur die eigene Seite darf sich aus einem Browser verbinden. Programme ohne Origin (Testbots) bleiben erlaubt, sie haben dieselben Grenzen.
+function ownOrigin(req) {
+  if (!req.headers.origin) return true;
+  try { return [req.headers.host, req.headers['x-forwarded-host'], process.env.RAILWAY_PUBLIC_DOMAIN].includes(new URL(req.headers.origin).host); } catch { return false; }
+}
+const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 8192, verifyClient: ({ req }, done) => {
+  if (!ownOrigin(req)) return done(false, 403);
+  const ip = ipOf(req);
+  if (!G.dev && (wss.clients.size >= MAX_ALL || (ip && ((open.get(ip) || 0) >= MAX_PER_IP || !joins.get(ip).take())))) return done(false, 429);
+  done(true);
+} });
+wss.on('error', () => {});   // Startfehler meldet server.on('error')
+wss.on('connection', (sock, req) => {
+  const ip = sock.ip = ipOf(req);
+  open.set(ip, (open.get(ip) || 0) + 1);
+  sock.alive = true;
+  sock.on('pong', () => { sock.alive = true; });
   sock.on('message', (data) => core.message(sock, data));
-  sock.on('close', () => core.close(sock));
+  sock.on('close', () => {
+    const n = open.get(ip) - 1;
+    if (n > 0) open.set(ip, n); else open.delete(ip);
+    core.close(sock);
+  });
   sock.on('error', () => {});
 });
+// Abgerissene Verbindungen beenden, sonst bliebe das Konto als „spielt gerade“ gesperrt.
+setInterval(() => {
+  for (const sock of wss.clients) {
+    if (!sock.alive || sock.bufferedAmount > 8e6) { sock.terminate(); continue; }
+    sock.alive = false; sock.ping();
+  }
+}, 40000);
+
+const backup = () => store.backup().then((made) => { if (made) console.log('Spielstände gesichert.'); }, (e) => console.error('Sicherung fehlgeschlagen', e));
+backup();
+setInterval(backup, 3600000);
+
+// Ein unerwarteter Fehler darf nicht alle hinauswerfen: melden, speichern, weiterspielen.
+process.on('uncaughtException', (e) => { console.error('Unerwarteter Fehler', e); try { core.saveAll(); } catch (x) { console.error(x); } });
+server.on('error', (e) => { console.error('Server startet nicht:', e.message); process.exit(1); });
 
 function shutdown() {
   console.log('\nSpeichere alle Spieler…');

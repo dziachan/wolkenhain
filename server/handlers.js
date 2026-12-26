@@ -17,6 +17,7 @@ import { completeSet, SET_OF, SETS } from '../shared/data/sets.js';
 import { addItem, removeItem, freeSlots, makeItem, sellPrice, isEquip, countItem } from './inventory.js';
 import * as party from './party.js';
 import * as trade from './trade.js';
+import { allow } from './guard.js';
 import { ITEMS, canUseItem, fitsClass } from '../shared/data/items.js';
 import { MOUNTS, MOUNT_LEVEL, MOUNT_PRICE } from '../shared/data/mounts.js';
 import { PETS, PET_LEVEL, PET_PRICE } from '../shared/data/companions.js';
@@ -312,7 +313,7 @@ function npcAction(p, msg) {
       if (def.boutique) wearCostume(p, msg, 'buy');
       break;
     case 'enter':
-      if (def.dungeon) enterDungeon(p, def.dungeon, msg.tier, msg.hard === true);
+      if (def.dungeon && allow(p, 'dungeon')) enterDungeon(p, def.dungeon, msg.tier, msg.hard === true);
       break;
     case 'leave':
       if (def.exit) leaveDungeon(p);
@@ -361,7 +362,7 @@ function npcAction(p, msg) {
       break;
     }
     case 'mount_get': case 'mount_sel': {
-      const M = MOUNTS[msg.m];
+      const M = typeof msg.m === 'string' && Object.hasOwn(MOUNTS, msg.m) && MOUNTS[msg.m];
       if (!def.stable || !M || p.c.level < MOUNT_LEVEL) return;
       p.c.mounts = p.c.mounts || [];
       if (msg.a === 'mount_get' && !p.c.mounts.includes(msg.m)) {
@@ -526,6 +527,7 @@ function nearShop(p) {
 function chat(p, raw) {
   const msg = String(raw || '').slice(0, 160).trim();
   if (!msg) return;
+  if (!allow(p, 'chat')) return;
   if (msg[0] !== '/') {
     p.inst.near(p, { t: 'chat', ch: 'say', from: p.name, id: p.id, msg }, 45);
     return;
@@ -543,9 +545,9 @@ function chat(p, raw) {
       p.send({ t: 'chat', ch: 'whisper', from: '→ ' + t.name, msg: m.join(' ') });
       return;
     }
-    case 'einladen': case 'invite': case 'inv': return party.invite(p, rest[0]);
-    case 'handeln': case 'handel': case 'trade': return trade.request(p, rest[0]);
-    case 'freund': case 'friend': return friends.action(p, { a: 'add', name: rest[0] });
+    case 'einladen': case 'invite': case 'inv': return allow(p, 'ask') && party.invite(p, rest[0]);
+    case 'handeln': case 'handel': case 'trade': return allow(p, 'ask') && trade.request(p, rest[0]);
+    case 'freund': case 'friend': return allow(p, 'ask') && friends.action(p, { a: 'add', name: rest[0] });
     case 'verlassen': case 'leave': return party.leave(p);
     case 'kick': return party.kick(p, rest[0]);
     case 'sitzen': case 'sit': p.sit = !p.sit; return;
@@ -889,12 +891,12 @@ export function handle(p, m) {
       p.dirtyMe = true;
       return;
     }
-    case 'trade': return trade.action(p, m);
-    case 'friend': return friends.action(p, m);
-    case 'board': board.update(p); return p.send({ t: 'board', cats: board.top() });
-    case 'pm': return friends.pm(p, m);
+    case 'trade': if (m.a === 'req' && !allow(p, 'ask')) return; return trade.action(p, m);
+    case 'friend': if (m.a === 'add' && !allow(p, 'ask')) return; return friends.action(p, m);
+    case 'board': if (!allow(p, 'board')) return; board.update(p); return p.send({ t: 'board', cats: board.top() });
+    case 'pm': if (!allow(p, 'chat')) return; return friends.pm(p, m);
     case 'party': {
-      if (m.a === 'invite') return party.invite(p, m.name);
+      if (m.a === 'invite') return allow(p, 'ask') && party.invite(p, m.name);
       if (m.a === 'accept') return party.accept(p, m.fid);
       if (m.a === 'decline') return party.decline(p, m.fid);
       if (m.a === 'leave') return party.leave(p);

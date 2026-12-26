@@ -32,6 +32,9 @@ try {
     check(av.figure && av.mesh.skeleton.bones.length === 56, 'Spielerskelett ' + g);
     check(av.mesh.geometry.attributes.position.count === (g === 'm' ? 2551 : 2937), 'Körper ' + g);
     const empty = av.mesh.geometry;
+    // Unter Hüten liegt die Frisur eng an, ohne dass der Körper Punkte verliert
+    const underHat = () => av.mesh.geometry.attributes.position !== av.figure.full.attributes.position && av.mesh.geometry.attributes.uv === av.figure.full.attributes.uv
+      && av.mesh.geometry.attributes.position.count === av.figure.full.attributes.position.count;
     const onBone = key => av.attached.filter(o => !o.isSprite && o.parent === av.bones['mixamorig' + key]);
     const modeled = o => !!o.geometry?.attributes.color;
     const step = dt => {
@@ -48,7 +51,7 @@ try {
     check(fullHair === empty && av.mesh.material.map === texture, 'Originalfrisur');
     for (const hat of hats) {
       dress({ hs: 6, head: hat.look });
-      if (hat.look.h === 'helm') check(av.mesh.geometry.attributes.position === av.figure.tucked.attributes.position, 'Spitzen unter dem Helm');
+      if (hat.look.h === 'helm') check(underHat(), 'Spitzen unter dem Helm');
       check(av.bodyOutline.geometry === av.mesh.geometry, 'Kontur ' + hat.name);
     }
     dress({ hs: 6, cls: 'krieger', body: ITEMS.ritterruestung.look, weapon: ITEMS.kurzschwert.look });
@@ -272,9 +275,8 @@ try {
         step(.2);
         const parts = onBone('Head');
         check(h ? parts.length > 0 : parts.length === 0, 'Keine zusätzliche Frisur ' + hs);
-        const tucked = h && ['helm', 'cap', 'beanie', 'mushroom', 'straw', 'wizard', 'feather', 'bonecrown'].includes(h.look.h);
-        const expected = tucked ? av.figure.tucked : av.figure.full;
-        check(av.mesh.geometry.attributes.position === expected.attributes.position, 'Originalfrisur ' + hs + ' ' + h?.name);
+        const free = !h || ['bunny', 'cat'].includes(h.look.h);
+        check(free ? av.mesh.geometry.attributes.position === av.figure.full.attributes.position : underHat(), 'Originalfrisur ' + hs + ' ' + h?.name);
         check(!av.weapon && !av.secondFist, 'Ablegen');
       }
     }

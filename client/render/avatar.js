@@ -9,7 +9,7 @@ import { SET_AURA } from '../../shared/data/sets.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { GRAD, toon, outlineMat, geo, part, shadeHex } from './toon.js';
-import { gripGlove, hasTailoredBoots, buildHair, buildHat, hatCover, buildArmor, buildWeapon, buildShield, buildBoots, setArmorModels } from './gear.js';
+import { gripGlove, hasTailoredBoots, buildHair, buildHat, hatCover, tuckUnder, buildArmor, buildWeapon, buildShield, buildBoots, setArmorModels } from './gear.js';
 import { arrowModel, drawString, setWeaponModels } from './weapons.js';
 import { bakeMove, hasCharge, moveKey } from './moves.js';
 
@@ -452,6 +452,13 @@ export class Avatar {
   }
 
   // Teil im Modellraum (Ruhepose) an einen Knochen hängen
+  // Frisur so anlegen, dass sie unter genau diesem Hut bleibt
+  hairUnder(hat, geom) {
+    const { bones, boneInverses } = this.mesh.skeleton, i = bones.indexOf(this.bones[B_('Head')]);
+    const toHat = new THREE.Matrix4().copy(base.restInv[B_('Head')]).invert().multiply(boneInverses[i]).multiply(this.mesh.bindMatrix);
+    return tuckUnder(hat, geom, toHat, i);
+  }
+
   attach(boneName, obj) {
     const bone = this.bones[B_(boneName)];
     if (!bone) return;
@@ -500,7 +507,7 @@ export class Avatar {
     const cover = hatCover(hat);
     const figure = figureFor(L.g);
     // Die Originalfrisur ist Teil des Körpers, auch bei älteren Spielständen.
-    this.bodyGeo = figure ? (cover === 'full' ? figure.tucked : figure.full) : this.fallbackGeo;
+    this.bodyGeo = figure ? (cover === 'full' ? this.hairUnder(hat, figure.tucked) : figure.full) : this.fallbackGeo;
     this.mesh.geometry = this.bodyOutline.geometry = this.bodyGeo;
     if (!figure) {
       for (const m of buildHair(L.g === 'm' ? 0 : 1, L.hc || '#5a3a24', cover)) {

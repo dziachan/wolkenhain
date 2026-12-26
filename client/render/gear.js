@@ -267,16 +267,84 @@ export function buildHair(hs, c, cover = 'none') {
 
 // ------------------------------------------------------------------ Hüte
 // Wie viel Haar der Hut verdeckt: full = alles oben weg, top = nur Stacheln weg, none = Haar bleibt
+// Passform am Kopf der beiden Spielerfiguren. Die Teile sind für einen größeren Kopf gebaut und werden um die Kopfmitte
+// verkleinert (k) und gesetzt (y hoch, z nach vorn). hair: 'full' = Frisur bleibt frei, sonst liegt sie unter dem Teil eng an.
+const X_AXIS = new THREE.Vector3(1, 0, 0);
+const FIT = {
+  beanie: { k: 0.8, y: -0.07 }, cap: { k: 0.84, y: -0.075 }, helm: { k: 0.84, y: -0.075 }, bonecrown: { k: 0.84, y: -0.075 },
+  mushroom: { k: 0.8, y: -0.075 }, straw: { k: 0.86, y: -0.115, tilt: -0.15 }, wizard: { k: 0.86, y: -0.115, tilt: -0.15 }, feather: { k: 0.84, y: -0.115, tilt: -0.15 },
+  coral: { k: 0.71, y: -0.065, z: 0.01 }, icecrown: { k: 0.71, y: -0.065, z: 0.01 }, circlet: { k: 0.75, y: -0.08, z: 0.012 }, crown: { k: 1.2, y: -0.245, z: 0.012 },
+  street: { k: 0.84, y: -0.075 }, elf: { k: 0.84, y: -0.075 }, panda: { k: 0.86, y: -0.075 }, hiphop: { k: 0.84, y: -0.075 },
+  snowboard: { k: 0.84, y: -0.075 }, count: { k: 0.86, y: -0.09 }, countess: { k: 0.92, y: -0.03 },
+  bunny: { k: 1, y: -0.04, hair: 'full' }, cat: { k: 1, y: 0.015, hair: 'full' }, festival: { k: 0.88, y: -0.02, hair: 'full' }, shinobi: { k: 0.9, y: 0, hair: 'full' },
+};
 export function hatCover(H) {
-  if (!H) return 'none';
-  if (['count', 'countess', 'street', 'hiphop', 'snowboard', 'panda', 'elf', 'helm', 'bonecrown', 'beanie', 'wizard', 'mushroom', 'cap', 'straw', 'feather'].includes(H.h)) return 'full';
-  if (H.h === 'crown') return 'top';
-  return 'none';
+  return H && FIT[H.h] && FIT[H.h].hair !== 'full' ? 'full' : 'none';
 }
-
 export function buildHat(H) {
+  const out = hatParts(H), F = H && FIT[H.h];
+  if (F) for (const m of out) {
+    m.position.sub(HC).multiplyScalar(F.k);
+    if (F.tilt) { m.position.applyAxisAngle(X_AXIS, F.tilt); m.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(X_AXIS, F.tilt)); }   // Krempe, Krone und Band gemeinsam neigen
+    m.position.add(HC);
+    m.position.y += F.y; m.position.z += F.z || 0;
+    m.scale.multiplyScalar(F.k);
+  }
+  return out;
+}
+// Haar unter dem Hut: Was durch die Innenseite stechen würde, wird bis knapp darunter zum Kopf gezogen, auch dicht unter dem Rand.
+// toHat rechnet einen Punkt der Figur in Hutkoordinaten um. Das Ergebnis teilen sich alle Figuren mit gleicher Hutform.
+const underHat = new Map();
+export function tuckUnder(H, geom, toHat, headBone) {
+  const key = H.h + '|' + geom.uuid;
+  if (underHat.has(key)) return underHat.get(key);
+  const hat = new THREE.Group(), ray = new THREE.Raycaster(), old = geom.attributes.position, pos = old.clone();
+  for (const m of buildHat(H)) { const h = new THREE.Mesh(m.geometry, HIT); m.updateMatrix(); h.applyMatrix4(m.matrix); hat.add(h); }
+  hat.updateMatrixWorld(true);
+  const back = toHat.clone().invert(), mid = HC.clone().setY(HC.y - 0.06), p = new THREE.Vector3(), dir = new THREE.Vector3(), low = new THREE.Vector3();
+  const reach = (q) => { ray.set(mid, dir.copy(q).sub(mid).normalize()); return ray.intersectObject(hat, true).find((h) => h.point.y > HC.y + 0.03 || Math.abs(h.face.normal.y) < 0.75)?.distance; };   // Hutboden und Krempe zählen nicht
+  const { skinIndex, skinWeight } = geom.attributes;
+  for (let i = 0; i < old.count; i++) {
+    let w = 0;
+    for (let k = 0; k < 4; k++) if (skinIndex.getComponent(i, k) === headBone) w += skinWeight.getComponent(i, k);
+    if (w < 0.6) continue;
+    p.fromBufferAttribute(old, i).applyMatrix4(toHat);
+    if (p.y < mid.y) continue;
+    const inside = reach(p), d = inside ?? reach(low.copy(p).setY(p.y + 0.035)), far = p.distanceTo(mid);
+    if (d === undefined || far <= d - 0.018) continue;
+    p.sub(mid).multiplyScalar(Math.max(inside === undefined ? 0.88 : 0.05, (d - 0.018) / far)).add(mid).applyMatrix4(back);
+    pos.setXYZ(i, p.x, p.y, p.z);
+  }
+  const g = new THREE.BufferGeometry();
+  for (const [k, a] of Object.entries(geom.attributes)) g.setAttribute(k, k === 'position' ? pos : a);
+  g.setIndex(geom.index); g.boundingSphere = geom.boundingSphere; g.__keep = true;
+  underHat.set(key, g);
+  return g;
+}
+const HIT = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
+// Kronen sind oben offen: Die Deckplatten im Reif fallen weg, das Haar füllt ihn.
+function openRing(src) {
+  return geo('offen:' + src.uuid, () => {
+    const g = src.index ? src.toNonIndexed() : src.clone(), P = g.attributes.position, keep = [];
+    const a = V(0, 0, 0), b = V(0, 0, 0), c = V(0, 0, 0), n = V(0, 0, 0);
+    for (let i = 0; i < P.count; i += 3) {
+      a.fromBufferAttribute(P, i); b.fromBufferAttribute(P, i + 1); c.fromBufferAttribute(P, i + 2);
+      const long = Math.max(a.distanceTo(b), b.distanceTo(c), c.distanceTo(a));
+      n.crossVectors(b.sub(a), c.sub(a)).normalize();
+      if (!(long > 0.1 && Math.abs(n.y) > 0.85)) keep.push(i, i + 1, i + 2);
+    }
+    g.setIndex(keep);
+    return g;
+  });
+}
+function hatParts(H) {
   if (!H) return [];
-  if (ARMOR?.[H.h]?.Head) return [tailored(ARMOR[H.h].Head, H)];
+  if (ARMOR?.[H.h]?.Head) {
+    const src = ARMOR[H.h].Head;
+    const out = [tailored(H.h === 'coral' || H.h === 'icecrown' ? openRing(src) : src, H)];
+    if (H.h === 'cap') out.push(sphere(GOLD, V(0, 1.962, HC.z - 0.004), 0.046, 1, 0.45, 1));   // Knopf schließt die Spitze der Kappe
+    return out;
+  }
   const c = H.c, c2 = H.c2 || '#ffffff';
   const top = HC.y + HR;
   const out = [];
@@ -286,7 +354,7 @@ export function buildHat(H) {
   const gem = (col, p, r = 0.03) => sphere(col, p, r, 1, 1.3, 0.6, { emissive: col });
   switch (H.h) {
     case 'beanie': out.push(cap(1.2, 0.5, c), band(HR * 1.16, 0.04, shadeHex(c, -0.25), HC.y + 0.05), sphere(c2, V(0, top + 0.07, HC.z - 0.04), 0.075)); break;
-    case 'straw': { out.push(cap(1.12, .48, c, -.2)); const b = disk(0.44, 0.022, c, HC.y + 0.1); b.rotation.x = -0.15; out.push(b, disk(0.25, 0.17, c, HC.y + 0.19), disk(0.255, 0.05, c2, HC.y + 0.13)); break; }
+    case 'straw': { const b = disk(0.44, 0.022, c, HC.y + 0.1); out.push(b, disk(0.25, 0.17, c, HC.y + 0.19), disk(0.255, 0.05, c2, HC.y + 0.13)); break; }
     case 'cap': { out.push(cap(1.18, 0.46, c)); const v = part(geo('visor', () => new THREE.CylinderGeometry(0.18, 0.18, 0.02, 24, 1, false, -Math.PI / 2, Math.PI)), shadeHex(c, -0.25)); v.position.set(0, HC.y + 0.07, HC.z + 0.18); v.rotation.x = 0.15; out.push(v, sphere(c2, V(0, top + 0.03, HC.z - 0.05), 0.03)); break; }
     case 'helm': { // Ritterhelm mit Kamm und Wangenschutz
       out.push(cap(1.22, 0.52, c, -0.22), band(HR * 1.2, 0.03, GOLD, HC.y + 0.02));
@@ -297,14 +365,13 @@ export function buildHat(H) {
       break;
     }
     case 'wizard': { // großer, geknickter Zauberhut
-      out.push(cap(1.12, .48, c, -.2));
-      const b = disk(0.42, 0.022, shadeHex(c, -0.15), HC.y + 0.12); b.rotation.x = -0.18;
-      const cone1 = part(geo('wiz1', () => new THREE.CylinderGeometry(0.12, 0.23, 0.36, 24)), c); cone1.position.set(0, HC.y + 0.31, HC.z - 0.04); cone1.rotation.x = -0.2;
-      const cone2 = part(geo('wiz2', () => new THREE.ConeGeometry(0.12, 0.34, 20)), c); cone2.position.set(0, HC.y + 0.58, HC.z - 0.18); cone2.rotation.x = -0.9;
+      const b = disk(0.42, 0.022, shadeHex(c, -0.15), HC.y + 0.12);
+      const cone1 = part(geo('wiz1', () => new THREE.CylinderGeometry(0.12, 0.23, 0.36, 24)), c); cone1.position.set(0, HC.y + 0.31, HC.z);
+      const cone2 = part(geo('wiz2', () => new THREE.ConeGeometry(0.12, 0.34, 20)), c); cone2.position.set(0, HC.y + 0.58, HC.z - 0.18); cone2.rotation.x = -0.75;
       out.push(b, cone1, cone2, disk(0.232, 0.06, c2, HC.y + 0.16), gem(c2, V(0, HC.y + 0.17, HC.z + 0.23), 0.035));
       break;
     }
-    case 'feather': { out.push(cap(1.12, .48, c, -.2)); const b = disk(0.32, 0.022, shadeHex(c, -0.15), HC.y + 0.12); b.rotation.x = -0.15; out.push(b, disk(0.25, 0.15, c, HC.y + 0.2)); out.push(lock(c2, V(0.13, HC.y + 0.22, HC.z - 0.05), V(0.2, 1, -0.9), V(0.5, 0, 0), 0.42, 0.05, 0.012, 0.5, 0)); break; }
+    case 'feather': { const b = disk(0.32, 0.022, shadeHex(c, -0.15), HC.y + 0.12); out.push(b, disk(0.25, 0.15, c, HC.y + 0.2)); out.push(lock(c2, V(0.13, HC.y + 0.22, HC.z - 0.05), V(0.2, 1, -0.9), V(0.5, 0, 0), 0.42, 0.05, 0.012, 0.5, 0)); break; }
     case 'circlet': {
       const z = HC.z + 0.265;
       out.push(band(0.263, 0.012, c, HC.y + 0.095, Math.PI / 2 + 0.11), gem(c2, V(0, HC.y + 0.065, z), 0.03));

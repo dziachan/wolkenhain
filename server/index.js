@@ -51,8 +51,9 @@ function serve(req, res) {
   try { url = decodeURIComponent((req.url || '/').split('?')[0]); } catch { return plain(res, 400, 'Ungültige Adresse'); }
   if (url.includes('\0')) return plain(res, 400, 'Ungültige Adresse');
   if (req.method !== 'GET' && req.method !== 'HEAD') return plain(res, 405, 'Nicht erlaubt');
-  if (url === '/health') return plain(res, 200, store.PERSISTENT ? 'ok' : 'ok · ACHTUNG: kein dauerhafter Speicher (Volume fehlt)');
   const ip = ipOf(req);
+  // Nur für den Anfragenden selbst: wurde seine Adresse erkannt (Kürzel)? Sonst wirken die Grenzen je Adresse nicht.
+  if (url === '/health') { res.setHeader('X-Besucher', ip ? crypto.createHash('sha256').update(ip).digest('hex').slice(0, 8) : 'unbekannt'); return plain(res, 200, store.PERSISTENT ? 'ok' : 'ok · ACHTUNG: kein dauerhafter Speicher (Volume fehlt)'); }
   if (ip && !G.dev && !requests.get(ip).take()) return plain(res, 429, 'Zu viele Anfragen');
   if (url === '/' || url === '/index.html') { res.writeHead(302, { ...HEAD, Location: '/client/' }); res.end(); return; }
   if (url.endsWith('/')) url += 'index.html';

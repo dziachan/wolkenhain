@@ -20,6 +20,8 @@ import { TICK_MS, SNAP_MS } from '../shared/constants.js';
 import { RESPAWN } from '../shared/maps.js';
 
 export function createCore(store, { log = console.log } = {}) {
+  G.report = store.report;
+  G.ownerOf = store.ownerOf;
   board.init(store.loadBoard?.(), store.saveBoard ? (d) => store.saveBoard(d) : null);
   G.overworld = G.overworld || new Instance('welt');
 
@@ -57,6 +59,7 @@ export function createCore(store, { log = console.log } = {}) {
     if (p.pathGone) p.send({ t: 'note', kind: 'class', msg: 'Deinen alten Weg gibt es nicht mehr. Du hast alle Punkte zurück und darfst gratis neu wählen (K): Bärenhüter und Totenbeschwörer warten!' });
     if (p.c.returnWeapons?.length) p.send({ t: 'note', kind: 'warn', msg: 'Klassenfremde Waffe abgelegt. Schaffe Platz im Inventar, um sie zurückzuerhalten.' });
     else if (wasArmed && !p.c.equip.weapon) p.send({ t: 'note', kind: 'info', msg: 'Deine bisherige Waffe ist für eine andere Klasse. Du findest sie im Inventar.' });
+    p.send({ t: 'blocked', names: (acc.blocked || []).map(b => b.name) });
     friends.onLogin(p);
     log(`[+] ${p.name} (Stufe ${p.c.level}) — ${G.players.size} online`);
   }
@@ -86,13 +89,15 @@ export function createCore(store, { log = console.log } = {}) {
     const now = Date.now();
     for (const [k, v] of memTickets) if (v.until < now) memTickets.delete(k);
     const id = [...crypto.getRandomValues(new Uint8Array(24))].map((v) => v.toString(16).padStart(2, '0')).join('');
-    tickets.set(id, { name: acc.name, until: now + 120000 });
+    tickets.set(id, { name: acc.name, epoch: acc.passEpoch || 0, until: now + 120000 });
     return id;
   }
   function useTicket(id) {
     const v = tickets.get(id);
     tickets.delete(id);
-    return v && v.until > Date.now() ? store.loadAccount(v.name) : null;
+    if (!v || v.until <= Date.now()) return null;
+    const acc = store.loadAccount(v.name);
+    return acc && (acc.passEpoch || 0) === (v.epoch || 0) ? acc : null;
   }
 
   function sendChars(sock) {
@@ -146,6 +151,35 @@ export function createCore(store, { log = console.log } = {}) {
     login(sock, m, name, now, () => fresh);
   }
 
+  // Nur in der Online-Charakterauswahl. Vor dem Speichern erneut den aktuellen Kontostand laden.
+  async function changePassword(sock, m) {
+    const reply = (msg, ok = false) => {
+      if (sock.readyState === 1) sock.send(JSON.stringify({ t: 'password', ok, msg }));
+    };
+    const acc = sock.acc;
+    if (typeof m.current !== 'string' || typeof m.next !== 'string' || m.current.length > 200 || m.next.length > 200) return reply('Ungültige Eingabe.');
+    const weak = store.weakPass(acc.name, m.next);
+    if (weak || m.current === m.next) return reply(weak || 'Bitte wähle ein neues Passwort.');
+    const limit = guard.start(sock.ip || '', acc.name.toLowerCase());
+    if (limit.wait) return reply('Zu viele Versuche. Bitte warte einen Moment.');
+    sock.busy = true;
+    try {
+      if (!await store.checkPassAsync(acc, m.current)) return reply('Aktuelles Passwort konnte nicht bestätigt werden.');
+      limit.ok();
+      const next = await store.createAccountAsync(acc.name, m.next);
+      if (sock.readyState !== 1) return;
+      const latest = store.loadAccount(acc.name);
+      if (!next || !latest || latest.pass !== acc.pass || onlineOf(latest)) return reply('Bitte melde dich erneut an.');
+      latest.salt = next.salt;
+      latest.pass = next.pass;
+      latest.passEpoch = (latest.passEpoch || 0) + 1;
+      store.saveAccount(latest);
+      sock.acc = latest;
+      reply('Passwort geändert.', true);
+    } catch { reply('Passwort konnte nicht geändert werden.'); }
+    finally { sock.busy = false; }
+  }
+
   function handleAuth(sock, m) {
     const err = (msg) => sock.send(JSON.stringify({ t: 'autherr', msg }));
     const charErr = (msg) => sock.send(JSON.stringify({ t: 'charerr', msg }));
@@ -177,12 +211,13 @@ export function createCore(store, { log = console.log } = {}) {
     if (!sock.newAccount) {
       // Frisch laden: Seit der Auswahl kann das Konto in einem anderen Fenster gespielt haben.
       const now = store.loadAccount(sock.acc.name);
-      if (!now) { sock.acc = null; return err('Bitte melde dich neu an.'); }
+      if (!now || now.pass !== sock.acc.pass) { sock.acc = null; return err('Bitte melde dich neu an.'); }
       sock.acc = now;
       const on = onlineOf(now);
       if (on) return charErr(`Dieses Konto spielt gerade mit ${on.name}.`);
     }
     const acc = sock.acc;
+    if (m.t === 'password' && !sock.newAccount && store.checkPassAsync) return void changePassword(sock, m);
     if (m.t === 'chars' && !sock.newAccount) return sendChars(sock);
     if (m.t === 'appearance' && !sock.newAccount) {
       const c = findChar(acc, m.name);
@@ -243,16 +278,16 @@ export function createCore(store, { log = console.log } = {}) {
 
   // Eine eingehende Nachricht (JSON-Text) von einem Socket verarbeiten.
   function message(sock, data) {
-    let m;
-    try { m = JSON.parse(data); } catch { return; }
-    if (!m || typeof m.t !== 'string') return;
-    G.now = Date.now();
-    if (sock.busy) return;   // das Passwort wird gerade geprüft
     // Ein Spieler schickt höchstens etwa 15 Nachrichten je Sekunde. Wer dauerhaft flutet, fliegt raus.
     if (!G.dev && store.checkPassAsync && !(sock.rate ||= new Bucket(150, 50)).take()) {
       if ((sock.flood = (sock.flood || 0) + 1) > 1000) sock.terminate?.();
       return;
     }
+    if (sock.busy) return;
+    let m;
+    try { m = JSON.parse(data); } catch { return; }
+    if (!m || typeof m.t !== 'string') return;
+    G.now = Date.now();
     try {
       if (sock.player && m.t === 'tochars') toChars(sock);
       else if (sock.player) handle(sock.player, m);

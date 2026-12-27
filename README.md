@@ -10,6 +10,8 @@ Krieger, Faustkämpfer, Magier, Waldläufer und Priester. Der Kern sind die **Gr
 
 ## Eigener Server (Mehrspieler)
 
+[Spielerschutz, Sicherungen und Serverwechsel](docs/Serverwechsel.md)
+
 ```bash
 npm install
 npm start          # normaler Server

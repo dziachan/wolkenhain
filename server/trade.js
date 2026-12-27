@@ -1,11 +1,13 @@
 // Handel zwischen zwei Spielern: Anfrage → beide legen Gegenstände und Gold hinein → beide bestätigen →
 // der Server tauscht alles auf einmal (oder gar nichts). Jede Änderung hebt die Bestätigungen wieder auf.
 import { G, sysMsg } from './game.js';
+import { blocked } from './social.js';
 import { ITEMS } from '../shared/data/items.js';
 import { INVENTORY_SIZE } from '../shared/constants.js';
 
 const MAX_ITEMS = 8, RANGE = 15;
 const trades = new Map();   // Spieler-ID -> Handel
+let revision = 0;
 const pending = new Map();  // Ziel-ID -> { from, at }
 
 const near = (a, b) => a.inst && a.inst === b.inst && Math.hypot(a.x - b.x, a.z - b.z) <= RANGE;
@@ -15,7 +17,7 @@ const side = (T, p) => (T.a === p ? T.sa : T.sb);
 function send(T) {
   for (const p of [T.a, T.b]) {
     const me = side(T, p), them = side(T, other(T, p));
-    p.send({ t: 'trade', partner: other(T, p).name,
+    p.send({ t: 'trade', revision: T.revision, partner: other(T, p).name,
       mine: { items: me.slots.map((s) => ({ slot: s, it: p.c.inv[s] })), gold: me.gold, ok: me.ok },
       theirs: { items: them.slots.map((s) => other(T, p).c.inv[s]).filter(Boolean), gold: them.gold, ok: them.ok } });
   }
@@ -27,7 +29,7 @@ function close(T, msg) {
 
 export function request(p, name) {
   const t = name && G.byName.get(String(name).toLowerCase());
-  if (!t) return sysMsg(p, 'Spieler nicht gefunden.');
+  if (!t || blocked(p, t)) return sysMsg(p, 'Spieler nicht gefunden.');
   if (t === p) return sysMsg(p, 'Mit dir selbst handeln geht nicht.');
   if (trades.has(p.id) || trades.has(t.id)) return sysMsg(p, 'Einer von euch handelt gerade schon.');
   if (!near(p, t)) return sysMsg(p, `${t.name} ist zu weit weg zum Handeln.`);
@@ -40,18 +42,19 @@ export function accept(p, fid) {
   const pq = pending.get(p.id);
   pending.delete(p.id);
   const a = G.players.get(fid);
-  if (!pq || pq.from !== fid || !a || G.now - pq.at > 60000) return sysMsg(p, 'Die Handelsanfrage ist abgelaufen.');
+  if (!pq || pq.from !== fid || !a || blocked(p, a) || G.now - pq.at > 60000) return sysMsg(p, 'Die Handelsanfrage ist abgelaufen.');
   if (trades.has(p.id) || trades.has(a.id)) return sysMsg(p, 'Einer von euch handelt gerade schon.');
   if (!near(p, a)) return sysMsg(p, `${a.name} ist zu weit weg zum Handeln.`);
-  const T = { a, b: p, sa: { slots: [], snap: [], gold: 0, ok: false }, sb: { slots: [], snap: [], gold: 0, ok: false } };
+  const T = { revision: ++revision, a, b: p, sa: { slots: [], snap: [], gold: 0, ok: false }, sb: { slots: [], snap: [], gold: 0, ok: false } };
   trades.set(a.id, T); trades.set(p.id, T);
   send(T);
 }
 
 export function decline(p, fid) {
+  if (pending.get(p.id)?.from !== fid) return;
   pending.delete(p.id);
   const a = G.players.get(fid);
-  if (a) sysMsg(a, `${p.name} möchte gerade nicht handeln.`);
+  if (a && !blocked(a, p)) sysMsg(a, `${p.name} möchte gerade nicht handeln.`);
 }
 
 export function cancel(p, why) {
@@ -65,9 +68,14 @@ export function action(p, m) {
   if (m.a === 'decline') return decline(p, m.fid);
   const T = trades.get(p.id);
   if (!T) return;
+  if (blocked(T.a, T.b)) return cancel(p);
   if (m.a === 'cancel') return cancel(p);
   const S = side(T, p);
   if (m.a === 'ok') {
+    if (m.revision !== T.revision) {
+      sysMsg(p, 'Das Angebot hat sich geändert. Prüfe es bitte erneut.');
+      return send(T);
+    }
     S.ok = true;
     if (T.sa.ok && T.sb.ok) return execute(T);
     return send(T);
@@ -81,8 +89,10 @@ export function action(p, m) {
     if (i < 0) return;
     S.slots.splice(i, 1); S.snap.splice(i, 1);
   } else if (m.a === 'gold') {
+    if (!Number.isSafeInteger(m.n)) return;
     S.gold = Math.max(0, Math.min(p.c.gold || 0, Math.floor(+m.n || 0)));
   } else return;
+  T.revision = ++revision;
   T.sa.ok = T.sb.ok = false;   // jede Änderung muss neu bestätigt werden
   send(T);
 }

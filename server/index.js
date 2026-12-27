@@ -27,8 +27,10 @@ const ROUTES = [
 // Echte Adresse des Besuchers. Bei Railway steht der Vorserver dazwischen und trägt sie in X-Real-IP ein.
 // Ohne Angabe: leer, dann gelten nur die Grenzen je Konto und je Verbindung (sonst teilten sich alle eine Adresse).
 const HOSTED = !!process.env.RAILWAY_ENVIRONMENT;
+const PROXY = HOSTED || process.env.TRUST_PROXY === '1';
+const maintenance = process.env.WH_MAINTENANCE === '1';
 function ipOf(req) {
-  const ip = String((HOSTED ? req.headers['x-real-ip'] : req.socket.remoteAddress) || '').trim().replace(/^::ffff:/, '').slice(0, 45);
+  const ip = String((PROXY ? req.headers['x-real-ip'] : req.socket.remoteAddress) || '').trim().replace(/^::ffff:/, '').slice(0, 45);
   if (!net.isIP(ip)) return '';
   if (!ip.includes(':')) return ip;
   // Bei IPv6 gehört einem Anschluss ein ganzer /64-Block
@@ -53,13 +55,15 @@ function serve(req, res) {
   if (req.method !== 'GET' && req.method !== 'HEAD') return plain(res, 405, 'Nicht erlaubt');
   const ip = ipOf(req);
   // Nur für den Anfragenden selbst: wurde seine Adresse erkannt (Kürzel)? Sonst wirken die Grenzen je Adresse nicht.
-  if (url === '/health') { res.setHeader('X-Besucher', ip ? crypto.createHash('sha256').update(ip).digest('hex').slice(0, 8) : 'unbekannt'); return plain(res, 200, store.PERSISTENT ? 'ok' : 'ok · ACHTUNG: kein dauerhafter Speicher (Volume fehlt)'); }
+  if (url === '/health') { res.setHeader('X-Besucher', ip ? crypto.createHash('sha256').update(ip).digest('hex').slice(0, 8) : 'unbekannt'); return plain(res, storageMissing ? 503 : 200, storageMissing ? 'Volume fehlt' : 'ok'); }
   if (ip && !G.dev && !requests.get(ip).take()) return plain(res, 429, 'Zu viele Anfragen');
   if (url === '/' || url === '/index.html') { res.writeHead(302, { ...HEAD, Location: '/client/' }); res.end(); return; }
+  if (/\.(whkey|whb|jsonl)$/i.test(url)) return plain(res, 404, 'Nicht gefunden');
   if (url.endsWith('/')) url += 'index.html';
   const route = ROUTES.find(([prefix]) => url.startsWith(prefix));
   const file = route && path.normalize(path.join(route[1], url.slice(route[0].length)));
   if (!file || !file.startsWith(route[1] + path.sep)) return plain(res, 404, 'Nicht gefunden');
+  if (route[0] === '/server/' && (path.extname(file) !== '.js' || ['index.js', 'store.js', 'paths.js', 'archive.js'].includes(path.basename(file)))) return plain(res, 404, 'Nicht gefunden');
   const type = MIME[path.extname(file)] || 'application/octet-stream';
   if (file.endsWith('.html')) {
     fs.readFile(file, 'utf8', (err, html) => {
@@ -89,7 +93,9 @@ const server = http.createServer((req, res) => {
 });
 
 // ------------------------------------------------------------ Spielwelt
-G.dev = process.env.DEV === '1';
+G.dev = !HOSTED && process.env.NODE_ENV !== 'production' && process.env.DEV === '1';
+// Bei einem fehlenden Railway-Volume keine leere Ersatzwelt für Logins öffnen.
+const storageMissing = HOSTED && !store.PERSISTENT;
 const core = createCore(store);
 core.start();
 
@@ -99,9 +105,10 @@ const joins = new Buckets(60, 0.5);
 // Nur die eigene Seite darf sich aus einem Browser verbinden. Programme ohne Origin (Testbots) bleiben erlaubt, sie haben dieselben Grenzen.
 function ownOrigin(req) {
   if (!req.headers.origin) return true;
-  try { return [req.headers.host, req.headers['x-forwarded-host'], process.env.RAILWAY_PUBLIC_DOMAIN].includes(new URL(req.headers.origin).host); } catch { return false; }
+  try { return [req.headers.host, PROXY && req.headers['x-forwarded-host'], process.env.RAILWAY_PUBLIC_DOMAIN].includes(new URL(req.headers.origin).host); } catch { return false; }
 }
 const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 8192, verifyClient: ({ req }, done) => {
+  if (maintenance || storageMissing) return done(false, 503);
   if (!ownOrigin(req)) return done(false, 403);
   const ip = ipOf(req);
   if (!G.dev && (wss.clients.size >= MAX_ALL || (ip && ((open.get(ip) || 0) >= MAX_PER_IP || !joins.get(ip).take())))) return done(false, 429);
@@ -110,6 +117,10 @@ const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 8192, verifyC
 wss.on('error', () => {});   // Startfehler meldet server.on('error')
 wss.on('connection', (sock, req) => {
   const ip = sock.ip = ipOf(req);
+  // Freie Plätze für aktive Spieler. Im Charaktereditor darf man sich Zeit lassen.
+  const idle = setTimeout(() => { if (!sock.player && !sock.acc) sock.terminate(); }, 60000);
+  const selection = setTimeout(() => { if (!sock.player) sock.terminate(); }, 30 * 60000);
+  sock.once('close', () => { clearTimeout(idle); clearTimeout(selection); });
   open.set(ip, (open.get(ip) || 0) + 1);
   sock.alive = true;
   sock.on('pong', () => { sock.alive = true; });
@@ -130,8 +141,7 @@ setInterval(() => {
 }, 40000);
 
 const backup = () => store.backup().then((made) => { if (made) console.log('Spielstände gesichert.'); }, (e) => console.error('Sicherung fehlgeschlagen', e));
-backup();
-setInterval(backup, 3600000);
+if (!maintenance && !storageMissing) { backup(); setInterval(backup, 3600000); }
 
 // Ein unerwarteter Fehler darf nicht alle hinauswerfen: melden, speichern, weiterspielen.
 process.on('uncaughtException', (e) => { console.error('Unerwarteter Fehler', e); try { core.saveAll(); } catch (x) { console.error(x); } });
@@ -145,10 +155,11 @@ function shutdown() {
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
 
-server.listen(PORT, '0.0.0.0', () => {
+server.listen(PORT, process.env.BIND_HOST || '0.0.0.0', () => {
   const ips = Object.values(os.networkInterfaces()).flat().filter((i) => i && i.family === 'IPv4' && !i.internal).map((i) => i.address);
   console.log(`\n☁  Wolkenhain Online läuft!`);
-  if (!store.PERSISTENT) console.log('   ACHTUNG: Kein Volume angehängt – Spielstände gehen beim nächsten Update verloren!');
+  if (storageMissing) console.error('Kein dauerhaftes Volume für diese Welt. Anmeldungen bleiben gesperrt.');
+  if (maintenance) console.log('Wartungsmodus. Anmeldungen gesperrt.');
   console.log(`   Lokal:     http://localhost:${PORT}`);
   for (const ip of ips) console.log(`   Im Netzwerk: http://${ip}:${PORT}`);
   if (G.dev) console.log('   DEV-Modus: /level, /gold, /item, /xp, /heal aktiv');

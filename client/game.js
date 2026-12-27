@@ -274,6 +274,10 @@ export class Game {
     on('err', (m) => { this.hud.err(m.msg); this.sound.play('error'); });
     on('pty', (m) => { this.party = m.id ? m : null; this.hud.setParty(this.party); });
     on('pinv', (m) => { this.hud.invite(m); this.sound.play('whisper'); });
+    on('blocked', m => {
+      this.hud.blocked = m.names;
+      if (this.hud.wins.friends) this.hud.renderFriends();
+    });
     on('friends', (m) => this.hud.setFriends(m.list));
     on('board', (m) => { this.hud.board = m.cats; if (this.hud.wins.coll && this.hud.collTab === 'rank') this.hud.renderColl(); });
     on('freq', (m) => { this.hud.friendRequest(m); this.sound.play('whisper'); });

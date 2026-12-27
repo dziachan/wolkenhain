@@ -2,23 +2,18 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { fileURLToPath } from 'node:url';
+import { WORLD, PERSISTENT } from './paths.js';
+import { snapshot, seal } from './archive.js';
 import { promisify } from 'node:util';
 import { accNames } from './chars.js';
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-// DATA_DIR: dauerhafter Speicher beim Hoster (z. B. Railway-Volume unter /data)
-// Railway setzt RAILWAY_VOLUME_MOUNT_PATH, sobald ein Volume angehängt ist – dann immer dorthin speichern
-const BASE = process.env.RAILWAY_VOLUME_MOUNT_PATH || process.env.DATA_DIR || path.join(ROOT, 'data');
-// Auf dem Live-Server liegen Konten und Rangliste der neuen Welt getrennt von alten Spielständen.
-const railwayTarget = [process.env.RAILWAY_PROJECT_ID, process.env.RAILWAY_ENVIRONMENT_ID, process.env.RAILWAY_SERVICE_ID].join('/');
-const LIVE = process.env.RAILWAY_PUBLIC_DOMAIN === 'wolkenhain-production.up.railway.app'
-  || crypto.createHash('sha256').update(railwayTarget).digest('hex') === 'f2909986b5f4f545afe010ef6f53f2ea31c3539be33e59e516282e7df2cb2d4e';
-const WORLD = LIVE ? path.join(BASE, 'welt-2') : BASE;
+export { PERSISTENT };
 const DIR = path.join(WORLD, 'accounts');
-// Läuft der Server bei einem Hoster ohne dauerhaften Speicher, gehen Spielstände bei jedem Update verloren
-export const PERSISTENT = !process.env.RAILWAY_ENVIRONMENT || !!process.env.RAILWAY_VOLUME_MOUNT_PATH;
-fs.mkdirSync(DIR, { recursive: true });
+if (process.env.WORLD_DIR && !fs.existsSync(DIR) && process.env.WH_NEW_WORLD !== '1') {
+  throw Error('WORLD_DIR enthält keine Kontenablage. Pfad oder Import prüfen.');
+}
+fs.mkdirSync(DIR, { recursive: true, mode: 0o700 });
+for (const dir of [WORLD, DIR]) fs.accessSync(dir, fs.constants.R_OK | fs.constants.W_OK | fs.constants.X_OK);
 
 const fileFor = (name) => path.join(DIR, encodeURIComponent(name.toLowerCase()) + '.json');
 
@@ -46,22 +41,59 @@ function rescue(f) {
 const SAFE = path.join(WORLD, 'sicherung');
 const KEEP_DAYS = 7;
 const backups = () => { try { return fs.readdirSync(SAFE).filter((d) => /^\d{4}-\d\d-\d\d$/.test(d)).sort(); } catch { return []; } };
-export async function backup() {
-  const day = new Date().toISOString().slice(0, 10), to = path.join(SAFE, day), part = to + '.teil';
-  if (fs.existsSync(to)) return false;
-  await fs.promises.rm(part, { recursive: true, force: true });
-  await fs.promises.mkdir(part, { recursive: true });
-  for (const f of await fs.promises.readdir(DIR)) if (f.endsWith('.json')) await fs.promises.copyFile(path.join(DIR, f), path.join(part, f)).catch(() => {});
-  await fs.promises.copyFile(BOARD, path.join(part, 'bestenliste.json')).catch(() => {});
-  await fs.promises.rename(part, to);
-  for (const old of backups().slice(0, -KEEP_DAYS)) await fs.promises.rm(path.join(SAFE, old), { recursive: true, force: true });
-  return true;
+const external = process.env.WH_BACKUP_DIR;
+let runningBackup;
+export function backup() {
+  return runningBackup ||= dailyBackup().finally(() => { runningBackup = null; });
+}
+
+async function dailyBackup() {
+  const day = new Date().toISOString().slice(0, 10), to = path.join(SAFE, day);
+  let made = false;
+  if (!fs.existsSync(to)) {
+    await fs.promises.mkdir(SAFE, { recursive: true, mode: 0o700 });
+    const part = await fs.promises.mkdtemp(to + '.teil-');
+    try {
+      // Nur unveränderliche Dateien kopieren. Fehler dürfen keine fertige Sicherung vortäuschen.
+      const files = (await fs.promises.readdir(DIR)).filter(f => f.endsWith('.json'));
+      for (const f of files) {
+        const dest = path.join(part, f);
+        await fs.promises.copyFile(path.join(DIR, f), dest);
+        JSON.parse(await fs.promises.readFile(dest, 'utf8'));
+      }
+      if (fs.existsSync(BOARD)) await fs.promises.copyFile(BOARD, path.join(part, 'rangliste.bak'));
+      await fs.promises.rename(part, to);
+    } catch (e) {
+      await fs.promises.rm(part, { recursive: true, force: true });
+      throw Error('Tageskopie unvollständig: ' + (e.code || 'Spielstand prüfen'));
+    }
+    for (const old of backups().slice(0, -KEEP_DAYS)) await fs.promises.rm(path.join(SAFE, old), { recursive: true, force: true });
+    made = true;
+  }
+  if (external) {
+    // Ein fehlender Mount darf nicht stillschweigend durch ein lokales Verzeichnis ersetzt werden.
+    if (!path.isAbsolute(external) || !fs.statSync(external).isDirectory()) throw Error('WH_BACKUP_DIR prüfen');
+    const file = path.join(external, 'wolkenhain-' + day + '.whb');
+    if (!fs.existsSync(file) && (await fs.promises.readdir(DIR)).some(f => f.endsWith('.json'))) {
+      await seal(snapshot(DIR), file);
+      console.log('Verschlüsselte Tageskopie geprüft.');
+    }
+  }
+  return made;
+}
+
+// Nur in der geschützten Serverablage. Keine Chatprotokolle und keine IP-Adressen.
+export function report(entry) {
+  const dir = path.join(WORLD, 'meldungen');
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const file = path.join(dir, entry.at.slice(0, 7) + '.jsonl');
+  fs.appendFileSync(file, JSON.stringify(entry) + '\n', { mode: 0o600 });
 }
 
 export function saveAccount(acc) {
   const f = fileFor(acc.name);
   const tmp = f + '.tmp';
-  fs.writeFileSync(tmp, JSON.stringify(acc));
+  fs.writeFileSync(tmp, JSON.stringify(acc), { mode: 0o600 });
   fs.renameSync(tmp, f);
   remember(acc);
 }

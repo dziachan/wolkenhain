@@ -1,6 +1,7 @@
 // Freundesliste und private Nachrichten (Messenger).
 // Freunde werden per Anfrage hinzugefügt (beide müssen online sein), die Liste steht im Spielstand (c.friends).
 // Nachrichten an Freunde, die gerade offline sind, werden zugestellt, sobald sie sich einloggen (solange der Server läuft).
+import { account, blocked, ignores } from './social.js';
 import { G } from './game.js';
 import { ZONES, zoneAt } from '../shared/maps.js';
 
@@ -21,7 +22,10 @@ function info(name) {
 }
 
 export function sendList(p) {
-  const l = list(p).map(info);
+  const l = list(p).map(name => {
+    const other = G.byName.get(lc(name));
+    return other && blocked(p, other) ? { name, on: 0 } : info(name);
+  });
   const key = JSON.stringify(l);
   if (key === p.friendKey) return;
   p.friendKey = key;
@@ -30,7 +34,7 @@ export function sendList(p) {
 
 function notifyFriendsOf(p, text) {
   for (const o of G.players.values()) {
-    if (o === p || !isFriend(o, p.name)) continue;
+    if (o === p || !isFriend(o, p.name) || blocked(p, o)) continue;
     sendList(o);
     if (text) o.send({ t: 'note', msg: text, kind: 'friend' });
   }
@@ -41,7 +45,7 @@ export function onLogin(p) {
   sendList(p);
   notifyFriendsOf(p, `🟢 ${p.name} ist jetzt online.`);
   const box = mail.get(lc(p.name));
-  if (box) { for (const m of box) p.send({ t: 'pm', from: m.from, msg: m.msg, ts: m.ts, late: 1 }); mail.delete(lc(p.name)); }
+  if (box) { for (const m of box) if (!ignores(p, m.key) && isFriend(p, m.from)) p.send({ t: 'pm', from: m.from, msg: m.msg, ts: m.ts, late: 1 }); mail.delete(lc(p.name)); }
 }
 
 export function onLogout(p) {
@@ -58,7 +62,7 @@ export function action(p, m) {
   switch (m.a) {
     case 'add': {
       const o = G.byName.get(lc(m.name));
-      if (!o) return p.send({ t: 'err', msg: `${m.name || 'Der Spieler'} ist nicht online.` });
+      if (!o || blocked(p, o)) return p.send({ t: 'err', msg: `${m.name || 'Der Spieler'} ist nicht online.` });
       if (o === p) return p.send({ t: 'err', msg: 'Dich selbst kannst du nicht hinzufügen.' });
       if (isFriend(p, o.name)) return p.send({ t: 'err', msg: `${o.name} ist schon in deiner Freundesliste.` });
       if (list(p).length >= MAX_FRIENDS) return p.send({ t: 'err', msg: 'Deine Freundesliste ist voll.' });
@@ -72,8 +76,10 @@ export function action(p, m) {
       const r = requests.get(m.fid | 0);
       if (!r || r.to !== p) return;
       requests.delete(m.fid | 0);
+      if (blocked(p, r.from)) return;
       if (m.a === 'decline') { r.from.send({ t: 'note', msg: `${p.name} hat deine Freundschaftsanfrage abgelehnt.`, kind: 'friend' }); return; }
       if (!G.players.has(r.from.id)) return p.send({ t: 'err', msg: 'Der Spieler ist nicht mehr online.' });
+      if (list(p).length >= MAX_FRIENDS || list(r.from).length >= MAX_FRIENDS) return;
       if (!isFriend(p, r.from.name)) list(p).push(r.from.name);
       if (!isFriend(r.from, p.name)) list(r.from).push(p.name);
       p.dirtyMe = r.from.dirtyMe = true;
@@ -101,10 +107,11 @@ export function pm(p, m) {
   const ts = Date.now();
   const o = G.byName.get(lc(m.to));
   const name = list(p).find((n) => lc(n) === lc(m.to));
+  if (o && (blocked(p, o) || !isFriend(o, p.name))) return p.send({ t: 'err', msg: 'Nicht erreichbar.' });
   if (o) o.send({ t: 'pm', from: p.name, msg, ts });
   else {
     const box = mail.get(lc(name)) || [];
-    box.push({ from: p.name, msg, ts });
+    box.push({ key: account(p), from: p.name, msg, ts });
     mail.set(lc(name), box.slice(-30));
   }
   p.send({ t: 'pm', to: name, msg, ts, self: 1, off: o ? 0 : 1 });

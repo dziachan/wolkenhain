@@ -3,3 +3,7 @@ data
 .git
 *.log
 .DS_Store
+
+**/*.whb
+**/*.whkey
+**/.env*

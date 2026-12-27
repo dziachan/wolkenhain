@@ -1,0 +1,5 @@
+{$DOMAIN} {
+    reverse_proxy game:8080 {
+        header_up X-Real-IP {remote_host}
+    }
+}

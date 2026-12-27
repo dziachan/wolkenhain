@@ -661,8 +661,8 @@ export class Instance {
       const spawns = [], ents = [], gone = [];
       const seen = new Set();
       const R = VIEW_RADIUS;
-      const visit = (e, mover) => {
-        if (Math.abs(e.x - p.x) > R || Math.abs(e.z - p.z) > R) return;
+      const visit = (e, mover, always) => {
+        if (!always && (Math.abs(e.x - p.x) > R || Math.abs(e.z - p.z) > R)) return;
         seen.add(e.id);
         if (p.known.get(e.id) !== e.version) {
           spawns.push(e.full());
@@ -677,7 +677,7 @@ export class Instance {
       for (const b of this.bears.values()) visit(b, true);
       for (const m of this.mobs.values()) {
         if (m.dead && now - m.diedAt > 2500) continue;
-        visit(m, true);
+        visit(m, true, m.def.boss === 'final' && (m.bs || m.dead));   // Endboss im Kampf sieht jeder, sonst fehlen Auftritt und Finale
       }
       for (const d of this.drops.values()) visit(d, false);
       for (const n of this.npcs.values()) visit(n, n.walk);

@@ -142,7 +142,7 @@ function procs(p, mob, v, o, fx) {
 }
 
 export function damagePlayer(src, p, amount, o = {}) {
-  if (p.dead || !p.inst || src.cineUntil > G.now) return;
+  if (p.dead || !p.inst || src.cineUntil > G.now || p.inst.cineUntil > G.now) return;
   if (p.kind === 'b') return damageBear(src, p, amount, o);
   const inst = p.inst;
   const now = G.now;
@@ -258,7 +258,7 @@ export function killMob(mob, killer, force = 0.6) {
   mob.hp = 0;
   mob.diedAt = now;
   spreadDots(mob);
-  inst.near(mob, { t: 'die', id: mob.id, s: killer?.id, w: Math.round(force * 10) / 10 }, 60);
+  inst.near(mob, { t: 'die', id: mob.id, s: killer?.id, w: Math.round(force * 10) / 10 }, mob.def.boss === 'final' ? 400 : 60);
   const { list, key } = creditGroup(mob, killer);
   const n = list.length;
   if (n) {

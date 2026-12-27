@@ -599,7 +599,7 @@ function chat(p, raw) {
     case 'boss': {   // direkt zum Endboss: /boss · /boss 2 (zweite Phase) · /boss 0 (besiegen)
       const b = [...p.inst.mobs.values()].find((m) => m.def.boss === 'final' && !m.dead);
       if (!b) return sysMsg(p, 'Hier ist kein Endboss');
-      if (rest[0] === '0') { b.cineUntil = 0; b.shields = null; p.target = b.id; damageMob(p, b, b.hp + 1, { dev: true }); return; }
+      if (rest[0] === '0') { b.cineUntil = p.inst.cineUntil = 0; b.shields = null; p.target = b.id; damageMob(p, b, b.hp + 1, { dev: true }); return; }
       if (rest[0] === '2') { b.hp = Math.min(b.hp, b.maxHp * 0.34); return; }
       for (const m of p.inst.mobs.values()) if (m !== b && !m.dead) { m.dead = true; m.removeAt = G.now; }
       wegSkip(p.inst); p.inst.updateDoors();

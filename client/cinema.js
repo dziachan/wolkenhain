@@ -13,9 +13,13 @@ export class Cinema {
     this.shot = null;
     this.bars = el('cine-bars', '<i></i><i></i>');
     game.hud.root.parentNode.appendChild(this.bars);
+    // Überspringen nur mit Absicht: Knopf oder Esc. Kampfklicks und die Leertaste brechen nichts ab.
+    this.skipBtn = document.createElement('button');
+    this.skipBtn.type = 'button'; this.skipBtn.className = 'cine-skip'; this.skipBtn.textContent = 'Überspringen (Esc)';
+    game.hud.root.parentNode.appendChild(this.skipBtn);
     const skip = () => { if (this.shot?.skip) this.end(); };
-    window.addEventListener('keydown', (e) => { if (e.key === 'Escape' || e.key === ' ') skip(); });
-    window.addEventListener('pointerdown', skip);
+    window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && this.shot) { e.stopImmediatePropagation(); skip(); } }, true);
+    this.skipBtn.addEventListener('click', (e) => { e.stopPropagation(); this.skipBtn.blur(); skip(); });
   }
   get active() { return !!this.shot; }
   // Eine Einstellung: cam(k, sekunden) liefert Ziel, Abstand, Drehung, Neigung; in und out = Überblendung in Sekunden
@@ -23,6 +27,7 @@ export class Cinema {
     this.end();
     const t0 = performance.now(), shot = this.shot = { t0, ms, skip, timers: [] };
     document.body.classList.add('cine');
+    this.skipBtn.hidden = !skip;
     this.g.path = null; this.g.intent = null;
     this.g.s3d.cine = () => {
       const t = (performance.now() - t0) / 1000, T = ms / 1000;
@@ -48,9 +53,10 @@ export class Cinema {
   }
 
   // ---------------------------------------------------------------- Ereignisse vom Server
-  boss(m, tries = 8) {
-    const g = this.g, e = g.ents.get(m.id);
-    if (!e) { if (tries) setTimeout(() => this.boss({ ...m, ms: m.ms && m.ms - 120 }, tries - 1), 120); return; }   // Figur kommt erst mit dem nächsten Stand
+  boss(m, since = performance.now()) {
+    const g = this.g, e = g.ents.get(m.id), late = performance.now() - since;
+    // Die Figur kommt erst mit dem nächsten Stand, auf langsamen Geräten auch Sekunden später
+    if (!e) { if (late < 6000) setTimeout(() => this.boss(m, since), 60); return; }
     const def = e.def.id;
     if (m.ev === 'end') { if (this.fight === m.id) { this.fight = null; g.sound.bossMusic(null); } return; }
     if (m.ev !== 'phase') { this.fight = m.id; g.sound.bossMusic(def); }
@@ -58,7 +64,7 @@ export class Cinema {
     if (m.ev === 'intro') {
       const yaw = e.f, D = 9 + size * 3.2;
       this.play({
-        ms: m.ms, blendIn: 0.8, blendOut: 0.7,
+        ms: Math.max(2600, m.ms - late), blendIn: 0.8, blendOut: 0.7,
         // langsam heran und herum, dann ein Ruck zurück, wenn der Boss brüllt
         cam: (k, t) => ({ ...at(), dist: t < 1.5 ? D * (1.5 - 0.35 * ease(t / 1.5)) : D * (1.15 + 0.12 * ease((t - 1.5) / 0.25)), yaw: yaw + 0.55 - k * 0.8, pitch: 0.34 }),
         cues: [

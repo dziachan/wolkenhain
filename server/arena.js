@@ -5,18 +5,20 @@ import { damagePlayer } from './combat.js';
 
 export const INTRO_MS = 3800;
 
-// Vorstellung: beim ersten Mal mit Kamerafahrt (niemand nimmt Schaden), danach nur kurz
+// Vorstellung mit Kamerafahrt für die ganze Gruppe, egal wo jemand steht (niemand nimmt Schaden).
+// Kurz bleibt sie nur, wenn alle Anwesenden sie bei diesem Boss schon gesehen haben.
 export function bossIntro(m, now, line) {
-  const first = !m.introDone;
-  m.introDone = true;
+  const seen = m.introSeen ||= new Set(), all = [...m.inst.players.values()];
+  const first = all.some((p) => !seen.has(p.name));
+  for (const p of all) seen.add(p.name);
   const ms = first ? INTRO_MS : 0;
-  if (ms) m.cineUntil = now + ms;
-  m.inst.near(m, { t: 'boss', ev: first ? 'intro' : 'again', id: m.id, line, ms }, 120);
+  if (ms) m.cineUntil = m.inst.cineUntil = now + ms;
+  m.inst.all({ t: 'boss', ev: first ? 'intro' : 'again', id: m.id, line, ms });
   return ms;
 }
 
 export function phase(m, n) {
-  m.inst.near(m, { t: 'boss', ev: 'phase', id: m.id, n, ...PHASES[m.def.id] }, 120);
+  m.inst.all({ t: 'boss', ev: 'phase', id: m.id, n, ...PHASES[m.def.id] });
 }
 
 // Eine Hälfte des Bossraums läuft voll (side: 1 = Osten, -1 = Westen), bleibt kurz stehen und läuft wieder ab. Gibt die Gesamtdauer zurück.

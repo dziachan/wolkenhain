@@ -872,6 +872,9 @@ input:focus { border-color: var(--sky2); box-shadow: 0 0 0 3px #6cc4ff55; }
 .cine-bars i { position: fixed; left: 0; right: 0; height: 0; background: #000; z-index: 40; transition: height .45s ease; pointer-events: none; }
 .cine-bars i:first-child { top: 0; } .cine-bars i:last-child { bottom: 0; }
 body.cine .cine-bars i { height: 11vh; }
+.cine-skip { display: none; position: fixed; z-index: 42; right: max(18px, env(safe-area-inset-right)); bottom: calc(5.5vh - 19px); min-height: 38px; padding: 0 16px; border: 1px solid rgba(255,255,255,.35); border-radius: 19px; background: rgba(0,0,0,.45); color: #fff; font: 600 13px var(--font); cursor: pointer; opacity: .75; }
+.cine-skip:hover { opacity: 1; }
+body.cine .cine-skip:not([hidden]) { display: block; animation: cardFade .4s .9s backwards; }
 #ui, .labels { transition: opacity .3s; }
 body.cine #ui, body.cine .labels { opacity: 0; pointer-events: none !important; }
 body.cine #ui * { pointer-events: none !important; }

@@ -24,7 +24,7 @@ import { refineColor } from '../shared/data/refine.js';
 import { ITEMS } from '../shared/data/items.js';
 import { MOBS, CHAMPS } from '../shared/data/mobs.js';
 import { NPCS } from '../shared/data/npcs.js';
-import { PLAYER_SPEED, PICKUP_RANGE, ST_SIT, ST_DEAD } from '../shared/constants.js';
+import { PLAYER_SPEED, PICKUP_RANGE, ST_SIT, ST_DEAD, ST_CAST } from '../shared/constants.js';
 
 // Puffer für flüssige Bewegung anderer: online etwas größer, damit Netz-Schwankungen nicht ruckeln
 const INTERP_MS = /\.github\.io$/.test(location.hostname) || /[?&]lokal\b/.test(location.search) ? 110 : 220;
@@ -79,7 +79,10 @@ export class Game {
   }
 
   heightAt(x, z) { return this.map ? this.map.heightAt(x, z) : 0; }
-  send(m) { this.net.send(m); }
+  send(m) {
+    if (m.t === 'skill' && this.skillDef(m.k)?.cast) this.castGuard = performance.now() + Math.min(1500, 250 + (this.ping || 100) * 1.5);   // bis der Server den Zauber bestätigt, nicht loslaufen
+    this.net.send(m);
+  }
 
   // ------------------------------------------------------------------ Karte betreten
   enterMap(m) {
@@ -88,6 +91,7 @@ export class Game {
     this.ents.clear();
     this.me = null;
     this.drift = null;
+    this.hold = null;   // nicht gleich wieder zum Portal zurücklaufen
     this.setHover(null);
     this.fx.clear();
     this.cinema.end();
@@ -212,6 +216,7 @@ export class Game {
       } else if (e) this.fx.levelUp(e);
     });
     on('cast', (m) => {
+      if (m.s === this.myId) this.castGuard = performance.now() + m.dur + 60;
       const e = this.ents.get(m.s);
       if (e && KIT[m.k]) {
         e.castRune = this.fx.rune(e.rx, e.rz, KIT[m.k].icon.c, KIT[m.k].ult ? 2.4 : 1.2, m.dur / 1000 + 0.1, e);
@@ -232,6 +237,7 @@ export class Game {
       if (def.type === 'ground' && m.x !== undefined) this.fx.rune(m.x, m.z, '#ff8a2a', def.radius, m.dur / 1000 + 0.6);
     });
     on('castx', (m) => {
+      if (m.s === this.myId) this.castGuard = 0;
       const e = this.ents.get(m.s);
       if (e && e.castRune) { e.castRune.t = e.castRune.life; e.castRune = null; }
       if (e) { e.charging = 0; e.avatar?.cancelCharge(); }
@@ -271,7 +277,7 @@ export class Game {
       if (m.ch === 'whisper') this.sound.play('whisper');
     });
     on('note', (m) => { this.hud.note(m.msg, m.kind); if (m.kind === 'quest') this.sound.play('quest'); });
-    on('err', (m) => { this.hud.err(m.msg); this.sound.play('error'); });
+    on('err', (m) => { this.castGuard = 0; this.hud.err(m.msg); this.sound.play('error'); });
     on('pty', (m) => { this.party = m.id ? m : null; this.hud.setParty(this.party); });
     on('pinv', (m) => { this.hud.invite(m); this.sound.play('whisper'); });
     on('blocked', m => {
@@ -736,10 +742,10 @@ export class Game {
       if (e.button === 2 || e.button === 1) { this.mouse.rdown = true; this.mouse.rdrag = 0; this.mouse.rx = e.clientX; this.mouse.ry = e.clientY; return; }
       if (e.button !== 0 || !this.map || !this.isAlive()) return;
       this.mouse.ldown = true;
-      this.clickAt(e.clientX, e.clientY, e.shiftKey);
+      this.hold = { at: performance.now(), x: e.clientX, y: e.clientY, free: !this.clickAt(e.clientX, e.clientY, e.shiftKey) };
     });
     window.addEventListener('mouseup', (e) => {
-      if (e.button === 0) this.mouse.ldown = false;
+      if (e.button === 0) { this.mouse.ldown = false; this.hold = null; }
       if ((e.button === 2 || e.button === 1) && this.mouse.rdown) {
         this.mouse.rdown = false;
         if (this.mouse.rdrag >= 6) this.s3d.canvas.style.cursor = '';
@@ -753,6 +759,7 @@ export class Game {
     });
     window.addEventListener('mousemove', (e) => {
       this.mouse.x = e.clientX; this.mouse.y = e.clientY;
+      if (this.hold && !(e.buttons & 1)) { this.mouse.ldown = false; this.hold = null; }   // außerhalb des Fensters losgelassen
       if (this.mouse.rdown) {
         const dx = e.clientX - this.mouse.rx, dy = e.clientY - this.mouse.ry;
         this.mouse.rdrag += Math.abs(dx) + Math.abs(dy);
@@ -808,24 +815,58 @@ export class Game {
       if (this.hud.hotkey(k)) e.preventDefault();
     });
     window.addEventListener('keyup', (e) => { this.keys[e.key.toLowerCase()] = false; });
-    window.addEventListener('blur', () => { this.keys = {}; this.mouse.rdown = false; });
+    window.addEventListener('blur', () => { this.keys = {}; this.mouse.rdown = this.mouse.ldown = false; this.hold = null; });
   }
 
   // Heiler dürfen Bären anwählen, für alle anderen geht der Klick durch sie hindurch
   mayHeal() { return ['priester', 'magier'].includes(this.data?.cls); }
+  // Meldet true, wenn der Klick jemandem oder etwas galt, sonst war es ein Laufbefehl
   clickAt(mx, my, shift) {
     const hit = this.pick(mx, my);
     if (hit) {
-      if (hit.k === 'm') return this.clickMob(hit);
-      if (hit.k === 'n' || hit.k === 'c') { this.setTarget(hit.k === 'n' ? hit : null); this.intent = { kind: 'npc', e: hit }; return; }
-      if (hit.k === 'd') { this.intent = { kind: 'pick', e: hit }; return; }
-      if (hit.k === 'p' || (hit.k === 'b' && this.mayHeal())) { this.setTarget(hit); return; }   // ein fremder Bär steht sonst nur im Weg
+      if (hit.k === 'm') { this.clickMob(hit); return true; }
+      if (hit.k === 'n' || hit.k === 'c') { this.setTarget(hit.k === 'n' ? hit : null); this.intent = { kind: 'npc', e: hit }; return true; }
+      if (hit.k === 'd') { this.intent = { kind: 'pick', e: hit }; return true; }
+      if (hit.k === 'p' || (hit.k === 'b' && this.mayHeal())) { this.setTarget(hit); return true; }   // ein fremder Bär steht sonst nur im Weg
     }
     const g = this.s3d.groundAt(mx, my, this.heightAt.bind(this), this.map);
     this.stopAttack();
     this.intent = null;
     if (this.me && (this.me.st & ST_SIT)) this.send({ t: 'sit', v: 0 });
     if (this.walkTo(g.x, g.z)) this.fx.ring(g.x, g.z, '#ffffff', 0.9, 0.2, 0.35, 0.1);
+  }
+
+  // Linke Maustaste gehalten: Die Figur läuft ständig zum Mauszeiger. Gibt eine Richtung zurück, wenn sie nur an
+  // einem Hindernis entlanggleiten kann, sonst wird der Weg in this.path gesetzt.
+  followMouse() {
+    const H = this.hold, now = performance.now(), m = this.mouse;
+    if (!H || now - H.at < 170) return null;
+    // Auf Monster, Figur oder Beute gedrückt: erst folgen, wenn die Maus deutlich weggezogen wird
+    if (!H.free && Math.hypot(m.x - H.x, m.y - H.y) < 40) return null;
+    H.free = true;
+    // Fertigkeiten und Aufheben gehen vor, danach läuft die Figur von selbst weiter
+    if ((this.me.st & ST_CAST) || now < (this.castGuard || 0) || this.intent?.kind === 'skill' || this.intent?.kind === 'pick') return null;
+    let { x, z } = this.s3d.groundAt(m.x, m.y, this.heightAt.bind(this), this.map);
+    const ray = this.s3d.raycaster.ray.direction;
+    if (ray.y > -0.05) { const l = Math.hypot(ray.x, ray.z) || 1; x = this.px + ray.x / l * 20; z = this.pz + ray.z / l * 20; }   // Zeiger am Himmel
+    const dx = x - this.px, dz = z - this.pz, d = Math.hypot(dx, dz);
+    this.stopAttack();
+    this.intent = null;
+    if (this.me.st & ST_SIT) this.send({ t: 'sit', v: 0 });
+    H.rest = d < (H.rest ? 1 : 0.4);   // steht schon unter dem Zeiger: erst wieder los, wenn er deutlich weiter weg ist
+    if (H.rest) { this.path = null; return null; }
+    if (this.map.walkable(x, z) && this.map.los(this.px, this.pz, x, z)) { this.path = [[x, z]]; H.next = 0; return null; }
+    if (now >= (H.next || 0)) {   // kurzer Umweg um ein Hindernis, sonst daran entlang
+      H.next = now + 150;
+      const p = findPath(this.map, this.px, this.pz, x, z, 1500);
+      let len = 0, ax = this.px, az = this.pz;
+      for (const [bx, bz] of p || []) { len += Math.hypot(bx - ax, bz - az); ax = bx; az = bz; }
+      H.slide = !(len > 0.3 && len < d * 1.6 + 5);
+      this.path = H.slide ? null : p;
+    }
+    if (!H.slide) return null;
+    this.path = null;
+    return [dx / d, dz / d];
   }
 
   // ------------------------------------------------------------------ Bewegung des eigenen Charakters
@@ -855,7 +896,7 @@ export class Game {
     if (this.keys['s'] || this.keys['arrowdown']) iz += 1;
     if (this.keys['a'] || this.keys['arrowleft']) ix -= 1;
     if (this.keys['d'] || this.keys['arrowright']) ix += 1;
-    const casting = (this.me.st & 4) !== 0;
+    const casting = (this.me.st & ST_CAST) !== 0;
     if (alive && (ix || iz)) {
       this.path = null;
       this.stopAttack();
@@ -879,6 +920,15 @@ export class Game {
       this.me.f = Math.atan2(dx, dz);
       moving = true;
       if (this.me.st & ST_SIT) this.send({ t: 'sit', v: 0 });
+    }
+    else if (alive) {
+      const dir = this.followMouse();
+      if (dir) {
+        const [x, z] = moveWithCollision(this.map, this.px, this.pz, dir[0] * spd * dt, dir[1] * spd * dt);
+        moving = Math.hypot(x - this.px, z - this.pz) > spd * dt * 0.15;   // frontal vor der Wand: stehen bleiben
+        this.px = x; this.pz = z;
+        this.me.f = Math.atan2(dir[0], dir[1]);
+      }
     }
     // Absichten (angreifen, ansprechen, aufheben, Fertigkeit)
     const I = this.intent;

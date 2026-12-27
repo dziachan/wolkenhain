@@ -33,7 +33,7 @@ const STONES = Object.keys(AHNEN).map((cls, i) => { const a = (-64 + i * 32) * M
 
 // Schritte: title/text zeigt die Anzeige, say spricht Konrad, goal = Lichtsäule, n = wie viele besiegt werden müssen
 export const SCHRITTE = [
-  { id: 'wach', title: 'Steh auf!', text: 'Klicke auf den Boden, um zu laufen. Komm zu Konrad.', goal: at(125), start: at(139),
+  { id: 'wach', title: 'Steh auf!', text: 'Klicke auf den Boden oder halte die linke Maustaste, um zu laufen. Komm zu Konrad.', goal: at(125), start: at(139),
     say: 'He! Du lebst! Auf die Beine, der Sturm hat die Karawane zerrissen. Komm her zu mir!' },
   { id: 'kampf', title: 'Verjage die Frischlinge', text: 'Doppelklicke ein Tier (oder Rechtsklick). Deine Figur greift dann von selbst weiter an.', goal: at(111), n: 3, start: at(125),
     say: 'Sturmfrischlinge! Der Donner hat sie toll gemacht. Nimm deinen Knüppel und hau drauf!' },

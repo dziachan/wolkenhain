@@ -1396,6 +1396,7 @@ export class HUD {
       Die türkisfarbenen Aufwinde an den vier Stadttoren führen zu den Himmelsgärten. Über die Brücken erreichst du alle fünf Inseln.<br>
       Während des Ereignisses bringen dich dieselben Aufwinde zum Wolkenwal.<br>
       <kbd>Linksklick</kbd> laufen · Monster anvisieren · NPC ansprechen<br>
+      <kbd>Linke Maustaste halten</kbd> immer zum Mauszeiger laufen<br>
       <kbd>Doppelklick</kbd> oder <kbd>Rechtsklick</kbd> auf ein Monster: angreifen (oder <kbd>F</kbd> für das anvisierte)<br>
       <kbd>W A S D</kbd> laufen · <kbd>Mausrad</kbd> oder <kbd>+</kbd>/<kbd>-</kbd> Zoom<br>
       <kbd>Rechte Maustaste ziehen</kbd> Kamera drehen und neigen · <kbd>Mittelklick</kbd> Blick zurück nach Norden<br>

@@ -45,7 +45,14 @@
       <div class="panel-title">Wähle deinen Charakter</div>
       <div id="ch-list" class="chars-list"></div>
       <div id="ch-err" class="err"></div>
+      <form class="password-form hidden" id="password-form">
+        <label>Aktuelles Passwort<input type="password" id="pw-old" autocomplete="current-password" maxlength="200" required></label>
+        <label>Neues Passwort<input type="password" id="pw-new" autocomplete="new-password" minlength="8" maxlength="200" required></label>
+        <label>Wiederholen<input type="password" id="pw-repeat" autocomplete="new-password" minlength="8" maxlength="200" required></label>
+        <button class="btn small green" type="submit">Speichern</button>
+      </form>
       <div class="chars-foot">
+        <button id="pw-open" class="btn small blue hidden" type="button">Passwort ändern</button>
         <button id="ch-out" class="btn blue" type="button">Abmelden</button>
         <span id="ch-count" class="hint"></span>
       </div>

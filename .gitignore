@@ -4,3 +4,7 @@ node_modules/
 .DS_Store
 __pycache__/
 __pycache__/
+
+*.whb
+*.whkey
+.env*

@@ -54,11 +54,14 @@ export class LoginGuard {
 }
 
 // Grenzen je Spieler im Spiel
-const RULES = { chat: [6, 0.6], ask: [6, 0.2], dungeon: [8, 0.2], board: [5, 1] };
-const NOTE = { chat: 'Nicht so schnell – warte kurz mit der nächsten Nachricht.', ask: 'Zu viele Anfragen auf einmal. Warte einen Moment.', dungeon: 'Warte einen Moment, bevor du wieder einen Dungeon betrittst.' };
+const RULES = { chat: [6, 0.6], ask: [6, 0.2], dungeon: [8, 0.2], board: [5, 1], report: [3, 1 / 300] };
+const playerLimits = Object.fromEntries(Object.entries(RULES).map(([k, rule]) => [k, new Buckets(...rule)]));
+const NOTE = { report: 'Bitte warte vor der nächsten Meldung.', chat: 'Nicht so schnell – warte kurz mit der nächsten Nachricht.', ask: 'Zu viele Anfragen auf einmal. Warte einen Moment.', dungeon: 'Warte einen Moment, bevor du wieder einen Dungeon betrittst.' };
 export function allow(p, kind) {
   if (G.dev) return true;
-  const b = (p.limits ||= {})[kind] ||= new Bucket(...RULES[kind]);
+  // Ein Charakterwechsel setzt die Grenzen eines Online-Kontos nicht zurück.
+  const b = p.acc?.name ? playerLimits[kind].get(p.acc.name.toLowerCase())
+    : ((p.limits ||= {})[kind] ||= new Bucket(...RULES[kind]));
   if (b.take()) return true;
   if (NOTE[kind] && !(p.limitNote > Date.now())) { p.limitNote = Date.now() + 2000; p.send({ t: 'err', msg: NOTE[kind] }); }
   return false;

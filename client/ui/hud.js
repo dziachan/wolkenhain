@@ -617,10 +617,15 @@ export class HUD {
     add('💬 Flüstern', () => { this.chatIn.value = `/w ${ent.name} `; this.chatIn.focus(); });
     if (!(this.friends || []).some((f) => f.name.toLowerCase() === String(ent.name).toLowerCase())) add('⭐ Als Freund hinzufügen', () => this.g.send({ t: 'friend', a: 'add', name: ent.name }));
     else add('✉ Nachricht schreiben', () => this.openPm(ent.name));
+    const blocked = this.blocked?.some(name => name.toLowerCase() === ent.name.toLowerCase());
+    add(blocked ? 'Freigeben' : 'Blockieren', () => this.safety(blocked ? 'release' : 'block', ent.name));
+    add('Spieler melden', () => this.safety('report', ent.name));
     add('🎯 Als Ziel wählen', () => this.g.setTarget(ent));
     if (this.g.party && this.g.party.leader === this.g.myId && this.g.party.m.some((p) => p.id === ent.id)) add('🚪 Aus Gruppe werfen', () => this.g.send({ t: 'party', a: 'kick', name: ent.name }));
     m.style.left = x + 'px'; m.style.top = y + 'px';
     document.body.appendChild(m);
+    m.style.left = Math.max(2, Math.min(x, innerWidth - m.offsetWidth - 4)) + 'px';
+    m.style.top = Math.max(2, Math.min(y, innerHeight - m.offsetHeight - 4)) + 'px';
     this.ctx = m;
   }
   closeCtx() { if (this.ctx) { this.ctx.remove(); this.ctx = null; } }
@@ -692,6 +697,13 @@ export class HUD {
     yes.addEventListener('click', () => { this.g.send({ t: 'friend', a: 'accept', fid: m.fid }); this.close('freq'); });
     no.addEventListener('click', () => { this.g.send({ t: 'friend', a: 'decline', fid: m.fid }); this.close('freq'); });
   }
+  safety(a, name) {
+    if (!name) return this.note('Gib zuerst einen Namen ein.');
+    const reason = a === 'report' ? prompt('Was ist vorgefallen? Maximal 300 Zeichen. Bitte keine persönlichen Daten angeben.')?.trim() : '';
+    if (a === 'report' && !reason) return;
+    if (a === 'block' && !confirm(name + ' für alle deine Charaktere blockieren? Chat und Einladungen werden gesperrt.')) return;
+    this.g.send({ t: 'safety', a, name, reason });
+  }
   renderFriends() {
     const w = this.window('friends', '💬 Freunde', innerWidth - 370, 120);
     const b = w.querySelector('.wbody');
@@ -702,7 +714,21 @@ export class HUD {
     add.querySelector('button').addEventListener('click', go);
     inp.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') go(); });
     b.appendChild(add);
+    const tools = h('div', 'fr-add');
+    for (const [a, label] of [['block', 'Blockieren'], ['report', 'Melden']]) {
+      const btn = h('button', 'btn blue small', label);
+      btn.onclick = () => this.safety(a, inp.value.trim());
+      tools.appendChild(btn);
+    }
+    b.appendChild(tools);
     const box = h('div', 'fr-list');
+    for (const name of this.blocked || []) {
+      const row = h('div', 'fr-row', '<div class="fr-info"><b>' + esc(name) + '</b><small>Blockiert</small></div>');
+      const release = h('button', 'btn small blue', 'Freigeben');
+      release.onclick = () => this.safety('release', name);
+      row.appendChild(release);
+      box.appendChild(row);
+    }
     const list = [...(this.friends || [])].sort((a, c) => (c.on - a.on) || a.name.localeCompare(c.name));
     if (!list.length) box.appendChild(h('div', 'fr-empty', 'Noch keine Freunde. Füge Mitspieler über ihren Namen hinzu oder per Rechtsklick auf sie.'));
     for (const f of list) {
@@ -836,7 +862,7 @@ export class HUD {
     const btns = h('div', 'trade-btns');
     const ok = h('button', 'btn green' + (m.mine.ok ? ' off' : ''), m.mine.ok ? '✔ Bereit – warte auf Partner' : '✔ Handel bestätigen');
     ok.disabled = !!m.mine.ok;
-    ok.addEventListener('click', () => this.g.send({ t: 'trade', a: 'ok' }));
+    ok.addEventListener('click', () => this.g.send({ t: 'trade', a: 'ok', revision: m.revision }));
     const no = h('button', 'btn red', 'Abbrechen');
     no.addEventListener('click', () => this.close('trade'));
     btns.append(ok, no);

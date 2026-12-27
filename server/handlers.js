@@ -17,6 +17,7 @@ import { completeSet, SET_OF, SETS } from '../shared/data/sets.js';
 import { addItem, removeItem, freeSlots, makeItem, sellPrice, isEquip, countItem } from './inventory.js';
 import * as party from './party.js';
 import * as trade from './trade.js';
+import { blocked, safety } from './social.js';
 import { allow } from './guard.js';
 import { ITEMS, canUseItem, fitsClass } from '../shared/data/items.js';
 import { MOUNTS, MOUNT_LEVEL, MOUNT_PRICE } from '../shared/data/mounts.js';
@@ -529,18 +530,23 @@ function chat(p, raw) {
   if (!msg) return;
   if (!allow(p, 'chat')) return;
   if (msg[0] !== '/') {
-    p.inst.near(p, { t: 'chat', ch: 'say', from: p.name, id: p.id, msg }, 45);
+    const line = { t: 'chat', ch: 'say', from: p.name, id: p.id, msg };
+    for (const o of p.inst.players.values()) {
+      if (Math.abs(p.x - o.x) <= 45 && Math.abs(p.z - o.z) <= 45 && !blocked(p, o)) o.send(line);
+    }
     return;
   }
   const [cmd, ...rest] = msg.slice(1).split(' ');
   const arg = rest.join(' ');
   switch (cmd.toLowerCase()) {
     case 'g': case 'p': case 'gruppe': return party.partyChat(p, arg);
-    case 'r': case 'welt': case 's': return sendAll({ t: 'chat', ch: 'world', from: p.name, msg: arg });
+    case 'r': case 'welt': case 's':
+      for (const o of G.players.values()) if (!blocked(p, o)) o.send({ t: 'chat', ch: 'world', from: p.name, msg: arg });
+      return;
     case 'w': case 'f': case 'flüstern': {
       const [to, ...m] = rest;
       const t = G.byName.get(String(to || '').toLowerCase());
-      if (!t) return sysMsg(p, `${to} ist nicht online.`);
+      if (!t || blocked(p, t)) return sysMsg(p, 'Dieser Spieler ist nicht erreichbar.');
       t.send({ t: 'chat', ch: 'whisper', from: p.name, msg: m.join(' ') });
       p.send({ t: 'chat', ch: 'whisper', from: '→ ' + t.name, msg: m.join(' ') });
       return;
@@ -552,8 +558,10 @@ function chat(p, raw) {
     case 'kick': return party.kick(p, rest[0]);
     case 'sitzen': case 'sit': p.sit = !p.sit; return;
     case 'wer': case 'who': return sysMsg(p, `Online (${G.players.size}): ` + [...G.players.values()].map((o) => `${o.name} (${o.c.level})`).join(', '));
+    case 'block': case 'freigeben': case 'melden':
+      return safety(p, { a: cmd.toLowerCase() === 'block' ? 'block' : cmd.toLowerCase() === 'melden' ? 'report' : 'release', name: rest[0], reason: rest.slice(1).join(' ') });
     case 'hilfe': case 'help':
-      sysMsg(p, 'Befehle: /g Text (Gruppe) · /r Text (Welt) · /w Name Text (Flüstern) · /einladen Name · /handeln Name · /verlassen · /wer · /sitzen');
+      sysMsg(p, 'Befehle: /g Text (Gruppe) · /r Text (Welt) · /w Name Text (Flüstern) · /einladen Name · /handeln Name · /verlassen · /wer · /sitzen · /block Name · /freigeben Name · /melden Name Grund');
       if (G.dev) sysMsg(p, 'Dev: /level N · /gold N · /item id [anzahl] · /heal · /xp N · /dungeon id · /tp x z · /toeten (Ziel) · /boss [2|0] · /champ · /invasion · /kobold · /jackpot · /zeit 0–23 · /wetter regen|nebel|wind|schnee|klar|aus');
       return;
   }
@@ -706,13 +714,18 @@ export function handle(p, m) {
       if (p.dashUntil > now) return;   // Sprung läuft: ältere Meldungen zählen nicht mehr
       const dt = Math.min(1, (now - (p.lastMoveAt || now)) / 1000);
       p.lastMoveAt = now;
-      p.moveBudget = Math.min(8, (p.moveBudget || 2) + dt * (p.s.speed || PLAYER_SPEED) * 1.35);
+      p.moveBudget = Math.min(8, (p.moveBudget ?? 2) + dt * (p.s.speed || PLAYER_SPEED) * 1.35);
       const d = Math.hypot(m.x - p.x, m.z - p.z);
-      if ((d > p.moveBudget + 0.6) || !inst.map.walkable(m.x, m.z)) {
+      if (d > p.moveBudget + 0.6 || !inst.map.walkable(m.x, m.z)) {
+        // Nur wiederholte große Korrekturen protokollieren. Netzwerkprobleme sind kein Sperrgrund.
+        if (d > 8 && !G.dev && G.report) {
+          if (!(p.moveWindow > now)) { p.moveWindow = now + 60000; p.corrections = 0; }
+          if (++p.corrections === 12) console.warn('Häufige Positionskorrekturen', p.name);
+        }
         p.send({ t: 'tp', x: p.x, z: p.z });
         return;
       }
-      p.moveBudget = Math.max(0, p.moveBudget - d);
+      p.moveBudget = Math.max(-0.6, p.moveBudget - d);
       if (p.casting && Math.hypot(m.x - p.casting.sx, m.z - p.casting.sz) > 0.4) cancelCast(p);
       p.x = m.x; p.z = m.z;
       if (num(m.f)) p.f = m.f;
@@ -891,6 +904,7 @@ export function handle(p, m) {
       p.dirtyMe = true;
       return;
     }
+    case 'safety': if (allow(p, 'ask')) safety(p, m); return;
     case 'trade': if (m.a === 'req' && !allow(p, 'ask')) return; return trade.action(p, m);
     case 'friend': if (m.a === 'add' && !allow(p, 'ask')) return; return friends.action(p, m);
     case 'board': if (!allow(p, 'board')) return; board.update(p); return p.send({ t: 'board', cats: board.top() });

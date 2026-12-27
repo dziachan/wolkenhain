@@ -1,5 +1,6 @@
 // Gruppen (bis zu 5 Spieler): Einladen, Beitreten, Verlassen, Gruppen-Infos.
 import { G, sysMsg, notice } from './game.js';
+import { blocked } from './social.js';
 import { PARTY_MAX } from '../shared/constants.js';
 
 let NEXT_PARTY = 1;
@@ -36,7 +37,7 @@ export function sendParty(party) {
 
 export function invite(p, name) {
   const t = G.byName.get(String(name || '').toLowerCase());
-  if (!t) return sysMsg(p, `Spieler "${name}" ist nicht online.`);
+  if (!t || blocked(p, t)) return sysMsg(p, `Spieler "${name}" ist nicht online.`);
   if (t === p) return sysMsg(p, 'Du kannst dich nicht selbst einladen.');
   if (t.party) return sysMsg(p, `${t.name} ist bereits in einer Gruppe.`);
   if (p.party && p.party.leader !== p) return sysMsg(p, 'Nur der Gruppenleiter kann einladen.');
@@ -51,7 +52,7 @@ export function accept(p, fid) {
   const exp = p.invites?.get(fid);
   p.invites?.delete(fid);
   const leader = G.players.get(fid);
-  if (!exp || exp < Date.now() || !leader) return sysMsg(p, 'Die Einladung ist abgelaufen.');
+  if (!exp || exp < Date.now() || !leader || blocked(p, leader)) return sysMsg(p, 'Die Einladung ist abgelaufen.');
   if (p.party) return sysMsg(p, 'Du bist bereits in einer Gruppe.');
   let party = leader.party;
   if (!party) {
@@ -105,5 +106,5 @@ export function kick(p, name) {
 
 export function partyChat(p, msg) {
   if (!p.party) return sysMsg(p, 'Du bist in keiner Gruppe.');
-  for (const m of p.party.members) m.send({ t: 'chat', ch: 'party', from: p.name, msg });
+  for (const m of p.party.members) if (!blocked(p, m)) m.send({ t: 'chat', ch: 'party', from: p.name, msg });
 }

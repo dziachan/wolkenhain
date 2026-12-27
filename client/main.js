@@ -82,6 +82,7 @@ async function login(cred) {
     return false;
   }
   net.send({ t: 'auth', sel: 1, ...cred });
+  $('l-pass').value = '';
   return true;
 }
 
@@ -94,6 +95,29 @@ net.on('ticket', (m) => { sessionStorage.setItem('wh-ticket', m.id); location.re
   if (ticket) { show('loading'); login({ ticket }).then((ok) => { if (!ok) show('login'); }); }
 }
 
+const passwordForm = $('password-form');
+if (!LOCAL) $('pw-open').classList.remove('hidden');
+$('pw-open').onclick = () => {
+  passwordForm.reset();
+  const closed = passwordForm.classList.toggle('hidden');
+  $('pw-open').textContent = closed ? 'Passwort ändern' : 'Abbrechen';
+  $('ch-err').textContent = '';
+  if (!closed) $('pw-old').focus();
+};
+passwordForm.onsubmit = e => {
+  e.preventDefault();
+  if ($('pw-new').value !== $('pw-repeat').value) {
+    $('ch-err').textContent = 'Die neuen Passwörter stimmen nicht überein.';
+    return;
+  }
+  if (!net.open) return;
+  net.send({ t: 'password', current: $('pw-old').value, next: $('pw-new').value });
+  passwordForm.reset();
+};
+net.on('password', m => {
+  if (m.ok && !passwordForm.classList.contains('hidden')) $('pw-open').click();
+  $('ch-err').textContent = m.msg;
+});
 net.on('autherr', (m) => { $('l-err').textContent = m.msg; show('login'); });
 
 net.on('charerr', (m) => { for (const id of ['c-err', 'ch-err']) $(id).textContent = m.msg; });
@@ -124,6 +148,9 @@ net.on('chars', async (m) => {
     add.append(el('i', '', '+'), 'Neuer Charakter');
     box.append(add);
   }
+  passwordForm.reset();
+  passwordForm.classList.add('hidden');
+  $('pw-open').textContent = 'Passwort ändern';
   show('chars');
   (box.querySelector('.last .cc-row .btn') || box.querySelector('button')).focus({ preventScroll: true });
 });

@@ -6,7 +6,8 @@
   "description": "Chibi-Anime Browser-MMORPG",
   "scripts": {
     "start": "node server/index.js",
-    "dev": "DEV=1 node server/index.js"
+    "dev": "DEV=1 node server/index.js",
+    "world": "node tools/world.mjs"
   },
   "dependencies": {
     "three": "^0.187.0",

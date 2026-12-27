@@ -7,7 +7,7 @@ const browser = await chromium.launch({
   args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
 });
 try {
-  const page = await browser.newPage();
+  const page = await browser.newPage({ locale: 'de-DE' });
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   await page.goto(`http://localhost:${Number(process.argv[2] || 8091)}/client/?lokal`);

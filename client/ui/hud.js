@@ -1,4 +1,5 @@
 // Benutzeroberfläche: Status, Ziel, Hotbar, Chat, Minikarte, Gruppe, Fenster & Dialoge.
+import { locale, tr } from '../i18n.js';
 import { COSTUMES, COSTUME_LABELS, COSTUME_SLOTS, costumePrice } from '../../shared/data/costumes.js';
 import { ITEMS, WEAPON_TYPES, fitsClass, canUseItem } from '../../shared/data/items.js';
 import { SKILLS, skillsForClass, skillDesc, skillValues, scaleText } from '../../shared/data/skills.js';
@@ -64,7 +65,7 @@ function canvasCopy(src, w, hgt) {
   c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
   return c;
 }
-const fmt = (n) => Math.round(n).toLocaleString('de-DE');
+const fmt = (n) => Math.round(n).toLocaleString(locale());
 const STAT_KEYS = ['str', 'vit', 'dex', 'int'];
 const STAT_HELP = { str: 'Nahkampf-Angriff', vit: 'Leben & Verteidigung', dex: 'Fernkampf, Krit, Tempo (auch von Zaubern), Treffen', int: 'Magie & Mana' };
 
@@ -89,7 +90,7 @@ export class HUD {
     // Status
     this.status = h('div', 'status panel');
     this.status.innerHTML = `<div class="portrait"></div><div class="lvl-badge">1</div>
-      <div class="status-info"><div class="status-name"><span class="nm"></span><small class="cl"></small></div>
+      <div class="status-info"><div class="status-name"><span class="nm" translate="no"></span><small class="cl"></small></div>
       <div class="bar hp"><i class="f"></i><i class="sh"></i><b></b></div><div class="bar mp"><i class="f"></i><b></b></div></div>`;
     R.appendChild(this.status);
     this.$hp = this.status.querySelector('.bar.hp');
@@ -557,9 +558,11 @@ export class HUD {
   // ================================================================ Chat & Hinweise
   chat(m, small = false, rawHtml = false) {
     const d = h('div', m.ch || 'sys');
-    const from = m.from ? `<b>${esc(m.from)}${m.ch === 'party' ? ' [Gruppe]' : m.ch === 'world' ? ' [Welt]' : ''}:</b> ` : '';
+    // Was Spieler schreiben, wird nie übersetzt. Meldungen vom Spiel tragen vorn ein Bildzeichen statt eines Namens.
+    const human = /^\p{L}/u.test(m.from || '') && ['say', 'party', 'whisper', 'world'].includes(m.ch);
+    const from = m.from ? `<b>${human ? `<span translate="no">${esc(m.from)}</span>` : esc(m.from)}${m.ch === 'party' ? ' [Gruppe]' : m.ch === 'world' ? ' [Welt]' : ''}:</b> ` : '';
     const body = rawHtml || (m.ch === 'loot' && small) ? m.msg : esc(m.msg);
-    d.innerHTML = emo(from + body);
+    d.innerHTML = emo(from + (human ? `<span translate="no">${body}</span>` : body));
     const stick = this.chatLog.scrollTop + this.chatLog.clientHeight >= this.chatLog.scrollHeight - 20;
     this.chatLog.appendChild(d);
     while (this.chatLog.children.length > 150) this.chatLog.firstChild.remove();
@@ -572,7 +575,7 @@ export class HUD {
   bubble(e, msg) {
     if (e.bubble) e.bubble.remove();
     e.bubble = new Label(this.g.labelLayer, 'bubble');
-    e.bubble.setHTML(esc(msg));
+    e.bubble.setHTML(`<span translate="no">${esc(msg)}</span>`);
     e.bubbleUntil = performance.now() + 5000;
   }
   note(msg, kind) {
@@ -778,8 +781,8 @@ export class HUD {
     if (!w) return;
     const logEl = w.querySelector('.pm-log');
     const { list } = this.pmLog(name);
-    const t = (ts) => new Date(ts).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
-    logEl.innerHTML = list.map((m) => `<div class="pm-msg ${m.self ? 'me' : 'them'}"><div class="pm-bubble">${esc(m.msg)}</div><small>${t(m.ts)}${m.off ? ' · wird zugestellt, sobald online' : ''}</small></div>`).join('') || '<div class="fr-empty">Noch keine Nachrichten.</div>';
+    const t = (ts) => new Date(ts).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' });
+    logEl.innerHTML = list.map((m) => `<div class="pm-msg ${m.self ? 'me' : 'them'}"><div class="pm-bubble" translate="no">${esc(m.msg)}</div><small>${t(m.ts)}${m.off ? ' · wird zugestellt, sobald online' : ''}</small></div>`).join('') || '<div class="fr-empty">Noch keine Nachrichten.</div>';
     logEl.scrollTop = logEl.scrollHeight;
   }
   pm(m) {
@@ -899,7 +902,7 @@ export class HUD {
     const ok = match && (!this.me || canUseItem(def, { cls, level: this.me.lvl }));
     const status = !match ? 'wrong' : ok ? 'fits' : 'later';
     const symbol = !match ? '×' : ok ? '✓' : '↑';
-    const short = def.cls ? CLASSES[def.cls[0]].name.slice(0, 3) : 'Alle';
+    const short = def.cls ? tr(CLASSES[def.cls[0]].name).slice(0, 3) : 'Alle';
     const label = !match ? 'Andere Klasse' : ok ? 'Tragbar' : 'Stufe zu niedrig';
     return { status, ok, match, names, symbol, badge: symbol + ' ' + (status === 'later' ? 'Lv' + def.lvl : short),
       text: `${symbol} ${names} · Lv ${def.lvl || 1}`, label };

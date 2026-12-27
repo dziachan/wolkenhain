@@ -7,7 +7,7 @@ const browser = await chromium.launch({
   args: ['--autoplay-policy=no-user-gesture-required'],
 });
 try {
-  const page = await browser.newPage();
+  const page = await browser.newPage({ locale: 'de-DE' });
   await page.goto(`http://localhost:${Number(process.argv[2] || 8091)}/client/?lokal`);
   const result = await page.evaluate(async () => {
     const { Sound } = await import('./audio.js');

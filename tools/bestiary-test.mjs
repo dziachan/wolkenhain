@@ -7,7 +7,7 @@ const browser=await chromium.launch({executablePath:process.env.CHROMIUM || unde
   args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});
 const errors=[];
 try {
-  const page=await browser.newPage({viewport:{width:1150,height:840}});
+  const page=await browser.newPage({locale:'de-DE',viewport:{width:1150,height:840}});
   page.on('pageerror',e=>errors.push(e.message));
   page.on('console',e=>{if(e.type()==='error') errors.push(e.text());});
   await page.goto('http://localhost:'+(process.argv[2]||8091)+'/client/bestiarium.html#fenrik');

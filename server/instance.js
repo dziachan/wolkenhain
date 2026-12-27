@@ -652,7 +652,7 @@ export class Instance {
       p.dirtyMe = true;
       board.update(p);
     }
-    sendAll({ t: 'chat', ch: 'world', from: '⚔', msg: `${names} ${this.players.size > 1 ? 'haben' : 'hat'} ${mob.def.name} in der ${this.dungeon.def.name}${hard ? ' (Schwer)' : ''}${T > 1 ? ` (Stufe ${T})` : ''} besiegt!` });
+    sendAll({ t: 'chat', ch: 'world', from: '⚔', msg: `${names} ${this.players.size > 1 ? 'haben' : 'hat'} ${mob.def.name} ${(this.dungeon.def.acc || '').startsWith('den') ? 'im' : 'in der'} ${this.dungeon.def.name}${hard ? ' (Schwer)' : ''}${T > 1 ? ` (Stufe ${T})` : ''} besiegt!` });
   }
 
   // ------------------------------------------------------------ Netzwerk-Snapshot

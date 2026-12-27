@@ -558,8 +558,8 @@ function chat(p, raw) {
     case 'kick': return party.kick(p, rest[0]);
     case 'sitzen': case 'sit': p.sit = !p.sit; return;
     case 'wer': case 'who': return sysMsg(p, `Online (${G.players.size}): ` + [...G.players.values()].map((o) => `${o.name} (${o.c.level})`).join(', '));
-    case 'block': case 'freigeben': case 'melden':
-      return safety(p, { a: cmd.toLowerCase() === 'block' ? 'block' : cmd.toLowerCase() === 'melden' ? 'report' : 'release', name: rest[0], reason: rest.slice(1).join(' ') });
+    case 'block': case 'freigeben': case 'melden': case 'unblock': case 'report':
+      return safety(p, { a: cmd.toLowerCase() === 'block' ? 'block' : ['melden', 'report'].includes(cmd.toLowerCase()) ? 'report' : 'release', name: rest[0], reason: rest.slice(1).join(' ') });
     case 'hilfe': case 'help':
       sysMsg(p, 'Befehle: /g Text (Gruppe) · /r Text (Welt) · /w Name Text (Flüstern) · /einladen Name · /handeln Name · /verlassen · /wer · /sitzen · /block Name · /freigeben Name · /melden Name Grund');
       if (G.dev) sysMsg(p, 'Dev: /level N · /gold N · /item id [anzahl] · /heal · /xp N · /dungeon id · /tp x z · /toeten (Ziel) · /boss [2|0] · /champ · /invasion · /kobold · /jackpot · /zeit 0–23 · /wetter regen|nebel|wind|schnee|klar|aus');

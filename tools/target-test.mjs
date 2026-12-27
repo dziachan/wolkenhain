@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || undefined });
 try {
-  const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 });
+  const page = await browser.newPage({ locale: 'de-DE', viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 });
   await page.goto(`http://localhost:${Number(process.argv[2] || 8091)}/client/?lokal`);
   const result = await page.evaluate(async () => {
     const { PerspectiveCamera } = await import('three');

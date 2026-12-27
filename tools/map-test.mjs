@@ -6,7 +6,7 @@ import { Bot, sleep } from './bot.mjs';
 const [port = 8091, teil = '', out] = process.argv.slice(2);   // beide Teile können gleichzeitig laufen
 const rnd = () => Math.random().toString(36).slice(2, 7).replace(/\d/g, 'x');
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || '/opt/pw-browsers/chromium', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
-const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+const page = await browser.newPage({ locale: 'de-DE', viewport: { width: 1280, height: 800 } });
 await page.addInitScript(() => { localStorage.setItem('wh-gfx', 'niedrig'); localStorage.setItem('wh-gfx-manual', '1'); });
 const errs = new Set(), shot = (n) => out && page.screenshot({ path: `${out}/${n}.png` });
 page.on('pageerror', (e) => errs.add(e.message + '\n' + (e.stack || '').split('\n').slice(0, 4).join('\n')));

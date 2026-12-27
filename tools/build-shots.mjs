@@ -5,7 +5,7 @@ const [port, out, spot, ...list] = process.argv.slice(2);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || '/opt/pw-browsers/chromium', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const TP = '/tp ' + spot.replace(',', ' ');
-const page = await browser.newPage({ viewport: { width: 900, height: 620 } });
+const page = await browser.newPage({ locale: 'de-DE', viewport: { width: 900, height: 620 } });
 await page.addInitScript(() => { localStorage.setItem('wh-gfx', 'niedrig'); localStorage.setItem('wh-gfx-manual', '1'); });
 const errs = new Set();
 page.on('console', (m) => { if (m.type() === 'error') errs.add(m.text()); });

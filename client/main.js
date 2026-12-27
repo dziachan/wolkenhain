@@ -10,8 +10,11 @@ import { Sound } from './audio.js';
 import { emoNode } from './ui/glyphs.js';
 import { CLASSES } from '../shared/data/classes.js';
 import { PATHS } from '../shared/data/paths.js';
+import { initLang, flags } from './i18n.js';
 
+document.getElementById('login-form').insertAdjacentHTML('afterend', flags());   // Sprachwahl direkt unter dem Anmeldefenster
 emoNode(document.body);
+await initLang();
 
 // Ton schon ab dem ersten Klick auf dem Anmeldebildschirm (Browser erlauben ihn erst nach einer Eingabe)
 const sound = new Sound();
@@ -136,7 +139,8 @@ net.on('chars', async (m) => {
     const card = el('div', 'char-card' + (c.last ? ' last' : ''));
     const pic = el('div', 'cc-pic');
     try { pic.append(figureImg(c.look, 130, 138)); } catch (e) { console.warn('Bild der Figur', e); }
-    card.append(pic, el('b', '', c.name),
+    const nm = el('b', '', c.name); nm.translate = false;
+    card.append(pic, nm,
       el('small', '', `Stufe ${c.lvl}${c.par ? ` (+${c.par})` : ''} · ${CLASSES[c.cls]?.name || c.cls}${PATHS[c.path] ? ` · ${PATHS[c.path].name}` : ''}`));
     const row = el('div', 'cc-row');
     row.append(button('btn', 'Spielen', () => net.send({ t: 'play', name: c.name })), button('btn small red', 'Löschen', () => askDelete(card, c)));

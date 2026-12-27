@@ -9,7 +9,7 @@ const WEAPON = { himmelsfaust: 'drachenfaeuste', beben: 'drachenfaeuste', sturm:
   feuer: 'sternenstab', frost: 'sternenstab', toten: 'sternenstab', scharf: 'sturmbogen', baer: 'sturmbogen', pfeilsturm: 'sturmbogen', richter: 'sonnenzepter', quell: 'sonnenzepter', 'schuss-arrow': 'sturmbogen', 'schuss-magic': 'sternenstab', 'schuss-holy': 'sonnenzepter' };
 const CLS = { himmelsfaust: 'faust', beben: 'faust', sturm: 'faust', kampf: 'priester', feuer: 'magier', frost: 'magier', toten: 'magier', scharf: 'waldlaeufer', baer: 'waldlaeufer', pfeilsturm: 'waldlaeufer', richter: 'priester', quell: 'priester', 'schuss-arrow': 'waldlaeufer', 'schuss-magic': 'magier', 'schuss-holy': 'priester' };
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || '/opt/pw-browsers/chromium', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
-const page = await browser.newPage({ viewport: { width: 940, height: 700 } });
+const page = await browser.newPage({ locale: 'de-DE', viewport: { width: 940, height: 700 } });
 const errs = new Set();
 page.on('console', (m) => { if (m.type() === 'error') errs.add(m.text()); });
 page.on('pageerror', (e) => errs.add(e.message + '\n' + (e.stack || '').split('\n').slice(0, 5).join('\n')));

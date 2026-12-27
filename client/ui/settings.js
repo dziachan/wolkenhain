@@ -1,4 +1,5 @@
 // Einstellungen gelten für diesen Browser, auch beim Wechsel der Spielfigur.
+import { flags } from '../i18n.js';
 const tracks = {
   master: 'Gesamtlautstärke', music: 'Musik', ambience: 'Umgebung', effects: 'Kampf',
   skills: 'Fertigkeiten', steps: 'Schritte', ui: 'Menü & Beute',
@@ -63,6 +64,8 @@ export function buildSettings(w, game) {
         ([key, title]) => `<button data-quality="${key}">${title}</button>`).join('')}
     </div>
     <div class="pref-options">${toggle('shake', 'Kamerawackeln')}${toggle('fps', 'FPS & Ping')}${toggle('questArrows', 'Wegpfeile')}</div>
+    <div class="pref-title"><h3>Sprache</h3></div>
+    ${flags()}
     <div class="pref-title"><h3>Konto</h3></div>
     <div class="pref-account"><button class="btn small blue pref-chars">Charakter wechseln</button><small>Du verlässt dabei Gruppe und Dungeon.</small></div>
     <div class="pref-footer">

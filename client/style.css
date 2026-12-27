@@ -755,6 +755,7 @@ input:focus { border-color: var(--sky2); box-shadow: 0 0 0 3px #6cc4ff55; }
 .fit-text.wrong { color:#b83439; }
 .boss-bar.shielded .bar .f { background: linear-gradient(#9fe8ff, #3aa0d8) !important; }
 .boss-bar.shielded .tname::after { content: ' · Schutzkristalle zerstören!'; font-size: 12px; color: #9fe8ff; letter-spacing: 0; }
+html:lang(en) .boss-bar.shielded .tname::after { content: ' · Destroy the shield crystals!'; }
 
 .lift-dock { position:absolute; left:50%; transform:translateX(-50%); bottom:102px; display:flex; gap:5px; align-items:center; pointer-events:none; }
 .lift-dock button, .lift-dock span:not(:empty) {
@@ -872,6 +873,14 @@ input:focus { border-color: var(--sky2); box-shadow: 0 0 0 3px #6cc4ff55; }
 .cine-bars i { position: fixed; left: 0; right: 0; height: 0; background: #000; z-index: 40; transition: height .45s ease; pointer-events: none; }
 .cine-bars i:first-child { top: 0; } .cine-bars i:last-child { bottom: 0; }
 body.cine .cine-bars i { height: 11vh; }
+/* Sprachwahl: Flaggen unter dem Anmeldefenster und in den Einstellungen */
+.lang-pick { display: flex; justify-content: center; gap: 12px; z-index: 1; }
+#login > .lang-pick { margin-top: 18px; }
+.lang-pick button { display: flex; align-items: center; gap: 9px; min-height: 42px; padding: 5px 14px 5px 7px; border: 3px solid transparent; border-radius: 13px; background: rgba(255,248,234,.72); color: var(--ink, #5a3418); font: 800 14px var(--font); cursor: pointer; }
+.lang-pick button:hover { background: #fff8ea; }
+.lang-pick button[aria-pressed="true"] { background: #fff8ea; border-color: #ffb52e; box-shadow: 0 3px 8px rgba(40,60,100,.25); }
+.lang-pick svg { width: 42px; height: 26px; border-radius: 5px; box-shadow: 0 0 0 1.5px rgba(60,40,20,.35); }
+.settings-window .lang-pick { justify-content: flex-start; margin: 2px 0 10px; } .settings-window .lang-pick button { border-color: rgba(120,80,40,.25); } .settings-window .lang-pick button[aria-pressed="true"] { border-color: #ffb52e; }
 .cine-skip { display: none; position: fixed; z-index: 42; right: max(18px, env(safe-area-inset-right)); bottom: calc(5.5vh - 19px); min-height: 38px; padding: 0 16px; border: 1px solid rgba(255,255,255,.35); border-radius: 19px; background: rgba(0,0,0,.45); color: #fff; font: 600 13px var(--font); cursor: pointer; opacity: .75; }
 .cine-skip:hover { opacity: 1; }
 body.cine .cine-skip:not([hidden]) { display: block; animation: cardFade .4s .9s backwards; }

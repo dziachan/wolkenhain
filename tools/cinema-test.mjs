@@ -6,7 +6,7 @@ import { Bot } from './bot.mjs';
 const [port = 8091, out] = process.argv.slice(2), sleep = (ms) => new Promise((r) => setTimeout(r, ms)), errs = [];
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const join = async (tag) => {
-  const page = await browser.newPage({ viewport: { width: 560, height: 360 } }), name = tag + Math.random().toString(36).slice(2, 8).replace(/\d/g, 'x');
+  const page = await browser.newPage({ locale: 'de-DE', viewport: { width: 560, height: 360 } }), name = tag + Math.random().toString(36).slice(2, 8).replace(/\d/g, 'x');
   page.on('pageerror', (e) => errs.push(tag + ': ' + e.message));
   await page.addInitScript(() => { localStorage.setItem('wh-gfx', 'niedrig'); localStorage.setItem('wh-gfx-manual', '1'); });
   await page.goto(`http://localhost:${port}/client/`); await page.waitForSelector('#l-name', { state: 'visible' });

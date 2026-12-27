@@ -1,5 +1,6 @@
 // Prolog „Die Sturmnacht“ zum Ansehen: Straße im Unwetter, brennende Karawane, Ahnensteine, Sonnenaufgang am Stadttor.
 // Dazu Schrittanzeige, Konrads Worte und die Kamerafahrten. Ablauf in server/prolog.js, Daten in shared/prolog.js.
+import { tr } from '../i18n.js';
 import * as THREE from 'three';
 import * as P from './props.js';
 import { SCHRITTE, AHNEN, STEINE_Z, ARENA_Z, TOR_Z, bend, edge, stepNo } from '../../shared/prolog.js';
@@ -177,7 +178,7 @@ export class Prolog {
   say(text) {
     clearInterval(this.typing); clearTimeout(this.hide);
     if (!this.face) { this.talk.innerHTML = '<div class="pic"></div><div class="txt"><b>Wache Konrad</b><p></p></div>'; this.talk.querySelector('.pic').append(this.portrait(NPCS.konrad.look, 128)); this.face = true; }
-    const p = this.talk.querySelector('p'); let n = 0;
+    const p = this.talk.querySelector('p'); let n = 0; text = tr(text); p.translate = false;   // Schrift läuft Zeichen für Zeichen ein, deshalb vorher übersetzen
     this.talk.classList.add('on'); p.textContent = '';
     this.typing = setInterval(() => { n += 2; p.textContent = text.slice(0, n); if (n % 6 === 0) this.g.sound.play('click', 0.25); if (n >= text.length) { clearInterval(this.typing); this.hide = setTimeout(() => this.talk.classList.remove('on'), 2600 + text.length * 45); } }, 34);
   }
